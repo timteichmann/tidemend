@@ -18,6 +18,9 @@ export interface SpriteOpts {
   /** Draw centred on (x, y) instead of top-left. */
   center?: boolean;
   scale?: number;
+  /** Extra horizontal / vertical stretch on top of `scale`, for squash-and-stretch. Anchored at the bottom centre when `center` is set. */
+  sx?: number;
+  sy?: number;
   flipX?: boolean;
   alpha?: number;
 }
@@ -75,21 +78,44 @@ export class Gfx {
   sprite(name: string, x: number, y: number, o: SpriteOpts = {}): void {
     const def = getSprite(name);
     const s = o.scale ?? 1;
-    let dx = Math.round(o.center ? x - (def.w * s) / 2 : x);
-    const dy = Math.round(o.center ? y - (def.h * s) / 2 : y);
+    // Whole pixels keep the art crisp; squash/stretch only ever lasts a few frames.
+    const w = Math.max(1, Math.round(def.w * s * (o.sx ?? 1)));
+    const h = Math.max(1, Math.round(def.h * s * (o.sy ?? 1)));
+    let dx = Math.round(o.center ? x - w / 2 : x);
+    // Stretch from the bottom so squashed items stay on the ground.
+    const dy = Math.round(o.center ? y + (def.h * s) / 2 - h : y);
     const img = spriteImage(name, o.variant);
     const ctx = this.ctx;
     if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
     if (o.flipX) {
       ctx.save();
       ctx.scale(-1, 1);
-      dx = -dx - def.w * s;
-      ctx.drawImage(img, dx, dy, def.w * s, def.h * s);
+      dx = -dx - w;
+      ctx.drawImage(img, dx, dy, w, h);
       ctx.restore();
     } else {
-      ctx.drawImage(img, dx, dy, def.w * s, def.h * s);
+      ctx.drawImage(img, dx, dy, w, h);
     }
     if (o.alpha !== undefined) ctx.globalAlpha = 1;
+  }
+
+  /** Translucent rectangle. */
+  rectA(x: number, y: number, w: number, h: number, c: PaletteKey, alpha: number): void {
+    this.ctx.globalAlpha = alpha;
+    this.rect(x, y, w, h, c);
+    this.ctx.globalAlpha = 1;
+  }
+
+  /** Filled pixel ellipse centred on (cx, cy), optionally translucent. Used for soft ground shadows. */
+  ellipse(cx: number, cy: number, rx: number, ry: number, c: PaletteKey, alpha = 1): void {
+    this.ctx.globalAlpha = alpha;
+    this.ctx.fillStyle = PALETTE[c];
+    const r = Math.max(1, Math.round(ry));
+    for (let j = -r + 1; j < r; j++) {
+      const half = Math.round(rx * Math.sqrt(1 - (j / r) ** 2));
+      this.ctx.fillRect(Math.round(cx - half), Math.round(cy + j), half * 2, 1);
+    }
+    this.ctx.globalAlpha = 1;
   }
 
   text(s: string, x: number, y: number, c: PaletteKey, o: TextOpts = {}): void {

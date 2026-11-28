@@ -1,0 +1,130 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Small shared helpers for things that move: easing curves, a town-wide wind
+ * and a particle system. All of it is purely visual and uses Math.random, so
+ * nothing here affects game logic or saves.
+ */
+import type { Gfx } from "./gfx";
+import type { PaletteKey } from "./palette";
+
+// ---- easing ----
+
+export const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const easeOutQuad = (t: number) => 1 - (1 - t) * (1 - t);
+export const easeInQuad = (t: number) => t * t;
+export const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+/** Overshoots a little, then settles. */
+export const easeOutBack = (t: number) => {
+  const c = 1.9;
+  return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
+};
+
+/** Squash-and-stretch that wobbles out over time `t` in [0, 1]: returns [sx, sy]. */
+export function wobble(t: number, amount = 0.3): [number, number] {
+  if (t >= 1) return [1, 1];
+  const k = Math.sin(t * Math.PI * 3) * (1 - t) * amount;
+  return [1 + k, 1 - k];
+}
+
+export const rand = (a: number, b: number) => a + Math.random() * (b - a);
+export const chance = (p: number) => Math.random() < p;
+export function pickOne<T>(arr: readonly T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)]!;
+}
+
+// ---- wind ----
+
+/**
+ * Wind strength at time `t` (seconds): a steady breeze from the west with
+ * irregular gusts. Roughly 0.2 at rest, up to about 1 in a gust.
+ */
+export function wind(t: number): number {
+  const slow = Math.sin(t * 0.31) * 0.5 + Math.sin(t * 0.83 + 1.3) * 0.3 + Math.sin(t * 0.17 + 4) * 0.2;
+  const gust = Math.max(0, slow) ** 2;
+  return 0.25 + gust * 0.75;
+}
+
+/**
+ * Horizontal sway in whole pixels for something rooted at `phase` (use the x
+ * position, so neighbours move together like a wave passing through).
+ */
+export function sway(t: number, phase: number, max = 1): number {
+  const w = wind(t - phase * 0.01);
+  const v = Math.sin(t * (2 + w * 3) + phase * 0.35) * 0.5 + w;
+  return Math.round(Math.max(-max, Math.min(max, v * max)));
+}
+
+// ---- particles ----
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Downward acceleration (negative floats up). */
+  g: number;
+  /** Velocity kept per second, 0..1 (air drag). */
+  drag: number;
+  /** Seconds lived / to live. */
+  t: number;
+  life: number;
+  /** Either a palette colour (square of `size`) or a sprite name. */
+  color?: PaletteKey;
+  /** Colour to switch to for the last third of the life (e.g. smoke fading). */
+  fade?: PaletteKey;
+  sprite?: string;
+  size: number;
+  /** Pushed sideways by the wind. */
+  windy?: number;
+  /** Twinkles on and off. */
+  twinkle?: boolean;
+}
+
+export class Particles {
+  list: Particle[] = [];
+
+  add(p: Partial<Particle> & { x: number; y: number }): Particle {
+    const full: Particle = { vx: 0, vy: 0, g: 0, drag: 1, t: 0, life: 1, size: 1, ...p };
+    this.list.push(full);
+    return full;
+  }
+
+  /** A ring of `n` particles bursting out from (x, y). */
+  burst(x: number, y: number, n: number, speed: number, base: Partial<Particle>, colors: readonly PaletteKey[]): void {
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + rand(-0.3, 0.3);
+      const sp = speed * rand(0.5, 1.1);
+      this.add({ life: rand(0.35, 0.7), ...base, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color: pickOne(colors) });
+    }
+  }
+
+  update(dt: number, time = 0): void {
+    const w = wind(time);
+    for (const p of this.list) {
+      p.t += dt;
+      const d = p.drag ** dt;
+      p.vx *= d;
+      p.vy *= d;
+      p.vy += p.g * dt;
+      p.x += (p.vx + (p.windy ?? 0) * w) * dt;
+      p.y += p.vy * dt;
+    }
+    this.list = this.list.filter((p) => p.t < p.life);
+  }
+
+  draw(g: Gfx): void {
+    for (const p of this.list) {
+      const left = 1 - p.t / p.life;
+      if (p.twinkle && Math.floor(p.t * 14) % 3 === 0) continue;
+      if (p.sprite) {
+        g.sprite(p.sprite, p.x, p.y, { center: true });
+      } else if (p.color) {
+        const c = p.fade && left < 0.35 ? p.fade : p.color;
+        const s = p.size > 1 && left < 0.3 ? p.size - 1 : p.size;
+        g.rect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s, c);
+      }
+    }
+  }
+}
