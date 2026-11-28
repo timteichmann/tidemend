@@ -1,0 +1,47 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/** Shared context handed to every scene: state, saving, navigation and toasts. */
+import type { Display } from "../engine/display";
+import type { Scene, SceneManager } from "../engine/scene";
+import type { Toasts } from "../engine/ui";
+import { grant } from "./economy";
+import type { Bundle } from "./resources";
+import type { SaveManager } from "./saves";
+import type { GameState } from "./state";
+
+export class Game {
+  constructor(
+    public state: GameState,
+    readonly display: Display,
+    readonly scenes: SceneManager,
+    readonly toasts: Toasts,
+    readonly saves: SaveManager,
+    private townFactory: (game: Game) => Scene,
+    private tradeFactory: (game: Game, id: string) => Scene | null,
+  ) {}
+
+  /** Persist soon (debounced). Call after every meaningful change. */
+  save(): void {
+    this.saves.queue(this.state);
+  }
+
+  grant(b: Bundle): void {
+    grant(this.state.resources, b);
+    this.save();
+  }
+
+  goTown(): void {
+    this.scenes.go(this.townFactory(this));
+  }
+
+  openTrade(id: string): void {
+    const s = this.tradeFactory(this, id);
+    if (s) this.scenes.go(s);
+  }
+
+  async replaceState(s: GameState): Promise<void> {
+    this.state = s;
+    await this.saves.replace(s);
+    this.goTown();
+  }
+}

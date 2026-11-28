@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/** The whole persistent game state, plus validation and migration of loaded data. */
+import { BUILDINGS } from "./buildings";
+import { RESOURCE_IDS, emptyWallet, type Wallet } from "./resources";
+
+export const SAVE_VERSION = 1;
+
+export interface GameState {
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+  resources: Wallet;
+  restored: string[];
+  seenIntro: boolean;
+  /** Per-trade state, owned and validated by each trade. */
+  trades: Record<string, unknown>;
+}
+
+export function newGameState(now = Date.now()): GameState {
+  return {
+    version: SAVE_VERSION,
+    createdAt: now,
+    updatedAt: now,
+    resources: emptyWallet(),
+    restored: BUILDINGS.filter((b) => b.startsRestored).map((b) => b.id),
+    seenIntro: false,
+    trades: {},
+  };
+}
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/**
+ * Turns untrusted JSON (from storage or an imported file) into a valid state.
+ * Throws if the data is not a Tidemend save at all; repairs minor problems.
+ */
+export function parseState(raw: unknown): GameState {
+  if (!isObj(raw)) throw new Error("Save data is not an object");
+  const version = raw.version;
+  if (typeof version !== "number" || version < 1) throw new Error("Save data has no valid version");
+  if (version > SAVE_VERSION) throw new Error("This save was made by a newer version of Tidemend");
+
+  const base = newGameState();
+  const resources = emptyWallet();
+  if (isObj(raw.resources)) {
+    for (const id of RESOURCE_IDS) {
+      const n = raw.resources[id];
+      if (typeof n === "number" && Number.isFinite(n) && n >= 0) resources[id] = Math.floor(n);
+    }
+  }
+  const known = new Set(BUILDINGS.map((b) => b.id));
+  const restored = new Set(base.restored);
+  if (Array.isArray(raw.restored)) {
+    for (const id of raw.restored) if (typeof id === "string" && known.has(id)) restored.add(id);
+  }
+  return {
+    version: SAVE_VERSION,
+    createdAt: typeof raw.createdAt === "number" ? raw.createdAt : base.createdAt,
+    updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : base.updatedAt,
+    resources,
+    restored: [...restored],
+    seenIntro: raw.seenIntro === true,
+    trades: isObj(raw.trades) ? { ...raw.trades } : {},
+  };
+}

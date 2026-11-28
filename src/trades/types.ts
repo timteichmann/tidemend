@@ -1,0 +1,26 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * A trade is one self-contained puzzle mini-game. To add a new one:
+ *  1. create src/trades/<id>/ with an index.ts exporting a TradeDef,
+ *  2. register it in src/trades/registry.ts,
+ *  3. add (or reuse) the building that unlocks it in src/core/buildings.ts
+ *     and its art/position in src/town/layout.ts.
+ * See docs/adding-a-trade.md.
+ */
+import type { Game } from "../core/game";
+import type { ResourceId } from "../core/resources";
+import type { Scene } from "../engine/scene";
+
+export interface TradeDef {
+  id: string;
+  name: string;
+  /** Puzzle genre, shown in the town. */
+  kind: string;
+  /** Resources this trade mainly produces. Others come as a smaller trickle. */
+  produces: ResourceId[];
+  /** Sprite used as the trade's sign. */
+  icon: string;
+  /** Absent while the trade is not built yet ("coming soon"). */
+  createScene?: (game: Game) => Scene;
+}
