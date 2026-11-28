@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  CHAINS, COLS, MAX_LEVEL, ORDER_SLOTS, ROWS, deliver, drop, findOrderItems, idx, nearestEmpty,
+  CHAINS, COLS, MAX_LEVEL, ORDER_SLOTS, ROWS, deliver, drop, findMergePair, findOrderItems, idx, nearestEmpty,
   newWorkshop, packItem, parseWorkshop, spawnFrom, spriteFor, type WorkshopState,
 } from "./logic";
 import "./sprites";
@@ -17,6 +17,14 @@ describe("workshop", () => {
     expect(s.orders).toHaveLength(ORDER_SLOTS);
     expect(drop(s, idx(2, 4), idx(4, 4))).toBe("merge");
     expect(s.cells[idx(4, 4)]).toEqual({ kind: "item", chain: "wood", level: 2 });
+  });
+
+  it("finds a mergeable pair for hints, ignoring finished items", () => {
+    const s = newWorkshop(3);
+    expect(findMergePair(s)).toEqual([idx(2, 4), idx(4, 4)]);
+    s.cells[idx(2, 4)] = { kind: "item", chain: "iron", level: MAX_LEVEL };
+    s.cells[idx(4, 4)] = { kind: "item", chain: "iron", level: MAX_LEVEL };
+    expect(findMergePair(s)).toBeNull();
   });
 
   it("spawns next to the generator and stops when the board is full", () => {

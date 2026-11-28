@@ -148,6 +148,20 @@ export function drop(s: WorkshopState, from: number, to: number): DropResult {
   return b ? "swap" : "move";
 }
 
+/** Two cells holding identical, mergeable items (for hints), or null. */
+export function findMergePair(s: WorkshopState): [number, number] | null {
+  const seen = new Map<string, number>();
+  for (let i = 0; i < s.cells.length; i++) {
+    const c = s.cells[i];
+    if (!c || c.kind !== "item" || c.level >= MAX_LEVEL) continue;
+    const key = `${c.chain}${c.level}`;
+    const j = seen.get(key);
+    if (j !== undefined) return [j, i];
+    seen.set(key, i);
+  }
+  return null;
+}
+
 /** Board cells that would satisfy the order, or null if something is missing. */
 export function findOrderItems(s: WorkshopState, order: Order): number[] | null {
   const used = new Set<number>();
