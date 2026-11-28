@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { getSprite } from "../../engine/sprites";
 import {
   KINDS, MAX_SIZE, MAX_TIER, MIN_SIZE, TIERS, cellsAt, cutTray, extent, finishBatch, fits, generateTray, goodsFor, hint,
   isConnected, isSolved, makeBatch, newBakery, normalise, occupancy, orientations, parseBakery, place, restart, rotated,
   shapeKey, solve, tierFor, turn, turnOnTray, undo, type BakeryState, type Batch, type Cell, type Spot,
 } from "./logic";
+import { PASTRIES } from "./sprites";
+import { bakery } from "./index";
 
 /** A state with a hand-made tray. */
 function withTray(cols: number, rows: number, shapes: Cell[][], blocked: number[] = []): BakeryState {
@@ -319,5 +322,16 @@ describe("bakery saves", () => {
     const fixed = parseBakery(raw)!;
     expect(fixed.spots).toEqual(s.spots);
     expect(fixed.moves).toEqual([]);
+  });
+});
+
+describe("bakery art", () => {
+  it("has a look for every kind and a sign icon", () => {
+    expect(PASTRIES.length).toBe(KINDS);
+    expect(new Set(PASTRIES.map((p) => p.base)).size).toBe(KINDS);
+    const icon = getSprite(bakery.icon);
+    expect(icon.w).toBeLessThanOrEqual(16);
+    expect(bakery.id).toBe("bakery");
+    expect(bakery.produces).toEqual(["goods"]);
   });
 });

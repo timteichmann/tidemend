@@ -1,0 +1,1024 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Bakery screen: the patron's order card on top, the baking tray on a floured
+ * table in the middle, the pastries waiting on a tea towel below it, and
+ * undo / restart / hint at the bottom.
+ *
+ * The rules live in logic.ts and change instantly; everything here only
+ * animates the result. Pieces that are moving (snapping back, undone, sliding
+ * home) are drawn from their own flight records instead of their real spot,
+ * and when a tray is filled the finished batch is kept as a snapshot until it
+ * has slid away. Resource counters lag behind until the reward icons arrive.
+ */
+import { entries } from "../../core/economy";
+import type { Game } from "../../core/game";
+import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import type { Point } from "../../engine/display";
+import { wrapText } from "../../engine/font";
+import {
+  Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble,
+} from "../../engine/fx";
+import type { Gfx } from "../../engine/gfx";
+import type { PaletteKey } from "../../engine/palette";
+import { freshSeed } from "../../engine/rng";
+import { getSprite } from "../../engine/sprites";
+import type { Scene } from "../../engine/scene";
+import { Button, ButtonGroup } from "../../engine/ui";
+import {
+  extent, finishBatch, fits, hint, isSolved, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
+  turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
+} from "./logic";
+import { pastrySprite } from "./pastry";
+
+const TOP_RESOURCES: ResourceId[] = ["goods"];
+/** Tin rim around the tray cells. */
+const RIM = 4;
+const DRAG_START = 3;
+/** The dragged piece floats a little above the finger so it stays in view. */
+const LIFT = 6;
+const SLIDE_OUT = 0.35;
+const SLIDE_IN = 0.5;
+const THANKS = 1.5;
+
+interface Floater {
+  text: string;
+  icon?: string;
+  x: number;
+  y: number;
+  t: number;
+  color: PaletteKey;
+}
+
+interface Flyer {
+  sprite: string;
+  from: Point;
+  to: Point;
+  t: number;
+  dur: number;
+  arc: number;
+  delay: number;
+  land?: () => void;
+}
+
+/** A piece gliding home from where it was last seen (top-left and cell size). */
+interface Glide {
+  from: Point;
+  fromS: number;
+  t: number;
+  dur: number;
+  delay: number;
+  /** Lands on the tray: a wobble and a puff of flour. */
+  thump: boolean;
+}
+
+interface Drag {
+  i: number;
+  /** Where the finger holds the piece, in cells from its top-left. */
+  gx: number;
+  gy: number;
+  p: Point;
+  /** Shown cell size, easing from the counter size to the tray size. */
+  s: number;
+  vx: number;
+}
+
+/** A filled tray on its way out. `t` counts from the moment of filling. */
+interface Celebration {
+  t: number;
+  at: number;
+  batch: Batch;
+  spots: Spot[];
+  reward: Bundle;
+  burst: boolean;
+}
+
+/** A piece's place on the towel: a square big enough for it in any turn, so turning never moves it. */
+interface Box {
+  x: number;
+  y: number;
+  size: number;
+}
+
+interface Layout {
+  cell: number;
+  mini: number;
+  trayX: number;
+  trayY: number;
+  boxes: Box[];
+  towelY: number;
+  towelH: number;
+  tableY: number;
+}
+
+const TOWEL_PAD = 5;
+
+/** Pack the pieces' boxes in rows across the towel at `mini` pixels per cell; returns the boxes (relative) and the height. */
+function packTowel(b: Batch, mini: number, width: number): { boxes: Box[]; h: number } {
+  const sizes = b.pieces.map((p) => Math.max(...extent(p.cells)) * mini + 6);
+  const rows: number[][] = [[]];
+  let used = 0;
+  sizes.forEach((sz, i) => {
+    const row = rows[rows.length - 1]!;
+    if (row.length > 0 && used + sz > width) {
+      rows.push([i]);
+      used = sz;
+    } else {
+      row.push(i);
+      used += sz;
+    }
+  });
+  const boxes: Box[] = [];
+  let y = 0;
+  for (const row of rows) {
+    const total = row.reduce((t, i) => t + sizes[i]!, 0);
+    const rh = Math.max(...row.map((i) => sizes[i]!));
+    // Spread the row out evenly across the towel.
+    const gap = (width - total) / (row.length + 1);
+    let x = gap;
+    for (const i of row) {
+      boxes[i] = { x: Math.round(x), y: y + Math.floor((rh - sizes[i]!) / 2), size: sizes[i]! };
+      x += sizes[i]! + gap;
+    }
+    y += rh;
+  }
+  return { boxes, h: y };
+}
+
+export function loadBakery(game: Game): BakeryState {
+  const s = parseBakery(game.state.trades.bakery) ?? newBakery(freshSeed());
+  game.state.trades.bakery = s;
+  return s;
+}
+
+export class BakeryScene implements Scene {
+  private bk: BakeryState;
+  private ui = new ButtonGroup();
+  private time = 0;
+  private lay!: Layout;
+  private down: { i: number | null; at: Point } | null = null;
+  private drag: Drag | null = null;
+
+  // ---- visual-only state ----
+  private fx = new Particles();
+  private glides = new Map<number, Glide>();
+  private squash = new Map<number, number>();
+  private shakes = new Map<number, number>();
+  private floaters: Floater[] = [];
+  private flyers: Flyer[] = [];
+  private pending = new Map<ResourceId, number>();
+  private bumps = new Map<ResourceId, number>();
+  private party: Celebration | null = null;
+  private enterT = 10;
+  private cardT = 10;
+  private hintShown: { h: Hint; t: number } | null = null;
+  private shine = -1;
+  private shake = 0;
+  private motes: { x: number; y: number; ph: number }[] = [];
+  private unsubscribe: (() => void) | null = null;
+
+  constructor(private game: Game) {
+    this.bk = loadBakery(game);
+    // A tray saved full is handed in right away.
+    if (isSolved(this.bk)) {
+      const r = finishBatch(this.bk);
+      if (r) this.game.grant(r);
+      this.persist();
+    }
+  }
+
+  enter(): void {
+    this.layout();
+    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    this.enterT = 0;
+  }
+
+  exit(): void {
+    this.unsubscribe?.();
+  }
+
+  private persist(): void {
+    this.game.state.trades.bakery = this.bk;
+    this.game.save();
+  }
+
+  // ---- layout ----
+
+  private cardH(): number {
+    return this.game.display.h < 360 ? 32 : 36;
+  }
+
+  private layout(): void {
+    const { w, h } = this.game.display;
+    this.lay = this.fit(this.view().batch, w, h);
+    this.ui.clear();
+    this.ui.add(new Button(3, 3, 34, 11, "< TOWN", () => this.game.goTown(), { style: "quiet" }));
+    const by = h - 19;
+    const bw = 52;
+    const gap = Math.floor((w - 3 * bw) / 4);
+    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.motes = Array.from({ length: 12 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
+  }
+
+  /**
+   * Biggest tray cells that leave room on the towel for every piece at a
+   * readable size. Pieces wait on the towel smaller than on the tray, in a
+   * fixed place each, so nothing shuffles around while you play.
+   */
+  private fit(b: Batch, w: number, h: number): Layout {
+    const top = 21 + this.cardH() + 5;
+    const bottom = h - 36;
+    const towelW = w - 8 - TOWEL_PAD * 2;
+    const maxCell = Math.min(22, Math.floor((w - 34) / b.cols));
+    let best: { cell: number; mini: number; boxes: Box[]; h: number } | null = null;
+    for (let cell = maxCell; cell >= 9 && !best; cell--) {
+      const room = bottom - top - (b.rows * cell + RIM * 2) - 14;
+      for (let mini = Math.min(cell, 16); mini >= Math.max(7, Math.ceil(cell * 0.6)); mini--) {
+        const pack = packTowel(b, mini, towelW);
+        if (pack.h + TOWEL_PAD * 2 <= room) {
+          best = { cell, mini, ...pack };
+          break;
+        }
+      }
+    }
+    // Nothing fits comfortably (can't happen with the tiers as they are): smallest sizes.
+    best ??= { cell: 9, mini: 7, ...packTowel(b, 7, towelW) };
+    const trayW = b.cols * best.cell + RIM * 2;
+    const trayH = b.rows * best.cell + RIM * 2;
+    const towelH = best.h + TOWEL_PAD * 2;
+    // Spread spare height: some above the tray, a little between tray and towel.
+    const spare = Math.max(0, bottom - top - trayH - towelH - 14);
+    const above = Math.min(72, Math.floor(spare * 0.4));
+    const between = Math.min(24, Math.floor(spare * 0.2));
+    const trayY = top + above + RIM + 2;
+    const towelY = trayY + trayH - RIM + 8 + between;
+    return {
+      cell: best.cell, mini: best.mini, trayX: Math.round((w - trayW) / 2) + RIM, trayY,
+      boxes: best.boxes.map((bx) => ({ ...bx, x: bx.x + 4 + TOWEL_PAD, y: bx.y + towelY + TOWEL_PAD })),
+      towelY, towelH, tableY: trayY - RIM - Math.min(10, 4 + Math.floor(above / 3)),
+    };
+  }
+
+  private arrowIcon(g: Gfx, x: number, y: number): void {
+    g.rect(x + 1, y + 2, 1, 3, "a");
+    g.rect(x + 2, y + 1, 1, 5, "a");
+    g.rect(x + 3, y + 3, 3, 1, "a");
+    g.rect(x + 5, y + 4, 1, 2, "a");
+  }
+
+  // ---- geometry ----
+
+  /** The batch being shown: the filled one while it is still celebrating, otherwise the live one. */
+  private view(): { batch: Batch; spots: Spot[] } {
+    const p = this.party;
+    if (p && p.t < p.at + THANKS + SLIDE_OUT) return { batch: p.batch, spots: p.spots };
+    return { batch: this.bk.batch, spots: this.bk.spots };
+  }
+
+  private cellsOf(i: number, rot: number) {
+    return rotated(this.view().batch.pieces[i]!.cells, rot);
+  }
+
+  /** Where piece `i` rests at `spot`: top-left and cell size. */
+  private home(i: number, spot: Spot): { x: number; y: number; s: number } {
+    const L = this.lay;
+    if (onTray(spot)) return { x: L.trayX + spot[1] * L.cell, y: L.trayY + spot[2] * L.cell, s: L.cell };
+    const [cw, ch] = extent(this.cellsOf(i, spot[0]));
+    const bx = L.boxes[i] ?? { x: 0, y: 0, size: 0 };
+    const cx = bx.x + bx.size / 2;
+    const cy = bx.y + bx.size / 2;
+    return { x: Math.round(cx - (cw * L.mini) / 2), y: Math.round(cy - (ch * L.mini) / 2), s: L.mini };
+  }
+
+  private trayCellAt(p: Point): [number, number] | null {
+    const L = this.lay;
+    const b = this.bk.batch;
+    const x = Math.floor((p.x - L.trayX) / L.cell);
+    const y = Math.floor((p.y - L.trayY) / L.cell);
+    return x >= 0 && y >= 0 && x < b.cols && y < b.rows ? [x, y] : null;
+  }
+
+  private pieceAt(p: Point): number | null {
+    const c = this.trayCellAt(p);
+    if (c) {
+      const o = occupancy(this.bk.batch, this.bk.spots)[c[1] * this.bk.batch.cols + c[0]]!;
+      return o >= 0 ? o : null;
+    }
+    for (let i = 0; i < this.bk.spots.length; i++) {
+      if (onTray(this.bk.spots[i]!)) continue;
+      const r = this.lay.boxes[i];
+      if (r && p.x >= r.x && p.x < r.x + r.size && p.y >= r.y && p.y < r.y + r.size) return i;
+    }
+    return null;
+  }
+
+  private counterPos(id: ResourceId): Point {
+    let x = this.game.display.w - 3;
+    for (const r of [...TOP_RESOURCES].reverse()) {
+      const s = String(this.shownAmount(r));
+      x -= s.length * 4 + 8;
+      if (r === id) return { x: x + 3, y: 8 };
+      x -= 4;
+    }
+    return { x: 84, y: 8 };
+  }
+
+  private shownAmount(id: ResourceId): number {
+    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
+  }
+
+  private busy(): boolean {
+    return this.party !== null;
+  }
+
+  // ---- input ----
+
+  pointerDown(p: Point): void {
+    if (this.ui.down(p)) return;
+    if (this.busy()) return;
+    const i = this.pieceAt(p);
+    this.down = { i: i !== null && !this.glides.has(i) ? i : null, at: p };
+  }
+
+  pointerMove(p: Point): void {
+    this.ui.move(p);
+    const d = this.drag;
+    if (d) {
+      d.vx = lerp(d.vx, p.x - d.p.x, 0.5);
+      d.p = p;
+      return;
+    }
+    const dn = this.down;
+    if (dn && dn.i !== null && Math.hypot(p.x - dn.at.x, p.y - dn.at.y) > DRAG_START) this.startDrag(dn.i, dn.at, p);
+  }
+
+  pointerUp(p: Point): void {
+    if (this.ui.up(p)) return;
+    const d = this.drag;
+    const dn = this.down;
+    this.down = null;
+    this.drag = null;
+    if (this.busy()) return;
+    if (d) this.drop(d);
+    else if (dn && dn.i !== null && this.pieceAt(p) === dn.i) this.tapPiece(dn.i, p);
+  }
+
+  pointerCancel(): void {
+    this.ui.cancel();
+    // A lost drag goes back where it came from.
+    const d = this.drag;
+    if (d) this.glideHome(d.i, this.dragTopLeft(d), d.s, false);
+    this.drag = null;
+    this.down = null;
+  }
+
+  private startDrag(i: number, at: Point, p: Point): void {
+    const h = this.home(i, this.bk.spots[i]!);
+    this.hintShown = null;
+    this.drag = { i, gx: (at.x - h.x) / h.s, gy: (at.y - h.y) / h.s, p, s: h.s, vx: 0 };
+  }
+
+  private dragTopLeft(d: Drag): Point {
+    return { x: Math.round(d.p.x - d.gx * d.s), y: Math.round(d.p.y - d.gy * d.s - LIFT * clamp01((d.s - this.lay.mini + 1) / 3)) };
+  }
+
+  /** Tray spot the dragged piece would snap to, or null if it isn't over a place where it fits. */
+  private snapSpot(d: Drag): Spot | null {
+    const L = this.lay;
+    const b = this.bk.batch;
+    const rot = this.bk.spots[d.i]![0];
+    const tl = this.dragTopLeft(d);
+    // Measured at the tray's cell size, wherever the shown size has got to.
+    const fx = (d.p.x - d.gx * L.cell - L.trayX) / L.cell;
+    const fy = (tl.y + d.gy * d.s - d.gy * L.cell - L.trayY) / L.cell;
+    const [cw, ch] = extent(this.cellsOf(d.i, rot));
+    if (fx < -cw + 0.5 || fy < -ch + 0.5 || fx > b.cols - 0.5 || fy > b.rows - 0.5) return null;
+    const bx = Math.round(fx);
+    const by = Math.round(fy);
+    const tries: [number, number, number][] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) tries.push([bx + dx, by + dy, (bx + dx - fx) ** 2 + (by + dy - fy) ** 2]);
+    tries.sort((a, c) => a[2] - c[2]);
+    for (const [x, y, dist] of tries) {
+      if (dist > 1.1) break;
+      if (x < 0 || y < 0) continue;
+      const spot: Spot = [rot, x, y];
+      if (fits(b, this.bk.spots, d.i, spot)) return spot;
+    }
+    return null;
+  }
+
+  private drop(d: Drag): void {
+    const spot = this.snapSpot(d);
+    const from = this.dragTopLeft(d);
+    const before = this.bk.spots[d.i]!;
+    if (spot) {
+      const moved = place(this.bk, d.i, spot);
+      this.glideHome(d.i, from, d.s, true, 0.09);
+      if (moved) this.afterMove();
+      return;
+    }
+    if (onTray(before)) {
+      place(this.bk, d.i, [before[0], -1, -1]);
+      this.persist();
+    }
+    this.glideHome(d.i, from, d.s, false);
+  }
+
+  private tapPiece(i: number, p: Point): void {
+    this.hintShown = null;
+    const spot = this.bk.spots[i]!;
+    if (!onTray(spot)) {
+      turn(this.bk, i);
+      this.squash.set(i, 0);
+      this.persist();
+      return;
+    }
+    const c = this.trayCellAt(p)!;
+    if (turnOnTray(this.bk, i, c)) {
+      this.squash.set(i, 0);
+      const h = this.home(i, this.bk.spots[i]!);
+      this.puff(h.x + h.s, h.y + h.s, ["6", "f"], 3);
+      this.afterMove();
+    } else {
+      // A soft "no": the piece shakes its head and stays.
+      this.shakes.set(i, 0);
+    }
+  }
+
+  private afterMove(): void {
+    if (isSolved(this.bk)) this.solved();
+    this.persist();
+  }
+
+  private glideHome(i: number, from: Point, fromS: number, thump: boolean, dur = 0.16, delay = 0): void {
+    this.glides.set(i, { from, fromS, t: 0, dur, delay, thump });
+  }
+
+  private solved(): void {
+    const spots = this.bk.spots.map((s) => [...s] as Spot);
+    const batch = this.bk.batch;
+    const reward = finishBatch(this.bk)!;
+    const at = 0.45;
+    this.party = { t: 0, at, batch, spots, reward, burst: false };
+    this.reward(reward, this.game.display.w - 30, 40, at + 0.35);
+  }
+
+  private doUndo(): void {
+    if (this.busy()) return;
+    this.hintShown = null;
+    const before = this.bk.spots.map((s) => [...s] as Spot);
+    const i = undo(this.bk);
+    if (i === null) {
+      this.game.toasts.show("NOTHING TO UNDO");
+      return;
+    }
+    const was = this.home(i, before[i]!);
+    this.glideHome(i, was, was.s, onTray(this.bk.spots[i]!), 0.2);
+    this.puff(was.x + was.s, was.y + was.s / 2, ["6", "f"], 4);
+    this.persist();
+  }
+
+  private doRestart(): void {
+    if (this.busy()) return;
+    this.hintShown = null;
+    if (this.bk.moves.length === 0) return;
+    const before = this.bk.spots.map((s) => [...s] as Spot);
+    restart(this.bk);
+    let k = 0;
+    before.forEach((sp, i) => {
+      const was = this.home(i, sp);
+      const now = this.home(i, this.bk.spots[i]!);
+      if (was.x !== now.x || was.y !== now.y || was.s !== now.s) this.glideHome(i, was, was.s, false, 0.25, k++ * 0.04);
+    });
+    this.persist();
+  }
+
+  private doHint(): void {
+    if (this.busy()) return;
+    const h = hint(this.bk);
+    if (!h) return;
+    this.hintShown = { h, t: 0 };
+    if (h.kind === "lift") {
+      this.game.toasts.show(h.pieces.length === 1 ? "LIFT THIS ONE OFF" : "LIFT THESE OFF");
+      for (const i of h.pieces) this.shakes.set(i, 0);
+    }
+  }
+
+  // ---- effects ----
+
+  private puff(x: number, y: number, colors: PaletteKey[], n: number): void {
+    for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-4, 4), y: y + rand(-2, 2), vx: rand(-15, 15), vy: rand(-25, -8), drag: 0.05, life: rand(0.3, 0.5), color: pickOne(colors) });
+  }
+
+  /** Flour flies up from under a piece that lands on the tray. */
+  private flour(i: number): void {
+    const spot = this.view().spots[i];
+    if (!spot) return;
+    const h = this.home(i, spot);
+    const cells = this.cellsOf(i, spot[0]);
+    for (const [cx, cy] of cells) {
+      if (!chance(0.6)) continue;
+      const x = h.x + cx * h.s + h.s / 2;
+      const y = h.y + cy * h.s + h.s;
+      this.fx.add({ x: x + rand(-4, 4), y, vx: rand(-22, 22), vy: rand(-26, -8), drag: 0.04, life: rand(0.3, 0.55), color: pickOne(["6", "f", "s"]) });
+    }
+  }
+
+  private reward(b: Bundle, x: number, y: number, delay = 0): void {
+    this.game.grant(b);
+    entries(b).forEach(([id, n], k) => {
+      const icon = RESOURCES[id].icon;
+      const shown = Math.min(n, 6);
+      const per = n / shown;
+      for (let m = 0; m < shown; m++) {
+        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
+        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
+        this.flyers.push({
+          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
+          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
+          land: () => {
+            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
+            this.bumps.set(id, 0.2);
+          },
+        });
+      }
+      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 26 + k * 9, t: -delay, color: "f" });
+    });
+  }
+
+  private celebrate(p: Celebration): void {
+    const L = this.lay;
+    const b = p.batch;
+    const w = this.game.display.w;
+    // Steam rises off the whole tray, and a shine sweeps across it.
+    for (let k = 0; k < 18; k++) {
+      this.fx.add({
+        x: L.trayX + rand(0, b.cols * L.cell), y: L.trayY + rand(0, b.rows * L.cell), vx: rand(-4, 4), vy: rand(-22, -10),
+        drag: 0.5, life: rand(0.8, 1.4), color: "6", fade: "7", size: 2,
+      });
+    }
+    for (let k = 0; k < 24; k++) {
+      this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+    }
+    this.shine = 0;
+    this.shake = 0.06;
+  }
+
+  // ---- frame ----
+
+  update(dt: number): void {
+    this.time += dt;
+    this.enterT += dt;
+    this.cardT += dt;
+    this.shake = Math.max(0, this.shake - dt);
+    if (this.shine >= 0) this.shine = this.shine > 1 ? -1 : this.shine + dt / 0.6;
+    if (this.hintShown) this.hintShown.t += dt;
+    for (const m of [this.squash, this.shakes]) for (const [k, v] of m) m.set(k, v + dt);
+    for (const [k, v] of this.squash) if (v > 0.35) this.squash.delete(k);
+    for (const [k, v] of this.shakes) if (v > 0.35) this.shakes.delete(k);
+    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
+    for (const [i, gl] of this.glides) {
+      if (gl.delay > 0) gl.delay -= dt;
+      else gl.t += dt / gl.dur;
+      if (gl.t >= 1) {
+        this.glides.delete(i);
+        if (gl.thump) {
+          this.squash.set(i, 0);
+          this.flour(i);
+        } else this.squash.set(i, 0.12);
+      }
+    }
+    const d = this.drag;
+    if (d) {
+      const want = this.snapSpot(d) || this.overTray(d) ? this.lay.cell : Math.round(lerp(this.lay.mini, this.lay.cell, 0.75));
+      d.s = d.s < want ? Math.min(want, d.s + dt * 60) : Math.max(want, d.s - dt * 60);
+      d.vx *= 0.8;
+    }
+
+    const p = this.party;
+    if (p) {
+      const before = p.t;
+      p.t += dt;
+      if (!p.burst && p.t >= p.at) {
+        p.burst = true;
+        this.celebrate(p);
+      }
+      if (before < p.at + THANKS + SLIDE_OUT && p.t >= p.at + THANKS + SLIDE_OUT) {
+        // The next batch is set out.
+        this.glides.clear();
+        this.enterT = 0;
+        this.cardT = 0;
+        this.layout();
+      }
+      if (p.t >= p.at + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
+    }
+
+    for (const f of this.floaters) f.t += dt;
+    this.floaters = this.floaters.filter((f) => f.t < 1.2);
+    const landed: Flyer[] = [];
+    for (const f of this.flyers) {
+      if (f.delay > 0) f.delay -= dt;
+      else f.t += dt / f.dur;
+      if (f.t >= 1) landed.push(f);
+    }
+    this.flyers = this.flyers.filter((f) => f.t < 1);
+    for (const f of landed) f.land?.();
+    this.fx.update(dt, this.time);
+  }
+
+  /** The dragged piece is roughly over the tray (so it shows at tray size). */
+  private overTray(d: Drag): boolean {
+    const L = this.lay;
+    const b = this.bk.batch;
+    return d.p.x > L.trayX - 6 && d.p.x < L.trayX + b.cols * L.cell + 6 && d.p.y > L.trayY - 6 && d.p.y < L.trayY + b.rows * L.cell + 12;
+  }
+
+  // ---- drawing ----
+
+  draw(g: Gfx): void {
+    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
+    if (sh) {
+      g.ctx.save();
+      g.ctx.translate(sh, 0);
+    }
+    this.drawBackdrop(g);
+    this.drawTable(g);
+    this.drawBatch(g);
+    this.fx.draw(g);
+    for (const f of this.flyers) this.drawFlyer(g, f);
+    if (sh) g.ctx.restore();
+    this.drawTopBar(g);
+    this.drawCard(g);
+    this.drawInfo(g);
+    for (const f of this.floaters) {
+      if (f.t < 0) continue;
+      const k = easeOutQuad(clamp01(f.t / 1.2));
+      const y = Math.round(f.y - k * 14);
+      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
+      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
+      g.text(f.text, f.x, y, f.color, { shadow: "0" });
+    }
+    this.ui.draw(g);
+    this.drawDragged(g);
+  }
+
+  private drawFlyer(g: Gfx, f: Flyer): void {
+    if (f.delay > 0) return;
+    const t = clamp01(f.t);
+    const x = lerp(f.from.x, f.to.x, easeInOut(t));
+    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
+    g.sprite(f.sprite, x, y, { center: true });
+  }
+
+  /** Tiled back wall with a shelf of bread where tall screens leave room. */
+  private drawBackdrop(g: Gfx): void {
+    g.clear("e");
+    const tableY = this.lay.tableY;
+    // Glazed tiles: cream with sand grout, every other row offset.
+    for (let y = 18; y < tableY; y += 8) {
+      g.rect(0, y + 7, g.w, 1, "d");
+      const off = ((y - 18) / 8) % 2 ? 6 : 0;
+      for (let x = off - 12; x < g.w; x += 12) {
+        g.rect(x + 11, y, 1, 7, "d");
+        g.rect(x, y, 11, 1, "f");
+      }
+    }
+    // A rail of utensils under the card, if there is room.
+    const railY = 21 + this.cardH() + 6;
+    if (tableY - railY > 26) {
+      g.rect(6, railY, g.w - 12, 2, "0");
+      g.rect(7, railY, g.w - 14, 1, "u");
+      const items: [string, number][] = [["bk_whisk", 18], ["bk_mitt", 44], ["bk_whisk", g.w - 52], ["bk_mitt", g.w - 26]];
+      for (const [name, x] of items) {
+        const sp = getSprite(name);
+        g.rect(x + Math.floor(sp.w / 2), railY + 2, 1, 2, "a");
+        g.sprite(name, x, railY + 4);
+      }
+      if (tableY - railY > 34) {
+        // A loaf or two cooling on a little shelf in the middle.
+        const sx = Math.round(g.w / 2 - 22);
+        const sy = railY + 18;
+        g.sprite(pastrySprite([[0, 0], [1, 0]], 2, 8), sx + 4, sy - 8);
+        g.sprite(pastrySprite([[0, 0], [1, 0]], 0, 8), sx + 24, sy - 8);
+        g.rect(sx, sy, 44, 3, "0");
+        g.rect(sx + 1, sy, 42, 1, "d");
+        g.rect(sx + 1, sy + 1, 42, 1, "c");
+      }
+    }
+  }
+
+  private drawTable(g: Gfx): void {
+    const L = this.lay;
+    const y0 = L.tableY;
+    // Planks running across, with flour dusted about.
+    g.rect(0, y0 - 1, g.w, 1, "0");
+    g.rect(0, y0, g.w, g.h - y0, "d");
+    g.rect(0, y0, g.w, 1, "e");
+    for (let y = y0 + 14; y < g.h; y += 14) {
+      g.rect(0, y, g.w, 1, "c");
+      g.rect(0, y + 1, g.w, 1, "e");
+      for (let x = ((y / 14) % 3) * 37 + 20; x < g.w; x += 111) g.rect(x, y - 13, 1, 13, "c");
+    }
+    for (const m of this.motes) {
+      const x = Math.round(m.x);
+      const y = Math.round(y0 + 4 + ((m.y + m.ph * 13) % Math.max(8, g.h - y0 - 30)));
+      g.pixel(x, y, "f");
+      if (m.ph > 5) g.pixel(x + 1, y + 1, "e");
+    }
+    // The tea towel the pastries wait on.
+    const tx = 4;
+    const tw = g.w - 8;
+    const ty = L.towelY;
+    const th = L.towelH;
+    g.rectA(tx + 2, ty + 2, tw, th, "0", 0.2);
+    g.rect(tx, ty, tw, th, "0");
+    g.rect(tx + 1, ty + 1, tw - 2, th - 2, "s");
+    g.rect(tx + 1, ty + 1, tw - 2, 1, "6");
+    for (const sy of [ty + 3, ty + th - 6]) {
+      g.rect(tx + 1, sy, tw - 2, 1, "4");
+      g.rect(tx + 1, sy + 2, tw - 2, 1, "4");
+    }
+    g.rect(tx + 1, ty + th - 2, tw - 2, 1, "r");
+    // Kitchen things on the table where tall screens leave room below the towel.
+    const free = g.h - 38 - (ty + th);
+    if (free >= 22) {
+      const py = ty + th + Math.floor(free / 2) + 6;
+      g.ellipse(22, py, 10, 2, "0", 0.2);
+      g.sprite("bk_sack", 17, py - 12);
+      g.ellipse(g.w / 2 + 6, py, 9, 1.5, "0", 0.2);
+      g.sprite("bk_pin", g.w / 2, py - 5);
+      g.ellipse(g.w - 24, py, 5, 1.5, "0", 0.2);
+      g.sprite("bk_jar", g.w - 28, py - 8);
+    }
+  }
+
+  private drawBatch(g: Gfx): void {
+    const { batch: b, spots } = this.view();
+    const p = this.party;
+    // Slide the finished tray out (to the right) and the next one in (from the left).
+    let off = 0;
+    const leaving = !!p && p.t >= p.at + THANKS && p.t < p.at + THANKS + SLIDE_OUT;
+    if (leaving) off = Math.round(easeInQuad(clamp01((p.t - p.at - THANKS) / SLIDE_OUT)) * 200);
+    else if (this.enterT < SLIDE_IN) off = -Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 200);
+    this.drawTray(g, b, off);
+    const d = this.drag;
+    // The hint, then the spot the dragged piece would drop into.
+    const hs = this.hintShown;
+    if (hs && hs.h.kind === "place" && !p) {
+      const h = this.home(hs.h.piece, hs.h.spot);
+      const name = pastrySprite(this.cellsOf(hs.h.piece, hs.h.spot[0]), b.pieces[hs.h.piece]!.kind, h.s);
+      // The pastry's ghost where it belongs, glowing softly.
+      g.sprite(name, h.x, h.y, { alpha: 0.45 });
+      g.sprite(name, h.x, h.y, { variant: "white", alpha: 0.2 + Math.sin(this.time * 6) * 0.12 });
+    }
+    if (d) {
+      const spot = this.snapSpot(d);
+      if (spot) {
+        const h = this.home(d.i, spot);
+        const name = pastrySprite(this.cellsOf(d.i, spot[0]), b.pieces[d.i]!.kind, h.s);
+        g.sprite(name, h.x, h.y, { variant: "shadow", alpha: 0.3 });
+      }
+    }
+    spots.forEach((sp, i) => {
+      if (d && d.i === i) return;
+      if (this.glides.has(i)) return;
+      const h = this.home(i, sp);
+      let x = h.x + (onTray(sp) ? off : 0);
+      let y = h.y;
+      let pop = 1;
+      if (!onTray(sp)) {
+        // Pieces of a new batch pop onto the towel one by one.
+        const k = (this.enterT - 0.25 - i * 0.05) / 0.25;
+        if (k < 0) return;
+        if (k < 1) pop = easeOutBack(k);
+        if (leaving) return;
+      }
+      // The hinted pastry bobs on the towel under a little arrow.
+      if (hs && hs.h.kind === "place" && hs.h.piece === i && !onTray(sp) && !p) {
+        const bob = Math.round(Math.sin(this.time * 6) * 1.5);
+        y += bob - 1;
+        const r = this.lay.boxes[i]!;
+        this.drawArrow(g, r.x + Math.floor(r.size / 2), Math.max(this.lay.towelY + 1, h.y - 7) - bob);
+      }
+      const shake = this.shakes.get(i);
+      if (shake !== undefined) x += Math.round(Math.sin(shake * 40) * 1.5 * (1 - shake / 0.35));
+      this.drawPiece(g, i, sp[0], x, y, h.s, onTray(sp) ? 1 : 2, pop);
+    });
+    for (const [i, gl] of this.glides) {
+      const to = this.home(i, spots[i]!);
+      const k = gl.delay > 0 ? 0 : easeOutQuad(clamp01(gl.t));
+      const s = Math.round(lerp(gl.fromS, to.s, k));
+      const x = lerp(gl.from.x, to.x, k);
+      const y = lerp(gl.from.y, to.y, k) - Math.sin(k * Math.PI) * (gl.thump ? 0 : 6);
+      this.drawPiece(g, i, spots[i]![0], x, y, s, 3, 1);
+    }
+    // Pieces to lift off glow.
+    if (hs && hs.h.kind === "lift" && !p && Math.floor(this.time * 4) % 2 === 0) {
+      for (const i of hs.h.pieces) {
+        const sp = spots[i]!;
+        if (!onTray(sp)) continue;
+        const h = this.home(i, sp);
+        g.sprite(pastrySprite(this.cellsOf(i, sp[0]), b.pieces[i]!.kind, h.s), h.x, h.y, { variant: "white", alpha: 0.45 });
+      }
+    }
+    this.drawShine(g, b, off);
+  }
+
+  private drawArrow(g: Gfx, x: number, y: number): void {
+    g.rect(x - 4, y, 9, 1, "0");
+    g.rect(x - 3, y, 7, 1, "g");
+    g.rect(x - 3, y + 1, 7, 1, "0");
+    g.rect(x - 2, y + 1, 5, 1, "g");
+    g.rect(x - 2, y + 2, 5, 1, "0");
+    g.rect(x - 1, y + 2, 3, 1, "g");
+    g.rect(x - 1, y + 3, 3, 1, "0");
+    g.pixel(x, y + 3, "g");
+    g.pixel(x, y + 4, "0");
+    g.rect(x - 3, y - 1, 7, 1, "0");
+  }
+
+  private drawPiece(g: Gfx, i: number, rot: number, x: number, y: number, s: number, lift: number, pop: number): void {
+    const b = this.view().batch;
+    const name = pastrySprite(this.cellsOf(i, rot), b.pieces[i]!.kind, s);
+    const sp = getSprite(name);
+    const sq = this.squash.get(i);
+    let [sx, sy] = sq !== undefined ? wobble(sq / 0.35, 0.22) : [1, 1];
+    sx *= pop;
+    sy *= pop;
+    if (sx === 1 && sy === 1) {
+      g.sprite(name, x + 1, y + lift, { variant: "shadow", alpha: 0.22 });
+      g.sprite(name, x, y);
+    } else {
+      g.sprite(name, x + 1 + sp.w / 2, y + lift + sp.h / 2, { center: true, sx, sy, variant: "shadow", alpha: 0.22 });
+      g.sprite(name, x + sp.w / 2, y + sp.h / 2, { center: true, sx, sy });
+    }
+  }
+
+  private drawDragged(g: Gfx): void {
+    const d = this.drag;
+    if (!d) return;
+    const b = this.bk.batch;
+    const rot = this.bk.spots[d.i]![0];
+    const s = Math.round(d.s);
+    const tl = this.dragTopLeft(d);
+    const name = pastrySprite(this.cellsOf(d.i, rot), b.pieces[d.i]!.kind, s);
+    g.sprite(name, tl.x + 3, tl.y + 5, { variant: "shadow", alpha: 0.25 });
+    const lean = Math.max(-0.08, Math.min(0.08, d.vx * 0.02));
+    const sp = getSprite(name);
+    g.sprite(name, tl.x + sp.w / 2, tl.y + sp.h / 2, { center: true, sx: 1 + Math.abs(lean), sy: 1 - Math.abs(lean) });
+  }
+
+  /** The tin tray: a rim with handles, dimpled cells, and burnt spots that can't be used. */
+  private drawTray(g: Gfx, b: Batch, off: number): void {
+    const L = this.lay;
+    const c = L.cell;
+    const x = L.trayX - RIM + off;
+    const y = L.trayY - RIM;
+    const w = b.cols * c + RIM * 2;
+    const h = b.rows * c + RIM * 2;
+    // Shadow, handles, rim.
+    g.rectA(x + 2, y + 3, w, h, "0", 0.25);
+    for (const hx of [x - 5, x + w - 1]) {
+      const hy = y + Math.floor(h / 2) - 6;
+      g.rect(hx, hy, 6, 12, "0");
+      g.rect(hx + 1, hy + 1, 4, 10, "u");
+      g.rect(hx + 2, hy + 3, 2, 6, "0");
+      g.rect(hx + 1, hy + 1, 4, 1, "v");
+    }
+    g.rect(x, y, w, h, "0");
+    g.rect(x + 1, y + 1, w - 2, h - 2, "u");
+    g.rect(x + 1, y + 1, w - 2, 1, "v");
+    g.rect(x + 1, y + 1, 1, h - 2, "v");
+    g.rect(x + 1, y + h - 2, w - 2, 1, "t");
+    g.rect(x + w - 2, y + 1, 1, h - 2, "t");
+    // The baking surface, slightly sunk.
+    const ix = L.trayX + off;
+    const iy = L.trayY;
+    g.rect(ix - 1, iy - 1, b.cols * c + 2, b.rows * c + 2, "9");
+    g.rect(ix, iy, b.cols * c, b.rows * c, "t");
+    const blocked = new Set(b.blocked);
+    for (let cy = 0; cy < b.rows; cy++) {
+      for (let cx = 0; cx < b.cols; cx++) {
+        const px = ix + cx * c;
+        const py = iy + cy * c;
+        if (blocked.has(cy * b.cols + cx)) {
+          this.drawBurnt(g, px, py, c, cx * 7 + cy * 3);
+          continue;
+        }
+        // Each cell a shallow dimple: shaded top-left inside, lit bottom-right.
+        g.rect(px + 1, py + 1, c - 2, 1, "9");
+        g.rect(px + 1, py + 1, 1, c - 2, "9");
+        g.rect(px + 2, py + c - 2, c - 3, 1, "u");
+        g.rect(px + c - 2, py + 2, 1, c - 3, "u");
+      }
+    }
+  }
+
+  /** A blackened spot where something burnt on long ago; nothing sits there. */
+  private drawBurnt(g: Gfx, x: number, y: number, c: number, seed: number): void {
+    g.rect(x + 1, y + 1, c - 2, c - 2, "9");
+    g.rect(x + 2, y + 2, c - 4, c - 4, "a");
+    g.rect(x + 3, y + 3, c - 6, c - 6, "0");
+    g.pixel(x + 1, y + 1, "u");
+    g.pixel(x + c - 2, y + c - 2, "u");
+    // Crumbs of char.
+    g.pixel(x + 3 + (seed % 3), y + c - 4, "b");
+    g.pixel(x + c - 4, y + 3 + (seed % 2), "1");
+    g.pixel(x + 4, y + 4, "2");
+  }
+
+  /** After a tray is filled, a gleam sweeps across it. */
+  private drawShine(g: Gfx, b: Batch, off: number): void {
+    if (this.shine < 0) return;
+    const L = this.lay;
+    const w = b.cols * L.cell;
+    const h = b.rows * L.cell;
+    const k = this.shine;
+    const x0 = L.trayX + off - h + Math.round(k * (w + h * 2));
+    for (let j = 0; j < h; j++) {
+      const sx = x0 + (h - j);
+      for (let dx = 0; dx < 3; dx++) {
+        const px = sx + dx;
+        if (px >= L.trayX + off && px < L.trayX + off + w) g.rectA(px, L.trayY + j, 1, 1, "6", dx === 1 ? 0.5 : 0.25);
+      }
+    }
+  }
+
+  private drawTopBar(g: Gfx): void {
+    g.rect(0, 0, g.w, 17, "1");
+    g.rect(0, 17, g.w, 1, "0");
+    g.rect(0, 16, g.w, 1, "2");
+    g.text("BAKERY", 84, 6, "g", { align: "center", shadow: "0" });
+    let x = g.w - 3;
+    for (const id of [...TOP_RESOURCES].reverse()) {
+      const s = String(this.shownAmount(id));
+      const bump = this.bumps.has(id) ? -1 : 0;
+      g.text(s, x, 6 + bump, bump ? "g" : "6", { align: "right" });
+      x -= s.length * 4 + 8;
+      g.sprite(RESOURCES[id].icon, x, 5 + bump);
+      x -= 4;
+    }
+  }
+
+  private drawCard(g: Gfx): void {
+    const p = this.party;
+    const x = 4;
+    const w = g.w - 8;
+    const h = this.cardH();
+    let y = 21;
+    let batch = this.bk.batch;
+    let thanks = false;
+    if (p && p.t < p.at + THANKS + SLIDE_OUT) {
+      batch = p.batch;
+      if (p.t >= p.at) {
+        thanks = true;
+        const k = p.t - p.at;
+        y -= k < 0.3 ? Math.round(Math.sin((k / 0.3) * Math.PI) * 3) : 0;
+        if (k > THANKS) y -= Math.round(easeInQuad(clamp01((k - THANKS) / SLIDE_OUT)) * 70);
+      }
+    } else if (this.cardT < 0.5) {
+      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
+    }
+    g.rectA(x + 2, y + h + 1, w - 4, 2, "0", 0.35);
+    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+    if (thanks) {
+      g.text(`${batch.patron}:`, x + 8, y + 7, "n");
+      g.text("SMELLS WONDERFUL!", x + 8, y + 16, "n");
+      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 8)), { center: true });
+      return;
+    }
+    // The patron's order on the left, the payment on the right.
+    g.sprite("bk_sign", x + 3, y + Math.floor((h - 16) / 2));
+    const tx = x + 22;
+    g.text(batch.patron, tx, y + 5, "a");
+    const lines = wrapText(`a tray for ${batch.order}`, w - 22 - 38);
+    lines.slice(0, 3).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
+    const items = entries(batch.reward);
+    items.forEach(([id, n], k) => {
+      const ry = y + (items.length === 1 ? Math.floor(h / 2) - 3 : Math.floor(h / 2) - 9 + k * 12);
+      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
+      g.text(String(n), x + w - 18, ry + 1, "a");
+    });
+  }
+
+  private drawInfo(g: Gfx): void {
+    const y = g.h - 31;
+    const left = this.bk.spots.filter((s) => !onTray(s)).length;
+    let text: string;
+    const p = this.party;
+    if (p && p.t >= p.at && p.t < p.at + THANKS + SLIDE_OUT) text = "FRESH FROM THE OVEN!";
+    else if (p) text = "";
+    else if (this.drag) text = "DROP IT ON THE TRAY";
+    else if (this.hintShown?.h.kind === "place") {
+      const hp = this.hintShown.h;
+      text = this.bk.spots[hp.piece]![0] === hp.spot[0] ? "IT GOES WHERE IT GLOWS" : "TAP TO TURN IT, THEN PLACE IT";
+    }
+    else if (this.bk.moves.length === 0 && this.bk.baked < 2) text = "DRAG PASTRIES ONTO THE TRAY";
+    else if (this.bk.baked < 2 && left > 0 && this.bk.moves.length < 6) text = "TAP A PASTRY TO TURN IT";
+    else text = `BATCH ${this.bk.baked + 1}   LEFT ${left}`;
+    g.text(text, g.w / 2, y, "a", { align: "center", shadow: "e" });
+  }
+}

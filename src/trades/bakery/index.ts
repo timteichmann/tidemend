@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { TradeDef } from "../types";
+import { BakeryScene } from "./scene";
+import "./sprites";
 
-/** Coming soon: no scene yet. */
 export const bakery: TradeDef = {
   id: "bakery",
   name: "Bakery",
   kind: "Packing",
   produces: ["goods"],
-  icon: "res_goods",
+  icon: "bk_sign",
+  createScene: (game) => new BakeryScene(game),
 };
