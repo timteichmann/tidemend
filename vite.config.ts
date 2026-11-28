@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
+
+const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
 export default defineConfig({
   // Relative base so the build works under any GitHub Pages sub-path.
   base: "./",
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     target: "es2022",
     assetsInlineLimit: 0,
