@@ -51,8 +51,8 @@ export const MOTIFS: readonly Motif[] = [
     "..i..",
     ".iij.",
     "iiijj",
-    ".e.d.",
-    ".e.d.",
+    ".ddc.",
+    ".d.c.",
   ] },
 
   // ---- 6x6 ----
@@ -65,12 +65,12 @@ export const MOTIFS: readonly Motif[] = [
     "..5...",
   ] },
   { id: "key", name: "a brass key", rows: [
-    ".ff...",
-    "f.gg..",
-    "fggg..",
+    ".gg...",
+    "g.g...",
     ".gh...",
-    "..hh.h",
-    "...hhh",
+    "..g...",
+    "..ghh.",
+    "..gh..",
   ] },
   { id: "bell", name: "a ship's bell", rows: [
     "..aa..",
@@ -134,14 +134,14 @@ export const MOTIFS: readonly Motif[] = [
     ".iiiij.",
     "..j.j..",
   ] },
-  { id: "moon", name: "a crescent moon", rows: [
-    "..gg...",
-    ".gf..6.",
-    "gf.....",
-    "gg...6.",
-    "ggg....",
-    ".ghh.6.",
-    "..hh...",
+  { id: "lantern", name: "a ship's lantern", rows: [
+    "...a...",
+    "..a.a..",
+    ".00000.",
+    ".0fgg0.",
+    ".0ggh0.",
+    ".00000.",
+    "..000..",
   ] },
 
   // ---- 8x8 ----

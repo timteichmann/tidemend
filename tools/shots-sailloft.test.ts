@@ -197,7 +197,7 @@ describe.runIf(process.env.SHOTS)("sail loft screenshots", () => {
     // All motifs, revealed, on one sheet.
     {
       const per = 6;
-      const cellPx = 4;
+      const cellPx = 6;
       const box = 10 * cellPx + 6;
       const sheet = new FakeCanvas();
       sheet.width = per * box;
@@ -208,8 +208,17 @@ describe.runIf(process.env.SHOTS)("sail loft screenshots", () => {
         const x0 = (k % per) * box + 3;
         const y0 = Math.floor(k / per) * box + 3;
         sg.rect(x0, y0, 10 * cellPx, 10 * cellPx, "f");
+        const on = (r: number, c: number) => m.rows[r]?.[c] !== undefined && m.rows[r]![c] !== ".";
         m.rows.forEach((row, r) => [...row].forEach((ch, c) => {
-          if (ch !== ".") sg.rect(x0 + c * cellPx, y0 + r * cellPx, cellPx, cellPx, ch as never);
+          if (ch === ".") return;
+          const x = x0 + c * cellPx;
+          const y = y0 + r * cellPx;
+          sg.rect(x, y, cellPx, cellPx, ch as never);
+          // The same ink outline as the reveal draws.
+          if (!on(r - 1, c)) sg.rect(x, y, cellPx, 1, "0");
+          if (!on(r + 1, c)) sg.rect(x, y + cellPx - 1, cellPx, 1, "0");
+          if (!on(r, c - 1)) sg.rect(x, y, 1, cellPx, "0");
+          if (!on(r, c + 1)) sg.rect(x + cellPx - 1, y, 1, cellPx, "0");
         }));
       });
       save("sailloft_motifs", sheet, 3);
