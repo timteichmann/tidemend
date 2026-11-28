@@ -1,0 +1,645 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * All sound is synthesised at runtime with Web Audio: no audio files.
+ *
+ *  - Music: generative themes per scene (composer.ts) on soft voices with a
+ *    small generated reverb, crossfaded when the scene changes.
+ *  - Ambience: quiet noise beds (waves, hearth, wind) under the music.
+ *  - Sound effects: short, soft and tuned to the current scene's key, with a
+ *    little random variation so repeats don't grate.
+ *
+ * Browsers only allow audio after a user gesture, so the context is created
+ * on the first tap. Everything is a no-op until then (and in tests).
+ */
+import { Composer, getTheme, pentatonic, type Ambience, type NoteEvent, type Theme, type Voice } from "./composer";
+
+export type SfxName =
+  | "tap" | "pick" | "drop" | "slide" | "invalid" | "undo"
+  | "match" | "merge" | "tick" | "card" | "pour" | "ping"
+  | "reward" | "win" | "restore";
+
+export interface AudioSettings {
+  music: boolean;
+  sounds: boolean;
+}
+
+const STORAGE_KEY = "tidemend.audio";
+const LOOKAHEAD = 0.6;
+const CROSSFADE = 1.6;
+
+const MUSIC_LEVEL = 0.55;
+const AMBIENCE_LEVEL = 0.32;
+const SFX_LEVEL = 0.7;
+
+function mtof(m: number): number {
+  return 440 * Math.pow(2, (m - 69) / 12);
+}
+
+/** One playing theme: its composer, gain (for crossfades) and ambience nodes. */
+interface Track {
+  theme: Theme;
+  composer: Composer;
+  gain: GainNode;
+  nextBar: number;
+  ambience: { gain: GainNode; sources: AudioScheduledSourceNode[] } | null;
+}
+
+export class AudioEngine {
+  private ctx: AudioContext | null = null;
+  private musicBus!: GainNode;
+  private ambienceBus!: GainNode;
+  private sfxBus!: GainNode;
+  private reverb!: GainNode;
+  private noiseBuf!: AudioBuffer;
+  private brownBuf!: AudioBuffer;
+  private track: Track | null = null;
+  private themeId = "town";
+  private lastSfx = new Map<string, number>();
+  settings: AudioSettings = { music: true, sounds: true };
+
+  /** Load settings and wait for the first gesture to start audio. Call once from main. */
+  attach(): void {
+    this.settings = loadSettings();
+    const unlock = () => this.unlock();
+    for (const ev of ["pointerdown", "pointerup", "keydown", "touchend"]) {
+      window.addEventListener(ev, unlock, { capture: true, passive: true });
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (!this.ctx) return;
+      if (document.visibilityState === "hidden") void this.ctx.suspend();
+      else void this.ctx.resume();
+    });
+  }
+
+  private unlock(): void {
+    if (this.ctx) {
+      if (this.ctx.state === "suspended" && document.visibilityState !== "hidden") void this.ctx.resume();
+      return;
+    }
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    let ctx: AudioContext;
+    try {
+      ctx = new Ctor({ latencyHint: "interactive" });
+    } catch {
+      return;
+    }
+    this.ctx = ctx;
+    this.build(ctx);
+    void ctx.resume();
+    this.startTrack(false);
+    setInterval(() => this.tick(), 100);
+  }
+
+  private build(ctx: AudioContext): void {
+    // Gentle limiter so stacked sounds never clip.
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 12;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.01;
+    comp.release.value = 0.3;
+    // A soft overall high cut keeps everything warm.
+    const warm = ctx.createBiquadFilter();
+    warm.type = "lowpass";
+    warm.frequency.value = 7000;
+    comp.connect(warm).connect(ctx.destination);
+
+    const master = ctx.createGain();
+    master.gain.value = 0.9;
+    master.connect(comp);
+
+    const conv = ctx.createConvolver();
+    conv.buffer = makeImpulse(ctx, 2.6);
+    this.reverb = ctx.createGain();
+    this.reverb.gain.value = 0.5;
+    this.reverb.connect(conv).connect(master);
+
+    this.musicBus = ctx.createGain();
+    this.ambienceBus = ctx.createGain();
+    this.sfxBus = ctx.createGain();
+    this.musicBus.gain.value = this.settings.music ? MUSIC_LEVEL : 0;
+    this.ambienceBus.gain.value = this.settings.music ? AMBIENCE_LEVEL : 0;
+    this.sfxBus.gain.value = this.settings.sounds ? SFX_LEVEL : 0;
+    for (const bus of [this.musicBus, this.ambienceBus, this.sfxBus]) bus.connect(master);
+    const send = (from: GainNode, amount: number) => {
+      const g = ctx.createGain();
+      g.gain.value = amount;
+      from.connect(g).connect(this.reverb);
+    };
+    send(this.musicBus, 0.55);
+    send(this.sfxBus, 0.25);
+
+    this.noiseBuf = makeNoise(ctx, 4, false);
+    this.brownBuf = makeNoise(ctx, 6, true);
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  setMusic(on: boolean): void {
+    this.settings.music = on;
+    saveSettings(this.settings);
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.musicBus.gain.setTargetAtTime(on ? MUSIC_LEVEL : 0, t, 0.3);
+    this.ambienceBus.gain.setTargetAtTime(on ? AMBIENCE_LEVEL : 0, t, 0.3);
+  }
+
+  setSounds(on: boolean): void {
+    this.settings.sounds = on;
+    saveSettings(this.settings);
+    if (this.ctx) this.sfxBus.gain.setTargetAtTime(on ? SFX_LEVEL : 0, this.ctx.currentTime, 0.05);
+  }
+
+  // ------------------------------------------------------------------- music
+
+  /** Switch the background theme (by scene id); crossfades if audio is running. */
+  setTheme(id: string): void {
+    if (getTheme(id).id === getTheme(this.themeId).id) return;
+    this.themeId = id;
+    if (this.ctx) this.startTrack(true);
+  }
+
+  private startTrack(fade: boolean): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const old = this.track;
+    if (old) {
+      old.gain.gain.cancelScheduledValues(t);
+      old.gain.gain.setValueAtTime(old.gain.gain.value, t);
+      old.gain.gain.linearRampToValueAtTime(0, t + CROSSFADE);
+      const amb = old.ambience;
+      if (amb) {
+        amb.gain.gain.cancelScheduledValues(t);
+        amb.gain.gain.setValueAtTime(amb.gain.gain.value, t);
+        amb.gain.gain.linearRampToValueAtTime(0, t + CROSSFADE);
+        for (const s of amb.sources) s.stop(t + CROSSFADE + 0.1);
+      }
+      setTimeout(() => {
+        old.gain.disconnect();
+        amb?.gain.disconnect();
+      }, (CROSSFADE + LOOKAHEAD + 4) * 1000);
+    }
+    const theme = getTheme(this.themeId);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(fade ? 0 : 1, t);
+    if (fade) gain.gain.linearRampToValueAtTime(1, t + CROSSFADE);
+    gain.connect(this.musicBus);
+    const seed = (Math.random() * 0xffffffff) | 0;
+    this.track = {
+      theme,
+      composer: new Composer(theme, seed),
+      gain,
+      nextBar: t + (fade ? 0.4 : 0.1),
+      ambience: this.startAmbience(theme.ambience, theme.ambienceLevel, fade),
+    };
+  }
+
+  private tick(): void {
+    const ctx = this.ctx;
+    const tr = this.track;
+    if (!ctx || !tr || ctx.state !== "running") return;
+    const now = ctx.currentTime;
+    // After a suspend the clock may have jumped: don't try to catch up.
+    if (tr.nextBar < now) tr.nextBar = now + 0.1;
+    while (tr.nextBar < now + LOOKAHEAD) {
+      const spb = 60 / tr.theme.bpm;
+      for (const n of tr.composer.nextBar()) this.note(n, tr.nextBar + n.beat * spb, spb, tr.gain);
+      tr.nextBar += tr.composer.barSeconds;
+    }
+  }
+
+  private note(n: NoteEvent, at: number, spb: number, dest: AudioNode): void {
+    playVoice(this.ctx!, n.voice, Math.max(at, this.ctx!.currentTime), mtof(n.midi), n.dur * spb, n.vel, dest);
+  }
+
+  // ---------------------------------------------------------------- ambience
+
+  private startAmbience(kind: Ambience, level: number, fade: boolean): Track["ambience"] {
+    if (kind === "none" || level <= 0) return null;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(level, t + (fade ? CROSSFADE * 1.5 : 2));
+    out.connect(this.ambienceBus);
+    const sources: AudioScheduledSourceNode[] = [];
+    const loop = (buf: AudioBuffer) => {
+      const s = ctx.createBufferSource();
+      s.buffer = buf;
+      s.loop = true;
+      s.loopStart = 0;
+      s.loopEnd = buf.duration;
+      s.start(t, Math.random() * buf.duration);
+      sources.push(s);
+      return s;
+    };
+    const lfo = (hz: number, depth: number, target: AudioParam) => {
+      const o = ctx.createOscillator();
+      o.frequency.value = hz;
+      const g = ctx.createGain();
+      g.gain.value = depth;
+      o.connect(g).connect(target);
+      o.start(t);
+      sources.push(o);
+    };
+    const filter = (type: BiquadFilterType, freq: number, q = 0.7) => {
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      return f;
+    };
+
+    if (kind === "waves") {
+      // Slow swells of low rumble, plus a little hiss of foam on top.
+      const body = ctx.createGain();
+      body.gain.value = 0.5;
+      loop(this.brownBuf).connect(filter("lowpass", 420)).connect(body).connect(out);
+      lfo(0.09, 0.35, body.gain);
+      const foam = ctx.createGain();
+      foam.gain.value = 0.05;
+      loop(this.noiseBuf).connect(filter("bandpass", 1800, 0.5)).connect(foam).connect(out);
+      lfo(0.09, 0.04, foam.gain);
+    } else if (kind === "wind") {
+      const f = filter("bandpass", 450, 0.8);
+      const g = ctx.createGain();
+      g.gain.value = 0.35;
+      loop(this.brownBuf).connect(f).connect(g).connect(out);
+      lfo(0.05, 160, f.frequency);
+      lfo(0.07, 0.2, g.gain);
+    } else if (kind === "hearth") {
+      const rumble = ctx.createGain();
+      rumble.gain.value = 0.3;
+      loop(this.brownBuf).connect(filter("lowpass", 260)).connect(rumble).connect(out);
+      const crackle = ctx.createGain();
+      crackle.gain.value = 0.45;
+      loop(makeCrackle(ctx, 9)).connect(filter("bandpass", 2400, 0.6)).connect(crackle).connect(out);
+    }
+    return { gain: out, sources };
+  }
+
+  // ------------------------------------------------------------ sound effects
+
+  /**
+   * Play a sound effect. `level` raises the pitch along the scene's
+   * pentatonic scale, e.g. for combos or bigger merges.
+   */
+  sfx(name: SfxName, level = 0): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.settings.sounds || ctx.state !== "running") return;
+    const now = ctx.currentTime;
+    // The same sound twice in a few milliseconds just sounds louder and harsher.
+    const last = this.lastSfx.get(name) ?? -1;
+    if (now - last < 0.04) return;
+    this.lastSfx.set(name, now);
+
+    const theme = getTheme(this.themeId);
+    const penta = pentatonic(theme.mode).map((d) => theme.mode[d]!);
+    /** MIDI note `i` steps up the pentatonic ladder from the tonic in octave `oct`. */
+    const ladder = (i: number, oct = 5) => {
+      const o = Math.floor(i / 5);
+      return 12 * (oct + 1 + o) + theme.tonic + penta[i - o * 5]!;
+    };
+    const f = (m: number) => mtof(m);
+    const vary = () => 1 + (Math.random() - 0.5) * 0.03;
+    const t = now + 0.005;
+    const out = this.sfxBus;
+    const s = new Synth(ctx, out);
+
+    switch (name) {
+      case "tap":
+        s.tone(t, 820 * vary(), { to: 560, glide: 0.03, decay: 0.07, gain: 0.16 });
+        break;
+      case "pick":
+        s.tone(t, f(ladder(2)) * vary(), { to: f(ladder(4)), glide: 0.07, decay: 0.12, gain: 0.12, fm: 2, index: 0.4 });
+        break;
+      case "drop":
+        s.tone(t, f(ladder(0, 4)) * vary(), { to: f(ladder(0, 3)), glide: 0.06, decay: 0.12, gain: 0.2 });
+        s.noise(t, this.noiseBuf, { type: "lowpass", freq: 900, decay: 0.04, gain: 0.08 });
+        break;
+      case "slide":
+        s.noise(t, this.noiseBuf, { type: "bandpass", freq: 700, to: 1300, decay: 0.14, gain: 0.12, q: 1.2, attack: 0.03 });
+        break;
+      case "invalid":
+        // Two muffled low knocks: "nope", without a buzzer.
+        for (const dt of [0, 0.11]) s.tone(t + dt, f(ladder(0, 3)) * 0.75, { to: f(ladder(0, 3)) * 0.6, glide: 0.05, decay: 0.1, gain: 0.2 });
+        break;
+      case "undo":
+        s.tone(t, f(ladder(4)), { to: f(ladder(1)), glide: 0.12, decay: 0.16, gain: 0.1, type: "triangle" });
+        break;
+      case "match":
+        s.bell(t, f(ladder(level + 3)), 0.11);
+        s.bell(t + 0.07, f(ladder(level + 5)), 0.09);
+        break;
+      case "merge":
+        s.tone(t, f(ladder(level + 2, 4)), { to: f(ladder(level + 5, 4)), glide: 0.09, decay: 0.28, gain: 0.16, fm: 1, index: 1.2 });
+        s.bell(t + 0.08, f(ladder(level + 7)), 0.06);
+        break;
+      case "tick":
+        s.tone(t, f(ladder(level + 5)) * vary(), { decay: 0.06, gain: 0.08, type: "triangle" });
+        break;
+      case "card":
+        s.noise(t, this.noiseBuf, { type: "highpass", freq: 2500, decay: 0.05, gain: 0.1, attack: 0.008 });
+        s.tone(t + 0.02, 1400 * vary(), { decay: 0.02, gain: 0.04 });
+        break;
+      case "pour": {
+        // A few little glugs.
+        let dt = 0;
+        for (let i = 0; i < 5; i++) {
+          const base = 260 + Math.random() * 200 + i * 40;
+          s.tone(t + dt, base, { to: base * 1.8, glide: 0.04, decay: 0.05, gain: 0.07 });
+          dt += 0.05 + Math.random() * 0.06;
+        }
+        break;
+      }
+      case "ping":
+        s.bell(t, f(ladder(level + 5)), 0.1, 1.6);
+        break;
+      case "reward":
+        [0, 2, 4, 5].forEach((i, k) => s.bell(t + k * 0.09, f(ladder(i + 5)), 0.09));
+        break;
+      case "win":
+        [0, 1, 2, 3, 4, 5, 7].forEach((i, k) => s.bell(t + k * 0.08, f(ladder(i + 5)), 0.085, 1.4));
+        for (const i of [0, 2, 3]) playVoice(ctx, "harp", t + 0.6, f(ladder(i, 4)), 1.5, 0.5, out);
+        break;
+      case "restore":
+        for (const i of [0, 2, 3, 5]) playVoice(ctx, "pad", t, f(ladder(i, 4)), 2.2, 0.55, out);
+        playVoice(ctx, "bass", t, f(ladder(0, 2)), 2, 0.5, out);
+        [0, 2, 4, 5, 7, 9].forEach((i, k) => s.bell(t + 0.25 + k * 0.1, f(ladder(i + 5)), 0.08, 1.8));
+        break;
+    }
+  }
+}
+
+// ------------------------------------------------------------------ synthesis
+
+interface ToneOpts {
+  to?: number;
+  glide?: number;
+  attack?: number;
+  decay: number;
+  gain: number;
+  type?: OscillatorType;
+  /** FM modulator ratio and index (as a multiple of the frequency). */
+  fm?: number;
+  index?: number;
+}
+
+interface NoiseOpts {
+  type: BiquadFilterType;
+  freq: number;
+  to?: number;
+  q?: number;
+  attack?: number;
+  decay: number;
+  gain: number;
+}
+
+/** Tiny helpers for one-shot sound effects. */
+class Synth {
+  constructor(private ctx: AudioContext, private out: AudioNode) {}
+
+  tone(t: number, freq: number, o: ToneOpts): void {
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    osc.type = o.type ?? "sine";
+    osc.frequency.setValueAtTime(freq, t);
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + (o.glide ?? o.decay));
+    const amp = ctx.createGain();
+    const atk = o.attack ?? 0.004;
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.linearRampToValueAtTime(o.gain, t + atk);
+    amp.gain.setTargetAtTime(0, t + atk, o.decay / 3);
+    const end = t + atk + o.decay * 2.5;
+    if (o.fm) {
+      const mod = ctx.createOscillator();
+      mod.frequency.setValueAtTime(freq * o.fm, t);
+      if (o.to) mod.frequency.exponentialRampToValueAtTime(o.to * o.fm, t + (o.glide ?? o.decay));
+      const depth = ctx.createGain();
+      depth.gain.setValueAtTime(freq * (o.index ?? 1), t);
+      depth.gain.setTargetAtTime(0, t, o.decay / 2);
+      mod.connect(depth).connect(osc.frequency);
+      mod.start(t);
+      mod.stop(end);
+    }
+    osc.connect(amp).connect(this.out);
+    osc.start(t);
+    osc.stop(end);
+  }
+
+  /** A soft music-box bell. */
+  bell(t: number, freq: number, gain: number, decay = 0.9): void {
+    this.tone(t, freq, { decay, gain, fm: 3.5, index: 0.5, attack: 0.003 });
+    this.tone(t, freq * 2, { decay: decay * 0.4, gain: gain * 0.2 });
+  }
+
+  noise(t: number, buf: AudioBuffer, o: NoiseOpts): void {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = o.type;
+    f.frequency.setValueAtTime(o.freq, t);
+    if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + o.decay);
+    f.Q.value = o.q ?? 0.7;
+    const amp = ctx.createGain();
+    const atk = o.attack ?? 0.003;
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.linearRampToValueAtTime(o.gain, t + atk);
+    amp.gain.setTargetAtTime(0, t + atk, o.decay / 3);
+    src.connect(f).connect(amp).connect(this.out);
+    src.start(t, Math.random() * (buf.duration - 1));
+    src.stop(t + atk + o.decay * 2.5);
+  }
+}
+
+/** Instrument voices for the music. All soft attacks or gentle plucks, filtered warm. */
+function playVoice(ctx: AudioContext, voice: Voice, t: number, freq: number, dur: number, vel: number, out: AudioNode): void {
+  const amp = ctx.createGain();
+  amp.connect(out);
+  const oscs: OscillatorNode[] = [];
+  const osc = (type: OscillatorType, f: number, dest: AudioNode, detune = 0) => {
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.value = f;
+    o.detune.value = detune;
+    o.connect(dest);
+    oscs.push(o);
+    return o;
+  };
+  const lowpass = (f: number) => {
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = f;
+    lp.Q.value = 0.5;
+    lp.connect(amp);
+    return lp;
+  };
+  /** Plucked envelope: quick attack, exponential fade. */
+  const pluck = (peak: number, decay: number) => {
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.linearRampToValueAtTime(peak * vel, t + 0.006);
+    amp.gain.setTargetAtTime(0, t + 0.006, decay / 4);
+    return t + decay * 1.3;
+  };
+  const fm = (carrier: OscillatorNode, ratio: number, index: number, fall: number) => {
+    const depth = ctx.createGain();
+    depth.connect(carrier.frequency);
+    osc("sine", freq * ratio, depth);
+    depth.gain.setValueAtTime(freq * index * (0.5 + vel), t);
+    depth.gain.setTargetAtTime(freq * index * 0.1, t, fall);
+  };
+
+  let end: number;
+  switch (voice) {
+    case "keys": {
+      // Electric-piano-ish FM: a mellow tine that fades out.
+      const c = osc("sine", freq, lowpass(2600));
+      fm(c, 1, 1.1, 0.25);
+      end = pluck(0.2, Math.min(3.2, dur + 1.4));
+      break;
+    }
+    case "bell": {
+      const c = osc("sine", freq, lowpass(4000));
+      fm(c, 3.5, 0.45, 0.12);
+      end = pluck(0.11, 2.6);
+      break;
+    }
+    case "marimba": {
+      const lp = lowpass(3000);
+      osc("sine", freq, lp);
+      const hi = ctx.createGain();
+      hi.gain.setValueAtTime(0.25, t);
+      hi.gain.setTargetAtTime(0, t, 0.02);
+      hi.connect(lp);
+      osc("sine", freq * 4, hi);
+      end = pluck(0.26, 0.9);
+      break;
+    }
+    case "pluck": {
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.Q.value = 0.8;
+      lp.frequency.setValueAtTime(Math.min(5000, freq * 6), t);
+      lp.frequency.setTargetAtTime(freq * 1.5, t, 0.12);
+      lp.connect(amp);
+      osc("triangle", freq, lp);
+      osc("triangle", freq, lp, 7);
+      end = pluck(0.16, 1.2);
+      break;
+    }
+    case "harp": {
+      const lp = lowpass(2200);
+      osc("triangle", freq, lp);
+      osc("sine", freq * 2, lp);
+      end = pluck(0.13, 2);
+      break;
+    }
+    case "pad": {
+      const lp = lowpass(900);
+      osc("sawtooth", freq, lp, -7);
+      osc("sawtooth", freq, lp, 7);
+      osc("sine", freq / 2, lp);
+      const atk = Math.min(1.2, dur * 0.4);
+      amp.gain.setValueAtTime(0, t);
+      amp.gain.linearRampToValueAtTime(0.045 * vel, t + atk);
+      amp.gain.setValueAtTime(0.045 * vel, t + dur);
+      amp.gain.setTargetAtTime(0, t + dur, 0.6);
+      end = t + dur + 3;
+      break;
+    }
+    case "bass": {
+      osc("triangle", freq, lowpass(380));
+      amp.gain.setValueAtTime(0, t);
+      amp.gain.linearRampToValueAtTime(0.32 * vel, t + 0.02);
+      amp.gain.setTargetAtTime(0.18 * vel, t + 0.02, 0.4);
+      amp.gain.setTargetAtTime(0, t + dur, 0.15);
+      end = t + dur + 0.8;
+      break;
+    }
+  }
+  for (const o of oscs) {
+    o.start(t);
+    o.stop(end);
+  }
+  oscs[0]!.onended = () => amp.disconnect();
+}
+
+// --------------------------------------------------------------- noise buffers
+
+function makeNoise(ctx: AudioContext, seconds: number, brown: boolean): AudioBuffer {
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    if (brown) {
+      last = (last + 0.02 * w) / 1.02;
+      d[i] = last * 3.5;
+    } else d[i] = w * 0.5;
+  }
+  // Crossfade the ends so the loop point doesn't click.
+  const fade = Math.floor(ctx.sampleRate * 0.05);
+  for (let i = 0; i < fade; i++) {
+    const k = i / fade;
+    d[len - fade + i] = d[len - fade + i]! * (1 - k) + d[i]! * k;
+  }
+  return buf;
+}
+
+function makeCrackle(ctx: AudioContext, seconds: number): AudioBuffer {
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let i = 0;
+  while (i < len) {
+    i += Math.floor(ctx.sampleRate * (0.05 + Math.random() * 0.5));
+    const n = Math.floor(ctx.sampleRate * (0.001 + Math.random() * 0.004));
+    const amp = 0.2 + Math.random() * 0.8;
+    for (let k = 0; k < n && i + k < len; k++) d[i + k] = (Math.random() * 2 - 1) * amp * (1 - k / n);
+  }
+  return buf;
+}
+
+/** A soft stereo room: decaying noise, darker towards the tail. */
+function makeImpulse(ctx: AudioContext, seconds: number): AudioBuffer {
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const k = i / len;
+      const coef = 0.5 + 0.45 * k;
+      lp = lp * coef + (Math.random() * 2 - 1) * (1 - coef);
+      d[i] = lp * Math.pow(1 - k, 2.2) * 1.4;
+    }
+  }
+  return buf;
+}
+
+// ------------------------------------------------------------------- settings
+
+function loadSettings(): AudioSettings {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<AudioSettings>;
+    return { music: raw.music !== false, sounds: raw.sounds !== false };
+  } catch {
+    return { music: true, sounds: true };
+  }
+}
+
+function saveSettings(s: AudioSettings): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+  } catch {
+    // Private mode or storage full: settings just won't stick.
+  }
+}
+
+/** The one audio engine. Safe to call anywhere; silent until unlocked. */
+export const audio = new AudioEngine();

@@ -1,0 +1,136 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Runs the audio engine against a fake Web Audio context that checks the
+ * rules real browsers throw on (non-finite values, exponential ramps to
+ * zero, stopping before starting), so mistakes show up without a browser.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AudioEngine, type SfxName } from "./audio";
+import { THEMES } from "./composer";
+
+const finite = (v: number, what: string) => {
+  if (!Number.isFinite(v)) throw new Error(`${what} got ${v}`);
+};
+
+class FakeParam {
+  value = 0;
+  setValueAtTime(v: number, t: number) { finite(v, "setValueAtTime"); finite(t, "time"); return this; }
+  linearRampToValueAtTime(v: number, t: number) { finite(v, "linearRamp"); finite(t, "time"); return this; }
+  exponentialRampToValueAtTime(v: number, t: number) {
+    finite(t, "time");
+    if (!(v > 0)) throw new Error(`exponentialRamp to ${v}`);
+    return this;
+  }
+  setTargetAtTime(v: number, t: number, c: number) { finite(v, "setTarget"); finite(t, "time"); if (!(c > 0)) throw new Error(`time constant ${c}`); return this; }
+  cancelScheduledValues() { return this; }
+}
+
+let nodes = 0;
+class FakeNode {
+  [k: string]: unknown;
+  started: number | null = null;
+  onended: (() => void) | null = null;
+  constructor() {
+    nodes++;
+    for (const p of ["gain", "frequency", "detune", "Q", "threshold", "knee", "ratio", "attack", "release"]) this[p] = new FakeParam();
+  }
+  connect<T>(n: T): T { return n; }
+  disconnect() {}
+  start(t = 0, offset = 0) {
+    finite(t, "start"); finite(offset, "offset");
+    if (this.started !== null) throw new Error("started twice");
+    this.started = t;
+  }
+  stop(t = 0) {
+    finite(t, "stop");
+    if (this.started === null) throw new Error("stop before start");
+  }
+}
+
+class FakeBuffer {
+  private data: Float32Array[];
+  constructor(ch: number, readonly length: number, readonly sampleRate: number) {
+    this.data = Array.from({ length: ch }, () => new Float32Array(length));
+  }
+  get duration() { return this.length / this.sampleRate; }
+  getChannelData(i: number) { return this.data[i]!; }
+}
+
+class FakeContext {
+  currentTime = 0;
+  state = "running";
+  sampleRate = 8000;
+  destination = new FakeNode();
+  resume() { return Promise.resolve(); }
+  suspend() { return Promise.resolve(); }
+  createBuffer(ch: number, len: number, sr: number) { return new FakeBuffer(ch, len, sr); }
+  createGain() { return new FakeNode(); }
+  createOscillator() { return new FakeNode(); }
+  createBiquadFilter() { return new FakeNode(); }
+  createBufferSource() { return new FakeNode(); }
+  createConvolver() { return new FakeNode(); }
+  createDynamicsCompressor() { return new FakeNode(); }
+}
+
+describe("audio engine", () => {
+  let listeners: Record<string, () => void>;
+  let ctx: FakeContext;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    listeners = {};
+    ctx = new FakeContext();
+    const target = { addEventListener: (ev: string, fn: () => void) => (listeners[ev] = fn) };
+    vi.stubGlobal("window", {
+      ...target,
+      AudioContext: function () { return ctx; },
+      localStorage: { getItem: () => null, setItem: () => {} },
+    });
+    vi.stubGlobal("document", { ...target, visibilityState: "visible" });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("is silent and harmless before the first gesture", () => {
+    const n = nodes;
+    const a = new AudioEngine();
+    a.attach();
+    a.sfx("win");
+    a.setTheme("tavern");
+    expect(nodes).toBe(n);
+  });
+
+  it("plays every theme, crossfades and plays every sound without errors", () => {
+    const a = new AudioEngine();
+    a.attach();
+    listeners.pointerdown!();
+    const run = (seconds: number) => {
+      for (let i = 0; i < seconds * 10; i++) {
+        ctx.currentTime += 0.1;
+        vi.advanceTimersByTime(100);
+      }
+    };
+    run(5);
+    const before = nodes;
+    run(5);
+    expect(nodes).toBeGreaterThan(before); // music is being scheduled
+    const sounds: SfxName[] = ["tap", "pick", "drop", "slide", "invalid", "undo", "match", "merge", "tick", "card", "pour", "ping", "reward", "win", "restore"];
+    for (const id of Object.keys(THEMES)) {
+      a.setTheme(id);
+      run(20);
+      for (const s of sounds) for (const lvl of [0, 3, 9]) {
+        ctx.currentTime += 0.05;
+        a.sfx(s, lvl);
+      }
+    }
+    a.setMusic(false);
+    a.setSounds(false);
+    const n = nodes;
+    a.sfx("win");
+    expect(nodes).toBe(n);
+  });
+});
