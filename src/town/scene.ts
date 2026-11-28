@@ -15,6 +15,7 @@ import { newGameState } from "../core/state";
 import type { Point } from "../engine/display";
 import { wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
+import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from "../engine/fullscreen";
 import { DERELICT, type PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
 import { Button, ButtonGroup } from "../engine/ui";
@@ -49,7 +50,7 @@ export class TownScene implements Scene {
   private oy = 0;
   private sparks: Spark[] = [];
   private downOn: string | null = null;
-  private unsubscribe: (() => void) | null = null;
+  private unsubscribe: (() => void)[] = [];
 
   constructor(private game: Game) {
     registerTownArt();
@@ -58,11 +59,16 @@ export class TownScene implements Scene {
   enter(): void {
     if (!this.game.state.seenIntro) this.modal = { kind: "intro" };
     this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    this.unsubscribe = [
+      this.game.display.onResize(() => this.layout()),
+      // Refresh the menu label when fullscreen is left with the back gesture or Esc.
+      onFullscreenChange(() => this.layout()),
+    ];
   }
 
   exit(): void {
-    this.unsubscribe?.();
+    for (const off of this.unsubscribe) off();
+    this.unsubscribe = [];
   }
 
   // ---- state helpers ----
@@ -107,11 +113,14 @@ export class TownScene implements Scene {
       this.layoutBuilding(getBuilding(m.id));
     } else if (m.kind === "menu") {
       const x = w / 2 - 45;
-      let y = h / 2 - 44;
+      let y = this.menuRect().y + 14;
       const add = (label: string, fn: () => void, style: "plain" | "primary" | "danger" = "plain") => {
         this.ui.add(new Button(x, y, 90, 13, label, fn, { style }));
         y += 17;
       };
+      if (canFullscreen()) {
+        add(isFullscreen() ? "EXIT FULLSCREEN" : "FULLSCREEN", () => void toggleFullscreen().then(() => this.layout()));
+      }
       add("EXPORT SAVE", () => this.exportSave());
       add("IMPORT SAVE", () => void this.importSave());
       add("ABOUT", () => this.setModal({ kind: "about" }));
@@ -126,6 +135,12 @@ export class TownScene implements Scene {
       this.ui.add(new Button(r.x + 10, by, 66, 13, "SOURCE CODE", () => void window.open(SOURCE_URL, "_blank", "noopener")));
       this.ui.add(new Button(r.x + r.w - 60, by, 50, 13, "BACK", () => this.setModal({ kind: "menu" }), { style: "primary" }));
     }
+  }
+
+  private menuRect() {
+    const items = canFullscreen() ? 6 : 5;
+    const h = items * 17 + 19;
+    return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
   }
 
   private aboutLines(): string[] {
@@ -365,8 +380,9 @@ export class TownScene implements Scene {
       g.text("A LETTER FOR YOU", g.w / 2, py + 6, "b", { align: "center" });
       lines.forEach((l, i) => g.text(l, 24, py + 17 + i * 7, "a"));
     } else if (m.kind === "menu") {
-      g.panel(g.w / 2 - 55, g.h / 2 - 58, 110, 104, "f", "a");
-      g.text("MENU", g.w / 2, g.h / 2 - 53, "b", { align: "center" });
+      const r = this.menuRect();
+      g.panel(r.x, r.y, r.w, r.h, "f", "a");
+      g.text("MENU", g.w / 2, r.y + 5, "b", { align: "center" });
     } else if (m.kind === "confirmReset") {
       g.panel(14, g.h / 2 - 30, 152, 60, "f", "a");
       wrapText("START OVER? THIS ERASES YOUR WHOLE TOWN. EXPORT A SAVE FIRST IF YOU MAY WANT IT BACK.", 136).forEach((l, i) =>
