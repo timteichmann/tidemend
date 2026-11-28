@@ -59,6 +59,8 @@ interface Flyer {
   dur: number;
   arc: number;
   delay: number;
+  /** The tray entry this tile is flying into, if any. */
+  entry?: TrayEntry;
   land?: () => void;
 }
 
@@ -323,7 +325,7 @@ export class MarketScene implements Scene {
     }
     this.puff(from.x + FW / 2, from.y + FH, ["f", "e"], 3);
     this.flyers.push({
-      kind, from: { x: from.x, y: from.y - 3 }, to: { x: e.x, y: this.slotY() }, t: 0, dur: 0.26, arc: 14, delay: 0,
+      kind, from: { x: from.x, y: from.y - 3 }, to: { x: e.x, y: this.slotY() }, t: 0, dur: 0.26, arc: 14, delay: 0, entry: e,
       land: () => {
         e.arriving = false;
         e.squash = 0;
@@ -361,10 +363,13 @@ export class MarketScene implements Scene {
     const e = this.tray[k];
     const to = this.tilePos(this.ms.tiles[i]!);
     if (k >= 0) this.tray.splice(k, 1);
+    // Still on its way to the tray: turn it around from where it is now.
+    const going = e ? this.flyers.find((f) => f.entry === e) : undefined;
+    if (going) this.flyers = this.flyers.filter((f) => f !== going);
     this.lostT = 0;
     this.inFlight.set(i, (this.inFlight.get(i) ?? 0) + 1);
     this.flyers.push({
-      kind: this.ms.tiles[i]!.kind, from: { x: e?.x ?? this.slotX(0), y: this.slotY() }, to, t: 0, dur: 0.3, arc: 16, delay: 0,
+      kind: this.ms.tiles[i]!.kind, from: going ? this.flyerPos(going) : { x: e?.x ?? this.slotX(0), y: this.slotY() }, to, t: 0, dur: 0.3, arc: 16, delay: 0,
       land: () => {
         const n = (this.inFlight.get(i) ?? 1) - 1;
         if (n <= 0) this.inFlight.delete(i);
@@ -730,11 +735,15 @@ export class MarketScene implements Scene {
     }
   }
 
+  private flyerPos(f: Flyer): Point {
+    const t = clamp01(f.t);
+    return { x: lerp(f.from.x, f.to.x, easeInOut(t)), y: lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc };
+  }
+
   private drawFlyer(g: Gfx, f: Flyer): void {
     if (f.delay > 0) return;
     const t = clamp01(f.t);
-    const x = lerp(f.from.x, f.to.x, easeInOut(t));
-    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
+    const { x, y } = this.flyerPos(f);
     if (f.kind !== undefined) {
       const lift = Math.sin(t * Math.PI);
       g.rectA(x + 4, lerp(f.from.y, f.to.y, t) + FH + 2, FW - 4, 2, "0", 0.15 + lift * 0.05);
