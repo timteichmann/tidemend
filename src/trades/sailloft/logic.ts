@@ -101,7 +101,7 @@ export function cluesOf(rows: readonly string[]): Clues {
   };
 }
 
-const sameRuns = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+export const sameRuns = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** The player's stitched squares in row `r` match its clue. */
 export function rowDone(s: SailloftState, r: number): boolean {
