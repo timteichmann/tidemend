@@ -1,0 +1,294 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+import { describe, expect, it } from "vitest";
+import { getSprite } from "../../engine/sprites";
+import {
+  GH, GOODS, GW, MAX_TILES, MIN_TILES, TRAY_SLOTS, freeTiles, goodsFor, heapCount, insertIndex, isFree, makeLayout,
+  newMarket, overlaps, parseMarket, restart, shuffle, startRound, take, undo, type MarketState, type Tile,
+} from "./logic";
+import { goodSprite } from "./sprites";
+
+const clone = (s: MarketState): MarketState => JSON.parse(JSON.stringify(s));
+
+/** A hand-made round: tiles given as [x, y, z, kind]. */
+function handmade(tiles: [number, number, number, number][]): MarketState {
+  const s = newMarket(1);
+  s.tiles = tiles.map(([x, y, z, kind]): Tile => ({ x, y, z, kind, at: "heap" }));
+  s.startKinds = s.tiles.map((t) => t.kind);
+  s.tray = [];
+  s.undo = [];
+  s.lost = false;
+  return s;
+}
+
+/** Plays `order`, expecting every tap to work; returns the result of the last tap. */
+function play(s: MarketState, order: number[]) {
+  let last = null;
+  for (const i of order) {
+    last = take(s, i);
+    expect(last, `tile ${i}`).not.toBeNull();
+    expect(last!.lost).toBe(false);
+  }
+  return last;
+}
+
+/** Depth-first solver over (heap, tray); true if the heap can be cleared. */
+function solvable(start: MarketState, budget = 200_000): boolean | "unknown" {
+  const seen = new Set<string>();
+  let steps = 0;
+  const go = (s: MarketState): boolean | "unknown" => {
+    if (++steps > budget) return "unknown";
+    if (s.tiles.every((t) => t.at === "gone")) return true;
+    const key = s.tiles.map((t) => (t.at === "heap" ? "h" : t.at === "tray" ? "t" : "g")).join("");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const counts = new Map<number, number>();
+    for (const id of s.tray) counts.set(s.tiles[id]!.kind, (counts.get(s.tiles[id]!.kind) ?? 0) + 1);
+    // Try tiles that complete or extend a tray group first.
+    const free = freeTiles(s).sort((a, b) => (counts.get(s.tiles[b]!.kind) ?? 0) - (counts.get(s.tiles[a]!.kind) ?? 0));
+    for (const i of free) {
+      const n = clone(s);
+      const r = take(n, i)!;
+      if (r.won) return true;
+      if (r.lost) continue;
+      const res = go(n);
+      if (res !== false) return res;
+    }
+    return false;
+  };
+  return go(clone(start));
+}
+
+describe("market", () => {
+  it("finds free and blocked tiles across layers", () => {
+    const s = handmade([[0, 0, 0, 0], [2, 0, 0, 0], [1, 0, 1, 0], [6, 6, 0, 1], [6, 6, 1, 1], [10, 0, 0, 1]]);
+    expect(isFree(s, 0)).toBe(false);
+    expect(isFree(s, 1)).toBe(false);
+    expect(isFree(s, 2)).toBe(true);
+    expect(isFree(s, 3)).toBe(false);
+    expect(isFree(s, 4)).toBe(true);
+    expect(isFree(s, 5)).toBe(true);
+    expect(freeTiles(s)).toEqual([2, 4, 5]);
+    take(s, 2);
+    expect(isFree(s, 0)).toBe(true);
+    expect(isFree(s, 1)).toBe(true);
+    expect(isFree(s, 2)).toBe(false); // in the tray now
+    expect(overlaps({ x: 0, y: 0, z: 0 }, { x: 2, y: 1, z: 1 })).toBe(false);
+  });
+
+  it("inserts tiles next to their twins, else at the end", () => {
+    const s = handmade([[0, 0, 0, 0], [2, 0, 0, 1], [4, 0, 0, 2], [6, 0, 0, 1], [8, 0, 0, 0], [10, 0, 0, 0]]);
+    take(s, 0);
+    take(s, 1);
+    take(s, 2);
+    expect(s.tray).toEqual([0, 1, 2]);
+    expect(insertIndex(s, 1)).toBe(2);
+    const r = take(s, 3)!;
+    expect(r.slot).toBe(2);
+    expect(s.tray).toEqual([0, 1, 3, 2]);
+    expect(take(s, 4)!.slot).toBe(1);
+    expect(s.tray).toEqual([0, 4, 1, 3, 2]);
+  });
+
+  it("clears triples, wins the round and pays the reward", () => {
+    const s = handmade([[0, 0, 0, 3], [2, 0, 0, 3], [4, 0, 0, 3], [0, 4, 0, 5], [2, 4, 0, 5], [4, 4, 0, 5]]);
+    const reward = { ...s.reward };
+    const stocked = s.stocked;
+    const round = s.roundId;
+    take(s, 0);
+    take(s, 3);
+    take(s, 1);
+    const r = take(s, 2)!;
+    expect(r.cleared).toEqual([0, 1, 2]);
+    expect(s.tray).toEqual([3]);
+    expect(s.tiles[0]!.at).toBe("gone");
+    take(s, 4);
+    const w = take(s, 5)!;
+    expect(w.cleared).toEqual([3, 4, 5]);
+    expect(w.won).toEqual(reward);
+    expect(s.stocked).toBe(stocked + 1);
+    expect(s.roundId).toBe(round + 1);
+    expect(heapCount(s)).toBe(s.tiles.length);
+  });
+
+  it("loses when the tray fills without a triple, then tries again or undoes", () => {
+    const tiles: [number, number, number, number][] = [];
+    for (let k = 0; k < 9; k++) tiles.push([(k % 5) * 2, Math.floor(k / 5) * 2, 0, k % 7]);
+    const s = handmade(tiles);
+    for (let k = 0; k < 6; k++) expect(take(s, k)!.lost).toBe(false);
+    const r = take(s, 6)!;
+    expect(r.lost).toBe(true);
+    expect(s.lost).toBe(true);
+    expect(s.tray).toHaveLength(TRAY_SLOTS);
+    expect(take(s, 7)).toBeNull();
+    expect(shuffle(s)).toBeNull();
+    expect(undo(s)).toBe(6);
+    expect(s.lost).toBe(false);
+    take(s, 6);
+    restart(s);
+    expect(s.tray).toEqual([]);
+    expect(s.lost).toBe(false);
+    expect(s.tiles.map((t) => t.kind)).toEqual(s.startKinds);
+    expect(heapCount(s)).toBe(9);
+  });
+
+  it("undoes placed tiles back to the heap, but not across a clear", () => {
+    const s = handmade([[0, 0, 0, 1], [2, 0, 0, 1], [4, 0, 0, 1], [6, 0, 0, 2], [1, 0, 1, 2], [8, 0, 0, 2]]);
+    expect(undo(s)).toBeNull();
+    take(s, 4);
+    expect(isFree(s, 0)).toBe(true);
+    expect(undo(s)).toBe(4);
+    expect(s.tiles[4]!.at).toBe("heap");
+    expect(isFree(s, 0)).toBe(false);
+    take(s, 4);
+    take(s, 0);
+    take(s, 1);
+    take(s, 2); // clears the 1s
+    expect(undo(s)).toBeNull();
+    take(s, 3);
+    expect(undo(s)).toBe(3);
+    expect(s.tray).toEqual([4]);
+  });
+
+  it("deals heaps with tile counts in whole triples that grow slowly", () => {
+    const sizes: number[] = [];
+    const s = newMarket(5);
+    for (let r = 0; r < 40; r++) {
+      expect(s.tiles.length % 3).toBe(0);
+      expect(s.tiles.length).toBeGreaterThanOrEqual(MIN_TILES);
+      expect(s.tiles.length).toBeLessThanOrEqual(MAX_TILES);
+      const counts = new Map<number, number>();
+      for (const t of s.tiles) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
+      for (const c of counts.values()) expect(c % 3).toBe(0);
+      sizes.push(s.tiles.length);
+      s.stocked++;
+      startRound(s);
+    }
+    expect(sizes[0]).toBeLessThanOrEqual(27);
+    expect(sizes[39]).toBe(MAX_TILES);
+    for (let k = 1; k < sizes.length; k++) expect(sizes[k]! - sizes[k - 1]!).toBeLessThanOrEqual(6);
+  });
+
+  it("layouts fit the grid, never overlap within a layer and rest on the layer below", () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const rng = { rngState: seed };
+      const n = MIN_TILES + 3 * (seed % 13);
+      const spots = makeLayout(rng, n);
+      expect(spots).toHaveLength(n);
+      for (const p of spots) {
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x).toBeLessThanOrEqual(GW - 2);
+        expect(p.y).toBeGreaterThanOrEqual(0);
+        expect(p.y).toBeLessThanOrEqual(GH - 2);
+        for (const q of spots) if (p !== q && p.z === q.z) expect(overlaps(p, q)).toBe(false);
+        if (p.z > 0) expect(spots.some((q) => q.z === p.z - 1 && overlaps(p, q))).toBe(true);
+      }
+      expect(Math.max(...spots.map((p) => p.z))).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("every dealt heap is solvable: its dealing order replays to a win", () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const s = newMarket(seed);
+      s.stocked = seed % 30;
+      const order = startRound(s);
+      const reward = s.reward;
+      let peak = 0;
+      for (const i of order.slice(0, -1)) {
+        expect(take(s, i)?.lost).toBe(false);
+        peak = Math.max(peak, s.tray.length);
+      }
+      expect(peak).toBeLessThanOrEqual(5);
+      expect(take(s, order[order.length - 1]!)!.won).toEqual(reward);
+    }
+  });
+
+  it("a solver agrees that dealt heaps are solvable", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = newMarket(seed * 7919);
+      expect(solvable(s)).not.toBe(false);
+    }
+  });
+
+  it("shuffle keeps the round solvable with the tray contents", () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = newMarket(seed);
+      const order = startRound(s);
+      // Play a few tiles of the deal, then a random free tile, then shuffle.
+      play(s, order.slice(0, seed % 7));
+      const f = freeTiles(s);
+      const extra = f[seed % f.length]!;
+      if (!take(s, extra)?.lost) {
+        const before = s.tiles.filter((t) => t.at === "heap").map((t) => t.kind).sort();
+        const sol = shuffle(s);
+        if (sol === null) continue;
+        expect(s.tiles.filter((t) => t.at === "heap").map((t) => t.kind).sort()).toEqual(before);
+        expect(play(s, sol)!.won).not.toBeNull();
+      }
+    }
+  });
+
+  it("refuses to shuffle when no deal can fit the tray", () => {
+    const tiles: [number, number, number, number][] = [];
+    for (let k = 0; k < 18; k++) tiles.push([(k % 6) * 2, Math.floor(k / 6) * 2, 0, k % 6]);
+    const s = handmade(tiles);
+    for (let k = 0; k < 6; k++) take(s, k);
+    expect(s.tray).toHaveLength(6);
+    expect(shuffle(s)).toBeNull();
+    undo(s);
+    expect(shuffle(s)).not.toBeNull();
+  });
+
+  it("pays more goods for bigger heaps and sometimes a trickle of other resources", () => {
+    expect(goodsFor(MIN_TILES)).toBe(3);
+    expect(goodsFor(MAX_TILES)).toBe(8);
+    let trickle = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = newMarket(seed).reward;
+      expect(r.goods).toBeGreaterThanOrEqual(3);
+      if (Object.keys(r).length > 1) trickle++;
+    }
+    expect(trickle).toBeGreaterThan(40);
+    expect(trickle).toBeLessThan(110);
+  });
+
+  it("round-trips through JSON and repairs damaged saves", () => {
+    const s = newMarket(11);
+    take(s, freeTiles(s)[0]!);
+    expect(parseMarket(clone(s))).toEqual(s);
+    expect(parseMarket(null)).toBeNull();
+    expect(parseMarket({ tiles: [] })).toBeNull();
+
+    const bad = clone(s) as unknown as Record<string, unknown>;
+    (bad.tiles as Tile[])[0]!.kind = 99;
+    bad.stocked = 7;
+    const fixed = parseMarket(bad)!;
+    expect(fixed.stocked).toBe(7);
+    expect(fixed.tray).toEqual([]);
+    expect(fixed.tiles.length % 3).toBe(0);
+
+    const broken = clone(s);
+    broken.tiles.pop(); // no longer whole triples
+    broken.startKinds.pop();
+    expect(parseMarket(broken)!.tiles.every((t) => t.at === "heap")).toBe(true);
+
+    const tray = clone(s);
+    tray.tray = [tray.tray[0]!, tray.tray[0]!];
+    expect(parseMarket(tray)!.tray).toEqual([]);
+
+    const lost = clone(s);
+    lost.undo = [12345, ...lost.tray];
+    lost.reward = { goods: -4, iron: 2.5 } as never;
+    const p = parseMarket(lost)!;
+    expect(p.tiles.length).toBeGreaterThan(0);
+    expect(p.reward.goods ?? 0).toBeGreaterThan(0);
+  });
+
+  it("has a 16x16 sprite for every good", () => {
+    for (let k = 0; k < GOODS.length; k++) {
+      const d = getSprite(goodSprite(k));
+      expect(d.w).toBe(16);
+      expect(d.h).toBe(16);
+    }
+  });
+});
