@@ -12,6 +12,7 @@ import { RESOURCE_IDS, RESOURCES } from "../core/resources";
 import { ABOUT_TEXT, COPYRIGHT, SOURCE_URL } from "../core/about";
 import { exportSave, importSave } from "../core/saves";
 import { newGameState } from "../core/state";
+import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
 import { wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
@@ -118,6 +119,14 @@ export class TownScene implements Scene {
       if (canFullscreen()) {
         add(isFullscreen() ? "EXIT FULLSCREEN" : "FULLSCREEN", toggleFullscreenOnClick);
       }
+      add(audio.settings.music ? "MUSIC: ON" : "MUSIC: OFF", () => {
+        audio.setMusic(!audio.settings.music);
+        this.layout();
+      });
+      add(audio.settings.sounds ? "SOUNDS: ON" : "SOUNDS: OFF", () => {
+        audio.setSounds(!audio.settings.sounds);
+        this.layout();
+      });
       add("EXPORT SAVE", () => this.exportSave());
       add("IMPORT SAVE", () => void this.importSave());
       add("ABOUT", () => this.setModal({ kind: "about" }));
@@ -135,7 +144,7 @@ export class TownScene implements Scene {
   }
 
   private menuRect() {
-    const items = canFullscreen() ? 6 : 5;
+    const items = canFullscreen() ? 8 : 7;
     const h = items * 17 + 19;
     return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
   }
@@ -178,6 +187,7 @@ export class TownScene implements Scene {
     this.game.state.restored.push(b.id);
     this.game.save();
     this.celebrate(b.id);
+    audio.sfx("restore");
     this.game.toasts.show(`${b.name} RESTORED!`);
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
     if (trade) this.game.toasts.show(trade.createScene ? `NEW TRADE: ${trade.name}` : `${trade.name}: COMING IN AN UPDATE`);

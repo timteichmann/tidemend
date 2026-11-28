@@ -6,6 +6,7 @@ import { Game } from "./core/game";
 import { SaveManager } from "./core/saves";
 import { openBestStore } from "./core/storage";
 import { Display } from "./engine/display";
+import { audio } from "./engine/audio";
 import { Gfx } from "./engine/gfx";
 import { attachInput } from "./engine/input";
 import { SceneManager } from "./engine/scene";
@@ -28,6 +29,7 @@ async function boot(): Promise<void> {
   );
 
   attachInput(display, scenes);
+  audio.attach();
   // Save right away when the tab is hidden or closed (mobile browsers may kill it).
   const flush = () => void saves.flush();
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());

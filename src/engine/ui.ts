@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Minimal immediate-ish UI: buttons, button groups and toasts drawn with the pixel font. */
+import { audio } from "./audio";
 import type { Point } from "./display";
 import { textWidth } from "./font";
 import type { Gfx } from "./gfx";
@@ -95,6 +96,7 @@ export class ButtonGroup {
     const b = this.pressed;
     this.pressed = null;
     if (b && b.contains(p)) {
+      audio.sfx("tap");
       b.onTap();
       return true;
     }

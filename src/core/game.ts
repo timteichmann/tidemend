@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Shared context handed to every scene: state, saving, navigation and toasts. */
+import { audio } from "../engine/audio";
 import type { Display } from "../engine/display";
 import type { Scene, SceneManager } from "../engine/scene";
 import type { Toasts } from "../engine/ui";
@@ -31,12 +32,15 @@ export class Game {
   }
 
   goTown(): void {
+    audio.setTheme("town");
     this.scenes.go(this.townFactory(this));
   }
 
   openTrade(id: string): void {
     const s = this.tradeFactory(this, id);
-    if (s) this.scenes.go(s);
+    if (!s) return;
+    audio.setTheme(id);
+    this.scenes.go(s);
   }
 
   async replaceState(s: GameState): Promise<void> {

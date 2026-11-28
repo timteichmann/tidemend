@@ -124,14 +124,20 @@ describe("smoke", () => {
       // Menu opens and closes; about renders.
       tap(180 - 10, sheetY + 9); // X closes the building sheet
       tap(180 - 31 + 14, 7); // MENU
-      tap(90, h / 2 - 44 + 2 * 17 + 6); // ABOUT
+      const town = scenes.current as unknown as { ui: { buttons: { label: string; x: number; y: number }[] } };
+      const tapLabel = (label: string) => {
+        const btn = town.ui.buttons.find((b) => b.label === label);
+        expect(btn, label).toBeDefined();
+        tap(btn!.x + 4, btn!.y + 4);
+      };
+      tapLabel("MUSIC: ON");
+      tapLabel("MUSIC: OFF"); // toggles back, menu stays open
+      tapLabel("ABOUT");
       frame(2);
-      const about = scenes.current as unknown as { ui: { buttons: { label: string; x: number; y: number }[] } };
-      const labels = about.ui.buttons.map((b) => b.label);
+      const labels = town.ui.buttons.map((b) => b.label);
       expect(labels).toEqual(["SOURCE CODE", "BACK"]);
-      const back = about.ui.buttons[1]!;
-      tap(back.x + 4, back.y + 4); // BACK
-      tap(90, h / 2 - 44 + 4 * 17 + 6); // CLOSE
+      tapLabel("BACK");
+      tapLabel("CLOSE");
       frame(2);
       expect(scenes.current).toBeInstanceOf(TownScene);
     });
