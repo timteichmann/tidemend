@@ -43,6 +43,24 @@ export async function toggleFullscreen(): Promise<void> {
   }
 }
 
+/**
+ * Toggle fullscreen on the click that follows the current tap. Buttons fire on
+ * pointerup, but Firefox on Android only lets a page go fullscreen from inside
+ * certain events, and a touch pointerup is not one of them. A click
+ * always is, and every browser sends one right after the tap.
+ */
+export function toggleFullscreenOnClick(): void {
+  if (typeof window === "undefined") return;
+  const run = () => {
+    window.removeEventListener("click", run, true);
+    clearTimeout(timer);
+    void toggleFullscreen();
+  };
+  // If no click arrives (e.g. the tap was cancelled), forget about it.
+  const timer = setTimeout(() => window.removeEventListener("click", run, true), 1000);
+  window.addEventListener("click", run, true);
+}
+
 /** Call `fn` whenever fullscreen is entered or left; returns an unsubscribe function. */
 export function onFullscreenChange(fn: () => void): () => void {
   const d = doc();

@@ -15,7 +15,7 @@ import { newGameState } from "../core/state";
 import type { Point } from "../engine/display";
 import { wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
-import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from "../engine/fullscreen";
+import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClick } from "../engine/fullscreen";
 import { DERELICT, type PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
 import { Button, ButtonGroup } from "../engine/ui";
@@ -119,7 +119,7 @@ export class TownScene implements Scene {
         y += 17;
       };
       if (canFullscreen()) {
-        add(isFullscreen() ? "EXIT FULLSCREEN" : "FULLSCREEN", () => void toggleFullscreen().then(() => this.layout()));
+        add(isFullscreen() ? "EXIT FULLSCREEN" : "FULLSCREEN", toggleFullscreenOnClick);
       }
       add("EXPORT SAVE", () => this.exportSave());
       add("IMPORT SAVE", () => void this.importSave());
