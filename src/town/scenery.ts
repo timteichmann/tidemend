@@ -293,10 +293,10 @@ export class Scenery {
     const deep = shore + 70;
     g.rect(0, shore, g.w, 3, sky("4"));
     for (let x = 0; x < g.w; x += 2) g.pixel(x + 1, shore + 3, sky("4"));
-    for (let y = deep; y < g.h; y++) {
-      const step = y - deep < 3 ? 4 - (y - deep) : 1;
-      for (let x = (y % 2) * (step > 1 ? 2 : 1); x < g.w; x += step * 2) g.pixel(x, y, sky("2"));
-    }
+    // Whole rows keep this cheap: sparse dots, then alternating lines, then solid.
+    for (let x = 0; x < g.w; x += 4) g.pixel(x + ((x / 4) % 2) * 2, deep, sky("2"));
+    for (let y = deep + 2; y < deep + 12 && y < g.h; y += 2) g.rect(0, y, g.w, 1, sky("2"));
+    g.rect(0, deep + 12, g.w, g.h - deep - 12, sky("2"));
     // Foam that washes in and out.
     const wash = Math.round(Math.sin(t * 1.3) * 1.5);
     for (let x = 0; x < g.w; x++) {
