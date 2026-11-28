@@ -187,8 +187,19 @@ export function specialFor(g: Group, prefer: readonly number[] = []): { i: numbe
 
 // ---- Board setup and moves ----
 
+/** Kinds join the board in this order: two fruits and two herbs at first. */
+const KIND_ORDER: readonly Kind[] = ["apple", "mint", "pear", "chamomile", "plum", "lavender"];
+
+/**
+ * Kinds in play after `delivered` baskets: 4 at first (lots of easy matches
+ * and cascades), 5 from the third basket, all 6 from the sixth.
+ */
+export function kindsInPlay(delivered: number): readonly Kind[] {
+  return KIND_ORDER.slice(0, delivered < 2 ? 4 : delivered < 5 ? 5 : 6);
+}
+
 function randomKind(s: OrchardState): Kind {
-  return pick(s, KINDS);
+  return pick(s, kindsInPlay(s.delivered));
 }
 
 /** A fresh board with no ready-made lines and at least one move. */
@@ -200,7 +211,7 @@ export function newBoard(s: OrchardState): Tile[] {
       const banned = new Set<Kind>();
       if (x >= 2 && tiles[i - 1]!.kind === tiles[i - 2]!.kind) banned.add(tiles[i - 1]!.kind);
       if (y >= 2 && tiles[i - COLS]!.kind === tiles[i - 2 * COLS]!.kind) banned.add(tiles[i - COLS]!.kind);
-      tiles.push({ kind: pick(s, KINDS.filter((k) => !banned.has(k))) });
+      tiles.push({ kind: pick(s, kindsInPlay(s.delivered).filter((k) => !banned.has(k))) });
     }
     if (findMove(tiles)) return tiles;
   }
@@ -420,25 +431,26 @@ export function reshuffle(s: OrchardState): number[] {
 // ---- Baskets ----
 
 /**
- * Total produce a new basket asks for; grows slowly with baskets delivered.
+ * Total produce a new basket asks for: starts small and grows quickly with
+ * baskets delivered (10, 14, 18, ... up to 48 by the tenth basket).
  * A move clears about 4.3 tiles, so each kind comes in at about 0.7 per move:
  * a basket stays up for roughly 15-30 moves while the others fill alongside.
  */
 export function basketSize(delivered: number): number {
-  return 12 + Math.min(28, Math.floor(delivered * 2.5));
+  return 10 + Math.min(38, delivered * 4);
 }
 
-/** Fruit/herbs paid for a basket of `total` produce: 4 to 10. */
+/** Fruit/herbs paid for a basket of `total` produce: 3 to 12. */
 export function basketValue(total: number): number {
-  return Math.max(4, Math.min(10, Math.round(total / 4)));
+  return Math.max(3, Math.min(12, Math.round(total / 4)));
 }
 
 export function makeBasket(s: OrchardState): Basket {
   const d = s.delivered;
   const total = basketSize(d) + randInt(s, -1, 2);
   let count = 1;
-  if (d >= 1 && nextRandom(s) < 0.65) count = 2;
-  if (d >= 6 && nextRandom(s) < 0.3) count = 3;
+  if (d >= 1 && nextRandom(s) < 0.7) count = 2;
+  if (d >= 3 && nextRandom(s) < 0.4) count = 3;
   const kinds: Kind[] = [];
   while (kinds.length < count) {
     const k = randomKind(s);

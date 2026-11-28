@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, findGroups, findMove, findRuns, idx, makeBasket, newOrchard,
-  parseOrchard, reshuffle, specialFor, spriteFor, trySwap, type Kind, type OrchardState, type Tile,
+  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, findGroups, findMove, findRuns, idx, kindsInPlay, makeBasket, newBoard,
+  newOrchard, parseOrchard, reshuffle, specialFor, spriteFor, trySwap, type Kind, type OrchardState, type Tile,
 } from "./logic";
 import "./sprites";
 
@@ -131,7 +131,10 @@ describe("orchard board", () => {
     // Search seeds for a move result with a shuffle; the board must be playable afterwards.
     let found = false;
     for (let seed = 1; seed < 60 && !found; seed++) {
+      // All six kinds in play: with four, boards almost never get stuck.
       const s = newOrchard(seed);
+      s.delivered = 10;
+      s.tiles = newBoard(s);
       for (let m = 0; m < 60 && !found; m++) {
         const mv = findMove(s.tiles)!;
         const r = trySwap(s, mv[0], mv[1])!;
@@ -220,7 +223,19 @@ describe("orchard baskets", () => {
     expect(r.steps[0]!.cleared.filter((c) => c.tile.kind === "apple").map((c) => c.basket)).toEqual([0, 1, 1]);
   });
 
-  it("pays 4-10 fruit and herbs in proportion, plus an occasional trickle, growing slowly", () => {
+  it("starts with four kinds and brings in the rest over the first baskets", () => {
+    const s = newOrchard(3);
+    expect(new Set(s.tiles.map((t) => t.kind)).size).toBe(4);
+    expect(kindsInPlay(0)).toHaveLength(4);
+    expect(kindsInPlay(2)).toHaveLength(5);
+    expect(kindsInPlay(5)).toHaveLength(6);
+    for (let seed = 1; seed < 50; seed++) {
+      const e = newOrchard(seed);
+      for (const w of makeBasket(e).wants) expect(kindsInPlay(0)).toContain(w.kind);
+    }
+  });
+
+  it("pays 3-12 fruit and herbs in proportion, plus an occasional trickle, growing quickly", () => {
     let trickles = 0;
     const N = 400;
     for (let seed = 1; seed <= N; seed++) {
@@ -229,21 +244,21 @@ describe("orchard baskets", () => {
       const b = makeBasket(s);
       const total = b.wants.reduce((a, w) => a + w.n, 0);
       const main = (b.reward.fruit ?? 0) + (b.reward.herbs ?? 0);
-      expect(main).toBeGreaterThanOrEqual(4);
-      expect(main).toBeLessThanOrEqual(10);
+      expect(main).toBeGreaterThanOrEqual(3);
+      expect(main).toBeLessThanOrEqual(12);
       expect(new Set(b.wants.map((w) => w.kind)).size).toBe(b.wants.length);
       if (b.wants.every((w) => KIND_DEFS[w.kind].resource === "fruit")) expect(b.reward.herbs ?? 0).toBe(0);
       if (b.wants.every((w) => KIND_DEFS[w.kind].resource === "herbs")) expect(b.reward.fruit ?? 0).toBe(0);
       if (TRICKLE.some((id) => (b.reward[id] ?? 0) > 0)) trickles++;
-      expect(total).toBeGreaterThanOrEqual(10);
+      expect(total).toBeGreaterThanOrEqual(9);
     }
     expect(trickles / N).toBeGreaterThan(0.25);
     expect(trickles / N).toBeLessThan(0.45);
     const early = newOrchard(1);
     const late = newOrchard(1);
-    late.delivered = 20;
+    late.delivered = 10;
     const size = (s: OrchardState) => makeBasket(s).wants.reduce((a, w) => a + w.n, 0);
-    expect(size(late)).toBeGreaterThan(size(early) + 10);
+    expect(size(late)).toBeGreaterThan(size(early) + 30);
   });
 });
 
