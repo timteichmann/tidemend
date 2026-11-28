@@ -136,8 +136,9 @@ describe("apothecary brews", () => {
       if (Object.keys(r).length > 1) trickle++;
     }
     expect(s.brewed).toBe(60);
-    expect(seen.slice(0, 4).every((c) => c === MIN_COLORS)).toBe(true);
-    expect(Math.max(...seen)).toBe(MAX_COLORS);
+    expect(seen.slice(0, 2).every((c) => c === MIN_COLORS)).toBe(true);
+    expect(seen[2]).toBe(MIN_COLORS + 1);
+    expect(Math.max(...seen.slice(0, 10))).toBe(MAX_COLORS); // all seven colours by the ninth brew
     expect(seen.slice(-10).reduce((a, b) => a + b, 0) / 10).toBeGreaterThan(6);
     expect(trickle).toBeGreaterThan(10);
     expect(trickle).toBeLessThan(35);

@@ -200,11 +200,11 @@ export function runCount(bottles: readonly Bottle[]): number {
   return n;
 }
 
-/** Colours in brew number `brewed` (0-based): starts at 3 and grows slowly to 7. */
+/** Colours in brew number `brewed` (0-based): 3 for the first two, then one more every two brews, up to 7. */
 export function colorsFor(s: ApothecaryState): number {
-  const base = Math.min(MAX_COLORS, MIN_COLORS + Math.floor(s.brewed / 4));
+  const base = Math.min(MAX_COLORS, MIN_COLORS + Math.floor(s.brewed / 2));
   // Now and then an easier brew for a breather.
-  if (base > 4 && nextRandom(s) < 0.2) return base - 1;
+  if (base > 5 && nextRandom(s) < 0.15) return base - 1;
   return base;
 }
 
