@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "shots": "SHOTS=1 vitest run tools/shots.test.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
