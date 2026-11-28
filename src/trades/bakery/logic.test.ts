@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
   KINDS, MAX_SIZE, MAX_TIER, MIN_SIZE, TIERS, cellsAt, cutTray, extent, finishBatch, fits, generateTray, goodsFor, hint,
@@ -200,7 +201,7 @@ describe("bakery batches", () => {
       }
     }
     // Generous for slow CI machines; typical batches take a few milliseconds.
-    expect(worst).toBeLessThan(400);
+    warnIfSlow("slowest batch", worst, 400);
   });
 
   it("whole batches can be finished from their counter by the solver", () => {

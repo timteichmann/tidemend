@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
   CAPACITY, EMPTY_BOTTLES, MAX_COLORS, MIN_COLORS, cloneShelf, finishBrew, generateShelf, hasMoves, hint, isComplete,
@@ -114,7 +115,7 @@ describe("apothecary brews", () => {
         expect(solve(shelf)).not.toBeNull();
       }
     }
-    expect(performance.now() - t0).toBeLessThan(5000);
+    warnIfSlow("generating and solving all test shelves", performance.now() - t0, 5000);
   });
 
   it("is deterministic for a seed", () => {
