@@ -100,6 +100,25 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       strip("workshop", s, 3, 0.4);
     }
 
+    // Workshop items on board tiles, larger.
+    {
+      const { CHAINS: chains } = await import("../src/trades/workshop/logic");
+      const c = new FakeCanvas();
+      c.width = 7 * 24;
+      c.height = 3 * 24 + 24;
+      const g = new Gfx(c.getContext() as never, c.width, c.height);
+      g.clear("b");
+      chains.forEach((ch, r) => {
+        for (let l = 1; l <= 6; l++) {
+          g.rect(l * 24 - 23, r * 24 + 1, 22, 22, (l + r) % 2 ? "f" : "e");
+          g.sprite(`ws_${ch}_${l}`, l * 24 - 12, r * 24 + 12, { center: true });
+        }
+        g.rect(6 * 24 + 1, r * 24 + 1, 22, 22, "e");
+        g.sprite(`ws_gen_${ch}`, 6 * 24 + 12, r * 24 + 12, { center: true });
+      });
+      writeFileSync(new URL("items.png", OUT), toPng(c, 6));
+    }
+
     // Every sprite on one sheet, at 1x on a light and a dark background.
     {
       const sprites = allSprites().filter((d) => d.w <= 48);
