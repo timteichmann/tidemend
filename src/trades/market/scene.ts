@@ -1,0 +1,877 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Market Stall screen: a striped awning and the patron's order card on top,
+ * the heap of goods tiles in the middle, the seven-slot tray and the helper
+ * buttons below.
+ *
+ * The rules live in logic.ts and change instantly; everything here only
+ * animates the result. The tray is drawn from its own list of entries so
+ * tiles can fly in, slide aside and clear in their own time, tiles flying back
+ * to the heap stay hidden until they land, and resource counters lag behind
+ * until the reward icons arrive.
+ */
+import { entries } from "../../core/economy";
+import type { Game } from "../../core/game";
+import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import type { Point } from "../../engine/display";
+import {
+  Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble,
+} from "../../engine/fx";
+import type { Gfx } from "../../engine/gfx";
+import type { PaletteKey } from "../../engine/palette";
+import { freshSeed } from "../../engine/rng";
+import type { Scene } from "../../engine/scene";
+import { Button, ButtonGroup } from "../../engine/ui";
+import {
+  GOODS, GW, MAX_Z, TRAY_SLOTS, freeTiles, newMarket, parseMarket, restart, shuffle, take, undo, type MarketState,
+  type Tile,
+} from "./logic";
+import { GOOD_COLORS, goodSprite } from "./sprites";
+
+/** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
+const FW = 21;
+const FH = 23;
+const STEP_X = 20;
+const STEP_Y = 22;
+/** Visible tile thickness, and how far each layer sits up-left of the one below. */
+const THICK = 3;
+const LAYER = 3;
+const SLOT = 22;
+const TOP_RESOURCES: ResourceId[] = ["goods"];
+
+interface Floater {
+  text: string;
+  icon?: string;
+  x: number;
+  y: number;
+  t: number;
+  color: PaletteKey;
+}
+
+/** Something travelling along an arc: a tile (kind) or a sprite; `land` runs on arrival. */
+interface Flyer {
+  kind?: number;
+  sprite?: string;
+  from: Point;
+  to: Point;
+  t: number;
+  dur: number;
+  arc: number;
+  delay: number;
+  land?: () => void;
+}
+
+/** A tile as shown in the tray. */
+interface TrayEntry {
+  uid: number;
+  tile: number;
+  round: number;
+  kind: number;
+  x: number;
+  /** Still flying in: takes its space but isn't drawn yet. */
+  arriving: boolean;
+  squash?: number;
+  /** Clearing animation time, once the triple is complete. */
+  clear?: number;
+  clearTo?: number;
+}
+
+interface CardAnim {
+  old: { patron: string; occasion: string; reward: Bundle };
+  t: number;
+}
+
+export function loadMarket(game: Game): MarketState {
+  const s = parseMarket(game.state.trades.market) ?? newMarket(freshSeed());
+  game.state.trades.market = s;
+  return s;
+}
+
+export class MarketScene implements Scene {
+  private ms: MarketState;
+  private ui = new ButtonGroup();
+  private lostUi = new ButtonGroup();
+  private undoBtn!: Button;
+  private shuffleBtn!: Button;
+  private time = 0;
+  private hx = 0;
+  private hy = 0;
+  private areaTop = 0;
+  private areaBottom = 0;
+  private trayX = 0;
+  private trayY = 0;
+  private cardY = 33;
+
+  private downTile: number | null = null;
+
+  // ---- visual-only state ----
+  private fx = new Particles();
+  private floaters: Floater[] = [];
+  private flyers: Flyer[] = [];
+  private tray: TrayEntry[] = [];
+  private uid = 0;
+  /** Darkness shown per heap tile (0 free .. 1 blocked); eases toward the truth. */
+  private dark = new Map<number, number>();
+  /** Shine sweeping across a tile: time since start (negative = waiting) and strength. */
+  private shine = new Map<number, { t: number; a: number }>();
+  /** Drop-in time per heap tile (negative = waiting above the screen). */
+  private drops = new Map<number, number>();
+  /** Shuffle flip: time and the kind shown before the turn. */
+  private flips = new Map<number, { t: number; old: number }>();
+  private squashes = new Map<number, number>();
+  private nudges = new Map<number, number>();
+  /** Heap tiles still flying back from the tray. */
+  private inFlight = new Map<number, number>();
+  private card: CardAnim | null = null;
+  private pending = new Map<ResourceId, number>();
+  private bumps = new Map<ResourceId, number>();
+  private progress = 0;
+  private lostT = 0;
+  private glintT = 2;
+  private shake = 0;
+  private trayGlow = 0;
+  private unsubscribe: (() => void) | null = null;
+
+  constructor(private game: Game) {
+    this.ms = loadMarket(game);
+  }
+
+  enter(): void {
+    this.layout();
+    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    this.ms.tray.forEach((tile, k) => this.tray.push(this.entry(tile, this.ms.tiles[tile]!.kind, this.slotX(k), false)));
+    this.dropHeap(0.1, 0.12);
+    this.progress = this.cleared();
+  }
+
+  exit(): void {
+    this.unsubscribe?.();
+  }
+
+  private layout(): void {
+    const { w, h } = this.game.display;
+    const extra = h - 320;
+    const btnY = h - 19 - Math.floor(extra * 0.2);
+    this.trayY = btnY - 38;
+    this.trayX = Math.floor((w - (TRAY_SLOTS * SLOT - 1)) / 2);
+    this.cardY = 33 + Math.floor(extra * 0.1);
+    this.areaTop = this.cardY + 36;
+    this.areaBottom = this.trayY - 6;
+    this.fitHeap();
+    this.ui.clear();
+    this.ui.add(new Button(3, 3, 34, 11, "< TOWN", () => this.game.goTown(), { style: "quiet" }));
+    this.undoBtn = this.ui.add(new Button(this.trayX, btnY, 54, 14, "UNDO", () => this.doUndo(), {
+      icon: (g, x, y) => g.sprite("mk_icon_undo", x, y),
+    }));
+    this.shuffleBtn = this.ui.add(new Button(this.trayX + TRAY_SLOTS * SLOT - 1 - 64, btnY, 64, 14, "SHUFFLE", () => this.doShuffle(), {
+      icon: (g, x, y) => g.sprite("mk_icon_shuffle", x, y),
+    }));
+    this.lostUi.clear();
+    this.lostUi.add(new Button(w / 2 - 34, 0, 68, 15, "TRY AGAIN", () => this.tryAgain(), { style: "primary" }));
+  }
+
+  /** Centre the current heap in the space between the card and the tray. */
+  private fitHeap(): void {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const t of this.ms.tiles) {
+      const x = (t.x * STEP_X) / 2 - t.z * LAYER;
+      const y = (t.y * STEP_Y) / 2 - t.z * LAYER;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x + FW + THICK);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y + FH + THICK);
+    }
+    if (x0 === Infinity) return;
+    this.hx = Math.round((this.game.display.w - (x1 - x0)) / 2 - x0);
+    this.hy = Math.round(this.areaTop + Math.max(0, (this.areaBottom - this.areaTop - (y1 - y0)) / 2) - y0);
+  }
+
+  private persist(): void {
+    this.game.state.trades.market = this.ms;
+    this.game.save();
+  }
+
+  // ---- geometry ----
+
+  private tilePos(t: Tile): Point {
+    return { x: this.hx + (t.x * STEP_X) / 2 - t.z * LAYER, y: this.hy + (t.y * STEP_Y) / 2 - t.z * LAYER };
+  }
+
+  private slotX(k: number): number {
+    return this.trayX + k * SLOT;
+  }
+
+  private slotY(): number {
+    return this.trayY + 5;
+  }
+
+  /** Heap tiles in drawing order: bottom layer first, then row by row. */
+  private heapOrder(): number[] {
+    return this.ms.tiles
+      .flatMap((t, i) => (t.at === "heap" ? [i] : []))
+      .sort((a, b) => {
+        const ta = this.ms.tiles[a]!, tb = this.ms.tiles[b]!;
+        return ta.z - tb.z || ta.y - tb.y || ta.x - tb.x;
+      });
+  }
+
+  private tileAt(p: Point): number | null {
+    const order = this.heapOrder();
+    for (let k = order.length - 1; k >= 0; k--) {
+      const i = order[k]!;
+      const q = this.tilePos(this.ms.tiles[i]!);
+      if (p.x >= q.x && p.x < q.x + FW + 1 && p.y >= q.y && p.y < q.y + FH + 1) return i;
+    }
+    return null;
+  }
+
+  private visible(i: number): boolean {
+    return !this.inFlight.has(i) && !((this.drops.get(i) ?? 1) < 0);
+  }
+
+  private cleared(): number {
+    return this.ms.tiles.filter((t) => t.at === "gone").length / this.ms.tiles.length;
+  }
+
+  private counterPos(id: ResourceId): Point {
+    let x = this.game.display.w - 3;
+    for (const r of [...TOP_RESOURCES].reverse()) {
+      const s = String(this.shownAmount(r));
+      x -= s.length * 4 + 8;
+      if (r === id) return { x: x + 3, y: 8 };
+      x -= 4;
+    }
+    return { x: 92, y: 8 };
+  }
+
+  private shownAmount(id: ResourceId): number {
+    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
+  }
+
+  private entry(tile: number, kind: number, x: number, arriving: boolean): TrayEntry {
+    return { uid: ++this.uid, tile, round: this.ms.roundId, kind, x, arriving };
+  }
+
+  /** Tray layout target for each entry, by its position in the list. */
+  private relayoutTray(dt: number): void {
+    this.tray.forEach((e, k) => {
+      if (e.clearTo !== undefined) return;
+      e.x = lerp(e.x, this.slotX(k), Math.min(1, dt * 16));
+      if (Math.abs(e.x - this.slotX(k)) < 0.3) e.x = this.slotX(k);
+    });
+  }
+
+  // ---- input ----
+
+  pointerDown(p: Point): void {
+    this.glintT = Math.max(this.glintT, 2);
+    if (this.ms.lost && this.lostT > 0.3 && this.lostUi.down(p)) return;
+    if (this.ui.down(p)) return;
+    const i = this.ms.lost ? null : this.tileAt(p);
+    this.downTile = i !== null && this.visible(i) ? i : null;
+  }
+
+  pointerMove(p: Point): void {
+    this.ui.move(p);
+    this.lostUi.move(p);
+  }
+
+  pointerUp(p: Point): void {
+    if (this.lostUi.up(p)) return;
+    if (this.ui.up(p)) return;
+    const i = this.downTile;
+    if (i !== null && this.tileAt(p) === i) this.tapTile(i);
+    this.pointerCancel();
+  }
+
+  pointerCancel(): void {
+    this.ui.cancel();
+    this.lostUi.cancel();
+    this.downTile = null;
+  }
+
+  // ---- actions ----
+
+  private tapTile(i: number): void {
+    const before = new Set(freeTiles(this.ms));
+    if (!before.has(i)) {
+      this.nudges.set(i, 0);
+      return;
+    }
+    const t = this.ms.tiles[i]!;
+    const kind = t.kind;
+    const from = this.tilePos(t);
+    const round = this.ms.roundId;
+    const order = { patron: this.ms.patron, occasion: this.ms.occasion, reward: this.ms.reward };
+    // Visual slot: right after its twins, else at the end (matches the rules).
+    let at = this.tray.length;
+    this.tray.forEach((e, k) => {
+      if (e.kind === kind && e.clear === undefined) at = k + 1;
+    });
+    const r = take(this.ms, i);
+    if (!r) return;
+    const e = this.entry(i, kind, this.slotX(at), true);
+    e.round = round;
+    this.tray.splice(at, 0, e);
+    this.dark.delete(i);
+
+    if (!r.won) {
+      for (const f of freeTiles(this.ms)) {
+        if (!before.has(f)) this.shine.set(f, { t: -0.15, a: 0.9 });
+      }
+    }
+    this.puff(from.x + FW / 2, from.y + FH, ["f", "e"], 3);
+    this.flyers.push({
+      kind, from: { x: from.x, y: from.y - 3 }, to: { x: e.x, y: this.slotY() }, t: 0, dur: 0.26, arc: 14, delay: 0,
+      land: () => {
+        e.arriving = false;
+        e.squash = 0;
+        if (r.cleared) {
+          const group = this.tray.filter((x) => x.round === round && r.cleared!.includes(x.tile));
+          const mid = group[1] ?? e;
+          for (const g of group) {
+            g.clear = 0;
+            g.clearTo = mid.x;
+            g.squash = undefined;
+          }
+        }
+        if (r.won) this.celebrate(r.won);
+        if (r.lost) this.lostT = 0.0001;
+      },
+    });
+    if (r.won) {
+      this.card = { old: order, t: -0.6 };
+      // The next heap is already dealt; it drops in after the celebration.
+      this.resetHeapVisuals();
+      this.fitHeap();
+      this.dropHeap(1.7, 0.22);
+      this.progress = 1;
+    }
+    this.persist();
+  }
+
+  private doUndo(): void {
+    const i = undo(this.ms);
+    if (i === null) {
+      this.game.toasts.show(this.ms.tray.length ? "CAN'T UNDO PAST A CLEARED SET" : "NOTHING TO UNDO");
+      return;
+    }
+    const k = this.tray.findIndex((e) => e.tile === i && e.round === this.ms.roundId && e.clear === undefined);
+    const e = this.tray[k];
+    const to = this.tilePos(this.ms.tiles[i]!);
+    if (k >= 0) this.tray.splice(k, 1);
+    this.lostT = 0;
+    this.inFlight.set(i, (this.inFlight.get(i) ?? 0) + 1);
+    this.flyers.push({
+      kind: this.ms.tiles[i]!.kind, from: { x: e?.x ?? this.slotX(0), y: this.slotY() }, to, t: 0, dur: 0.3, arc: 16, delay: 0,
+      land: () => {
+        const n = (this.inFlight.get(i) ?? 1) - 1;
+        if (n <= 0) this.inFlight.delete(i);
+        else this.inFlight.set(i, n);
+        this.squashes.set(i, 0);
+      },
+    });
+    this.persist();
+  }
+
+  private doShuffle(): void {
+    if (this.ms.lost) return;
+    const old = this.ms.tiles.map((t) => t.kind);
+    if (!shuffle(this.ms)) {
+      this.game.toasts.show("TRAY TOO FULL - TRY UNDO");
+      return;
+    }
+    this.ms.tiles.forEach((t, i) => {
+      if (t.at !== "heap") return;
+      this.flips.set(i, { t: -(t.x + t.y) * 0.012 - t.z * 0.03, old: old[i]! });
+    });
+    this.persist();
+  }
+
+  private tryAgain(): void {
+    restart(this.ms);
+    for (const e of this.tray) {
+      if (e.clear !== undefined) continue;
+      this.puff(e.x + FW / 2, this.slotY() + FH / 2, ["f", "e", "6"], 4);
+    }
+    this.tray = [];
+    this.lostT = 0;
+    this.resetHeapVisuals();
+    this.dropHeap(0.05, 0.12);
+    this.progress = 0;
+    this.persist();
+  }
+
+  private resetHeapVisuals(): void {
+    this.dark.clear();
+    this.shine.clear();
+    this.flips.clear();
+    this.squashes.clear();
+    this.nudges.clear();
+    this.inFlight.clear();
+    this.drops.clear();
+  }
+
+  /** Heap tiles fall in layer by layer. */
+  private dropHeap(delay: number, perLayer: number): void {
+    this.ms.tiles.forEach((t, i) => {
+      if (t.at === "heap") this.drops.set(i, -(delay + t.z * perLayer + (t.y + Math.abs(t.x - GW / 2)) * 0.008));
+    });
+  }
+
+  private celebrate(reward: Bundle): void {
+    const cx = this.game.display.w / 2;
+    const cy = (this.areaTop + this.areaBottom) / 2;
+    // Confetti in every colour of the goods just sold.
+    const colors = [...new Set(Object.values(GOOD_COLORS).flat())];
+    for (let k = 0; k < 36; k++) {
+      this.fx.add({ x: cx + rand(-40, 40), y: cy + rand(-10, 20), vx: rand(-45, 45), vy: rand(-120, -50), g: 150, drag: 0.3, life: rand(0.9, 1.5), color: pickOne(colors), size: 2, windy: 8 });
+    }
+    this.fx.burst(cx, cy, 14, 40, { life: 0.7, twinkle: true, drag: 0.1 }, ["6", "g"]);
+    this.shake = 0.06;
+    this.reward(reward, this.game.display.w / 2, this.cardY + 40, 0.5);
+  }
+
+  /** Grant resources and fly their icons to the counters in the top bar. */
+  private reward(b: Bundle, x: number, y: number, delay = 0): void {
+    this.game.grant(b);
+    entries(b).forEach(([id, n], k) => {
+      const icon = RESOURCES[id].icon;
+      this.floaters.push({ text: `+${n}`, icon, x: x - 6 + k * 24, y: y + 8, t: -delay, color: "f" });
+      const shown = Math.min(n, 6);
+      const per = n / shown;
+      for (let m = 0; m < shown; m++) {
+        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
+        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
+        this.flyers.push({
+          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.45 + m * 0.02,
+          arc: rand(10, 25), delay: delay + 0.12 + k * 0.1 + m * 0.06,
+          land: () => {
+            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
+            this.bumps.set(id, 0.2);
+          },
+        });
+      }
+    });
+  }
+
+  private puff(x: number, y: number, colors: PaletteKey[], n: number): void {
+    for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-6, 6), y: y + rand(-2, 1), vx: rand(-18, 18), vy: rand(-18, -4), drag: 0.05, life: rand(0.25, 0.45), color: pickOne(colors) });
+  }
+
+  // ---- frame ----
+
+  update(dt: number): void {
+    this.time += dt;
+    this.shake = Math.max(0, this.shake - dt);
+    if (this.card) {
+      this.card.t += dt;
+      if (this.card.t > 1.7) this.card = null;
+    }
+    if (this.ms.lost && this.lostT > 0) this.lostT += dt;
+    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
+    for (const f of this.floaters) f.t += dt;
+    this.floaters = this.floaters.filter((f) => f.t < 1.2);
+
+    // Heap tiles: drops, flips, shines, darkness.
+    for (const [i, t] of this.drops) (t + dt > 0.45 ? this.drops.delete(i) : this.drops.set(i, t + dt));
+    for (const [i, f] of this.flips) {
+      f.t += dt;
+      if (f.t > 0.32) this.flips.delete(i);
+    }
+    for (const [i, s] of this.shine) {
+      s.t += dt;
+      if (s.t > 0.5) this.shine.delete(i);
+    }
+    for (const m of [this.squashes, this.nudges]) for (const [i, t] of m) (t + dt > 0.35 ? m.delete(i) : m.set(i, t + dt));
+    const free = new Set(freeTiles(this.ms));
+    this.ms.tiles.forEach((t, i) => {
+      if (t.at !== "heap") return;
+      const want = free.has(i) ? 0 : 1;
+      const cur = this.dark.get(i) ?? want;
+      this.dark.set(i, Math.abs(cur - want) < 0.05 ? want : lerp(cur, want, Math.min(1, dt * 8)));
+    });
+
+    // Tray: slide, squash and clear.
+    this.relayoutTray(dt);
+    for (const e of this.tray) {
+      if (e.squash !== undefined) {
+        e.squash += dt;
+        if (e.squash > 0.35) e.squash = undefined;
+      }
+      if (e.clear !== undefined) {
+        e.clear += dt;
+        if (e.clear >= 0.32 && e.clearTo !== undefined && e.x === e.clearTo) this.burstTile(e);
+      }
+      if (e.clear !== undefined && e.clearTo !== undefined && e.clear > 0.1) {
+        e.x = lerp(e.x, e.clearTo, easeInQuad(clamp01((e.clear - 0.1) / 0.2)));
+        if (e.clear >= 0.3) e.x = e.clearTo;
+      }
+    }
+    this.tray = this.tray.filter((e) => e.clear === undefined || e.clear < 0.32);
+    const fill = this.ms.lost ? 1 : this.ms.tray.length >= TRAY_SLOTS - 1 ? 0.8 : this.ms.tray.length >= TRAY_SLOTS - 2 ? 0.45 : 0;
+    this.trayGlow = lerp(this.trayGlow, fill, Math.min(1, dt * 4));
+
+    const target = this.card && this.card.t < 1.15 ? 1 : this.cleared();
+    this.progress = lerp(this.progress, target, Math.min(1, dt * 6));
+
+    const landed: Flyer[] = [];
+    for (const f of this.flyers) {
+      if (f.delay > 0) f.delay -= dt;
+      else f.t += dt / f.dur;
+      if (f.t >= 1) landed.push(f);
+    }
+    this.flyers = this.flyers.filter((f) => f.t < 1);
+    for (const f of landed) f.land?.();
+    this.fx.update(dt, this.time);
+    this.ambient(dt, free);
+    this.undoBtn.enabled = this.ms.undo.length > 0;
+    this.shuffleBtn.enabled = !this.ms.lost && this.ms.tiles.some((t) => t.at === "heap");
+
+  }
+
+  private burstTile(e: TrayEntry): void {
+    if (e.clear === undefined || e.clear > 1) return;
+    e.clear = 1;
+    const x = e.x + FW / 2;
+    const y = this.slotY() + FH / 2;
+    const colors = GOOD_COLORS[GOODS[e.kind] ?? GOODS[0]];
+    this.fx.burst(x, y, 7, 50, { g: 90, drag: 0.08, size: 2 }, colors);
+    this.fx.burst(x, y - 2, 4, 26, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
+    if (this.tray.filter((o) => o.clear !== undefined && o.clear < 1 && o.clearTo === e.clearTo).length === 0) {
+      this.floaters.push({ text: "SOLD!", x, y: y - 14, t: 0, color: "6" });
+    }
+  }
+
+  /** Little bits of life: an occasional glint across a free tile. */
+  private ambient(dt: number, free: Set<number>): void {
+    this.glintT -= dt;
+    if (this.glintT <= 0) {
+      this.glintT = rand(1.6, 3.2);
+      const cands = [...free].filter((i) => this.visible(i) && !this.shine.has(i));
+      if (cands.length) this.shine.set(pickOne(cands), { t: 0, a: 0.55 });
+    }
+    if (this.trayGlow > 0.4 && chance(0.04 * this.trayGlow)) {
+      this.fx.add({ x: this.trayX + rand(0, TRAY_SLOTS * SLOT), y: this.trayY + 1, vy: -10, life: 0.5, twinkle: true, color: "g" });
+    }
+  }
+
+  draw(g: Gfx): void {
+    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 10) : 0;
+    if (sh) {
+      g.ctx.save();
+      g.ctx.translate(sh, 0);
+    }
+    this.drawBackdrop(g);
+    this.drawHeap(g);
+    this.drawTray(g);
+    if (this.ms.lost && this.lostT > 0.25) this.drawLost(g);
+    this.fx.draw(g);
+    for (const f of this.flyers) this.drawFlyer(g, f);
+    if (sh) g.ctx.restore();
+
+    this.drawAwning(g);
+    this.drawCard(g);
+    this.drawTopBar(g);
+    for (const f of this.floaters) {
+      if (f.t < 0) continue;
+      const k = easeOutQuad(clamp01(f.t / 1.2));
+      const y = Math.round(f.y - k * 14);
+      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
+      if (f.icon) {
+        g.sprite(f.icon, f.x - 9, y - 1);
+        g.text(f.text, f.x, y, f.color, { shadow: "0" });
+      } else {
+        g.text(f.text, f.x, y, f.color, { align: "center", shadow: "0" });
+      }
+    }
+    this.ui.draw(g);
+    if (this.ms.lost && this.lostT > 0.25) this.lostUi.draw(g);
+  }
+
+  /**
+   * One tile: ink silhouette with its side showing to the bottom right, then
+   * the cream face with a lit top-left edge, and the good on it.
+   */
+  private drawTile(g: Gfx, x: number, y: number, kind: number, o: { sx?: number; sy?: number; dark?: number; white?: boolean; shine?: { t: number; a: number }; thick?: number; side?: boolean; face?: boolean } = {}): void {
+    const sx = o.sx ?? 1;
+    const sy = o.sy ?? 1;
+    const w = Math.max(3, Math.round(FW * sx));
+    const h = Math.max(3, Math.round(FH * sy));
+    const X = Math.round(x + (FW - w) / 2);
+    const Y = Math.round(y + FH - h);
+    const T = o.thick ?? THICK;
+    if (o.side !== false) {
+      for (let k = 0; k <= T; k++) g.rect(X + k, Y + k, w, h, "0");
+      for (let k = 1; k < T; k++) g.rect(X + k + 1, Y + k + 1, w - 2, h - 2, "d");
+      g.rect(X + T, Y + h - 1, w - 1, 1, "c");
+      g.rect(X + w - 1, Y + T, 1, h - 1, "c");
+    }
+    if (o.face === false) return;
+    g.rect(X, Y, w, h, "0");
+    g.rect(X + 1, Y + 1, w - 2, h - 2, o.white ? "6" : "f");
+    if (!o.white) {
+      g.rect(X + 1, Y + 1, w - 2, 1, "6");
+      g.rect(X + 1, Y + 1, 1, h - 2, "6");
+      g.rect(X + 2, Y + h - 2, w - 3, 1, "e");
+      g.rect(X + w - 2, Y + 2, 1, h - 3, "e");
+    }
+    if (w > 6) g.sprite(goodSprite(kind), X + w / 2, Y + h / 2, { center: true, sx: w / FW, sy: h / FH, variant: o.white ? "white" : "normal" });
+    if (o.shine && o.shine.t >= 0) {
+      // A soft diagonal glint sweeping across the face.
+      const pos = -6 + (o.shine.t / 0.5) * (w + 18);
+      for (let r = 1; r < h - 1; r++) {
+        const bx = Math.round(X + pos - r * 0.6);
+        const a = Math.max(X + 1, bx), b = Math.min(X + w - 1, bx + 3);
+        if (b > a) g.rectA(a, Y + r, b - a, 1, "6", o.shine.a * 0.75);
+      }
+    }
+    if (o.dark && o.dark > 0.01) g.rectA(X, Y, w, h, "0", 0.42 * o.dark);
+  }
+
+  private tileLook(i: number): { dx: number; dy: number; sx: number; sy: number; kind: number; show: boolean } {
+    const t = this.ms.tiles[i]!;
+    let dy = 0;
+    let dx = 0;
+    let sx = 1;
+    let sy = 1;
+    let kind = t.kind;
+    const drop = this.drops.get(i);
+    if (drop !== undefined) {
+      if (drop < 0) return { dx, dy, sx, sy, kind, show: false };
+      const k = clamp01(drop / 0.3);
+      dy = -Math.round((1 - easeInQuad(k)) * 40);
+      if (drop > 0.3) [sx, sy] = wobble((drop - 0.3) / 0.15, 0.1);
+    }
+    const flip = this.flips.get(i);
+    if (flip && flip.t >= 0) {
+      const k = clamp01(flip.t / 0.3);
+      sx = Math.max(0.15, Math.abs(Math.cos(k * Math.PI)));
+      dy -= Math.round(Math.sin(k * Math.PI) * 3);
+      if (k < 0.5) kind = flip.old;
+    }
+    const sq = this.squashes.get(i);
+    if (sq !== undefined) [sx, sy] = wobble(sq / 0.35, 0.12);
+    const n = this.nudges.get(i);
+    if (n !== undefined) dx = Math.round(Math.sin((n / 0.35) * Math.PI * 2) * (1 - n / 0.35) * 1.5);
+    if (i === this.downTile && !this.dark.get(i)) dy += 1;
+    return { dx, dy, sx, sy, kind, show: true };
+  }
+
+  private drawHeap(g: Gfx): void {
+    const order = this.heapOrder().filter((i) => !this.inFlight.has(i));
+    // Ground shadow under the whole heap.
+    for (const i of order) {
+      const t = this.ms.tiles[i]!;
+      if (t.z !== 0 || (this.drops.get(i) ?? 1) < 0.3) continue;
+      const p = this.tilePos(t);
+      g.rectA(p.x + 2, p.y + FH + THICK - 1, FW + 1, 3, "0", 0.12);
+    }
+    for (let z = 0; z <= MAX_Z; z++) {
+      const layer = order.filter((i) => this.ms.tiles[i]!.z === z);
+      if (layer.length === 0) continue;
+      const looks = layer.map((i) => this.tileLook(i));
+      // Soft shadows cast on the layer below.
+      if (z > 0) {
+        layer.forEach((i, k) => {
+          const l = looks[k]!;
+          if (!l.show) return;
+          const p = this.tilePos(this.ms.tiles[i]!);
+          g.rectA(p.x + THICK + 2 + l.dx, p.y + THICK + 2 + l.dy, FW - 1, FH - 1, "0", 0.16);
+        });
+      }
+      for (const side of [true, false]) {
+        layer.forEach((i, k) => {
+          const l = looks[k]!;
+          if (!l.show) return;
+          const p = this.tilePos(this.ms.tiles[i]!);
+          this.drawTile(g, p.x + l.dx, p.y + l.dy, l.kind, {
+            sx: l.sx, sy: l.sy, side, face: !side, dark: this.dark.get(i), shine: this.shine.get(i),
+          });
+        });
+      }
+    }
+  }
+
+  private drawTray(g: Gfx): void {
+    const x = this.trayX - 5;
+    const y = this.trayY;
+    const w = TRAY_SLOTS * SLOT - 1 + 10;
+    const h = 34;
+    g.rectA(x + 2, y + h, w - 2, 3, "0", 0.3);
+    g.panel(x, y, w, h, "c", "0", "d");
+    if (this.trayGlow > 0.02) {
+      const pulse = 0.5 + Math.sin(this.time * 4) * 0.5;
+      const a = this.trayGlow * (0.25 + pulse * 0.2);
+      g.rectA(x + 1, y + 1, w - 2, h - 2, "g", a);
+      g.rectA(x - 1, y - 1, w + 2, 1, "g", a * 1.4);
+      g.rectA(x - 1, y + h, w + 2, 1, "g", a * 1.4);
+    }
+    for (let k = 0; k < TRAY_SLOTS; k++) {
+      const sx = this.slotX(k);
+      g.rect(sx, this.slotY(), FW, FH + 2, "b");
+      g.rect(sx, this.slotY(), FW, 1, "a");
+      g.rect(sx, this.slotY(), 1, FH + 2, "a");
+    }
+    for (const e of this.tray) {
+      if (e.arriving) continue;
+      let [sx, sy] = e.squash !== undefined ? wobble(e.squash / 0.35, 0.12) : [1, 1];
+      let white = false;
+      let dy = 0;
+      if (e.clear !== undefined) {
+        white = e.clear < 0.1 || (e.clear > 0.22 && e.clear < 0.32);
+        const k = clamp01((e.clear - 0.1) / 0.22);
+        sx = 1 - 0.12 * Math.sin(k * Math.PI);
+        sy = 1 + 0.1 * Math.sin(k * Math.PI);
+        dy = -Math.round(Math.sin(k * Math.PI) * 3);
+      }
+      this.drawTile(g, e.x, this.slotY() + dy, e.kind, { sx, sy, white, thick: 2 });
+    }
+  }
+
+  private drawFlyer(g: Gfx, f: Flyer): void {
+    if (f.delay > 0) return;
+    const t = clamp01(f.t);
+    const x = lerp(f.from.x, f.to.x, easeInOut(t));
+    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
+    if (f.kind !== undefined) {
+      const lift = Math.sin(t * Math.PI);
+      g.rectA(x + 4, lerp(f.from.y, f.to.y, t) + FH + 2, FW - 4, 2, "0", 0.15 + lift * 0.05);
+      this.drawTile(g, x, y, f.kind, { thick: 3, sx: 1 + lift * 0.04, sy: 1 + lift * 0.04 });
+    } else if (f.sprite) {
+      g.sprite(f.sprite, x, y, { center: true });
+    }
+  }
+
+  private drawBackdrop(g: Gfx): void {
+    g.clear("b");
+    // The stall's back wall: upright boards with seams and a few nails.
+    for (let x = 0; x < g.w; x += 15) {
+      g.rect(x, 0, 1, g.h, "a");
+      g.rect(x + 1, 0, 1, g.h, "c");
+      const nail = 40 + ((x * 37) % 50);
+      for (let y = nail; y < g.h; y += 90) g.pixel(x + 7, y, "a");
+    }
+    // Counter top under the tray.
+    const cy = this.trayY + 14;
+    g.rect(0, cy, g.w, g.h - cy, "c");
+    g.rect(0, cy, g.w, 1, "e");
+    g.rect(0, cy + 1, g.w, 1, "d");
+    for (let y = cy + 9; y < g.h; y += 9) g.rect(0, y, g.w, 1, "b");
+  }
+
+  /** Striped awning with a scalloped edge that flutters in the wind. */
+  private drawAwning(g: Gfx): void {
+    const top = 17;
+    const h = 9 + Math.floor((this.cardY - 33) / 2);
+    g.rectA(0, top + h + 2, g.w, 3, "0", 0.18);
+    for (let x = -2, k = 0; x < g.w; x += 10, k++) {
+      const red = k % 2 === 0;
+      const flap = sway(this.time, x, 1);
+      g.rect(x, top, 10, h, red ? "i" : "f");
+      g.rect(x, top, 10, 1, red ? "k" : "6");
+      g.rect(x + 9, top + 1, 1, h - 1, red ? "j" : "e");
+      // Tongue below the edge.
+      g.rect(x + 1, top + h, 8, 2 + Math.max(0, flap), red ? "i" : "f");
+      g.rect(x + 2, top + h + 2 + Math.max(0, flap), 6, 1, red ? "i" : "f");
+      g.rect(x + 1, top + h + 2 + Math.max(0, flap), 1, 1, "0");
+      g.rect(x + 8, top + h + 2 + Math.max(0, flap), 1, 1, "0");
+      g.rect(x + 2, top + h + 3 + Math.max(0, flap), 6, 1, "0");
+      g.rect(x, top + h, 1, 2 + Math.max(0, flap), "0");
+      g.rect(x + 9, top + h, 1, 2 + Math.max(0, flap), red ? "j" : "e");
+    }
+    g.rect(0, top + 3, g.w, 1, "0");
+  }
+
+  private drawTopBar(g: Gfx): void {
+    g.rect(0, 0, g.w, 17, "1");
+    g.rect(0, 17, g.w, 1, "0");
+    g.rect(0, 16, g.w, 1, "2");
+    g.text("MARKET STALL", 92, 6, "g", { align: "center", shadow: "0" });
+    let x = g.w - 3;
+    for (const id of [...TOP_RESOURCES].reverse()) {
+      const s = String(this.shownAmount(id));
+      const bump = this.bumps.has(id) ? -1 : 0;
+      g.text(s, x, 6 + bump, bump ? "g" : "6", { align: "right" });
+      x -= s.length * 4 + 8;
+      g.sprite(RESOURCES[id].icon, x, 5 + bump);
+      x -= 4;
+    }
+  }
+
+  private drawCard(g: Gfx): void {
+    const r = { x: 6, y: this.cardY, w: g.w - 12, h: 30 };
+    let info: CardAnim["old"] = { patron: this.ms.patron, occasion: this.ms.occasion, reward: this.ms.reward };
+    let dy = 0;
+    let thanks = false;
+    const c = this.card;
+    if (c) {
+      if (c.t < 0) {
+        info = c.old;
+      } else if (c.t < 1.0) {
+        info = c.old;
+        thanks = true;
+        dy = -Math.round(Math.sin(clamp01(c.t / 0.25) * Math.PI) * 3);
+      } else if (c.t < 1.15) {
+        info = c.old;
+        thanks = true;
+        dy = Math.round(easeInQuad((c.t - 1.0) / 0.15) * -60);
+      } else {
+        info = { patron: this.ms.patron, occasion: this.ms.occasion, reward: this.ms.reward };
+        dy = Math.round((1 - easeOutBack(clamp01((c.t - 1.15) / 0.5))) * -60);
+      }
+    }
+    const y = r.y + dy;
+    if (dy === 0) g.rectA(r.x + 2, r.y + r.h + 1, r.w - 4, 2, "0", 0.35);
+    g.panel(r.x, y, r.w, r.h, thanks ? "p" : "f", thanks ? "n" : "a");
+    g.text(info.patron, r.x + 6, y + 4, "a");
+    if (thanks) {
+      g.text("THANK YOU!", r.x + 6, y + 12, "n");
+      g.text("JUST IN TIME.", r.x + 6, y + 20, "n");
+      g.sprite("ui_heart", r.x + r.w - 16, y + 13 + Math.round(Math.sin(this.time * 6)), { center: true });
+      return;
+    }
+    g.text("STOCK MY STALL FOR", r.x + 6, y + 12, "8");
+    g.text(info.occasion, r.x + 6, y + 19, "b");
+    // Reward, right-aligned.
+    const items = entries(info.reward);
+    let x = r.x + r.w - 5;
+    for (const [id, n] of [...items].reverse()) {
+      x -= String(n).length * 4;
+      g.text(String(n), x, y + 5, "a");
+      x -= 9;
+      g.sprite(RESOURCES[id].icon, x, y + 4);
+      x -= 4;
+    }
+    // Progress: a little shelf filling with goods.
+    const bw = 40;
+    const bx = r.x + r.w - 5 - bw;
+    const by = y + 21;
+    g.rect(bx, by, bw, 4, "a");
+    g.rect(bx + 1, by + 1, bw - 2, 2, "e");
+    const fillW = Math.round((bw - 2) * clamp01(this.progress));
+    if (fillW > 0) {
+      g.rect(bx + 1, by + 1, fillW, 2, "p");
+      g.rect(bx + 1, by + 1, fillW, 1, "q");
+    }
+    if (!c || c.t > 1.15) g.text(String(this.ms.tiles.filter((t) => t.at !== "gone").length), bx - 3, by - 1, "c", { align: "right" });
+  }
+
+  private drawLost(g: Gfx): void {
+    const k = easeOutBack(clamp01((this.lostT - 0.25) / 0.35));
+    const w = 120;
+    const h = 62;
+    const x = Math.round((g.w - w) / 2);
+    const y = Math.round((this.areaTop + this.areaBottom) / 2 - h / 2 - (1 - k) * 24);
+    g.rectA(0, this.cardY + 32, g.w, this.trayY - this.cardY - 34, "0", 0.35 * clamp01((this.lostT - 0.25) / 0.2));
+    g.rectA(x + 2, y + h, w - 2, 3, "0", 0.3);
+    g.panel(x, y, w, h, "f", "a");
+    g.text("THE TRAY IS FULL", g.w / 2, y + 6, "a", { align: "center" });
+    g.text("NO HARM DONE -", g.w / 2, y + 17, "c", { align: "center" });
+    g.text("SAME HEAP, FRESH START", g.w / 2, y + 24, "c", { align: "center" });
+    g.text("OR UNDO A TILE", g.w / 2, y + 52, "8", { align: "center" });
+    const b = this.lostUi.buttons[0]!;
+    b.y = y + 33;
+  }
+}
