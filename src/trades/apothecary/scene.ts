@@ -12,6 +12,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -405,19 +406,25 @@ export class ApothecaryScene implements Scene {
     if (this.selected === null) {
       if (b[i]!.length === 0 || isComplete(b[i]!)) {
         this.hops.set(i, 0);
+        audio.sfx("tick");
         return;
       }
       this.selected = i;
+      audio.sfx("pick");
       return;
     }
     const from = this.selected;
     this.selected = null;
-    if (from === i) return;
+    if (from === i) {
+      audio.sfx("drop");
+      return;
+    }
     const color = b[from]![b[from]!.length - 1]!;
     const n = pour(this.ap, from, i);
     if (n === 0) {
       // A soft "no": the lifted bottle shakes its head and settles.
       this.shakes.set(from, 0);
+      audio.sfx("invalid");
       return;
     }
     const dir = this.home(i).x >= this.home(from).x ? 1 : -1;
@@ -432,6 +439,8 @@ export class ApothecaryScene implements Scene {
     const a = this.pourAnim;
     if (!a || this.party) return;
     this.pourAnim = null;
+    // Skipped before the liquid started flowing: still let it be heard.
+    if (a.moving && a.t < animTimes(a).flowStart) audio.sfx("pour");
     this.landed(a);
   }
 
@@ -467,8 +476,10 @@ export class ApothecaryScene implements Scene {
     const m = undo(this.ap);
     if (!m) {
       this.game.toasts.show("NOTHING TO UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("undo");
     const [from, to, n] = m;
     const b = this.ap.bottles[from]!;
     // The liquid flows back: out of `to`, into `from`.
@@ -486,6 +497,7 @@ export class ApothecaryScene implements Scene {
     this.selected = null;
     if (this.ap.moves.length === 0) return;
     restart(this.ap);
+    audio.sfx("slide");
     this.syncCorks();
     this.bubbles = [];
     this.ap.bottles.forEach((_, i) => this.hops.set(i, -i * 0.04));
@@ -499,6 +511,7 @@ export class ApothecaryScene implements Scene {
     const m = hint(this.ap);
     if (!m) {
       this.game.toasts.show("NO WAY ON FROM HERE - TRY UNDO");
+      audio.sfx("invalid");
       return;
     }
     this.hintMove = m;
@@ -559,6 +572,7 @@ export class ApothecaryScene implements Scene {
       const before = a.t;
       a.t += dt;
       const tm = animTimes(a);
+      if (a.moving && before < tm.flowStart && a.t >= tm.flowStart) audio.sfx("pour");
       if (a.moving && before < tm.flowEnd && a.t >= tm.flowStart) this.splash(a);
       if (before < tm.flowEnd && a.t >= tm.flowEnd) this.landed(a);
       if (a.t >= tm.end) {
@@ -663,6 +677,7 @@ export class ApothecaryScene implements Scene {
   }
 
   private corkFx(i: number): void {
+    audio.sfx("ping", 3);
     const h = this.home(i);
     const liq = LIQUIDS[this.view()[i]![0]!]!;
     this.fx.burst(h.x + 7, h.y, 10, 38, { life: 0.45, twinkle: true, drag: 0.05 }, ["6", "g", liq.hi]);
@@ -670,6 +685,7 @@ export class ApothecaryScene implements Scene {
   }
 
   private celebrate(p: Celebration): void {
+    audio.sfx("win");
     const w = this.game.display.w;
     for (let i = 0; i < p.shelf.length; i++) {
       if (p.shelf[i]!.length === 0) continue;
