@@ -20,7 +20,7 @@ import type { Scene } from "../engine/scene";
 import { Button, ButtonGroup } from "../engine/ui";
 import { getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, registerTownArt, type Placement } from "./layout";
-import { Scenery, tint } from "./scenery";
+import { Scenery } from "./scenery";
 
 type Modal =
   | { kind: "none" }
@@ -270,7 +270,7 @@ export class TownScene implements Scene {
 
   draw(g: Gfx): void {
     const stage = this.stage();
-    this.scenery.drawBack(g, tint(stage >= 1), tint(stage >= 2), stage);
+    this.scenery.drawBack(g, stage);
     this.drawBuildings(g);
     this.scenery.drawFront(g, (id) => this.isRestored(id));
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
@@ -284,7 +284,7 @@ export class TownScene implements Scene {
       const y = p.y + this.oy;
       const restored = this.isRestored(p.id);
       if (p.id !== "boardwalk") g.ellipse(p.x + p.art.w / 2 + 2, y + p.art.h, p.art.w / 2 + 2, 3, "0", 0.22);
-      g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y, { variant: restored ? "normal" : "derelict" });
+      g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y);
       const b = getBuilding(p.id);
       const bob = Math.round(Math.sin(this.time * 4) * 1.5);
       const bx = p.x + p.art.w / 2;

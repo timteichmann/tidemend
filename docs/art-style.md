@@ -7,8 +7,12 @@ items and scenery.
 
 - The game renders at 180 px wide and scales by whole pixels only. Never draw
   at fractional positions; `Gfx` rounds everything.
-- Use only the 32 colours in `src/engine/palette.ts`. Derelict things use the
-  same art through the `DERELICT` mapping, so don't draw grey versions by hand.
+- Use only the 32 colours in `src/engine/palette.ts`.
+- **Derelict, not grey:** unrestored buildings keep their colours but look
+  worn down: caved-in roofs with bare rafters, boarded doors and windows,
+  missing boards, faded paint, ivy and weeds (`src/town/buildingArt.ts`).
+  The unrestored town shows dry weeds and blowing leaves; restoring brings
+  flowers, butterflies and boats.
 
 ## Sprites
 
