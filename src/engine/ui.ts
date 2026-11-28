@@ -1,0 +1,142 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/** Minimal immediate-ish UI: buttons, button groups and toasts drawn with the pixel font. */
+import type { Point } from "./display";
+import { textWidth } from "./font";
+import type { Gfx } from "./gfx";
+import type { PaletteKey } from "./palette";
+
+export type ButtonStyle = "primary" | "plain" | "quiet" | "danger";
+
+const STYLES: Record<ButtonStyle, { fill: PaletteKey; text: PaletteKey; border: PaletteKey; hi: PaletteKey; press: PaletteKey }> = {
+  primary: { fill: "g", text: "a", border: "a", hi: "f", press: "h" },
+  plain: { fill: "f", text: "a", border: "a", hi: "6", press: "e" },
+  quiet: { fill: "2", text: "6", border: "0", hi: "3", press: "1" },
+  danger: { fill: "i", text: "6", border: "a", hi: "k", press: "j" },
+};
+
+export interface ButtonOpts {
+  style?: ButtonStyle;
+  enabled?: boolean;
+  icon?: (g: Gfx, x: number, y: number) => void;
+}
+
+export class Button {
+  style: ButtonStyle;
+  enabled: boolean;
+  icon?: ButtonOpts["icon"];
+
+  constructor(
+    public x: number,
+    public y: number,
+    public w: number,
+    public h: number,
+    public label: string,
+    public onTap: () => void,
+    o: ButtonOpts = {},
+  ) {
+    this.style = o.style ?? "plain";
+    this.enabled = o.enabled ?? true;
+    this.icon = o.icon;
+  }
+
+  contains(p: Point): boolean {
+    // A little slack around small targets helps on touch screens.
+    const pad = 2;
+    return p.x >= this.x - pad && p.x < this.x + this.w + pad && p.y >= this.y - pad && p.y < this.y + this.h + pad;
+  }
+
+  draw(g: Gfx, pressed: boolean): void {
+    const s = STYLES[this.style];
+    const off = pressed ? 1 : 0;
+    if (!pressed) g.rect(this.x + 1, this.y + this.h, this.w - 2, 1, "0");
+    g.panel(this.x, this.y + off, this.w, this.h, this.enabled ? (pressed ? s.press : s.fill) : "7", s.border, this.enabled && !pressed ? s.hi : null);
+    const textC = this.enabled ? s.text : "8";
+    const iconW = this.icon ? 9 : 0;
+    const tw = textWidth(this.label) + iconW;
+    const tx = this.x + Math.floor((this.w - tw) / 2);
+    const ty = this.y + off + Math.floor((this.h - 5) / 2);
+    this.icon?.(g, tx, ty - 1);
+    g.text(this.label, tx + iconW, ty, textC);
+  }
+}
+
+/** Handles press/release for a set of buttons. A tap fires only if released over the same button. */
+export class ButtonGroup {
+  buttons: Button[] = [];
+  private pressed: Button | null = null;
+
+  add(b: Button): Button {
+    this.buttons.push(b);
+    return b;
+  }
+
+  clear(): void {
+    this.buttons = [];
+    this.pressed = null;
+  }
+
+  down(p: Point): boolean {
+    for (let i = this.buttons.length - 1; i >= 0; i--) {
+      const b = this.buttons[i]!;
+      if (b.contains(p)) {
+        if (b.enabled) this.pressed = b;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  move(p: Point): void {
+    if (this.pressed && !this.pressed.contains(p)) this.pressed = null;
+  }
+
+  up(p: Point): boolean {
+    const b = this.pressed;
+    this.pressed = null;
+    if (b && b.contains(p)) {
+      b.onTap();
+      return true;
+    }
+    return false;
+  }
+
+  cancel(): void {
+    this.pressed = null;
+  }
+
+  draw(g: Gfx): void {
+    for (const b of this.buttons) b.draw(g, b === this.pressed);
+  }
+}
+
+interface Toast {
+  text: string;
+  t: number;
+}
+
+export class Toasts {
+  private items: Toast[] = [];
+
+  show(text: string): void {
+    this.items.push({ text, t: 0 });
+    if (this.items.length > 3) this.items.shift();
+  }
+
+  update(dt: number): void {
+    for (const it of this.items) it.t += dt;
+    this.items = this.items.filter((it) => it.t < 2.6);
+  }
+
+  draw(g: Gfx): void {
+    let y = 24;
+    for (const it of this.items) {
+      const w = textWidth(it.text) + 10;
+      const x = Math.round((g.w - w) / 2);
+      const slide = it.t < 0.12 ? Math.round((1 - it.t / 0.12) * -6) : 0;
+      g.panel(x, y + slide, w, 11, "1", "0", "2");
+      g.text(it.text, g.w / 2, y + slide + 3, "f", { align: "center" });
+      y += 13;
+    }
+  }
+}

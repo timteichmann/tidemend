@@ -1,0 +1,128 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/** Thin drawing layer over a low-resolution canvas. All coordinates are snapped to whole pixels. */
+import { ADVANCE, GLYPH_H, GLYPH_ORDER, GLYPH_W, glyphBits, textWidth } from "./font";
+import { PALETTE, type PaletteKey } from "./palette";
+import { getSprite, spriteImage, type Variant } from "./sprites";
+
+export type Align = "left" | "center" | "right";
+
+export interface TextOpts {
+  align?: Align;
+  shadow?: PaletteKey;
+  scale?: number;
+}
+
+export interface SpriteOpts {
+  variant?: Variant;
+  /** Draw centred on (x, y) instead of top-left. */
+  center?: boolean;
+  scale?: number;
+  flipX?: boolean;
+  alpha?: number;
+}
+
+const atlases = new Map<PaletteKey, HTMLCanvasElement>();
+
+function glyphAtlas(c: PaletteKey): HTMLCanvasElement {
+  let a = atlases.get(c);
+  if (a) return a;
+  a = document.createElement("canvas");
+  a.width = GLYPH_ORDER.length * ADVANCE;
+  a.height = GLYPH_H;
+  const ctx = a.getContext("2d")!;
+  ctx.fillStyle = PALETTE[c];
+  GLYPH_ORDER.forEach((ch, i) => {
+    const bits = glyphBits(ch);
+    for (let p = 0; p < 15; p++) {
+      if (bits[p] === "1") ctx.fillRect(i * ADVANCE + (p % GLYPH_W), Math.floor(p / GLYPH_W), 1, 1);
+    }
+  });
+  atlases.set(c, a);
+  return a;
+}
+
+const glyphIndex = new Map(GLYPH_ORDER.map((ch, i) => [ch, i]));
+
+export class Gfx {
+  constructor(
+    public ctx: CanvasRenderingContext2D,
+    public w: number,
+    public h: number,
+  ) {}
+
+  clear(c: PaletteKey): void {
+    this.rect(0, 0, this.w, this.h, c);
+  }
+
+  rect(x: number, y: number, w: number, h: number, c: PaletteKey): void {
+    this.ctx.fillStyle = PALETTE[c];
+    this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  /** 1px outline inside the given box. */
+  frame(x: number, y: number, w: number, h: number, c: PaletteKey): void {
+    this.rect(x, y, w, 1, c);
+    this.rect(x, y + h - 1, w, 1, c);
+    this.rect(x, y, 1, h, c);
+    this.rect(x + w - 1, y, 1, h, c);
+  }
+
+  pixel(x: number, y: number, c: PaletteKey): void {
+    this.rect(x, y, 1, 1, c);
+  }
+
+  sprite(name: string, x: number, y: number, o: SpriteOpts = {}): void {
+    const def = getSprite(name);
+    const s = o.scale ?? 1;
+    let dx = Math.round(o.center ? x - (def.w * s) / 2 : x);
+    const dy = Math.round(o.center ? y - (def.h * s) / 2 : y);
+    const img = spriteImage(name, o.variant);
+    const ctx = this.ctx;
+    if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
+    if (o.flipX) {
+      ctx.save();
+      ctx.scale(-1, 1);
+      dx = -dx - def.w * s;
+      ctx.drawImage(img, dx, dy, def.w * s, def.h * s);
+      ctx.restore();
+    } else {
+      ctx.drawImage(img, dx, dy, def.w * s, def.h * s);
+    }
+    if (o.alpha !== undefined) ctx.globalAlpha = 1;
+  }
+
+  text(s: string, x: number, y: number, c: PaletteKey, o: TextOpts = {}): void {
+    const scale = o.scale ?? 1;
+    const w = textWidth(s) * scale;
+    let sx = Math.round(o.align === "center" ? x - w / 2 : o.align === "right" ? x - w : x);
+    const sy = Math.round(y);
+    if (o.shadow) this.drawText(s, sx, sy + scale, o.shadow, scale);
+    this.drawText(s, sx, sy, c, scale);
+  }
+
+  private drawText(s: string, x: number, y: number, c: PaletteKey, scale: number): void {
+    const atlas = glyphAtlas(c);
+    const upper = s.toUpperCase();
+    for (let i = 0; i < upper.length; i++) {
+      const gi = glyphIndex.get(upper[i]!) ?? glyphIndex.get("?")!;
+      this.ctx.drawImage(atlas, gi * ADVANCE, 0, GLYPH_W, GLYPH_H, x + i * ADVANCE * scale, y, GLYPH_W * scale, GLYPH_H * scale);
+    }
+  }
+
+  /** Rounded-corner panel with a 1px border and a lighter top highlight. */
+  panel(x: number, y: number, w: number, h: number, fill: PaletteKey = "f", border: PaletteKey = "a", hi: PaletteKey | null = "6"): void {
+    x = Math.round(x);
+    y = Math.round(y);
+    this.rect(x + 1, y, w - 2, h, border);
+    this.rect(x, y + 1, w, h - 2, border);
+    this.rect(x + 1, y + 1, w - 2, h - 2, fill);
+    if (hi) this.rect(x + 2, y + 1, w - 4, 1, hi);
+  }
+
+  dim(alpha = 0.55): void {
+    this.ctx.globalAlpha = alpha;
+    this.clear("0");
+    this.ctx.globalAlpha = 1;
+  }
+}
