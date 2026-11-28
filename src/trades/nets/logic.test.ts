@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { getSprite } from "../../engine/sprites";
 import {
   HISTORY, MAX_PAIRS, MAX_SIZE, MIN_SIZE, adjacent, applyStroke, beginStroke, bends, commitStroke, coverGrid, extendStroke,
   finishNet, generateNet, hintPair, isJoined, isSolved, neighbours, newNets, parseNets, restart, solveNet, touchesItself,
   undo, useHint, type Net, type NetsState, type Path, type Stroke,
 } from "./logic";
+import { LOOKS, floatSprite } from "./sprites";
+import { nets } from "./index";
 
 /** A 5x5 net whose solution is one straight line per row. */
 function rowsNet(): NetsState {
@@ -304,5 +307,17 @@ describe("net saves", () => {
     raw.paths = s.net.ends.map(() => []);
     raw.paths[0] = [s.net.solution[0]![0], s.net.solution[0]![2]];
     expect(parseNets(raw)!.paths[0]).toEqual([]);
+  });
+});
+
+describe("net art", () => {
+  it("has a distinct look and mark for every pair, and a sign icon", () => {
+    expect(LOOKS.length).toBeGreaterThanOrEqual(MAX_PAIRS);
+    expect(new Set(LOOKS.map((l) => l.base)).size).toBe(LOOKS.length);
+    expect(new Set(LOOKS.map((l) => l.mark.join())).size).toBe(LOOKS.length);
+    for (let i = 0; i < MAX_PAIRS; i++) expect(getSprite(floatSprite(i)).w).toBe(11);
+    expect(getSprite(nets.icon).w).toBeLessThanOrEqual(16);
+    expect(nets.id).toBe("nets");
+    expect(nets.produces).toEqual(["fish"]);
   });
 });
