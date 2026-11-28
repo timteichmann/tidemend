@@ -13,6 +13,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -254,7 +255,10 @@ export class NetsScene implements Scene {
     if (c === null) return;
     this.finishHint();
     this.stroke = beginStroke(this.s.net, this.s.paths, c);
-    if (this.stroke) this.pops.set(this.stroke.pair, 0.15);
+    if (this.stroke) {
+      this.pops.set(this.stroke.pair, 0.15);
+      audio.sfx("pick");
+    }
     this.syncJoined(true);
   }
 
@@ -264,6 +268,7 @@ export class NetsScene implements Scene {
     if (!st) return;
     const target = this.cellAt(p, true)!;
     const n = this.s.net.size;
+    const len = st.path.length;
     // A quick finger skips cells: walk the head there one step at a time.
     for (let guard = 0; guard < n * 2; guard++) {
       const head = st.path[st.path.length - 1]!;
@@ -276,6 +281,8 @@ export class NetsScene implements Scene {
       const second = first === stepX ? stepY : stepX;
       if (!((first !== head && extendStroke(this.s.net, st, first)) || (second !== head && extendStroke(this.s.net, st, second)))) break;
     }
+    // A soft tick as the twine grows, climbing with its length.
+    if (st.path.length > len) audio.sfx("tick", Math.min(6, Math.floor(st.path.length / 2)));
     this.syncJoined(true);
   }
 
@@ -286,6 +293,8 @@ export class NetsScene implements Scene {
     if (!st || this.busy()) return;
     if (!commitStroke(this.s, st)) return;
     this.syncJoined(true);
+    // Joining already chimed; an unfinished line is just set down.
+    if (!this.joined.has(st.pair)) audio.sfx("drop");
     if (isSolved(this.s.net, this.s.paths)) this.solved();
     else this.checkGaps();
     this.persist();
@@ -313,6 +322,7 @@ export class NetsScene implements Scene {
     if (this.gapToast || !net.ends.every((_, i) => isJoined(net, this.s.paths, i))) return;
     this.gapToast = true;
     this.game.toasts.show("EVERY HOLE NEEDS TWINE");
+    audio.sfx("invalid");
   }
 
   private solved(): void {
@@ -329,8 +339,10 @@ export class NetsScene implements Scene {
     this.finishHint();
     if (!undo(this.s)) {
       this.game.toasts.show("NOTHING TO UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("undo");
     this.syncJoined();
     this.persist();
   }
@@ -340,6 +352,7 @@ export class NetsScene implements Scene {
     this.finishHint();
     const before = this.s.paths;
     if (!restart(this.s)) return;
+    audio.sfx("slide");
     // The twine springs off in little bits.
     const geo = this.geo();
     before.forEach((p, i) => p.forEach((c, k) => {
@@ -357,6 +370,7 @@ export class NetsScene implements Scene {
     this.finishHint();
     const p = useHint(this.s);
     if (p < 0) return;
+    audio.sfx("ping", 2);
     this.hintAnim = { pair: p, t: 0 };
     this.persist();
   }
@@ -379,6 +393,7 @@ export class NetsScene implements Scene {
       this.fx.burst(at.x, at.y, 8, 34, { life: 0.4, twinkle: true, drag: 0.05 }, ["6", l.hi, l.base]);
     }
     this.pops.set(pair, 0);
+    audio.sfx("match", Math.min(6, this.joined.size));
   }
 
   private reward(b: Bundle, x: number, y: number, delay = 0): void {
@@ -404,6 +419,7 @@ export class NetsScene implements Scene {
   }
 
   private celebrate(p: Celebration): void {
+    audio.sfx("win");
     const w = this.game.display.w;
     const geo = this.geo(p.net.size);
     p.net.ends.forEach((e, i) => {
