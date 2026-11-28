@@ -57,14 +57,13 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
     }
 
     /** Render `n` frames `dt` apart side by side. */
-    function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number, before?: (k: number) => void) {
+    function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number, crop = { y: 0, h: s.canvas.height }) {
       const out = new FakeCanvas();
       out.width = (180 + 4) * n;
-      out.height = s.canvas.height;
+      out.height = crop.h;
       for (let k = 0; k < n; k++) {
-        before?.(k);
         s.render();
-        out.getContext().drawImage(s.canvas, k * 184, 0);
+        out.getContext().drawImage(s.canvas, 0, crop.y, 180, crop.h, k * 184, 0, 180, crop.h);
         s.step(dt);
       }
       save(name, out);
@@ -98,6 +97,36 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.game.openTrade("workshop");
       s.step(0.5);
       strip("workshop", s, 3, 0.4);
+      const live = (s.scenes.current as unknown as { ws: typeof ws }).ws;
+
+      // Merge two level-4 items and watch the burst.
+      const a = idx(0, 6), b = idx(2, 6);
+      live.cells[a] = { kind: "item", chain: "iron", level: 4 };
+      live.cells[b] = { kind: "item", chain: "iron", level: 4 };
+      const center = (i: number) => ({ x: 9 + (i % COLS) * 22 + 11, y: 76 + Math.floor((H - 320) / 2) + Math.floor(i / COLS) * 22 + 11 });
+      s.step(1);
+      s.scenes.pointerDown(center(a));
+      s.scenes.pointerMove({ x: center(a).x + 10, y: center(a).y });
+      s.scenes.pointerMove(center(b));
+      s.render();
+      save("workshop_drag", s.canvas);
+      s.scenes.pointerUp(center(b));
+      strip("workshop_merge", s, 6, 0.05, { y: 150, h: 130 });
+
+      // Tap the iron generator: an item flies out.
+      const gen = live.cells.findIndex((c) => c?.kind === "gen" && c.chain === "cloth");
+      s.step(1);
+      s.scenes.pointerDown(center(gen));
+      s.scenes.pointerUp(center(gen));
+      strip("workshop_spawn", s, 6, 0.05, { y: 150, h: 130 });
+
+      // Deliver a ready order.
+      const order = live.orders[0]!;
+      order.wants.forEach((w, k) => { live.cells[idx(k, 6)] = { kind: "item", chain: w.chain, level: w.level }; });
+      s.step(1);
+      s.scenes.pointerDown({ x: 30, y: 40 });
+      s.scenes.pointerUp({ x: 30, y: 40 });
+      strip("workshop_deliver", s, 8, 0.12);
     }
 
     // Workshop items on board tiles, larger.

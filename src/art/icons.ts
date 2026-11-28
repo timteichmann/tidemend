@@ -90,3 +90,12 @@ defineSprite("ui_spark", [
   "  f  ",
   "  g  ",
 ]);
+defineSprite("ui_heart", [
+  ".00.00.",
+  "0kk0ik0",
+  "0k6kii0",
+  "0kkiii0",
+  ".0iij0.",
+  "..0j0..",
+  "...0...",
+]);

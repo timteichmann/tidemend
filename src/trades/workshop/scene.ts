@@ -1,29 +1,77 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-/** Workshop screen: order cards on top, the merge board in the middle, crate and item info below. */
+/**
+ * Workshop screen: order cards on top, the merge board in the middle, crate and
+ * item info below.
+ *
+ * The rules live in logic.ts and change instantly; everything here only
+ * animates the result. Items that are "in flight" are hidden in their cell
+ * until they land, and resource counters lag behind until reward icons
+ * arrive, so what you see always catches up with the real state.
+ */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
+import {
+  Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble,
+} from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
+import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
-  CHAIN_DEFS, COLS, MAX_LEVEL, ORDER_SLOTS, ROWS, canMerge, deliver, drop, findOrderItems, itemName,
-  newWorkshop, packItem, parseWorkshop, spawnFrom, spriteFor, type Order, type WorkshopState,
+  CHAIN_DEFS, COLS, MAX_LEVEL, ORDER_SLOTS, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems,
+  itemName, newWorkshop, packItem, parseWorkshop, spawnFrom, spriteFor, type ChainId, type Order, type WorkshopState,
 } from "./logic";
 import "./sprites";
 
 const CELL = 22;
 const DRAG_START = 3;
+/** Seconds without input before a merge hint wiggles. */
+const HINT_AFTER = 6;
+const TOP_RESOURCES: ResourceId[] = ["timber", "iron", "cloth"];
+
+/** Per-chain particle look: sawdust, sparks, fluff. */
+const CHAIN_FX: Record<ChainId, { colors: PaletteKey[]; g: number; windy: number }> = {
+  wood: { colors: ["d", "e", "c"], g: 90, windy: 0 },
+  iron: { colors: ["g", "f", "v", "h"], g: 140, windy: 0 },
+  cloth: { colors: ["6", "s", "k"], g: -10, windy: 6 },
+};
 
 interface Floater {
   text: string;
   icon?: string;
   x: number;
   y: number;
+  t: number;
+  color: PaletteKey;
+}
+
+/** A sprite travelling along an arc; `land` runs on arrival. */
+interface Flyer {
+  sprite: string;
+  from: Point;
+  to: Point;
+  t: number;
+  dur: number;
+  arc: number;
+  delay: number;
+  land?: () => void;
+}
+
+/** Short squash-and-stretch on a cell, plus an optional white flash. */
+interface CellAnim {
+  t: number;
+  dur: number;
+  amount: number;
+  flash?: number;
+}
+
+interface CardAnim {
+  old: Order;
   t: number;
 }
 
@@ -46,9 +94,27 @@ export class WorkshopScene implements Scene {
   private downOrder: number | null = null;
   private dragging = false;
   private dragPos: Point = { x: 0, y: 0 };
+  private dragVel = 0;
   private selected: number | null = null;
-  private pops = new Map<number, number>();
+
+  // ---- visual-only state ----
+  private fx = new Particles();
   private floaters: Floater[] = [];
+  private flyers: Flyer[] = [];
+  private anims = new Map<number, CellAnim>();
+  /** Cells whose item is still on its way there. */
+  private hidden = new Map<number, number>();
+  private cards = new Map<number, CardAnim>();
+  /** Reward icons still flying, per resource; counters show the total minus these. */
+  private pending = new Map<ResourceId, number>();
+  private bumps = new Map<ResourceId, number>();
+  private shake = 0;
+  private combo = 0;
+  private comboT = 0;
+  private idle = 0;
+  private crateT = 0;
+  private phases: number[] = Array.from({ length: COLS * ROWS }, () => rand(0, Math.PI * 2));
+  private grain: { x: number; y: number; w: number }[] = [];
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
@@ -58,6 +124,10 @@ export class WorkshopScene implements Scene {
   enter(): void {
     this.layout();
     this.unsubscribe = this.game.display.onResize(() => this.layout());
+    // Items tumble onto the board when the workshop opens.
+    this.ws.cells.forEach((c, i) => {
+      if (c) this.anims.set(i, { t: -((i % COLS) + Math.floor(i / COLS)) * 0.025, dur: 0.35, amount: 0.25 });
+    });
   }
 
   exit(): void {
@@ -73,6 +143,8 @@ export class WorkshopScene implements Scene {
     this.crate.y = this.by + ROWS * CELL + 6;
     this.ui.clear();
     this.ui.add(new Button(3, 3, 34, 11, "< TOWN", () => this.game.goTown(), { style: "quiet" }));
+    // Random knots and grain streaks for the workbench backdrop.
+    this.grain = Array.from({ length: Math.floor(h / 4) }, () => ({ x: rand(0, w), y: rand(0, h), w: rand(4, 20) }));
   }
 
   private persist(): void {
@@ -93,6 +165,11 @@ export class WorkshopScene implements Scene {
     return { x: this.bx + (i % COLS) * CELL, y: this.by + Math.floor(i / COLS) * CELL };
   }
 
+  private cellCenter(i: number): Point {
+    const p = this.cellPos(i);
+    return { x: p.x + CELL / 2, y: p.y + CELL / 2 };
+  }
+
   private orderRect(slot: number) {
     return { x: 4 + slot * 58, y: 19, w: 56, h: 52 };
   }
@@ -110,29 +187,51 @@ export class WorkshopScene implements Scene {
     return p.x >= c.x - 2 && p.x < c.x + c.w + 2 && p.y >= c.y - 2 && p.y < c.y + c.h + 2;
   }
 
+  /** Where a resource counter sits in the top bar (falls back to the title for off-trade resources). */
+  private counterPos(id: ResourceId): Point {
+    let x = this.game.display.w - 3;
+    for (const r of [...TOP_RESOURCES].reverse()) {
+      const s = String(this.shownAmount(r));
+      x -= s.length * 4 + 8;
+      if (r === id) return { x: x + 3, y: 8 };
+      x -= 4;
+    }
+    return { x: 74, y: 8 };
+  }
+
+  private shownAmount(id: ResourceId): number {
+    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
+  }
+
   // ---- input ----
 
   pointerDown(p: Point): void {
+    this.idle = 0;
     if (this.ui.down(p)) return;
     this.downAt = p;
     this.dragPos = p;
     this.dragging = false;
     const i = this.cellAt(p);
-    this.downCell = i !== null && this.ws.cells[i] ? i : null;
+    this.downCell = i !== null && this.ws.cells[i] && !this.hidden.has(i) ? i : null;
     this.downOrder = this.orderAt(p);
   }
 
   pointerMove(p: Point): void {
     this.ui.move(p);
     if (!this.downAt) return;
+    this.dragVel = lerp(this.dragVel, p.x - this.dragPos.x, 0.5);
     this.dragPos = p;
     if (!this.dragging && this.downCell !== null && Math.hypot(p.x - this.downAt.x, p.y - this.downAt.y) > DRAG_START) {
-      this.dragging = true;
-      this.selected = this.downCell;
+      const c = this.ws.cells[this.downCell];
+      if (c?.kind === "item") {
+        this.dragging = true;
+        this.selected = this.downCell;
+      }
     }
   }
 
   pointerUp(p: Point): void {
+    this.idle = 0;
     if (this.ui.up(p)) return;
     const from = this.downCell;
     if (this.dragging && from !== null) this.finishDrag(from, p);
@@ -147,28 +246,94 @@ export class WorkshopScene implements Scene {
     this.downCell = null;
     this.downOrder = null;
     this.dragging = false;
+    this.dragVel = 0;
+  }
+
+  /** Send the item in cell `i` flying from `from` back into its cell. */
+  private flyInto(i: number, from: Point, dur: number, arc: number, land?: () => void): void {
+    const c = this.ws.cells[i];
+    if (!c) return;
+    this.hidden.set(i, (this.hidden.get(i) ?? 0) + 1);
+    const to = this.cellCenter(i);
+    this.flyers.push({
+      sprite: spriteFor(c), from, to, t: 0, dur, arc, delay: 0,
+      land: () => {
+        const n = (this.hidden.get(i) ?? 1) - 1;
+        if (n <= 0) this.hidden.delete(i);
+        else this.hidden.set(i, n);
+        land?.();
+      },
+    });
   }
 
   private finishDrag(from: number, p: Point): void {
+    const lifted = { x: p.x, y: p.y - 8 };
     if (this.inCrate(p)) {
       const c = this.ws.cells[from];
       const refund = packItem(this.ws, from);
-      if (refund === null) {
-        this.game.toasts.show(c?.kind === "gen" ? "GENERATORS STAY ON THE BOARD" : "NOTHING TO PACK");
-        return;
-      }
-      this.reward(refund, this.crate.x + 15, this.crate.y);
+      if (refund === null) return;
+      const cr = this.crate;
+      this.crateT = 0.0001;
+      this.puff(cr.x + cr.w / 2, cr.y + 6, ["d", "e", "f"], 8);
+      if (c?.kind === "item") this.fx.burst(cr.x + cr.w / 2, cr.y + 4, 6, 40, { g: 120, life: 0.4 }, CHAIN_FX[c.chain].colors);
+      this.reward(refund, cr.x + cr.w / 2, cr.y);
       this.selected = null;
       this.persist();
       return;
     }
     const to = this.cellAt(p);
-    if (to === null) return;
-    const r = drop(this.ws, from, to);
-    if (r === "none") return;
+    const r = to === null || this.hidden.has(to) ? "none" : drop(this.ws, from, to);
+    if (to === null || r === "none") {
+      // Snap back home.
+      this.flyInto(from, lifted, 0.16, 4, () => this.squash(from, 0.2, 0.25));
+      return;
+    }
     this.selected = to;
-    if (r === "merge") this.pops.set(to, 0);
+    if (r === "merge") {
+      this.flyInto(to, lifted, 0.07, 0, () => this.mergeFx(to));
+    } else if (r === "move") {
+      this.flyInto(to, lifted, 0.07, 0, () => this.squash(to, 0.25, 0.3));
+    } else {
+      this.flyInto(to, lifted, 0.07, 0, () => this.squash(to, 0.25, 0.3));
+      this.flyInto(from, this.cellCenter(to), 0.18, 8, () => this.squash(from, 0.25, 0.3));
+    }
     this.persist();
+  }
+
+  private mergeFx(i: number): void {
+    const c = this.ws.cells[i];
+    if (!c || c.kind !== "item") return;
+    this.combo = this.comboT > 0 ? this.combo + 1 : 1;
+    this.comboT = 1.6;
+    const big = c.level >= 4;
+    const { x, y } = this.cellCenter(i);
+    const look = CHAIN_FX[c.chain];
+    this.squash(i, 0.45, big ? 0.55 : 0.4, 0.08);
+    this.fx.burst(x, y, 8 + c.level * 3 + this.combo * 2, 55 + c.level * 8, { g: look.g, windy: look.windy, drag: 0.08, size: 2 }, look.colors);
+    this.fx.burst(x, y, 6 + c.level, 30, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
+    this.ring(x, y, big ? 16 : 11);
+    if (big) this.shake = Math.min(0.3, 0.08 + c.level * 0.03);
+    if (c.level === MAX_LEVEL) {
+      for (let k = 0; k < 18; k++) this.fx.add({ x: x + rand(-8, 8), y, vx: rand(-40, 40), vy: rand(-120, -60), g: 160, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+    }
+    const label = itemName(c.chain, c.level).toUpperCase() + (this.combo > 1 ? ` x${this.combo}` : "");
+    this.floaters.push({ text: label, x, y: y - 10, t: 0, color: this.combo > 1 ? "g" : "6" });
+  }
+
+  /** Expanding ring of sparkles (drawn as particles). */
+  private ring(x: number, y: number, r: number): void {
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      this.fx.add({ x, y, vx: Math.cos(a) * r * 5, vy: Math.sin(a) * r * 5, drag: 0.001, life: 0.22, color: "6" });
+    }
+  }
+
+  private puff(x: number, y: number, colors: PaletteKey[], n: number): void {
+    for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-5, 5), y: y + rand(-2, 2), vx: rand(-20, 20), vy: rand(-25, -5), drag: 0.05, life: rand(0.3, 0.55), color: pickOne(colors), size: 2 });
+  }
+
+  private squash(i: number, dur: number, amount: number, flash?: number): void {
+    this.anims.set(i, { t: 0, dur, amount, flash });
   }
 
   private tapCell(i: number): void {
@@ -176,109 +341,247 @@ export class WorkshopScene implements Scene {
     if (!c) return;
     if (c.kind === "gen") {
       const at = spawnFrom(this.ws, i);
+      this.squash(i, 0.3, 0.35);
       if (at === null) {
         this.game.toasts.show("BOARD FULL - MERGE OR PACK ITEMS");
         return;
       }
-      this.pops.set(at, 0);
-      this.pops.set(i, 0);
+      const g = this.cellCenter(i);
+      this.puff(g.x, g.y + 6, CHAIN_FX[c.chain].colors, 5);
+      const d = Math.hypot(this.cellCenter(at).x - g.x, this.cellCenter(at).y - g.y);
+      this.flyInto(at, { x: g.x, y: g.y - 4 }, 0.22 + d / 500, 14 + d / 8, () => {
+        this.squash(at, 0.3, 0.35);
+        const p = this.cellCenter(at);
+        this.puff(p.x, p.y + 7, ["f", "e"], 3);
+      });
       this.persist();
+    } else {
+      this.squash(i, 0.25, 0.2);
     }
     this.selected = i;
   }
 
   private tapOrder(slot: number): void {
     const order = this.ws.orders[slot];
-    if (!order) return;
-    if (!findOrderItems(this.ws, order)) {
+    if (!order || this.cards.has(slot)) return;
+    const cells = findOrderItems(this.ws, order);
+    if (!cells) {
       this.game.toasts.show(`${order.patron.toUpperCase()} IS STILL WAITING`);
       return;
     }
+    // Capture the items before the rules remove them.
+    const leaving = cells.map((i) => ({ sprite: spriteFor(this.ws.cells[i]!), from: this.cellCenter(i) }));
     const reward = deliver(this.ws, slot)!;
     const r = this.orderRect(slot);
-    this.reward(reward, r.x + r.w / 2, r.y + 20);
+    const target = { x: r.x + r.w / 2, y: r.y + 19 };
+    // The card thanks you once the last item lands.
+    this.cards.set(slot, { old: order, t: -(0.35 + (leaving.length - 1) * 0.08) });
+    leaving.forEach((it, k) => {
+      this.flyers.push({
+        ...it, to: target, t: 0, dur: 0.35, arc: 30, delay: k * 0.08,
+        land: () => {
+          this.fx.burst(target.x, target.y, 10, 60, { g: 80, size: 2 }, ["g", "k", "6", "p"]);
+          if (k === leaving.length - 1) this.reward(reward, target.x, target.y + 10, 0.15);
+        },
+      });
+    });
     this.selected = null;
-    this.game.toasts.show(`THANK YOU! - ${order.patron.toUpperCase()}`);
     this.persist();
   }
 
-  private reward(b: Bundle, x: number, y: number): void {
+  /** Grant resources and fly their icons to the counters in the top bar. */
+  private reward(b: Bundle, x: number, y: number, delay = 0): void {
     this.game.grant(b);
-    entries(b).forEach(([id, n], k) => this.floaters.push({ text: `+${n}`, icon: RESOURCES[id].icon, x, y: y - k * 9, t: 0 }));
+    entries(b).forEach(([id, n], k) => {
+      const icon = RESOURCES[id].icon;
+      this.floaters.push({ text: `+${n}`, icon, x, y: y - k * 9, t: 0, color: "f" });
+      const shown = Math.min(n, 6);
+      const per = n / shown;
+      for (let m = 0; m < shown; m++) {
+        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
+        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
+        this.flyers.push({
+          sprite: icon, from: { x: x + rand(-6, 6), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.45 + m * 0.02,
+          arc: rand(10, 25), delay: delay + 0.12 + k * 0.1 + m * 0.06,
+          land: () => {
+            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
+            this.bumps.set(id, 0.2);
+          },
+        });
+      }
+    });
   }
 
   // ---- frame ----
 
   update(dt: number): void {
     this.time += dt;
-    for (const [k, t] of this.pops) {
-      if (t > 0.25) this.pops.delete(k);
-      else this.pops.set(k, t + dt);
+    this.idle += dt;
+    this.comboT = Math.max(0, this.comboT - dt);
+    this.shake = Math.max(0, this.shake - dt);
+    if (this.crateT > 0) this.crateT = this.crateT > 0.5 ? 0 : this.crateT + dt;
+    for (const [k, a] of this.anims) {
+      a.t += dt;
+      if (a.t > a.dur) this.anims.delete(k);
+    }
+    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
+    for (const [k, c] of this.cards) {
+      c.t += dt;
+      if (c.t > 1.1) this.cards.delete(k);
     }
     for (const f of this.floaters) f.t += dt;
     this.floaters = this.floaters.filter((f) => f.t < 1.2);
+    const landed: Flyer[] = [];
+    for (const f of this.flyers) {
+      if (f.delay > 0) f.delay -= dt;
+      else f.t += dt / f.dur;
+      if (f.t >= 1) landed.push(f);
+    }
+    this.flyers = this.flyers.filter((f) => f.t < 1);
+    for (const f of landed) f.land?.();
+    this.fx.update(dt, this.time);
+    this.ambient();
+  }
+
+  /** Little bits of life: sparkles on finished items, hints when idle. */
+  private ambient(): void {
+    this.ws.cells.forEach((c, i) => {
+      if (c?.kind === "item" && c.level === MAX_LEVEL && !this.hidden.has(i) && chance(0.02)) {
+        const p = this.cellPos(i);
+        this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(["6", "g"]) });
+      }
+    });
+    if (this.idle > HINT_AFTER && !this.dragging) {
+      const pair = findMergePair(this.ws);
+      if (pair && Math.floor(this.idle * 10) % 22 === 0 && !this.anims.has(pair[0])) {
+        for (const i of pair) this.squash(i, 0.5, 0.18);
+      }
+    }
   }
 
   draw(g: Gfx): void {
-    g.clear("b");
-    // Wood-grain backdrop.
-    for (let y = 0; y < g.h; y += 6) g.rect(0, y, g.w, 1, "a");
-
-    this.drawTopBar(g);
+    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
+    const sv = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 6) : 0;
+    if (sh || sv) {
+      g.ctx.save();
+      g.ctx.translate(sh, sv);
+    }
+    this.drawBackdrop(g);
     for (let i = 0; i < ORDER_SLOTS; i++) this.drawOrder(g, i);
     this.drawBoard(g);
     this.drawBottom(g);
+    this.fx.draw(g);
+    for (const f of this.flyers) this.drawFlyer(g, f);
     this.drawDragged(g);
+    if (sh || sv) g.ctx.restore();
 
+    this.drawTopBar(g);
     for (const f of this.floaters) {
-      const y = f.y - f.t * 18;
-      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
-      g.text(f.text, f.x, y, "f", { shadow: "0" });
+      const k = easeOutQuad(clamp01(f.t / 1.2));
+      const y = Math.round(f.y - k * 16);
+      const pop = f.t < 0.1 ? 1 : 0;
+      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
+      if (f.icon) {
+        g.sprite(f.icon, f.x - 9, y - 1 - pop);
+        g.text(f.text, f.x, y - pop, f.color, { shadow: "0" });
+      } else {
+        g.text(f.text, f.x, y - pop, f.color, { align: "center", shadow: "0" });
+      }
     }
     this.ui.draw(g);
+  }
+
+  private drawFlyer(g: Gfx, f: Flyer): void {
+    if (f.delay > 0) return;
+    const t = clamp01(f.t);
+    const x = lerp(f.from.x, f.to.x, easeInOut(t));
+    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
+    const stretch = 1 + Math.sin(t * Math.PI) * 0.15;
+    g.sprite(f.sprite, x, y, { center: true, sx: 1 / stretch, sy: stretch });
+  }
+
+  private drawBackdrop(g: Gfx): void {
+    g.clear("b");
+    // Workbench planks with grain, knots and nails.
+    for (let y = 0; y < g.h; y += 12) {
+      g.rect(0, y, g.w, 1, "a");
+      g.rect(0, y + 1, g.w, 1, "c");
+      const off = (y * 7) % 60;
+      for (let x = off; x < g.w; x += 60) {
+        g.rect(x, y + 1, 1, 11, "a");
+        g.pixel(x + 3, y + 3, "0");
+        g.pixel(x - 3, y + 9, "0");
+      }
+    }
+    for (const s of this.grain) g.rect(s.x, s.y, s.w, 1, "a");
   }
 
   private drawTopBar(g: Gfx): void {
     g.rect(0, 0, g.w, 17, "1");
     g.rect(0, 17, g.w, 1, "0");
-    g.text("WORKSHOP", 74, 6, "g", { align: "center" });
-    const ids: ResourceId[] = ["timber", "iron", "cloth"];
+    g.rect(0, 16, g.w, 1, "2");
+    g.text("WORKSHOP", 74, 6, "g", { align: "center", shadow: "0" });
     let x = g.w - 3;
-    for (const id of [...ids].reverse()) {
-      const s = String(this.game.state.resources[id]);
-      g.text(s, x, 6, "6", { align: "right" });
+    for (const id of [...TOP_RESOURCES].reverse()) {
+      const s = String(this.shownAmount(id));
+      const bump = this.bumps.has(id) ? -1 : 0;
+      g.text(s, x, 6 + bump, bump ? "g" : "6", { align: "right" });
       x -= s.length * 4 + 8;
-      g.sprite(RESOURCES[id].icon, x, 5);
+      g.sprite(RESOURCES[id].icon, x, 5 + bump);
       x -= 4;
     }
   }
 
   private drawOrder(g: Gfx, slot: number): void {
-    const order = this.ws.orders[slot];
+    const anim = this.cards.get(slot);
     const r = this.orderRect(slot);
+    // While animating: the old card says thanks and hops away, then the new one drops in.
+    let order = this.ws.orders[slot];
+    let dy = 0;
+    let thanks = false;
+    if (anim && anim.t < 0) {
+      order = anim.old;
+    } else if (anim) {
+      if (anim.t < 0.6) {
+        order = anim.old;
+        thanks = true;
+        dy = anim.t < 0.45 ? -Math.round(Math.sin(clamp01(anim.t / 0.2) * Math.PI) * 4) : Math.round(easeInQuad((anim.t - 0.45) / 0.15) * -70);
+      } else {
+        dy = Math.round((1 - easeOutBack(clamp01((anim.t - 0.6) / 0.5))) * -70);
+      }
+    }
     if (!order) return;
-    const ready = findOrderItems(this.ws, order) !== null;
+    const ready = !thanks && (anim !== undefined || findOrderItems(this.ws, order) !== null);
     const pressed = this.downOrder === slot && !this.dragging;
-    const off = pressed ? 1 : 0;
-    g.rect(r.x + 1, r.y + r.h, r.w - 2, 1, "0");
-    g.panel(r.x, r.y + off, r.w, r.h, ready ? "q" : "f", ready ? "n" : "a");
-    g.text(order.patron, r.x + r.w / 2, r.y + 3 + off, "a", { align: "center" });
-    this.drawWants(g, order, r.x, r.y + 10 + off, r.w);
-    // Reward row.
+    const bob = ready ? Math.round(Math.sin(this.time * 5 + slot) * 1) : 0;
+    const off = (pressed ? 1 : 0) + dy + bob;
+    const y = r.y + off;
+    if (dy === 0) g.rectA(r.x + 2, r.y + r.h + 1, r.w - 4, 2, "0", 0.35);
+    g.panel(r.x, y, r.w, r.h, thanks ? "p" : ready ? "q" : "f", ready || thanks ? "n" : "a");
+    g.text(order.patron, r.x + r.w / 2, y + 3, "a", { align: "center" });
+    if (thanks) {
+      g.text("THANK", r.x + r.w / 2, y + 17, "n", { align: "center" });
+      g.text("YOU!", r.x + r.w / 2, y + 24, "n", { align: "center" });
+      g.sprite("ui_heart", r.x + r.w / 2, y + 38 + Math.round(Math.sin(this.time * 12)), { center: true });
+      return;
+    }
+    this.drawWants(g, order, r.x, y + 10, r.w);
     const items = entries(order.reward);
     const totalW = items.reduce((s, [, n]) => s + 9 + String(n).length * 4 + 3, -3);
     let x = r.x + Math.floor((r.w - totalW) / 2);
     for (const [id, n] of items) {
-      g.sprite(RESOURCES[id].icon, x, r.y + 30 + off);
-      g.text(String(n), x + 9, r.y + 31 + off, "a");
+      g.sprite(RESOURCES[id].icon, x, y + 30);
+      g.text(String(n), x + 9, y + 31, "a");
       x += 9 + String(n).length * 4 + 3;
     }
     if (ready) {
-      const pulse = Math.floor(this.time * 3) % 2 === 0;
-      g.panel(r.x + 10, r.y + 39 + off, r.w - 20, 10, pulse ? "g" : "h", "a", null);
-      g.text("GIVE", r.x + r.w / 2, r.y + 41 + off, "a", { align: "center" });
+      g.panel(r.x + 10, y + 39, r.w - 20, 10, "g", "a", "f");
+      // A glint sweeps across the button.
+      const sweep = ((this.time * 40) % 70) - 10;
+      if (sweep > 0 && sweep < r.w - 22) g.rect(r.x + 11 + sweep, y + 40, 2, 8, "f");
+      g.text("GIVE", r.x + r.w / 2, y + 41, "a", { align: "center" });
     } else {
-      g.text("WANTS", r.x + r.w / 2, r.y + 42 + off, "8", { align: "center" });
+      g.text("WANTS", r.x + r.w / 2, y + 42, "8", { align: "center" });
     }
   }
 
@@ -286,8 +589,8 @@ export class WorkshopScene implements Scene {
     const have = new Set<number>();
     const n = order.wants.length;
     order.wants.forEach((want, k) => {
-      const cx = x + (w * (k + 1)) / (n + 1);
-      g.rect(cx - 9, y, 18, 18, "e");
+      const cx = Math.round(x + (w * (k + 1)) / (n + 1));
+      g.panel(cx - 10, y, 20, 19, "e", "d", null);
       g.sprite(spriteFor({ kind: "item", ...want }), cx, y + 9, { center: true });
       const i = this.ws.cells.findIndex((c, i) => !have.has(i) && c?.kind === "item" && c.chain === want.chain && c.level === want.level);
       if (i >= 0) {
@@ -300,8 +603,12 @@ export class WorkshopScene implements Scene {
   private drawBoard(g: Gfx): void {
     const bw = COLS * CELL;
     const bh = ROWS * CELL;
-    g.rect(this.bx - 3, this.by - 3, bw + 6, bh + 6, "0");
-    g.rect(this.bx - 2, this.by - 2, bw + 4, bh + 4, "c");
+    // Frame with a soft drop shadow.
+    g.rectA(this.bx - 2, this.by - 1, bw + 6, bh + 6, "0", 0.35);
+    g.rect(this.bx - 4, this.by - 4, bw + 8, bh + 8, "0");
+    g.rect(this.bx - 3, this.by - 3, bw + 6, bh + 6, "c");
+    g.rect(this.bx - 3, this.by - 3, bw + 6, 1, "d");
+    g.rect(this.bx - 1, this.by - 1, bw + 2, bh + 2, "a");
     const dragged = this.dragging ? this.downCell : null;
     const draggedCell = dragged !== null ? this.ws.cells[dragged] ?? null : null;
     const hover = this.dragging ? this.cellAt(this.dragPos) : null;
@@ -309,33 +616,74 @@ export class WorkshopScene implements Scene {
     for (let i = 0; i < COLS * ROWS; i++) {
       const p = this.cellPos(i);
       const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
+      // Bevelled tile: lit top-left edge, shaded bottom-right edge.
       g.rect(p.x, p.y, CELL, CELL, light ? "f" : "e");
+      g.rect(p.x, p.y, CELL, 1, light ? "6" : "f");
+      g.rect(p.x, p.y + CELL - 1, CELL, 1, light ? "e" : "d");
       const c = this.ws.cells[i];
       if (dragged !== null && i !== dragged && canMerge(draggedCell, c ?? null)) {
-        const on = Math.floor(this.time * 4) % 2 === 0;
-        g.frame(p.x, p.y, CELL, CELL, on ? "g" : "h");
+        const pulse = Math.sin(this.time * 10) > 0;
+        g.rectA(p.x, p.y, CELL, CELL, "g", pulse ? 0.55 : 0.3);
+        g.frame(p.x, p.y, CELL, CELL, i === hover ? "6" : "h");
+      } else if (i === hover && i !== dragged) {
+        g.frame(p.x + 1, p.y + 1, CELL - 2, CELL - 2, "c");
       }
-      if (i === hover && i !== dragged) g.frame(p.x + 1, p.y + 1, CELL - 2, CELL - 2, "a");
-      if (i === this.selected && !this.dragging) g.frame(p.x, p.y, CELL, CELL, "3");
-      if (!c || i === dragged) continue;
-      const pop = this.pops.get(i);
-      const bounce = pop !== undefined ? Math.round(Math.sin((pop / 0.25) * Math.PI) * -3) : 0;
+      if (i === this.selected && !this.dragging) this.drawSelection(g, p.x, p.y);
+    }
+
+    // Items in a second pass so stretched sprites can overlap tile edges.
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const c = this.ws.cells[i];
+      if (!c || i === dragged || this.hidden.has(i)) continue;
+      const p = this.cellPos(i);
+      const cx = p.x + CELL / 2;
+      const a = this.anims.get(i);
+      let [sx, sy] = a && a.t >= 0 ? wobble(a.t / a.dur, a.amount) : [1, 1];
+      if (a && a.t < 0) continue;
+      if (!a && c.kind === "item") {
+        // Idle breathing: every item on its own beat.
+        const b = Math.sin(this.time * 2.2 + this.phases[i]!);
+        if (b > 0.7) sy = 1.07;
+      }
+      const shadowW = c.kind === "gen" ? 8 : 6;
+      g.ellipse(cx, p.y + CELL - 4, shadowW * sx, 2, "0", 0.18);
+      const flash = a?.flash !== undefined && a.t < a.flash;
       if (c.kind === "gen") {
-        g.rect(p.x + 2, p.y + CELL - 4, CELL - 4, 2, "d");
-        if (Math.floor(this.time * 1.5 + i) % 3 === 0) g.sprite("ui_spark", p.x + CELL - 6, p.y + 1);
-      } else if (c.level === MAX_LEVEL) {
-        g.frame(p.x + 1, p.y + 1, CELL - 2, CELL - 2, "g");
+        // Generators bounce a little on their own to invite a tap.
+        const hop = Math.max(0, Math.sin(this.time * 3 + i)) > 0.97 ? -1 : 0;
+        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1 + hop, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+      } else {
+        if (c.level === MAX_LEVEL) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 3 + i) * 0.1);
+        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       }
-      g.sprite(spriteFor(c), p.x + CELL / 2, p.y + CELL / 2 + bounce, { center: true });
+    }
+  }
+
+  private drawSelection(g: Gfx, x: number, y: number): void {
+    // Corner brackets that breathe in and out.
+    const o = Math.sin(this.time * 6) > 0 ? 0 : 1;
+    const k: PaletteKey = "3";
+    for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + CELL - 1, y, -1, 1], [x, y + CELL - 1, 1, -1], [x + CELL - 1, y + CELL - 1, -1, -1]] as const) {
+      const px = cx + dx * o;
+      const py = cy + dy * o;
+      g.rect(dx > 0 ? px : px - 3, py, 4, 1, k);
+      g.rect(px, dy > 0 ? py : py - 3, 1, 4, k);
     }
   }
 
   private drawBottom(g: Gfx): void {
     const c = this.crate;
     const hot = this.dragging && this.inCrate(this.dragPos);
-    g.panel(c.x, c.y, c.w, c.h, hot ? "g" : "d", "a");
-    g.sprite("res_goods", c.x + c.w / 2, c.y + 11, { center: true, scale: 2 });
-    g.text("CRATE", c.x + c.w / 2, c.y + c.h + 2, "f", { align: "center" });
+    const gulp = this.crateT > 0 ? wobble(this.crateT / 0.5, 0.3) : ([1, 1] as [number, number]);
+    g.rectA(c.x + 2, c.y + c.h, c.w - 2, 2, "0", 0.35);
+    g.panel(c.x, c.y, c.w, c.h, hot ? "g" : "d", "a", hot ? "f" : "e");
+    // Slats and an open/closed lid.
+    for (let y = c.y + 8; y < c.y + c.h - 2; y += 6) g.rect(c.x + 2, y, c.w - 4, 1, "c");
+    const lid = hot ? -4 : this.crateT > 0 ? -2 : 0;
+    g.rect(c.x - 1, c.y + lid, c.w + 2, 4, "0");
+    g.rect(c.x, c.y + 1 + lid, c.w, 2, hot ? "h" : "b");
+    g.sprite("res_goods", c.x + c.w / 2, c.y + 16, { center: true, sx: gulp[0], sy: gulp[1] });
+    g.text("CRATE", c.x + c.w / 2, c.y + c.h + 3, "f", { align: "center", shadow: "0" });
 
     const tx = c.x + c.w + 6;
     const tw = this.bx + COLS * CELL - tx;
@@ -349,14 +697,21 @@ export class WorkshopScene implements Scene {
     } else {
       lines = wrapText("TAP A PILE OR BASKET FOR ITEMS. DRAG TWIN ITEMS TOGETHER TO MERGE.", tw);
     }
-    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y + 1 + k * 7, k === 0 && sel ? "g" : "f"));
+    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y + 1 + k * 7, k === 0 && sel ? "g" : "f", { shadow: "a" }));
+    if (sel?.kind === "item") {
+      // Level pips.
+      for (let l = 1; l <= MAX_LEVEL; l++) g.rect(tx + (l - 1) * 5, c.y + c.h + 3, 4, 3, l <= sel.level ? "g" : "a");
+    }
   }
 
   private drawDragged(g: Gfx): void {
     if (!this.dragging || this.downCell === null) return;
     const c = this.ws.cells[this.downCell];
     if (!c) return;
-    g.sprite(spriteFor(c), this.dragPos.x + 1, this.dragPos.y - 5, { center: true, variant: "shadow", alpha: 0.4 });
-    g.sprite(spriteFor(c), this.dragPos.x, this.dragPos.y - 8, { center: true });
+    const lean = Math.max(-0.25, Math.min(0.25, this.dragVel * 0.04));
+    g.ellipse(this.dragPos.x + 2, this.dragPos.y + 4, 7, 2, "0", 0.3);
+    const lift = Math.round(Math.sin(this.time * 9));
+    g.sprite(spriteFor(c), this.dragPos.x, this.dragPos.y - 8 + lift, { center: true, sx: 1 + Math.abs(lean), sy: 1 - Math.abs(lean) * 0.6 });
   }
 }
+
