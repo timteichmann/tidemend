@@ -14,6 +14,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
@@ -345,6 +346,14 @@ export class SailloftScene implements Scene {
     this.shownHint = null;
     const to = strokeTarget(this.sl.cells[i]!, this.mode);
     this.stroke = { anchor: i, to, cells: strokeCells(this.sl, i, i), at: i };
+    this.markSound(to, 0);
+  }
+
+  /** Stitching ticks, crossing rustles, unpicking whooshes; `level` climbs along a stroke. */
+  private markSound(to: number, level: number): void {
+    if (to === FILL) audio.sfx("tick", Math.min(6, level));
+    else if (to === CROSS) audio.sfx("card");
+    else audio.sfx("slide");
   }
 
   pointerMove(p: Point): void {
@@ -354,7 +363,9 @@ export class SailloftScene implements Scene {
     const i = this.cellAt(p, true)!;
     if (i === st.at) return;
     st.at = i;
+    const len = st.cells.length;
     st.cells = strokeCells(this.sl, st.anchor, i);
+    if (st.cells.length > len) this.markSound(st.to, st.cells.length - 1);
   }
 
   pointerUp(p: Point): void {
@@ -416,6 +427,7 @@ export class SailloftScene implements Scene {
   /** A short shine on clues that a stroke has just matched. */
   private glintNew(before: Set<string>): void {
     const g = this.geo();
+    let fresh = 0;
     for (const key of this.doneLines()) {
       if (before.has(key)) continue;
       this.glints.set(key, 0);
@@ -423,7 +435,10 @@ export class SailloftScene implements Scene {
       const x = key[0] === "r" ? g.gx - PAD - 4 : g.gx + idx * g.cell + Math.floor(g.cell / 2);
       const y = key[0] === "r" ? g.gy + idx * g.cell + Math.floor(g.cell / 2) : g.gy - PAD - 4;
       this.fx.burst(x, y, 5, 22, { life: 0.35, twinkle: true, drag: 0.05 }, ["6", "g"]);
+      fresh++;
     }
+    // A chime when a clue is matched, higher as more of the sail is done.
+    if (fresh > 0 && !isSolved(this.sl)) audio.sfx("match", Math.min(6, Math.floor((this.doneLines().size / (2 * g.n)) * 6)));
   }
 
   private solved(): void {
@@ -456,8 +471,10 @@ export class SailloftScene implements Scene {
     const cells = undo(this.sl);
     if (!cells) {
       this.game.toasts.show("NOTHING TO UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("undo");
     this.popCells(cells, -1);
     this.glintNew(before);
     this.persist();
@@ -468,6 +485,7 @@ export class SailloftScene implements Scene {
     this.shownHint = null;
     const marked = this.sl.cells.map((c, i) => (c !== BLANK ? i : -1)).filter((i) => i >= 0);
     if (clearAll(this.sl) === 0) return;
+    audio.sfx("slide");
     this.popCells(marked, BLANK);
     this.game.toasts.show("UNPICKED - UNDO BRINGS IT BACK");
     this.persist();
@@ -478,7 +496,8 @@ export class SailloftScene implements Scene {
     const h = hint(this.sl);
     this.shownHint = h;
     this.hintT = 0;
-    if (!h) this.game.toasts.show("ALL STITCHED!");
+    if (h) audio.sfx("ping", 2);
+    else this.game.toasts.show("ALL STITCHED!");
   }
 
   // ---- effects ----
@@ -506,6 +525,7 @@ export class SailloftScene implements Scene {
   }
 
   private celebrate(p: Celebration): void {
+    audio.sfx("win");
     const g = this.geo();
     const n = g.n;
     // Sparks in the picture's own colours, from its stitched squares.
