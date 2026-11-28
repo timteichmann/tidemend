@@ -41,7 +41,7 @@ export const MOTIFS: readonly Motif[] = [
     ".h.h.",
   ] },
   { id: "mug", name: "a mug of cocoa", rows: [
-    "ffff.",
+    "bccc.",
     "66sss",
     "6ss.s",
     "6ssrr",
@@ -135,12 +135,12 @@ export const MOTIFS: readonly Motif[] = [
     "..j.j..",
   ] },
   { id: "moon", name: "a crescent moon", rows: [
-    "..ff...",
-    ".ff..g.",
-    "ff.....",
-    "ff...g.",
-    "ffg....",
-    ".ggh.g.",
+    "..gg...",
+    ".gf..6.",
+    "gf.....",
+    "gg...6.",
+    "ggg....",
+    ".ghh.6.",
     "..hh...",
   ] },
 
