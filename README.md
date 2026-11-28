@@ -44,12 +44,14 @@ npm install
 npm run dev        # local dev server
 npm test           # unit tests and a headless smoke test
 npm run build      # typecheck and production build into dist/
+npm run shots      # render screenshots into shots/ to review art
 ```
 
 The game has no runtime dependencies: the engine (low-res canvas with integer
 scaling, pixel font, sprites, input, scenes), game logic, art and storage are
 all written from scratch. Sprites are text maps in the source, drawn from one
-shared palette (`src/engine/palette.ts`).
+shared palette (`src/engine/palette.ts`). See
+[docs/art-style.md](docs/art-style.md) for the art and animation rules.
 
 - `src/engine/`: rendering, input, scenes, UI
 - `src/core/`: resources, buildings, game state, saving
