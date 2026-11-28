@@ -162,7 +162,7 @@ describe("market", () => {
     expect(s.tray).toEqual([4]);
   });
 
-  it("deals heaps with tile counts in whole triples that grow slowly", () => {
+  it("deals heaps with tile counts in whole triples that grow quickly", () => {
     const sizes: number[] = [];
     const s = newMarket(5);
     for (let r = 0; r < 40; r++) {
@@ -177,8 +177,9 @@ describe("market", () => {
       startRound(s);
     }
     expect(sizes[0]).toBeLessThanOrEqual(27);
+    expect(sizes[6]).toBe(MAX_TILES); // full size by the seventh order
     expect(sizes[39]).toBe(MAX_TILES);
-    for (let k = 1; k < sizes.length; k++) expect(sizes[k]! - sizes[k - 1]!).toBeLessThanOrEqual(6);
+    for (let k = 1; k < sizes.length; k++) expect(sizes[k]! - sizes[k - 1]!).toBeLessThanOrEqual(9);
   });
 
   it("layouts fit the grid, never overlap within a layer and rest on the layer below", () => {

@@ -142,12 +142,14 @@ export function heapCount(s: MarketState): number {
 // ---- round size and reward ----
 
 export function roundSize(stocked: number, s: RngState): number {
-  const base = MIN_TILES + 3 * Math.floor(stocked / 2) + (stocked > 0 ? 3 * randInt(s, 0, 1) : 0);
+  // 24 tiles at first, then 6 more per order, so heaps reach the maximum by the seventh order.
+  const base = MIN_TILES + 6 * stocked + (stocked > 0 ? 3 * randInt(s, 0, 1) : 0);
   return Math.min(MAX_TILES, base);
 }
 
 export function kindCount(n: number): number {
-  return Math.min(GOODS.length, 4 + Math.floor(n / 9));
+  // More kinds as heaps grow: fewer twins to find. 4 kinds at 24 tiles, 10 at 60.
+  return Math.min(GOODS.length, 4 + Math.floor((n - MIN_TILES) / 6));
 }
 
 export function goodsFor(n: number): number {
