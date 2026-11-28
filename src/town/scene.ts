@@ -16,11 +16,11 @@ import type { Point } from "../engine/display";
 import { wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClick } from "../engine/fullscreen";
-import { DERELICT, type PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
 import { Button, ButtonGroup } from "../engine/ui";
 import { getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, registerTownArt, type Placement } from "./layout";
+import { Scenery, tint } from "./scenery";
 
 type Modal =
   | { kind: "none" }
@@ -29,14 +29,6 @@ type Modal =
   | { kind: "menu" }
   | { kind: "confirmReset" }
   | { kind: "about" };
-
-interface Spark {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  t: number;
-}
 
 const INTRO =
   "Welcome to " + TOWN_NAME + "! Our old trades have gone quiet, but the cove still has a kind heart. " +
@@ -48,12 +40,16 @@ export class TownScene implements Scene {
   private modal: Modal = { kind: "none" };
   private time = 0;
   private oy = 0;
-  private sparks: Spark[] = [];
+  private scenery: Scenery;
   private downOn: string | null = null;
+  /** Brief brightening of the screen when a building is restored. */
+  private flash = 0;
   private unsubscribe: (() => void)[] = [];
 
   constructor(private game: Game) {
     registerTownArt();
+    const { w, h } = game.display;
+    this.scenery = new Scenery(w, h, Math.floor((h - 320) / 3));
   }
 
   enter(): void {
@@ -99,6 +95,7 @@ export class TownScene implements Scene {
   private layout(): void {
     const { w, h } = this.game.display;
     this.oy = Math.floor((h - 320) / 3);
+    this.scenery.resize(w, h, this.oy);
     this.ui.clear();
     const m = this.modal;
     if (m.kind === "none") {
@@ -192,11 +189,10 @@ export class TownScene implements Scene {
     if (!p) return;
     const cx = p.x + p.art.w / 2;
     const cy = p.y + this.oy + p.art.h / 2;
-    for (let n = 0; n < 24; n++) {
-      const a = (n / 24) * Math.PI * 2;
-      const sp = 20 + (n % 4) * 10;
-      this.sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, t: 0 });
-    }
+    const fx = this.scenery.fx;
+    fx.burst(cx, cy, 28, 70, { g: 90, drag: 0.15, life: 1.4, size: 2 }, ["g", "k", "5", "p", "6", "h"]);
+    fx.burst(cx, cy, 14, 40, { life: 0.9, twinkle: true, drag: 0.1 }, ["6", "f"]);
+    this.flash = 0.25;
   }
 
   private exportSave(): void {
@@ -268,76 +264,26 @@ export class TownScene implements Scene {
 
   update(dt: number): void {
     this.time += dt;
-    for (const s of this.sparks) {
-      s.t += dt;
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.vy += 60 * dt;
-    }
-    this.sparks = this.sparks.filter((s) => s.t < 1.2);
+    this.flash = Math.max(0, this.flash - dt);
+    this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
   }
 
   draw(g: Gfx): void {
     const stage = this.stage();
-    const sky = (k: PaletteKey): PaletteKey => (stage >= 1 ? k : DERELICT[k]);
-    const land = (k: PaletteKey): PaletteKey => (stage >= 2 ? k : DERELICT[k]);
-    this.drawTerrain(g, sky, land);
+    this.scenery.drawBack(g, tint(stage >= 1), tint(stage >= 2), stage);
     this.drawBuildings(g);
-    for (const s of this.sparks) g.sprite("ui_spark", s.x, s.y, { center: true });
+    this.scenery.drawFront(g, (id) => this.isRestored(id));
+    if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
     this.drawHeader(g);
     this.drawModal(g);
     this.ui.draw(g);
-  }
-
-  private drawTerrain(g: Gfx, sky: (k: PaletteKey) => PaletteKey, land: (k: PaletteKey) => PaletteKey): void {
-    const oy = this.oy;
-    const shore = 226 + oy;
-    g.clear(sky("4"));
-    g.rect(0, 40 + oy, g.w, 30, sky("5"));
-    // Drifting clouds.
-    for (let n = 0; n < 3; n++) {
-      const x = ((this.time * (3 + n) + n * 70) % (g.w + 40)) - 30;
-      const y = 30 + n * 9 + oy;
-      g.rect(x, y, 22, 3, sky("6"));
-      g.rect(x + 4, y - 2, 12, 2, sky("6"));
-    }
-    // Rolling hill.
-    for (let x = 0; x < g.w; x++) {
-      const top = Math.round(48 + oy + Math.sin(x / 23) * 5 + Math.sin(x / 9) * 2);
-      g.rect(x, top, 1, shore - top, land("o"));
-      g.rect(x, top, 1, 2, land("p"));
-    }
-    // Cliff under the lighthouse.
-    g.rect(140, 96 + oy, 40, shore - 96 - oy, land("8"));
-    for (let y = 100; y < 226; y += 7) g.rect(140 + ((y * 7) % 11), y + oy, 9, 1, land("9"));
-    // Paths.
-    g.rect(0, 100 + oy, 140, 5, land("e"));
-    g.rect(0, 165 + oy, 140, 5, land("e"));
-    g.rect(84, 100 + oy, 6, shore - 100 - oy, land("e"));
-    // Grass tufts.
-    for (let n = 0; n < 30; n++) {
-      const x = (n * 53) % 138;
-      const y = 108 + ((n * 37) % 110) + oy;
-      g.rect(x, y, 1, 2, land("n"));
-      g.rect(x + 2, y, 1, 2, land("n"));
-    }
-    // Beach and sea.
-    g.rect(0, shore - 10, g.w, 10, land("e"));
-    g.rect(0, shore - 10, g.w, 1, land("d"));
-    g.rect(0, shore, g.w, g.h - shore, sky("3"));
-    const foam = Math.floor(this.time * 2) % 2;
-    for (let x = 0; x < g.w; x += 6) g.rect(x + foam * 3, shore, 3, 1, sky("5"));
-    for (let n = 0; n < 24; n++) {
-      const x = ((n * 41 + this.time * (4 + (n % 3))) % (g.w + 10)) - 5;
-      const y = shore + 8 + ((n * 23) % (g.h - shore - 10));
-      g.rect(x, y, 4, 1, sky("4"));
-    }
   }
 
   private drawBuildings(g: Gfx): void {
     for (const p of PLACEMENTS) {
       const y = p.y + this.oy;
       const restored = this.isRestored(p.id);
+      if (p.id !== "boardwalk") g.ellipse(p.x + p.art.w / 2 + 2, y + p.art.h, p.art.w / 2 + 2, 3, "0", 0.22);
       g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y, { variant: restored ? "normal" : "derelict" });
       const b = getBuilding(p.id);
       const bob = Math.round(Math.sin(this.time * 4) * 1.5);

@@ -74,6 +74,12 @@ function house(a: Extract<BuildingArt, { style: "house" }>, ruined: boolean, rng
   // Walls with horizontal boards.
   g.box(2, a.roofH - 1, a.w - 4, a.h - a.roofH + 1, a.wall, "0");
   for (let y = a.roofH + 2; y < a.h - 1; y += 3) g.rect(3, y, a.w - 6, 1, a.wallDark);
+  // Shade: under the eaves and down the right-hand wall (light comes from the top left).
+  g.rect(3, a.roofH, a.w - 6, 1, a.wallDark);
+  g.rect(a.w - 5, a.roofH, 2, a.h - a.roofH - 1, a.wallDark);
+  // Stone footing.
+  g.rect(3, a.h - 3, a.w - 6, 2, "8");
+  for (let x = 4; x < a.w - 4; x += 4) g.set(x, a.h - 3, "9");
   // Chimney.
   if (a.chimney) {
     g.box(a.w - 12, 0, 5, 8, "i", "0");
