@@ -1,7 +1,7 @@
 # Tidemend
 
-A cozy pixel-art puzzle collection. Merge, match-3, sorting and tile-matching
-games bring a quiet harbor town's trades back to life, one craft at a time.
+A cozy pixel-art puzzle collection. Merge, match-3, sorting, tile-matching,
+logic and card games bring a quiet harbor town's trades back to life, one craft at a time.
 
 Open source and mobile-first, with no ads, no energy timers and no
 pay-to-win. Progress is saved locally in your browser, and you can export or
@@ -15,6 +15,12 @@ import it whenever you like. No account needed.
 | Orchard      | Match 3             | Fruit, flowers, herbs          |
 | Apothecary   | Liquid / ball sort  | Tinctures and potions          |
 | Market Stall | Tile matching       | Goods and trinkets             |
+| Net Mender   | Connect the pairs   | Fish                           |
+| Bakery       | Packing             | Baked goods                    |
+| Sail Loft    | Nonogram            | Canvas                         |
+| Harbor       | Sliding blocks      | Timber                         |
+| Tavern       | Solitaire           | Tinctures                      |
+| Lamp Room    | Light beams         | Ironwork                       |
 
 Restored buildings unlock new trades, characters and items. Every building can
 be reached through more than one combination of trades, so you never have to
