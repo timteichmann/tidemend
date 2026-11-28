@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Tim Teichmann -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Tidemend is free software under the GNU AGPL v3. Source: https://github.com/timteichmann/tidemend -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b2a3a" />
+    <meta name="description" content="A cozy pixel-art puzzle collection. Revive the trades of a quiet harbor town." />
+    <title>Tidemend</title>
+    <link rel="license" href="https://www.gnu.org/licenses/agpl-3.0.html" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #1b2a3a; overflow: hidden; }
+      body { display: flex; align-items: center; justify-content: center;
+             touch-action: none; user-select: none; -webkit-user-select: none;
+             -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+      canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <noscript style="color: #f6e2b0; font-family: sans-serif; padding: 1em;">
+      Tidemend needs JavaScript. It is free software (AGPL-3.0-only):
+      <a style="color: #93c9d9;" href="https://github.com/timteichmann/tidemend">source code</a>.
+    </noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

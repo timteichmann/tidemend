@@ -1,0 +1,20 @@
+{
+  "name": "tidemend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A cozy pixel-art puzzle collection that restores a harbor town.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
