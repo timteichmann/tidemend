@@ -1,0 +1,137 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Headless smoke test: runs the real scenes against a stub canvas and plays
+ * through intro -> workshop -> deliveries -> restoring a building.
+ */
+import { beforeAll, describe, expect, it } from "vitest";
+import "./art/icons";
+import { Game } from "./core/game";
+import { SaveManager } from "./core/saves";
+import { newGameState } from "./core/state";
+import { MemoryStore } from "./core/storage";
+import type { Display } from "./engine/display";
+import { Gfx } from "./engine/gfx";
+import { SceneManager } from "./engine/scene";
+import { Toasts } from "./engine/ui";
+import { TownScene } from "./town/scene";
+import { getTrade } from "./trades/registry";
+import { COLS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
+import { WorkshopScene } from "./trades/workshop/scene";
+
+function stubCtx(): CanvasRenderingContext2D {
+  const noop = () => {};
+  return new Proxy({}, { get: (_t, k) => (k === "globalAlpha" || k === "fillStyle" ? 1 : noop), set: () => true }) as never;
+}
+
+beforeAll(() => {
+  (globalThis as Record<string, unknown>).__APP_VERSION__ = "test";
+  (globalThis as Record<string, unknown>).document = {
+    createElement: () => ({ width: 0, height: 0, getContext: () => stubCtx() }),
+  };
+});
+
+function setup(h = 320) {
+  const display = { w: 180, h, onResize: () => () => {} } as unknown as Display;
+  const scenes = new SceneManager();
+  const toasts = new Toasts();
+  const game = new Game(newGameState(), display, scenes, toasts, new SaveManager(new MemoryStore(), 0),
+    (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene?.(g) ?? null);
+  const g = new Gfx(stubCtx(), 180, h);
+  const frame = (n = 1) => {
+    for (let i = 0; i < n; i++) {
+      scenes.update(0.1);
+      toasts.update(0.1);
+      scenes.draw(g);
+      toasts.draw(g);
+    }
+  };
+  const tap = (x: number, y: number) => {
+    scenes.pointerDown({ x, y });
+    scenes.pointerUp({ x, y });
+    frame();
+  };
+  const drag = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    scenes.pointerDown(a);
+    scenes.pointerMove({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    scenes.pointerMove(b);
+    frame();
+    scenes.pointerUp(b);
+    frame();
+  };
+  return { game, scenes, toasts, frame, tap, drag };
+}
+
+describe("smoke", () => {
+  for (const h of [320, 400]) {
+    it(`plays from intro to a restored building (h=${h})`, () => {
+      const { game, scenes, frame, tap, drag } = setup(h);
+      game.goTown();
+      frame(3);
+      expect(scenes.current).toBeInstanceOf(TownScene);
+
+      tap(90, h / 2 + 58); // LET'S BEGIN
+      expect(game.state.seenIntro).toBe(true);
+
+      tap(84, 140 + Math.floor((h - 320) / 3)); // Workshop building
+      frame(5);
+      expect(scenes.current).toBeInstanceOf(WorkshopScene);
+
+      const ws = game.state.trades.workshop as WorkshopState;
+      const bx = Math.floor((180 - COLS * 22) / 2);
+      const by = 76 + Math.floor((h - 320) / 2);
+      const center = (i: number) => ({ x: bx + (i % COLS) * 22 + 11, y: by + Math.floor(i / COLS) * 22 + 11 });
+
+      // Starter pair merges by dragging.
+      drag(center(idx(2, 4)), center(idx(4, 4)));
+      expect(ws.cells[idx(4, 4)]).toMatchObject({ level: 2 });
+
+      // Tap a generator to spawn.
+      const gen = ws.cells.findIndex((c) => c?.kind === "gen");
+      const before = ws.cells.filter(Boolean).length;
+      tap(center(gen).x, center(gen).y);
+      expect(ws.cells.filter(Boolean).length).toBe(before + 1);
+
+      // Drag an item into the crate.
+      const item = ws.cells.findIndex((c) => c?.kind === "item");
+      drag(center(item), { x: bx + 15, y: by + 8 * 22 + 6 + 14 });
+      expect(ws.cells[item]).toBeNull();
+
+      // Cheat items onto the board and deliver orders through the UI until we can afford the boardwalk.
+      for (let n = 0; n < 40 && (game.state.resources.timber < 8 || game.state.resources.iron < 3); n++) {
+        const o = ws.orders[0]!;
+        if (!findOrderItems(ws, o)) {
+          o.wants.forEach((w, k) => (ws.cells[k] = { kind: "item", chain: w.chain, level: w.level }));
+        }
+        tap(4 + 28, 19 + 26);
+      }
+      expect(ws.delivered).toBeGreaterThan(0);
+      game.state.resources.timber = Math.max(game.state.resources.timber, 8);
+      game.state.resources.iron = Math.max(game.state.resources.iron, 3);
+
+      tap(10, 8); // < TOWN
+      frame(5);
+      expect(scenes.current).toBeInstanceOf(TownScene);
+
+      tap(90, 232 + Math.floor((h - 320) / 3) + 6); // boardwalk
+      const sheetY = h - 124;
+      tap(180 - 42 + 18, sheetY + 50 + 6); // MEND (first recipe)
+      expect(game.state.restored).toContain("boardwalk");
+      frame(20);
+
+      // Menu opens and closes; about renders.
+      tap(180 - 10, sheetY + 9); // X closes the building sheet
+      tap(180 - 31 + 14, 7); // MENU
+      tap(90, h / 2 - 44 + 2 * 17 + 6); // ABOUT
+      frame(2);
+      const about = scenes.current as unknown as { ui: { buttons: { label: string; x: number; y: number }[] } };
+      const labels = about.ui.buttons.map((b) => b.label);
+      expect(labels).toEqual(["SOURCE CODE", "BACK"]);
+      const back = about.ui.buttons[1]!;
+      tap(back.x + 4, back.y + 4); // BACK
+      tap(90, h / 2 - 44 + 4 * 17 + 6); // CLOSE
+      frame(2);
+      expect(scenes.current).toBeInstanceOf(TownScene);
+    });
+  }
+});
