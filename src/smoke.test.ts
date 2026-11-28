@@ -16,7 +16,7 @@ import { SceneManager } from "./engine/scene";
 import { Toasts } from "./engine/ui";
 import { TownScene } from "./town/scene";
 import { TRADES, getTrade } from "./trades/registry";
-import { COLS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
+import { COLS, ROWS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
 import { WorkshopScene } from "./trades/workshop/scene";
 
 function stubCtx(): CanvasRenderingContext2D {
@@ -78,13 +78,15 @@ describe("smoke", () => {
       expect(scenes.current).toBeInstanceOf(WorkshopScene);
 
       const ws = game.state.trades.workshop as WorkshopState;
-      const bx = Math.floor((180 - COLS * 22) / 2);
+      const CELL = 24;
+      const bx = Math.floor((180 - COLS * CELL) / 2);
       const by = 76 + Math.floor((h - 320) / 2);
-      const center = (i: number) => ({ x: bx + (i % COLS) * 22 + 11, y: by + Math.floor(i / COLS) * 22 + 11 });
+      const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
 
-      // Starter pair merges by dragging.
-      drag(center(idx(2, 4)), center(idx(4, 4)));
-      expect(ws.cells[idx(4, 4)]).toMatchObject({ level: 2 });
+      // Starter pair merges by dragging, and pulls a dust sheet off.
+      drag(center(idx(2, 3)), center(idx(3, 3)));
+      expect(ws.cells[idx(3, 3)]).toMatchObject({ level: 2 });
+      expect(ws.dust[idx(3, 2)]).toBe(false);
 
       // Tap a generator to spawn.
       const gen = ws.cells.findIndex((c) => c?.kind === "gen");
@@ -94,14 +96,14 @@ describe("smoke", () => {
 
       // Drag an item into the crate.
       const item = ws.cells.findIndex((c) => c?.kind === "item");
-      drag(center(item), { x: bx + 15, y: by + 8 * 22 + 6 + 14 });
+      drag(center(item), { x: bx + 15, y: by + ROWS * CELL + 6 + 14 });
       expect(ws.cells[item]).toBeNull();
 
       // Cheat items onto the board and deliver orders through the UI until we can afford the boardwalk.
       for (let n = 0; n < 40 && (game.state.resources.timber < 8 || game.state.resources.iron < 3); n++) {
         const o = ws.orders[0]!;
         if (!findOrderItems(ws, o)) {
-          o.wants.forEach((w, k) => (ws.cells[k] = { kind: "item", chain: w.chain, level: w.level }));
+          o.wants.forEach((w, k) => (ws.cells[idx(k, 5)] = { kind: "item", chain: w.chain, level: w.level }));
         }
         tap(4 + 28, 19 + 26);
       }

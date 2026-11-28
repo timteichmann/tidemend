@@ -9,13 +9,22 @@
  * the next level. Townsfolk post requests for specific items; delivering them
  * pays out resources. There are no timers or energy: free board space is the
  * only constraint, and the crate lets you clear items at any time.
+ *
+ * A new board starts partly under dust sheets. Nothing can be put on a dusty
+ * cell; merging next to one pulls the sheet off (sometimes revealing a small
+ * find), so space is earned as you play.
  */
 import { addBundle } from "../../core/economy";
 import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 
-export const COLS = 7;
-export const ROWS = 8;
+export const COLS = 6;
+export const ROWS = 7;
+/** Board size before the board shrank; old saves are moved over. */
+const OLD_COLS = 7;
+const OLD_ROWS = 8;
+/** Chance that pulling off a dust sheet reveals an item. */
+export const FIND_CHANCE = 0.3;
 export const MAX_LEVEL = 6;
 export const ORDER_SLOTS = 3;
 
@@ -66,6 +75,8 @@ export interface Order {
 
 export interface WorkshopState extends RngState {
   cells: Cell[];
+  /** Cells still under a dust sheet. */
+  dust: boolean[];
   orders: Order[];
   nextOrderId: number;
   delivered: number;
@@ -85,16 +96,25 @@ export function itemValue(level: number): number {
 }
 
 export const idx = (x: number, y: number) => y * COLS + x;
+/** Where the Woodpile, Scrap Bucket and Mending Basket stand. */
+const GEN_SPOTS: [number, number][] = [[1, ROWS - 1], [3, ROWS - 1], [5, ROWS - 1]];
 export const xy = (i: number) => ({ x: i % COLS, y: Math.floor(i / COLS) });
 
 export function newWorkshop(seed: number): WorkshopState {
-  const s: WorkshopState = { cells: new Array<Cell>(COLS * ROWS).fill(null), orders: [], nextOrderId: 1, delivered: 0, rngState: seed };
-  s.cells[idx(1, ROWS - 1)] = { kind: "gen", chain: "wood" };
-  s.cells[idx(3, ROWS - 1)] = { kind: "gen", chain: "iron" };
-  s.cells[idx(5, ROWS - 1)] = { kind: "gen", chain: "cloth" };
-  // A gentle head start: a ready pair to merge right away.
-  s.cells[idx(2, 4)] = { kind: "item", chain: "wood", level: 1 };
-  s.cells[idx(4, 4)] = { kind: "item", chain: "wood", level: 1 };
+  const s: WorkshopState = {
+    cells: new Array<Cell>(COLS * ROWS).fill(null),
+    dust: new Array<boolean>(COLS * ROWS).fill(false),
+    orders: [], nextOrderId: 1, delivered: 0, rngState: seed,
+  };
+  GEN_SPOTS.forEach(([x, y], k) => (s.cells[idx(x, y)] = { kind: "gen", chain: CHAINS[k]! }));
+  // The top three rows and the outer cells below them start dusty.
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const { x, y } = xy(i);
+    s.dust[i] = y < 3 || (y === 3 && (x === 0 || x === COLS - 1));
+  }
+  // A ready pair right under the dust: merging it shows how sheets come off.
+  s.cells[idx(2, 3)] = { kind: "item", chain: "wood", level: 1 };
+  s.cells[idx(3, 3)] = { kind: "item", chain: "wood", level: 1 };
   while (s.orders.length < ORDER_SLOTS) s.orders.push(makeOrder(s));
   return s;
 }
@@ -105,7 +125,7 @@ export function nearestEmpty(s: WorkshopState, from: number): number | null {
   let best: number | null = null;
   let bestD = Infinity;
   s.cells.forEach((c, i) => {
-    if (c) return;
+    if (c || s.dust[i]) return;
     const p = xy(i);
     const d = (p.x - o.x) ** 2 + (p.y - o.y) ** 2;
     if (d < bestD) {
@@ -134,18 +154,37 @@ export type DropResult = "merge" | "move" | "swap" | "none";
 
 /** Drag `from` onto `to`. */
 export function drop(s: WorkshopState, from: number, to: number): DropResult {
-  if (from === to) return "none";
+  if (from === to || s.dust[to] || s.dust[from]) return "none";
   const a = s.cells[from] ?? null;
   const b = s.cells[to] ?? null;
   if (!a) return "none";
   if (canMerge(a, b)) {
     s.cells[to] = { kind: "item", chain: a.chain, level: (a as Item).level + 1 };
     s.cells[from] = null;
+    uncoverAround(s, to);
     return "merge";
   }
   s.cells[to] = a;
   s.cells[from] = b;
   return b ? "swap" : "move";
+}
+
+/** Orthogonal neighbours of cell `i`. */
+export function neighbours(i: number): number[] {
+  const { x, y } = xy(i);
+  return [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].filter(([a, b]) => a! >= 0 && b! >= 0 && a! < COLS && b! < ROWS).map(([a, b]) => idx(a!, b!));
+}
+
+/** Pull the dust sheets off the cells next to `i`; returns the uncovered cells. Some hide a small find. */
+export function uncoverAround(s: WorkshopState, i: number): number[] {
+  const out: number[] = [];
+  for (const n of neighbours(i)) {
+    if (!s.dust[n]) continue;
+    s.dust[n] = false;
+    out.push(n);
+    if (nextRandom(s) < FIND_CHANCE) s.cells[n] = { kind: "item", chain: pick(s, CHAINS), level: randInt(s, 1, 3) };
+  }
+  return out;
 }
 
 /** Two cells holding identical, mergeable items (for hints), or null. */
@@ -174,11 +213,14 @@ export function findOrderItems(s: WorkshopState, order: Order): number[] | null 
 }
 
 export function makeOrder(s: WorkshopState): Order {
-  const top = Math.min(MAX_LEVEL, 2 + Math.floor(s.delivered / 3));
+  // Levels climb one step every two orders, starting at 3.
+  const top = Math.min(MAX_LEVEL, 3 + Math.floor(s.delivered / 2));
   const low = Math.max(2, top - 2);
-  const count = s.delivered >= 2 && nextRandom(s) < 0.35 ? 2 : 1;
+  const r = nextRandom(s);
+  const count = s.delivered >= 4 && r < 0.25 ? 3 : s.delivered >= 1 && r < 0.55 ? 2 : 1;
   const wants: Want[] = [];
   for (let n = 0; n < count; n++) wants.push({ chain: pick(s, CHAINS), level: randInt(s, low, top) });
+  wants.sort((a, b) => b.level - a.level);
 
   const reward: Bundle = {};
   let best = 0;
@@ -186,6 +228,8 @@ export function makeOrder(s: WorkshopState): Order {
     addBundle(reward, { [CHAIN_DEFS[w.chain].resource]: itemValue(w.level) });
     best = Math.max(best, w.level);
   }
+  // Bigger orders pay a little extra on top of the items' value.
+  if (count > 1) addBundle(reward, { [CHAIN_DEFS[wants[0]!.chain].resource]: count - 1 });
   if (nextRandom(s) < 0.35) addBundle(reward, { [pick(s, TRICKLE)]: best >= 5 ? 2 : 1 });
 
   const busy = new Set(s.orders.map((o) => o.patron));
@@ -216,6 +260,20 @@ export function packItem(s: WorkshopState, i: number): Bundle | null {
 
 // ---- Validation of saved data ----
 
+/**
+ * Move a board from the old 7x8 layout onto the current one: generators go to
+ * their spots, then items, highest level first, fill the free cells. Items
+ * that don't fit are dropped (the lowest levels).
+ */
+function migrateBoard(old: Cell[]): Cell[] {
+  const cells = new Array<Cell>(COLS * ROWS).fill(null);
+  GEN_SPOTS.forEach(([x, y], k) => (cells[idx(x, y)] = { kind: "gen", chain: CHAINS[k]! }));
+  const items = old.filter((c): c is Item => c?.kind === "item").sort((a, b) => b.level - a.level);
+  let k = 0;
+  for (let i = 0; i < cells.length && k < items.length; i++) if (!cells[i]) cells[i] = items[k++]!;
+  return cells;
+}
+
 function isChain(v: unknown): v is ChainId {
   return typeof v === "string" && (CHAINS as readonly string[]).includes(v);
 }
@@ -244,14 +302,29 @@ function parseReward(v: object): Bundle {
 export function parseWorkshop(raw: unknown): WorkshopState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
-  if (!Array.isArray(r.cells) || r.cells.length !== COLS * ROWS || !Array.isArray(r.orders)) return null;
+  if (!Array.isArray(r.cells) || !Array.isArray(r.orders)) return null;
+  let cells: Cell[];
+  let dust: boolean[];
+  if (r.cells.length === COLS * ROWS) {
+    cells = r.cells.map(parseCell);
+    dust = Array.isArray(r.dust) && r.dust.length === COLS * ROWS ? r.dust.map((d) => d === true) : new Array<boolean>(COLS * ROWS).fill(false);
+  } else if (r.cells.length === OLD_COLS * OLD_ROWS) {
+    cells = migrateBoard(r.cells.map(parseCell));
+    dust = new Array<boolean>(COLS * ROWS).fill(false);
+  } else {
+    return null;
+  }
   const s: WorkshopState = {
-    cells: r.cells.map(parseCell),
+    cells,
+    dust,
     orders: [],
     nextOrderId: typeof r.nextOrderId === "number" ? r.nextOrderId : 1,
     delivered: typeof r.delivered === "number" ? r.delivered : 0,
     rngState: typeof r.rngState === "number" ? r.rngState | 0 : 1,
   };
+  s.cells.forEach((c, i) => {
+    if (c && s.dust[i]) s.dust[i] = false; // nothing may hide under dust
+  });
   for (const chain of CHAINS) {
     if (!s.cells.some((c) => c?.kind === "gen" && c.chain === chain)) {
       const at = nearestEmpty(s, idx(3, ROWS - 1));
