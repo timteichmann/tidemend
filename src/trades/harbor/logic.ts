@@ -455,7 +455,27 @@ export function* searchBasin(rng: RngState, solved: number): Generator<void, Lay
     optimal = want;
     if (want >= t.lo) break;
   }
-  return { boats: cur!.boats, rocks: cur!.rocks, start: cur!.pos, optimal };
+  return { boats: paintBoats(rng, cur!.boats), rocks: cur!.rocks, start: cur!.pos, optimal };
+}
+
+/** Give the boats distinct looks where possible (paint and deck), so the basin reads at a glance. */
+function paintBoats(rng: RngState, boats: Boat[]): Boat[] {
+  const deal = (len: 2 | 3): [number, number][] => {
+    const all: [number, number][] = [];
+    for (let look = 1; look < LOOKS; look++) for (let kind = 0; kind < KINDS[len]; kind++) all.push([look, kind]);
+    for (let i = all.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRandom(rng) * (i + 1));
+      [all[i], all[j]] = [all[j]!, all[i]!];
+    }
+    // Spread the paints: no look twice until every look has been used once.
+    return all.sort((a, b) => all.filter((x) => x[0] === a[0]).indexOf(a) - all.filter((x) => x[0] === b[0]).indexOf(b));
+  };
+  const decks = { 2: deal(2), 3: deal(3) };
+  return boats.map((b, i) => {
+    if (i === 0) return b;
+    const [look, kind] = decks[b.len].shift() ?? [b.look, b.kind];
+    return { ...b, look, kind };
+  });
 }
 
 /** Run a generator to its end. */
