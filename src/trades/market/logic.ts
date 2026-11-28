@@ -5,7 +5,9 @@
  *
  * Each round a townsfolk patron asks you to stock their stall: a heap of
  * square tiles in a few overlapping layers, each showing a market good. A
- * tile is free when no tile in a higher layer overlaps it. Tapping a free tile
+ * tile is free when no tile in a higher layer overlaps it and it is not
+ * wedged between neighbours on both its left and right in the same layer
+ * (one open side is enough). Tapping a free tile
  * moves it into a tray of seven slots, next to identical tiles. Three
  * identical tiles in the tray clear. Clearing the whole heap fills the order;
  * filling the tray without a triple loses the round, which can simply be
@@ -101,11 +103,32 @@ export function overlaps(a: Spot, b: Spot): boolean {
   return Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2;
 }
 
-/** A tile on the heap is free when no heap tile in a higher layer overlaps it. */
+/** `o` sits directly beside `t` in the same layer, touching it on the `side` (-1 left, +1 right). */
+function besideOf(o: Spot, t: Spot, side: -1 | 1): boolean {
+  return o.z === t.z && o.x === t.x + side * 2 && Math.abs(o.y - t.y) < 2;
+}
+
+/**
+ * Tile `t` is free among the tiles `others` still in play: nothing in a higher
+ * layer overlaps it, and at least one of its sides (left or right) is open.
+ */
+export function freeAmong(t: Spot, others: readonly Spot[]): boolean {
+  let left = false;
+  let right = false;
+  for (const o of others) {
+    if (o === t) continue;
+    if (o.z > t.z && overlaps(o, t)) return false;
+    if (besideOf(o, t, -1)) left = true;
+    if (besideOf(o, t, 1)) right = true;
+  }
+  return !(left && right);
+}
+
+/** A heap tile is free when nothing above covers it and it has an open side. */
 export function isFree(s: MarketState, i: number): boolean {
   const t = s.tiles[i];
   if (!t || t.at !== "heap") return false;
-  return !s.tiles.some((o) => o.at === "heap" && o.z > t.z && overlaps(o, t));
+  return freeAmong(t, s.tiles.filter((o) => o.at === "heap"));
 }
 
 export function freeTiles(s: MarketState): number[] {
@@ -259,13 +282,15 @@ export function makeLayout(s: RngState, n: number): Spot[] {
 
 /**
  * A random order in which every tile in `spots` can be taken: each step picks
- * a tile that no remaining tile in a higher layer overlaps.
+ * a tile that is free among the remaining ones. There is always one: the
+ * leftmost tile of the highest layer has nothing above and nothing to its left.
  */
 export function removalOrder(s: RngState, spots: Spot[]): number[] {
   const left = new Set(spots.map((_, i) => i));
   const order: number[] = [];
   while (left.size) {
-    const free = [...left].filter((i) => ![...left].some((j) => spots[j]!.z > spots[i]!.z && overlaps(spots[j]!, spots[i]!)));
+    const rest = [...left].map((j) => spots[j]!);
+    const free = [...left].filter((i) => freeAmong(spots[i]!, rest));
     const i = pick(s, free);
     left.delete(i);
     order.push(i);

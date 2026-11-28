@@ -76,6 +76,18 @@ describe("market", () => {
     expect(overlaps({ x: 0, y: 0, z: 0 }, { x: 2, y: 1, z: 1 })).toBe(false);
   });
 
+  it("blocks tiles wedged between neighbours on both sides", () => {
+    // A row of three, plus a half-offset neighbour and one with a gap.
+    const s = handmade([[0, 0, 0, 0], [2, 0, 0, 0], [4, 1, 0, 0], [9, 0, 0, 1], [11, 0, 0, 1], [14, 0, 0, 1]]);
+    expect(isFree(s, 0)).toBe(true); // open on the left
+    expect(isFree(s, 1)).toBe(false); // neighbours left and right (half a tile lower still touches)
+    expect(isFree(s, 2)).toBe(true);
+    expect(isFree(s, 3)).toBe(true);
+    expect(isFree(s, 4)).toBe(true); // half a tile gap to the right is open
+    take(s, 0);
+    expect(isFree(s, 1)).toBe(true);
+  });
+
   it("inserts tiles next to their twins, else at the end", () => {
     const s = handmade([[0, 0, 0, 0], [2, 0, 0, 1], [4, 0, 0, 2], [6, 0, 0, 1], [8, 0, 0, 0], [10, 0, 0, 0]]);
     take(s, 0);
