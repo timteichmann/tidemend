@@ -1,10 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { getSprite } from "../../engine/sprites";
 import {
   CAPACITY, EMPTY_BOTTLES, MAX_COLORS, MIN_COLORS, cloneShelf, finishBrew, generateShelf, hasMoves, hint, isComplete,
   isSolved, isTrivial, newApothecary, parseApothecary, pour, pourAmount, restart, solve, undo, type ApothecaryState, type Bottle,
 } from "./logic";
+import { LIQUIDS } from "./sprites";
+import { apothecary } from "./index";
 
 /** A state with a hand-made shelf. */
 function withShelf(bottles: Bottle[], colors = 3): ApothecaryState {
@@ -194,5 +197,16 @@ describe("apothecary saves", () => {
     const fixed = parseApothecary(raw)!;
     expect(fixed.moves).toEqual([]);
     expect(fixed.bottles).toEqual(s.brew.start);
+  });
+});
+
+describe("apothecary art", () => {
+  it("has a look for every colour and a sign icon", () => {
+    expect(LIQUIDS.length).toBeGreaterThanOrEqual(MAX_COLORS);
+    expect(new Set(LIQUIDS.map((l) => l.base)).size).toBe(LIQUIDS.length);
+    expect(new Set(LIQUIDS.map((l) => l.mark.join())).size).toBe(LIQUIDS.length);
+    const icon = getSprite(apothecary.icon);
+    expect(icon.w).toBeLessThanOrEqual(16);
+    expect(apothecary.id).toBe("apothecary");
   });
 });
