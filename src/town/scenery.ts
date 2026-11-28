@@ -45,22 +45,18 @@ interface Bit {
 
 /** Open grass the scenery may use, as [x0, y0, x1, y1] in the base frame. */
 const FIELDS: [number, number, number, number][] = [
-  [2, 172, 80, 214],
-  [92, 172, 138, 214],
+  [2, 172, 80, 176],
+  [92, 172, 138, 176],
   [50, 106, 58, 160],
   [112, 106, 124, 120],
   [2, 107, 46, 128],
 ];
 /** Fixed spots for shade trees, chosen to frame the buildings. */
 const TREES: Tree[] = [
-  { x: 14, y: 184, r: 6 },
-  { x: 120, y: 190, r: 7 },
-  { x: 66, y: 196, r: 5 },
   { x: 54, y: 72, r: 4 },
   { x: 118, y: 74, r: 5 },
-  { x: 32, y: 204, r: 4 },
 ];
-const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 38 };
+const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 38, tavern: 28 };
 
 defineSprite("cloud_1", [
   ".....6666......",

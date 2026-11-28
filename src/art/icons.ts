@@ -12,6 +12,15 @@ defineSprite("res_timber", [
   "aaaaaaa",
   "       ",
 ]);
+defineSprite("res_fish", [
+  "       ",
+  " 000   ",
+  "0544000",
+  "40v4430",
+  "0344000",
+  " 000   ",
+  "       ",
+]);
 defineSprite("res_iron", [
   "       ",
   "  000  ",

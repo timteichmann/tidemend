@@ -309,7 +309,7 @@ export class TownScene implements Scene {
     for (const id of RESOURCE_IDS) {
       g.sprite(RESOURCES[id].icon, x, 14);
       g.text(String(this.game.state.resources[id]), x + 9, 15, "6");
-      x += 25;
+      x += 22;
     }
   }
 

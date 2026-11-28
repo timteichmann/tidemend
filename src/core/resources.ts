@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Town resources. Each trade mainly produces some of them; see trades/registry.ts. */
-export const RESOURCE_IDS = ["timber", "iron", "cloth", "fruit", "herbs", "tincture", "goods"] as const;
+export const RESOURCE_IDS = ["timber", "iron", "cloth", "fruit", "herbs", "tincture", "goods", "fish"] as const;
 export type ResourceId = (typeof RESOURCE_IDS)[number];
 
 export interface ResourceDef {
@@ -19,6 +19,7 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
   herbs: { id: "herbs", name: "Herbs", icon: "res_herbs" },
   tincture: { id: "tincture", name: "Tinctures", icon: "res_tincture" },
   goods: { id: "goods", name: "Goods", icon: "res_goods" },
+  fish: { id: "fish", name: "Fish", icon: "res_fish" },
 };
 
 export type Bundle = Partial<Record<ResourceId, number>>;

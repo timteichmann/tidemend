@@ -39,6 +39,7 @@ export const BUILDINGS: BuildingDef[] = [
     blurb: "Half the planks have washed away. Boats steer clear.",
     restoredText: "Boats tie up again, and the evening stroll is back.",
     recipes: [{ timber: 8, iron: 3 }, { goods: 6, fruit: 3 }],
+    unlocksTrade: "nets",
   },
   {
     id: "orchard",
@@ -70,13 +71,39 @@ export const BUILDINGS: BuildingDef[] = [
     blurb: "The oven is cold. Someone left a note: back soon.",
     restoredText: "Warm bread at dawn. The whole cove wakes up early.",
     recipes: [{ timber: 6, herbs: 4, fruit: 4 }, { timber: 10, iron: 5, cloth: 4 }, { tincture: 4, goods: 5, fruit: 3 }],
+    unlocksTrade: "bakery",
+  },
+  {
+    id: "sailloft",
+    name: "Sail Loft",
+    blurb: "Torn sails hang from the rafters like tired ghosts.",
+    restoredText: "Needles fly, and fresh canvas billows on the line.",
+    recipes: [{ timber: 6, iron: 3 }, { fruit: 4, goods: 4 }],
+    unlocksTrade: "sailloft",
+  },
+  {
+    id: "harbor",
+    name: "Harbor Office",
+    blurb: "The ledger is soaked through. Boats moor wherever they please.",
+    restoredText: "A bell for every tide, and the crates move again.",
+    recipes: [{ timber: 8, cloth: 5 }, { fish: 4, goods: 5, herbs: 2 }],
+    unlocksTrade: "harbor",
+  },
+  {
+    id: "tavern",
+    name: "Tavern",
+    blurb: "Chairs stacked on tables, and a hand of cards left mid-game.",
+    restoredText: "Lanterns, a fiddle and a friendly game of cards.",
+    recipes: [{ timber: 9, iron: 4, cloth: 4 }, { fish: 5, fruit: 4, tincture: 3 }],
+    unlocksTrade: "tavern",
   },
   {
     id: "lighthouse",
     name: "Lighthouse",
     blurb: "Its lamp has been dark for years.",
     restoredText: "The lamp turns again, a warm sweep across the bay.",
-    recipes: [{ iron: 10, timber: 8, tincture: 4 }, { iron: 14, timber: 10, cloth: 8 }, { goods: 10, fruit: 6, tincture: 4 }],
+    recipes: [{ iron: 10, timber: 8, tincture: 4 }, { iron: 14, timber: 10, cloth: 8 }, { goods: 8, fish: 6, tincture: 4 }],
+    unlocksTrade: "lighthouse",
   },
 ];
 
