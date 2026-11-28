@@ -11,6 +11,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -228,6 +229,7 @@ export class WorkshopScene implements Scene {
       if (c?.kind === "item") {
         this.dragging = true;
         this.selected = this.downCell;
+        audio.sfx("pick");
       }
     }
   }
@@ -243,6 +245,7 @@ export class WorkshopScene implements Scene {
       const i = this.cellAt(p);
       if (i !== null && this.ws.dust[i] && i === this.cellAt(this.downAt)) {
         this.game.toasts.show("MERGE NEXT TO A DUST SHEET");
+        audio.sfx("invalid");
         this.squash(i, 0.3, 0.05);
       }
     }
@@ -281,6 +284,7 @@ export class WorkshopScene implements Scene {
       const c = this.ws.cells[from];
       const refund = packItem(this.ws, from);
       if (refund === null) return;
+      audio.sfx("drop");
       const cr = this.crate;
       this.crateT = 0.0001;
       this.puff(cr.x + cr.w / 2, cr.y + 6, ["d", "e", "f"], 8);
@@ -294,7 +298,8 @@ export class WorkshopScene implements Scene {
     const dustBefore = this.ws.dust.slice();
     const r = to === null || this.hidden.has(to) ? "none" : drop(this.ws, from, to);
     if (to === null || r === "none") {
-      // Snap back home.
+      // Snap back home; a refused drop onto another cell gets a soft "no".
+      if (to !== null && to !== from) audio.sfx("invalid");
       this.flyInto(from, lifted, 0.16, 4, () => this.squash(from, 0.3, 0.08));
       return;
     }
@@ -311,9 +316,15 @@ export class WorkshopScene implements Scene {
         for (const i of uncovered) this.pullSheet(i);
       });
     } else if (r === "move") {
-      this.flyInto(to, lifted, 0.07, 0, () => this.squash(to, 0.3, 0.1));
+      this.flyInto(to, lifted, 0.07, 0, () => {
+        this.squash(to, 0.3, 0.1);
+        audio.sfx("drop");
+      });
     } else {
-      this.flyInto(to, lifted, 0.07, 0, () => this.squash(to, 0.3, 0.1));
+      this.flyInto(to, lifted, 0.07, 0, () => {
+        this.squash(to, 0.3, 0.1);
+        audio.sfx("drop");
+      });
       this.flyInto(from, this.cellCenter(to), 0.18, 8, () => this.squash(from, 0.3, 0.1));
     }
     this.persist();
@@ -327,6 +338,7 @@ export class WorkshopScene implements Scene {
     const big = c.level >= 4;
     const { x, y } = this.cellCenter(i);
     const look = CHAIN_FX[c.chain];
+    audio.sfx("merge", Math.min(7, c.level - 1 + this.combo - 1));
     this.squash(i, 0.45, big ? 0.22 : 0.16, 0.08);
     this.fx.burst(x, y, 8 + c.level * 3 + this.combo * 2, 55 + c.level * 8, { g: look.g, windy: look.windy, drag: 0.08, size: 2 }, look.colors);
     this.fx.burst(x, y, 6 + c.level, 30, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
@@ -355,6 +367,7 @@ export class WorkshopScene implements Scene {
   /** A dust sheet lifts off and drifts away; a find underneath pops up. */
   private pullSheet(i: number): void {
     this.sheetsOff.set(i, 0);
+    audio.sfx("slide");
     const p = this.cellPos(i);
     for (let k = 0; k < 7; k++) {
       this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(4, CELL - 4), vx: rand(-12, 12), vy: rand(-20, -6), drag: 0.1, life: rand(0.5, 0.9), color: pickOne<PaletteKey>(["7", "8", "s"]), size: 2 });
@@ -379,9 +392,11 @@ export class WorkshopScene implements Scene {
       this.squash(i, 0.3, 0.12);
       if (at === null) {
         this.game.toasts.show("BOARD FULL - MERGE OR PACK ITEMS");
+        audio.sfx("invalid");
         return;
       }
       const g = this.cellCenter(i);
+      audio.sfx("pick");
       this.puff(g.x, g.y + 6, CHAIN_FX[c.chain].colors, 5);
       const d = Math.hypot(this.cellCenter(at).x - g.x, this.cellCenter(at).y - g.y);
       this.flyInto(at, { x: g.x, y: g.y - 4 }, 0.22 + d / 500, 14 + d / 8, () => {
@@ -392,6 +407,7 @@ export class WorkshopScene implements Scene {
       this.persist();
     } else {
       this.squash(i, 0.3, 0.08);
+      audio.sfx("tick");
     }
     this.selected = i;
   }
@@ -402,6 +418,7 @@ export class WorkshopScene implements Scene {
     const cells = findOrderItems(this.ws, order);
     if (!cells) {
       this.game.toasts.show(`${order.patron.toUpperCase()} IS STILL WAITING`);
+      audio.sfx("invalid");
       return;
     }
     // Capture the items before the rules remove them.
@@ -416,7 +433,10 @@ export class WorkshopScene implements Scene {
         ...it, to: target, t: 0, dur: 0.35, arc: 30, delay: k * 0.08,
         land: () => {
           this.fx.burst(target.x, target.y, 10, 60, { g: 80, size: 2 }, ["g", "k", "6", "p"]);
-          if (k === leaving.length - 1) this.reward(reward, target.x, target.y + 10, 0.15);
+          if (k === leaving.length - 1) {
+            audio.sfx("reward");
+            this.reward(reward, target.x, target.y + 10, 0.15);
+          } else audio.sfx("tick", k);
         },
       });
     });
