@@ -21,10 +21,10 @@ export const easeOutBack = (t: number) => {
   return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
 };
 
-/** Squash-and-stretch that wobbles out over time `t` in [0, 1]: returns [sx, sy]. */
+/** Squash-and-stretch that settles in one soft bounce over time `t` in [0, 1]: returns [sx, sy]. */
 export function wobble(t: number, amount = 0.3): [number, number] {
   if (t >= 1) return [1, 1];
-  const k = Math.sin(t * Math.PI * 3) * (1 - t) * amount;
+  const k = Math.sin(t * Math.PI * 2) * (1 - t) ** 2 * amount;
   return [1 + k, 1 - k];
 }
 

@@ -113,7 +113,6 @@ export class WorkshopScene implements Scene {
   private comboT = 0;
   private idle = 0;
   private crateT = 0;
-  private phases: number[] = Array.from({ length: COLS * ROWS }, () => rand(0, Math.PI * 2));
   private grain: { x: number; y: number; w: number }[] = [];
   private unsubscribe: (() => void) | null = null;
 
@@ -126,7 +125,7 @@ export class WorkshopScene implements Scene {
     this.unsubscribe = this.game.display.onResize(() => this.layout());
     // Items tumble onto the board when the workshop opens.
     this.ws.cells.forEach((c, i) => {
-      if (c) this.anims.set(i, { t: -((i % COLS) + Math.floor(i / COLS)) * 0.025, dur: 0.35, amount: 0.25 });
+      if (c) this.anims.set(i, { t: -((i % COLS) + Math.floor(i / COLS)) * 0.025, dur: 0.4, amount: 0.1 });
     });
   }
 
@@ -285,17 +284,17 @@ export class WorkshopScene implements Scene {
     const r = to === null || this.hidden.has(to) ? "none" : drop(this.ws, from, to);
     if (to === null || r === "none") {
       // Snap back home.
-      this.flyInto(from, lifted, 0.16, 4, () => this.squash(from, 0.2, 0.25));
+      this.flyInto(from, lifted, 0.16, 4, () => this.squash(from, 0.3, 0.08));
       return;
     }
     this.selected = to;
     if (r === "merge") {
       this.flyInto(to, lifted, 0.07, 0, () => this.mergeFx(to));
     } else if (r === "move") {
-      this.flyInto(to, lifted, 0.07, 0, () => this.squash(to, 0.25, 0.3));
+      this.flyInto(to, lifted, 0.07, 0, () => this.squash(to, 0.3, 0.1));
     } else {
-      this.flyInto(to, lifted, 0.07, 0, () => this.squash(to, 0.25, 0.3));
-      this.flyInto(from, this.cellCenter(to), 0.18, 8, () => this.squash(from, 0.25, 0.3));
+      this.flyInto(to, lifted, 0.07, 0, () => this.squash(to, 0.3, 0.1));
+      this.flyInto(from, this.cellCenter(to), 0.18, 8, () => this.squash(from, 0.3, 0.1));
     }
     this.persist();
   }
@@ -308,11 +307,12 @@ export class WorkshopScene implements Scene {
     const big = c.level >= 4;
     const { x, y } = this.cellCenter(i);
     const look = CHAIN_FX[c.chain];
-    this.squash(i, 0.45, big ? 0.55 : 0.4, 0.08);
+    this.squash(i, 0.45, big ? 0.22 : 0.16, 0.08);
     this.fx.burst(x, y, 8 + c.level * 3 + this.combo * 2, 55 + c.level * 8, { g: look.g, windy: look.windy, drag: 0.08, size: 2 }, look.colors);
     this.fx.burst(x, y, 6 + c.level, 30, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
     this.ring(x, y, big ? 16 : 11);
-    if (big) this.shake = Math.min(0.3, 0.08 + c.level * 0.03);
+    // Only the biggest merges nudge the screen, and only a little.
+    if (c.level >= 5) this.shake = c.level === MAX_LEVEL ? 0.15 : 0.08;
     if (c.level === MAX_LEVEL) {
       for (let k = 0; k < 18; k++) this.fx.add({ x: x + rand(-8, 8), y, vx: rand(-40, 40), vy: rand(-120, -60), g: 160, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
@@ -341,7 +341,7 @@ export class WorkshopScene implements Scene {
     if (!c) return;
     if (c.kind === "gen") {
       const at = spawnFrom(this.ws, i);
-      this.squash(i, 0.3, 0.35);
+      this.squash(i, 0.3, 0.12);
       if (at === null) {
         this.game.toasts.show("BOARD FULL - MERGE OR PACK ITEMS");
         return;
@@ -350,13 +350,13 @@ export class WorkshopScene implements Scene {
       this.puff(g.x, g.y + 6, CHAIN_FX[c.chain].colors, 5);
       const d = Math.hypot(this.cellCenter(at).x - g.x, this.cellCenter(at).y - g.y);
       this.flyInto(at, { x: g.x, y: g.y - 4 }, 0.22 + d / 500, 14 + d / 8, () => {
-        this.squash(at, 0.3, 0.35);
+        this.squash(at, 0.35, 0.12);
         const p = this.cellCenter(at);
         this.puff(p.x, p.y + 7, ["f", "e"], 3);
       });
       this.persist();
     } else {
-      this.squash(i, 0.25, 0.2);
+      this.squash(i, 0.3, 0.08);
     }
     this.selected = i;
   }
@@ -453,8 +453,8 @@ export class WorkshopScene implements Scene {
     });
     if (this.idle > HINT_AFTER && !this.dragging) {
       const pair = findMergePair(this.ws);
-      if (pair && Math.floor(this.idle * 10) % 22 === 0 && !this.anims.has(pair[0])) {
-        for (const i of pair) this.squash(i, 0.5, 0.18);
+      if (pair && Math.floor(this.idle * 10) % 40 === 0 && !this.anims.has(pair[0])) {
+        for (const i of pair) this.squash(i, 0.8, 0.08);
       }
     }
   }
@@ -496,7 +496,7 @@ export class WorkshopScene implements Scene {
     const t = clamp01(f.t);
     const x = lerp(f.from.x, f.to.x, easeInOut(t));
     const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
-    const stretch = 1 + Math.sin(t * Math.PI) * 0.15;
+    const stretch = 1 + Math.sin(t * Math.PI) * 0.05;
     g.sprite(f.sprite, x, y, { center: true, sx: 1 / stretch, sy: stretch });
   }
 
@@ -638,20 +638,13 @@ export class WorkshopScene implements Scene {
       const p = this.cellPos(i);
       const cx = p.x + CELL / 2;
       const a = this.anims.get(i);
-      let [sx, sy] = a && a.t >= 0 ? wobble(a.t / a.dur, a.amount) : [1, 1];
+      const [sx, sy] = a && a.t >= 0 ? wobble(a.t / a.dur, a.amount) : [1, 1];
       if (a && a.t < 0) continue;
-      if (!a && c.kind === "item") {
-        // Idle breathing: every item on its own beat.
-        const b = Math.sin(this.time * 2.2 + this.phases[i]!);
-        if (b > 0.7) sy = 1.07;
-      }
       const shadowW = c.kind === "gen" ? 8 : 6;
       g.ellipse(cx, p.y + CELL - 4, shadowW * sx, 2, "0", 0.18);
       const flash = a?.flash !== undefined && a.t < a.flash;
       if (c.kind === "gen") {
-        // Generators bounce a little on their own to invite a tap.
-        const hop = Math.max(0, Math.sin(this.time * 3 + i)) > 0.97 ? -1 : 0;
-        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1 + hop, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       } else {
         if (c.level === MAX_LEVEL) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 3 + i) * 0.1);
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
@@ -674,7 +667,7 @@ export class WorkshopScene implements Scene {
   private drawBottom(g: Gfx): void {
     const c = this.crate;
     const hot = this.dragging && this.inCrate(this.dragPos);
-    const gulp = this.crateT > 0 ? wobble(this.crateT / 0.5, 0.3) : ([1, 1] as [number, number]);
+    const gulp = this.crateT > 0 ? wobble(this.crateT / 0.5, 0.12) : ([1, 1] as [number, number]);
     g.rectA(c.x + 2, c.y + c.h, c.w - 2, 2, "0", 0.35);
     g.panel(c.x, c.y, c.w, c.h, hot ? "g" : "d", "a", hot ? "f" : "e");
     // Slats and an open/closed lid.
@@ -708,10 +701,9 @@ export class WorkshopScene implements Scene {
     if (!this.dragging || this.downCell === null) return;
     const c = this.ws.cells[this.downCell];
     if (!c) return;
-    const lean = Math.max(-0.25, Math.min(0.25, this.dragVel * 0.04));
+    const lean = Math.max(-0.08, Math.min(0.08, this.dragVel * 0.015));
     g.ellipse(this.dragPos.x + 2, this.dragPos.y + 4, 7, 2, "0", 0.3);
-    const lift = Math.round(Math.sin(this.time * 9));
-    g.sprite(spriteFor(c), this.dragPos.x, this.dragPos.y - 8 + lift, { center: true, sx: 1 + Math.abs(lean), sy: 1 - Math.abs(lean) * 0.6 });
+    g.sprite(spriteFor(c), this.dragPos.x, this.dragPos.y - 8, { center: true, sx: 1 + Math.abs(lean), sy: 1 - Math.abs(lean) * 0.6 });
   }
 }
 
