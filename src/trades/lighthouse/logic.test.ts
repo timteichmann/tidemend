@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { getSprite } from "../../engine/sprites";
 import {
   BOAT, MAX_TIER, TIERS, allLit, boatsOf, finishPuzzle, generateBay, hint, ironFor, isSolved, isTurnable, lampIndex,
   minFlips, newLighthouse, parseLighthouse, restart, solve, trace, turn, undo, type Dir, type LighthouseState, type Puzzle,
 } from "./logic";
+import { lighthouse } from "./index";
 
 /** A puzzle from a picture: one row per string, "/" and "\" are turnable mirrors, "M"/"N" fixed "/"/"\". */
 function bay(rows: string[], lampDir: Dir, splitters: Record<string, string> = {}): Puzzle {
@@ -288,5 +290,15 @@ describe("lamp room saves", () => {
     const fixed = parseLighthouse(raw)!;
     expect(fixed.puzzle.reward.iron).toBe(ironFor(fixed.puzzle.tier));
     expect(fixed.puzzle.vessel.length).toBeLessThanOrEqual(20);
+  });
+});
+
+describe("lamp room art", () => {
+  it("has a small sign icon", () => {
+    const icon = getSprite(lighthouse.icon);
+    expect(icon.w).toBeLessThanOrEqual(16);
+    expect(lighthouse.id).toBe("lighthouse");
+    expect(lighthouse.produces).toEqual(["iron"]);
+    expect(lighthouse.createScene).toBeTypeOf("function");
   });
 });
