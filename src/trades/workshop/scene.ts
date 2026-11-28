@@ -113,6 +113,7 @@ export class WorkshopScene implements Scene {
   private comboT = 0;
   private idle = 0;
   private crateT = 0;
+  private phases: number[] = Array.from({ length: COLS * ROWS }, () => rand(0, Math.PI * 2));
   private grain: { x: number; y: number; w: number }[] = [];
   private unsubscribe: (() => void) | null = null;
 
@@ -638,13 +639,19 @@ export class WorkshopScene implements Scene {
       const p = this.cellPos(i);
       const cx = p.x + CELL / 2;
       const a = this.anims.get(i);
-      const [sx, sy] = a && a.t >= 0 ? wobble(a.t / a.dur, a.amount) : [1, 1];
+      let [sx, sy] = a && a.t >= 0 ? wobble(a.t / a.dur, a.amount) : [1, 1];
       if (a && a.t < 0) continue;
+      if (!a && c.kind === "item") {
+        // Idle breathing: a slow, one-pixel rise, every item on its own beat.
+        if (Math.sin(this.time * 1.25 + this.phases[i]!) > 0.88) sy = 1.06;
+      }
       const shadowW = c.kind === "gen" ? 8 : 6;
       g.ellipse(cx, p.y + CELL - 4, shadowW * sx, 2, "0", 0.18);
       const flash = a?.flash !== undefined && a.t < a.flash;
       if (c.kind === "gen") {
-        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+        // Generators hop now and then to invite a tap.
+        const hop = Math.sin(this.time * 1.7 + i) > 0.985 ? -1 : 0;
+        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1 + hop, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       } else {
         if (c.level === MAX_LEVEL) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 3 + i) * 0.1);
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
