@@ -13,6 +13,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import {
@@ -299,6 +300,7 @@ export class MarketScene implements Scene {
     const before = new Set(freeTiles(this.ms));
     if (!before.has(i)) {
       this.nudges.set(i, 0);
+      audio.sfx("invalid");
       return;
     }
     const t = this.ms.tiles[i]!;
@@ -324,11 +326,17 @@ export class MarketScene implements Scene {
       }
     }
     this.puff(from.x + FW / 2, from.y + FH, ["f", "e"], 3);
+    audio.sfx("pick");
     this.flyers.push({
       kind, from: { x: from.x, y: from.y - 3 }, to: { x: e.x, y: this.slotY() }, t: 0, dur: 0.26, arc: 14, delay: 0, entry: e,
       land: () => {
         e.arriving = false;
         e.squash = 0;
+        // One sound per landing: the win fanfare, a set sold (higher as the heap empties), or a plain set-down.
+        if (r.won) audio.sfx("win");
+        else if (r.cleared) audio.sfx("match", Math.round(this.cleared() * 5));
+        else if (r.lost) audio.sfx("invalid");
+        else audio.sfx("drop");
         if (r.cleared) {
           const group = this.tray.filter((x) => x.round === round && r.cleared!.includes(x.tile));
           const mid = group[1] ?? e;
@@ -357,8 +365,10 @@ export class MarketScene implements Scene {
     const i = undo(this.ms);
     if (i === null) {
       this.game.toasts.show(this.ms.tray.length ? "CAN'T UNDO PAST A CLEARED SET" : "NOTHING TO UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("undo");
     const k = this.tray.findIndex((e) => e.tile === i && e.round === this.ms.roundId && e.clear === undefined);
     const e = this.tray[k];
     const to = this.tilePos(this.ms.tiles[i]!);
@@ -385,8 +395,10 @@ export class MarketScene implements Scene {
     const old = this.ms.tiles.map((t) => t.kind);
     if (!shuffle(this.ms)) {
       this.game.toasts.show("TRAY TOO FULL - TRY UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("slide");
     this.ms.tiles.forEach((t, i) => {
       if (t.at !== "heap") return;
       this.flips.set(i, { t: -(t.x + t.y) * 0.012 - t.z * 0.03, old: old[i]! });
@@ -396,6 +408,7 @@ export class MarketScene implements Scene {
 
   private tryAgain(): void {
     restart(this.ms);
+    audio.sfx("slide");
     for (const e of this.tray) {
       if (e.clear !== undefined) continue;
       this.puff(e.x + FW / 2, this.slotY() + FH / 2, ["f", "e", "6"], 4);
