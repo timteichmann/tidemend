@@ -13,6 +13,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -377,6 +378,7 @@ export class BakeryScene implements Scene {
   private startDrag(i: number, at: Point, p: Point): void {
     const h = this.home(i, this.bk.spots[i]!);
     this.hintShown = null;
+    audio.sfx("pick");
     this.drag = { i, gx: (at.x - h.x) / h.s, gy: (at.y - h.y) / h.s, p, s: h.s, vx: 0 };
   }
 
@@ -419,6 +421,8 @@ export class BakeryScene implements Scene {
       if (moved) this.afterMove();
       return;
     }
+    // Over the tray but nowhere it fits: a soft "no" as it goes back.
+    if (this.overTray(d)) audio.sfx("invalid");
     if (onTray(before)) {
       place(this.bk, d.i, [before[0], -1, -1]);
       this.persist();
@@ -431,12 +435,14 @@ export class BakeryScene implements Scene {
     const spot = this.bk.spots[i]!;
     if (!onTray(spot)) {
       turn(this.bk, i);
+      audio.sfx("tick");
       this.squash.set(i, 0);
       this.persist();
       return;
     }
     const c = this.trayCellAt(p)!;
     if (turnOnTray(this.bk, i, c)) {
+      audio.sfx("tick", 2);
       this.squash.set(i, 0);
       const h = this.home(i, this.bk.spots[i]!);
       this.puff(h.x + h.s, h.y + h.s, ["6", "f"], 3);
@@ -444,6 +450,7 @@ export class BakeryScene implements Scene {
     } else {
       // A soft "no": the piece shakes its head and stays.
       this.shakes.set(i, 0);
+      audio.sfx("invalid");
     }
   }
 
@@ -472,8 +479,10 @@ export class BakeryScene implements Scene {
     const i = undo(this.bk);
     if (i === null) {
       this.game.toasts.show("NOTHING TO UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("undo");
     const was = this.home(i, before[i]!);
     this.glideHome(i, was, was.s, onTray(this.bk.spots[i]!), 0.2);
     this.puff(was.x + was.s, was.y + was.s / 2, ["6", "f"], 4);
@@ -486,6 +495,7 @@ export class BakeryScene implements Scene {
     if (this.bk.moves.length === 0) return;
     const before = this.bk.spots.map((s) => [...s] as Spot);
     restart(this.bk);
+    audio.sfx("slide");
     let k = 0;
     before.forEach((sp, i) => {
       const was = this.home(i, sp);
@@ -499,6 +509,7 @@ export class BakeryScene implements Scene {
     if (this.busy()) return;
     const h = hint(this.bk);
     if (!h) return;
+    audio.sfx("ping", 2);
     this.hintShown = { h, t: 0 };
     if (h.kind === "lift") {
       this.game.toasts.show(h.pieces.length === 1 ? "LIFT THIS ONE OFF" : "LIFT THESE OFF");
@@ -549,6 +560,7 @@ export class BakeryScene implements Scene {
   }
 
   private celebrate(p: Celebration): void {
+    audio.sfx("win");
     const L = this.lay;
     const b = p.batch;
     const w = this.game.display.w;
@@ -587,6 +599,7 @@ export class BakeryScene implements Scene {
         if (gl.thump) {
           this.squash.set(i, 0);
           this.flour(i);
+          audio.sfx("drop");
         } else this.squash.set(i, 0.12);
       }
     }
