@@ -1,0 +1,346 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Apothecary (liquid sort) rules, free of any rendering so they can be tested.
+ *
+ * A brew is a shelf of bottles holding up to CAPACITY units of coloured
+ * liquid in layers. Pouring moves the top run of one colour from one bottle
+ * into another, as far as it fits, if the target is empty or shows the same
+ * colour on top. The brew is done when every bottle is empty or full of one
+ * colour. There are no timers or move limits; undo and restart are free.
+ *
+ * Brews are generated from the RNG kept inside the state and are always
+ * checked with the solver, so every brew can be finished.
+ */
+import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+
+export const CAPACITY = 4;
+export const MIN_COLORS = 3;
+export const MAX_COLORS = 7;
+export const EMPTY_BOTTLES = 2;
+
+/** A bottle lists its liquid from the bottom up, as colour indices. */
+export type Bottle = number[];
+/** A pour, as [from, to, units] so it stays small in saves. */
+export type Move = [from: number, to: number, units: number];
+
+/** Townsfolk who come by for remedies. */
+export const PATRONS = ["Nell", "Bram", "Pip", "Marisol", "Odalys", "Tove", "Wynn", "Ada", "Kofi", "Ruth"] as const;
+
+export const REMEDIES = [
+  "a calming draught", "a cough syrup", "a sea-sick tonic", "a sleeping draught", "a salve for sore hands",
+  "a warming cordial", "a tonic for the nerves", "a remedy for chills", "a soothing balm", "a fever tea",
+  "a draught for courage", "an elixir of cheer", "a drop for tired eyes", "a sweet throat syrup",
+] as const;
+
+/** Off-trade resources the apothecary yields as a trickle (soft interdependence). */
+export const TRICKLE: readonly ResourceId[] = ["timber", "iron", "cloth", "fruit", "herbs", "goods"];
+
+export interface Brew {
+  patron: string;
+  remedy: string;
+  colors: number;
+  reward: Bundle;
+  /** The shelf as it was set out, for restarting. */
+  start: Bottle[];
+}
+
+export interface ApothecaryState extends RngState {
+  brew: Brew;
+  bottles: Bottle[];
+  /** Pours made in this brew, for undo. */
+  moves: Move[];
+  /** Brews finished so far; difficulty grows with it. */
+  brewed: number;
+}
+
+// ---- bottle helpers ----
+
+export const top = (b: Bottle): number | undefined => b[b.length - 1];
+
+/** Length of the run of one colour at the top of the bottle. */
+export function topRun(b: Bottle): number {
+  const c = top(b);
+  let n = 0;
+  for (let i = b.length - 1; i >= 0 && b[i] === c; i--) n++;
+  return n;
+}
+
+/** Full of a single colour. */
+export function isComplete(b: Bottle): boolean {
+  return b.length === CAPACITY && topRun(b) === CAPACITY;
+}
+
+export function isSolved(bottles: readonly Bottle[]): boolean {
+  return bottles.every((b) => b.length === 0 || isComplete(b));
+}
+
+/** Units that would pour from `from` into `to` (0 if the pour is not allowed). */
+export function pourAmount(bottles: readonly Bottle[], from: number, to: number): number {
+  const a = bottles[from];
+  const b = bottles[to];
+  if (!a || !b || from === to || a.length === 0 || b.length >= CAPACITY) return 0;
+  if (b.length > 0 && top(b) !== top(a)) return 0;
+  return Math.min(topRun(a), CAPACITY - b.length);
+}
+
+function applyPour(bottles: Bottle[], from: number, to: number, n: number): void {
+  const c = top(bottles[from]!)!;
+  bottles[from]!.length -= n;
+  for (let k = 0; k < n; k++) bottles[to]!.push(c);
+}
+
+/** Pour `from` into `to`. Returns the units moved, or 0 if not allowed. */
+export function pour(s: ApothecaryState, from: number, to: number): number {
+  const n = pourAmount(s.bottles, from, to);
+  if (n === 0) return 0;
+  applyPour(s.bottles, from, to, n);
+  s.moves.push([from, to, n]);
+  return n;
+}
+
+/** Take back the last pour. Returns it, or null if there is nothing to undo. */
+export function undo(s: ApothecaryState): Move | null {
+  const m = s.moves.pop();
+  if (!m) return null;
+  const [from, to, n] = m;
+  applyPour(s.bottles, to, from, n);
+  return m;
+}
+
+/** Put the shelf back as it was set out. */
+export function restart(s: ApothecaryState): void {
+  s.bottles = cloneShelf(s.brew.start);
+  s.moves = [];
+}
+
+export const cloneShelf = (bottles: readonly Bottle[]): Bottle[] => bottles.map((b) => [...b]);
+
+/** Any legal pour at all (stuck shelves have none). */
+export function hasMoves(bottles: readonly Bottle[]): boolean {
+  for (let a = 0; a < bottles.length; a++) for (let b = 0; b < bottles.length; b++) if (pourAmount(bottles, a, b) > 0) return true;
+  return false;
+}
+
+// ---- solver ----
+
+/** Order-independent key: two shelves with the same bottles in any order are the same position. */
+function keyOf(bottles: readonly Bottle[]): string {
+  return bottles.map((b) => b.join("")).sort().join("|");
+}
+
+/** Pours worth trying from this position, most promising first. */
+function candidateMoves(bottles: readonly Bottle[]): Move[] {
+  const good: Move[] = [];
+  const rest: Move[] = [];
+  for (let from = 0; from < bottles.length; from++) {
+    const a = bottles[from]!;
+    if (a.length === 0 || isComplete(a)) continue;
+    const run = topRun(a);
+    let triedEmpty = false;
+    for (let to = 0; to < bottles.length; to++) {
+      const b = bottles[to]!;
+      const n = pourAmount(bottles, from, to);
+      if (n === 0) continue;
+      if (b.length === 0) {
+        // Moving a single-colour bottle into an empty one changes nothing; and all empties are alike.
+        if (run === a.length || triedEmpty) continue;
+        triedEmpty = true;
+        rest.push([from, to, n]);
+      } else if (n === run) {
+        good.push([from, to, n]);
+      } else {
+        rest.push([from, to, n]);
+      }
+    }
+  }
+  return good.concat(rest);
+}
+
+/**
+ * Find a sequence of pours that solves the shelf (depth-first with a visited
+ * set and pruning). Not necessarily the shortest. Returns null if there is no
+ * solution or the search gives up after `limit` positions.
+ */
+export function solve(bottles: readonly Bottle[], limit = 60_000): Move[] | null {
+  const work = cloneShelf(bottles);
+  const seen = new Set<string>();
+  const path: Move[] = [];
+  let budget = limit;
+  const dfs = (): boolean => {
+    if (isSolved(work)) return true;
+    const key = keyOf(work);
+    if (seen.has(key) || budget-- <= 0) return false;
+    seen.add(key);
+    for (const m of candidateMoves(work)) {
+      const [from, to, n] = m;
+      applyPour(work, from, to, n);
+      path.push(m);
+      if (dfs()) return true;
+      path.pop();
+      applyPour(work, to, from, n);
+    }
+    return false;
+  };
+  return dfs() ? path : null;
+}
+
+/** A pour that still leads to a solution, or null if the shelf is stuck (undo helps then). */
+export function hint(s: ApothecaryState): Move | null {
+  return solve(s.bottles)?.[0] ?? null;
+}
+
+// ---- generation ----
+
+/** Number of single-colour runs on the shelf: a rough measure of how mixed it is. */
+export function runCount(bottles: readonly Bottle[]): number {
+  let n = 0;
+  for (const b of bottles) b.forEach((c, i) => (i === 0 || b[i - 1] !== c ? n++ : 0));
+  return n;
+}
+
+/** Colours in brew number `brewed` (0-based): starts at 3 and grows slowly to 7. */
+export function colorsFor(s: ApothecaryState): number {
+  const base = Math.min(MAX_COLORS, MIN_COLORS + Math.floor(s.brewed / 4));
+  // Now and then an easier brew for a breather.
+  if (base > 4 && nextRandom(s) < 0.2) return base - 1;
+  return base;
+}
+
+/** Too easy: a bottle already nearly sorted, or too few colour changes. */
+export function isTrivial(bottles: readonly Bottle[], colors: number): boolean {
+  if (bottles.some((b) => b.some((c, i) => i >= 2 && b[i - 1] === c && b[i - 2] === c))) return true;
+  return runCount(bottles) < colors * 3 - 1;
+}
+
+/** Shuffle `colors` x CAPACITY units into `colors` bottles plus empty ones; solvable and not trivial. */
+export function generateShelf(rng: RngState, colors: number): Bottle[] {
+  for (let tries = 0; ; tries++) {
+    const units: number[] = [];
+    for (let c = 0; c < colors; c++) for (let k = 0; k < CAPACITY; k++) units.push(c);
+    for (let i = units.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRandom(rng) * (i + 1));
+      [units[i], units[j]] = [units[j]!, units[i]!];
+    }
+    const shelf: Bottle[] = [];
+    for (let b = 0; b < colors; b++) shelf.push(units.slice(b * CAPACITY, (b + 1) * CAPACITY));
+    for (let e = 0; e < EMPTY_BOTTLES; e++) shelf.push([]);
+    if (tries < 200 && isTrivial(shelf, colors)) continue;
+    if (solve(shelf)) return shelf;
+  }
+}
+
+/** Tinctures paid for a brew of `colors` colours: 3 for the easiest, 8 for the hardest. */
+export function tinctureFor(colors: number): number {
+  return Math.round(3 + ((colors - MIN_COLORS) * 5) / (MAX_COLORS - MIN_COLORS));
+}
+
+export function makeBrew(s: ApothecaryState): void {
+  const colors = colorsFor(s);
+  const reward: Bundle = { tincture: tinctureFor(colors) };
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, colors >= 5 ? 2 : 1);
+  const last = s.brew?.patron;
+  const patron = pick(s, PATRONS.filter((p) => p !== last));
+  const remedy = pick(s, REMEDIES);
+  const start = generateShelf(s, colors);
+  s.brew = { patron, remedy, colors, reward, start };
+  s.bottles = cloneShelf(start);
+  s.moves = [];
+}
+
+export function newApothecary(seed: number): ApothecaryState {
+  const s = { rngState: seed, brewed: 0, moves: [], bottles: [] } as unknown as ApothecaryState;
+  makeBrew(s);
+  return s;
+}
+
+/** Hand in a solved brew: returns its reward and sets out the next one, or null if not solved yet. */
+export function finishBrew(s: ApothecaryState): Bundle | null {
+  if (!isSolved(s.bottles)) return null;
+  const reward = s.brew.reward;
+  s.brewed++;
+  makeBrew(s);
+  return reward;
+}
+
+// ---- Validation of saved data ----
+
+function parseShelf(v: unknown, colors: number): Bottle[] | null {
+  if (!Array.isArray(v) || v.length !== colors + EMPTY_BOTTLES) return null;
+  const count = new Array<number>(colors).fill(0);
+  const out: Bottle[] = [];
+  for (const b of v) {
+    if (!Array.isArray(b) || b.length > CAPACITY) return null;
+    for (const c of b) {
+      if (typeof c !== "number" || !Number.isInteger(c) || c < 0 || c >= colors) return null;
+      count[c]!++;
+    }
+    out.push([...(b as number[])]);
+  }
+  return count.every((n) => n === CAPACITY) ? out : null;
+}
+
+function parseReward(v: unknown): Bundle {
+  const out: Bundle = {};
+  if (typeof v !== "object" || v === null) return out;
+  for (const id of RESOURCE_IDS) {
+    const n = (v as Record<string, unknown>)[id];
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+  }
+  return out;
+}
+
+/** Replay `moves` from `start`; null if any of them is not a legal pour. */
+function replay(start: Bottle[], moves: unknown): { bottles: Bottle[]; moves: Move[] } | null {
+  if (!Array.isArray(moves)) return null;
+  const bottles = cloneShelf(start);
+  const out: Move[] = [];
+  for (const m of moves) {
+    if (!Array.isArray(m) || m.length !== 3) return null;
+    const [from, to, n] = m as unknown[];
+    if (typeof from !== "number" || typeof to !== "number" || typeof n !== "number") return null;
+    const can = pourAmount(bottles, from, to);
+    if (can === 0 || n !== can) return null;
+    applyPour(bottles, from, to, n);
+    out.push([from, to, n]);
+  }
+  return { bottles, moves: out };
+}
+
+/**
+ * Restore saved apothecary state, or null if it is unusable. A damaged shelf
+ * is rebuilt from the brew's start (or a fresh brew is set out), keeping the
+ * player's progress in `brewed`.
+ */
+export function parseApothecary(raw: unknown): ApothecaryState | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.rngState !== "number") return null;
+  const brewed = typeof r.brewed === "number" && Number.isFinite(r.brewed) && r.brewed >= 0 ? Math.floor(r.brewed) : 0;
+  const s = { rngState: r.rngState | 0, brewed, moves: [], bottles: [] } as unknown as ApothecaryState;
+  const b = (typeof r.brew === "object" && r.brew !== null ? r.brew : {}) as Record<string, unknown>;
+  const colors = b.colors;
+  const start = typeof colors === "number" && Number.isInteger(colors) && colors >= MIN_COLORS && colors <= MAX_COLORS ? parseShelf(b.start, colors) : null;
+  if (!start || !solve(start)) {
+    makeBrew(s);
+    return s;
+  }
+  s.brew = {
+    patron: typeof b.patron === "string" && b.patron.length <= 12 ? b.patron : pick(s, PATRONS),
+    remedy: typeof b.remedy === "string" && b.remedy.length <= 30 ? b.remedy : pick(s, REMEDIES),
+    colors: colors as number,
+    reward: parseReward(b.reward),
+    start,
+  };
+  if (!s.brew.reward.tincture) s.brew.reward.tincture = tinctureFor(s.brew.colors);
+  const played = replay(start, r.moves);
+  const saved = parseShelf(r.bottles, s.brew.colors);
+  if (played && saved && JSON.stringify(played.bottles) === JSON.stringify(saved)) {
+    s.bottles = played.bottles;
+    s.moves = played.moves;
+  } else {
+    restart(s);
+  }
+  return s;
+}
