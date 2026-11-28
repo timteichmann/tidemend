@@ -1,0 +1,958 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Harbor screen: the skipper's charter card on top, the crowded basin in the
+ * middle (open sea and the waiting ship above its mouth, the quay below),
+ * undo / restart / hint at the bottom.
+ *
+ * The rules live in logic.ts and change instantly; everything here only
+ * animates the result. Each boat has a shown position that glides after the
+ * real one, so drags, undo, restart and hints all slide the same way. When the
+ * barge gets out, the finished basin is kept as a snapshot while the barge
+ * sails off, and the next basin's boats drift in afterwards. Resource counters
+ * lag behind until the reward icons arrive.
+ *
+ * While a charter is played, the next one is worked out a few milliseconds per
+ * frame (logic.planCharter), so finishing never stalls on generating a hard
+ * basin.
+ */
+import { entries } from "../../core/economy";
+import type { Game } from "../../core/game";
+import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import type { Point } from "../../engine/display";
+import { wrapText } from "../../engine/font";
+import { Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import type { Gfx } from "../../engine/gfx";
+import type { PaletteKey } from "../../engine/palette";
+import { freshSeed } from "../../engine/rng";
+import type { Scene } from "../../engine/scene";
+import { Button, ButtonGroup } from "../../engine/ui";
+import {
+  EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, restart, slide,
+  slideRange, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
+} from "./logic";
+import { BOAT_W, CELL, ROCK_SPRITES, boatLen, boatSprite } from "./sprites";
+
+const TOP_RESOURCES: ResourceId[] = ["timber"];
+const BOARD = SIZE * CELL;
+/** Height of the stone breakwater above the basin and of the quay below it. */
+const WALL = 6;
+const QUAY = 12;
+/** Seconds: the barge sailing out, the skipper's thanks, the old boats fading, the new ones arriving. */
+const SAIL = 1.1;
+const THANKS = 1.5;
+const FADE_OUT = 0.35;
+const ARRIVE = 0.7;
+/** Milliseconds per frame spent planning the next charter. */
+const PLAN_BUDGET = 4;
+
+interface Floater {
+  text: string;
+  icon?: string;
+  x: number;
+  y: number;
+  t: number;
+  color: PaletteKey;
+}
+
+interface Flyer {
+  sprite: string;
+  from: Point;
+  to: Point;
+  t: number;
+  dur: number;
+  arc: number;
+  delay: number;
+  land?: () => void;
+}
+
+interface Drag {
+  boat: number;
+  start: Point;
+  from: number;
+  lo: number;
+  hi: number;
+  /** Offset along the boat's line, in pixels (already limited to the free water, plus a little give). */
+  off: number;
+  moved: boolean;
+}
+
+/** A finished basin on its way out. `t` counts from the moment the barge got free. */
+interface Celebration {
+  t: number;
+  charter: Charter;
+  pos: number[];
+  reward: Bundle;
+  best: boolean;
+  burst: boolean;
+}
+
+interface Wave {
+  x: number;
+  y: number;
+  ph: number;
+  len: number;
+}
+
+export function loadHarbor(game: Game): HarborState {
+  const s = parseHarbor(game.state.trades.harbor) ?? newHarbor(freshSeed());
+  game.state.trades.harbor = s;
+  return s;
+}
+
+export class HarborScene implements Scene {
+  private hs: HarborState;
+  private ui = new ButtonGroup();
+  private time = 0;
+  /** Top-left of cell (0, 0). */
+  private bx = Math.floor((180 - BOARD) / 2);
+  private by = 100;
+  /** Top of the open sea above the breakwater. */
+  private seaTop = 62;
+  private drag: Drag | null = null;
+  private plan: Generator<void, Plan> | null = null;
+  private planned: Plan | null = null;
+
+  // ---- visual-only state ----
+  private fx = new Particles();
+  /** Shown position of every boat, in cells; glides after the real one. */
+  private shown: number[] = [];
+  /** Per boat: time since it landed (squash), since it was tapped (nudge), since it arrived. */
+  private lands = new Map<number, number>();
+  private nudges = new Map<number, number>();
+  private arriveT = 10;
+  private floaters: Floater[] = [];
+  private flyers: Flyer[] = [];
+  private pending = new Map<ResourceId, number>();
+  private bumps = new Map<ResourceId, number>();
+  private party: Celebration | null = null;
+  private cardT = 10;
+  private hintMove: Move | null = null;
+  private shake = 0;
+  private waves: Wave[] = [];
+  private gulls: { x: number; y: number; v: number; ph: number }[] = [];
+  private phases: number[] = [];
+  private unsubscribe: (() => void) | null = null;
+
+  constructor(private game: Game) {
+    this.hs = loadHarbor(game);
+    // A basin saved with the barge already out is handed in right away.
+    if (isSolved(this.hs.pos)) {
+      const r = finishCharter(this.hs);
+      if (r) this.game.grant(r);
+      this.persist();
+    }
+    this.snapShown();
+  }
+
+  enter(): void {
+    this.layout();
+    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    this.arriveT = 0;
+    this.cardT = 0;
+    this.startPlan();
+  }
+
+  exit(): void {
+    this.unsubscribe?.();
+  }
+
+  private layout(): void {
+    const { w, h } = this.game.display;
+    // Sea above the breakwater, then wall, basin and quay; spare height mostly goes to the sea.
+    const top = 62;
+    const bottom = h - 38;
+    const spare = bottom - top - (WALL + BOARD + QUAY);
+    const sea = 22 + Math.max(0, Math.floor((spare - 22) * 0.6));
+    this.seaTop = top;
+    this.by = top + sea + WALL;
+    this.ui.clear();
+    this.ui.add(new Button(3, 3, 34, 11, "< TOWN", () => this.game.goTown(), { style: "quiet" }));
+    const by = h - 19;
+    const bw = 52;
+    const gap = Math.floor((w - 3 * bw) / 4);
+    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.waves = Array.from({ length: Math.round((h - 80) / 9) }, () => ({ x: rand(0, w), y: rand(this.seaTop, this.by + BOARD), ph: rand(0, 10), len: pickOne([2, 3, 3, 4]) }));
+    this.gulls = Array.from({ length: h > 400 ? 2 : 1 }, () => ({ x: rand(0, w), y: rand(this.seaTop + 4, this.by - 16), v: rand(5, 9), ph: rand(0, 10) }));
+  }
+
+  private arrowIcon(g: Gfx, x: number, y: number): void {
+    g.rect(x + 1, y + 2, 1, 3, "a");
+    g.rect(x + 2, y + 1, 1, 5, "a");
+    g.rect(x + 3, y + 3, 3, 1, "a");
+    g.rect(x + 5, y + 4, 1, 2, "a");
+  }
+
+  private persist(): void {
+    this.game.state.trades.harbor = this.hs;
+    this.game.save();
+  }
+
+  /** Start working out the charter after this one (see logic.planCharter). */
+  private startPlan(): void {
+    this.plan = planCharter(this.hs);
+    this.planned = null;
+  }
+
+  private snapShown(): void {
+    this.shown = [...this.hs.pos];
+    this.phases = this.hs.charter.boats.map(() => rand(0, 10));
+  }
+
+  // ---- geometry ----
+
+  /** The basin being shown: the finished one while it is still on screen, otherwise the live one. */
+  private view(): { charter: Charter; pos: number[]; old: boolean } {
+    const p = this.party;
+    if (p && p.t < SAIL + THANKS + FADE_OUT) return { charter: p.charter, pos: p.pos, old: true };
+    return { charter: this.hs.charter, pos: this.hs.pos, old: false };
+  }
+
+  /** Top-left pixel of boat `b` at position `q` (in cells, may be fractional). */
+  private boatXY(b: Boat, q: number): Point {
+    const along = q * CELL + 2;
+    const across = b.line * CELL + 2;
+    return b.v ? { x: this.bx + across, y: this.by + along } : { x: this.bx + along, y: this.by + across };
+  }
+
+  private boatAt(p: Point): number | null {
+    const v = this.view();
+    if (v.old) return null;
+    const boats = v.charter.boats;
+    // Exact cell first, then a little slack around the hulls for fingers.
+    for (const slack of [0, 3]) {
+      for (let i = boats.length - 1; i >= 0; i--) {
+        const b = boats[i]!;
+        const at = this.boatXY(b, this.shown[i] ?? v.pos[i]!);
+        const w = b.v ? BOAT_W : boatLen(b.len);
+        const h = b.v ? boatLen(b.len) : BOAT_W;
+        if (p.x >= at.x - 2 - slack && p.x < at.x + w + 2 + slack && p.y >= at.y - 2 - slack && p.y < at.y + h + 2 + slack) return i;
+      }
+    }
+    return null;
+  }
+
+  private counterPos(id: ResourceId): Point {
+    let x = this.game.display.w - 3;
+    for (const r of [...TOP_RESOURCES].reverse()) {
+      const s = String(this.shownAmount(r));
+      x -= s.length * 4 + 8;
+      if (r === id) return { x: x + 3, y: 8 };
+      x -= 4;
+    }
+    return { x: 84, y: 8 };
+  }
+
+  private shownAmount(id: ResourceId): number {
+    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
+  }
+
+  private busy(): boolean {
+    return this.party !== null;
+  }
+
+  // ---- input ----
+
+  pointerDown(p: Point): void {
+    if (this.ui.down(p)) return;
+    if (this.busy()) return;
+    const i = this.boatAt(p);
+    if (i === null) return;
+    const c = this.hs.charter;
+    const [lo, hi] = slideRange(c.boats, occupancy(c.boats, c.rocks, this.hs.pos), this.hs.pos, i);
+    this.shown[i] = this.hs.pos[i]!;
+    this.drag = { boat: i, start: p, from: this.hs.pos[i]!, lo, hi, off: 0, moved: false };
+  }
+
+  pointerMove(p: Point): void {
+    this.ui.move(p);
+    const d = this.drag;
+    if (!d) return;
+    const b = this.hs.charter.boats[d.boat]!;
+    const raw = b.v ? p.y - d.start.y : p.x - d.start.x;
+    if (Math.abs(raw) > 3) d.moved = true;
+    const min = (d.lo - d.from) * CELL;
+    const max = (d.hi - d.from) * CELL;
+    // Free water follows the finger; past it the boat only gives a little, like nudging a fender.
+    const give = (over: number) => Math.min(4, over * 0.25);
+    d.off = raw < min ? min - give(min - raw) : raw > max ? max + give(raw - max) : raw;
+  }
+
+  pointerUp(p: Point): void {
+    if (this.ui.up(p)) return;
+    const d = this.drag;
+    this.drag = null;
+    if (!d || this.busy()) return;
+    const i = d.boat;
+    this.shown[i] = d.from + d.off / CELL;
+    if (!d.moved) {
+      this.nudges.set(i, 0);
+      return;
+    }
+    const to = Math.max(d.lo, Math.min(d.hi, Math.round(d.off / CELL) + d.from));
+    if (to === d.from) return;
+    this.hintMove = null;
+    slide(this.hs, i, to);
+    if (isSolved(this.hs.pos)) this.solved();
+    this.persist();
+  }
+
+  pointerCancel(): void {
+    this.ui.cancel();
+    if (this.drag) this.shown[this.drag.boat] = this.drag.from + this.drag.off / CELL;
+    this.drag = null;
+  }
+
+  private solved(): void {
+    const charter = this.hs.charter;
+    const pos = [...this.hs.pos];
+    const best = isBest(this.hs);
+    // Use the plan if it is ready; otherwise this generates the next charter itself.
+    const reward = finishCharter(this.hs, this.planned)!;
+    this.party = { t: 0, charter, pos, reward, best, burst: false };
+    this.plan = null;
+    this.planned = null;
+    // Pay now; the counters wait for the icons.
+    this.reward(reward, this.game.display.w - 30, 40, SAIL + 0.3);
+  }
+
+  private doUndo(): void {
+    if (this.busy()) return;
+    this.hintMove = null;
+    const m = undo(this.hs);
+    if (!m) {
+      this.game.toasts.show("NOTHING TO UNDO");
+      return;
+    }
+    this.persist();
+  }
+
+  private doRestart(): void {
+    if (this.busy()) return;
+    this.hintMove = null;
+    if (this.hs.moves.length === 0) return;
+    restart(this.hs);
+    this.persist();
+  }
+
+  private doHint(): void {
+    if (this.busy()) return;
+    this.hintMove = hint(this.hs);
+  }
+
+  // ---- effects ----
+
+  /** Little splashes where a boat's end meets the water. */
+  private ripple(x: number, y: number, n: number): void {
+    for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-3, 3), y: y + rand(-2, 2), vx: rand(-14, 14), vy: rand(-14, 14), drag: 0.02, life: rand(0.3, 0.55), color: pickOne(["5", "6", "4"]) });
+  }
+
+  private reward(b: Bundle, x: number, y: number, delay = 0): void {
+    this.game.grant(b);
+    entries(b).forEach(([id, n], k) => {
+      const icon = RESOURCES[id].icon;
+      const shown = Math.min(n, 6);
+      const per = n / shown;
+      for (let m = 0; m < shown; m++) {
+        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
+        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
+        this.flyers.push({
+          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
+          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
+          land: () => {
+            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
+            this.bumps.set(id, 0.2);
+          },
+        });
+      }
+      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 26 + k * 9, t: -delay, color: "f" });
+    });
+  }
+
+  private celebrate(p: Celebration): void {
+    const w = this.game.display.w;
+    const mx = this.bx + EXIT_COL * CELL + CELL / 2;
+    this.fx.burst(mx, this.by - WALL, 12, 50, { g: 40, life: 0.6, drag: 0.1 }, ["6", "5", "g"]);
+    for (let k = 0; k < 24; k++) {
+      this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+    }
+    // A slightly bigger moment for the best route.
+    this.shake = p.best ? 0.08 : 0.05;
+  }
+
+  // ---- frame ----
+
+  update(dt: number): void {
+    this.time += dt;
+    this.cardT += dt;
+    this.arriveT += dt;
+    this.shake = Math.max(0, this.shake - dt);
+    this.pumpPlan();
+
+    const v = this.view();
+    // Boats glide to where the rules put them; a soft squash when they get there.
+    v.pos.forEach((p, i) => {
+      if (this.drag?.boat === i) return;
+      const s = this.shown[i] ?? p;
+      if (s === p) return;
+      const step = dt * 9 * Math.max(0.6, Math.abs(p - s));
+      const next = Math.abs(p - s) <= step ? p : s + Math.sign(p - s) * step;
+      this.shown[i] = next;
+      if (next === p) this.landed(i, v.charter.boats[i]!, Math.sign(p - s));
+    });
+    for (const m of [this.lands, this.nudges]) for (const [k, t] of m) (t + dt > 0.4 ? m.delete(k) : m.set(k, t + dt));
+    for (const [k, t] of this.bumps) (t - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, t - dt));
+
+    const p = this.party;
+    if (p) {
+      const before = p.t;
+      p.t += dt;
+      if (Math.floor(p.t * 20) !== Math.floor(before * 20) && p.t < SAIL) this.wake(p);
+      if (!p.burst && p.t >= SAIL) {
+        p.burst = true;
+        this.celebrate(p);
+      }
+      const swap = SAIL + THANKS + FADE_OUT;
+      if (before < swap && p.t >= swap) {
+        // The next basin's boats drift in.
+        this.snapShown();
+        this.arriveT = 0;
+        this.cardT = 0;
+        this.lands.clear();
+        this.startPlan();
+      }
+      if (p.t >= swap + ARRIVE) this.party = null;
+    }
+
+    for (const f of this.floaters) f.t += dt;
+    this.floaters = this.floaters.filter((f) => f.t < 1.2);
+    const landed: Flyer[] = [];
+    for (const f of this.flyers) {
+      if (f.delay > 0) f.delay -= dt;
+      else f.t += dt / f.dur;
+      if (f.t >= 1) landed.push(f);
+    }
+    this.flyers = this.flyers.filter((f) => f.t < 1);
+    for (const f of landed) f.land?.();
+    this.fx.update(dt, this.time);
+    for (const gl of this.gulls) {
+      gl.x += gl.v * dt;
+      if (gl.x > this.game.display.w + 10) {
+        gl.x = -10;
+        gl.y = rand(this.seaTop + 4, Math.max(this.seaTop + 6, this.by - 16));
+      }
+    }
+  }
+
+  /** Spend a few milliseconds on the next charter. */
+  private pumpPlan(): void {
+    if (!this.plan || this.party) return;
+    const until = performance.now() + PLAN_BUDGET;
+    do {
+      const r = this.plan.next();
+      if (r.done) {
+        this.planned = r.value;
+        this.plan = null;
+        return;
+      }
+    } while (performance.now() < until);
+  }
+
+  private landed(i: number, b: Boat, dir: number): void {
+    this.lands.set(i, 0);
+    const len = boatLen(b.len);
+    const at = this.boatXY(b, this.shown[i]!);
+    // Splash at the leading end.
+    const lead = dir > 0 ? len : 0;
+    if (b.v) this.ripple(at.x + BOAT_W / 2, at.y + lead, 4);
+    else this.ripple(at.x + lead, at.y + BOAT_W / 2, 4);
+  }
+
+  /** Foam trailing the barge as it sails out. */
+  private wake(p: Celebration): void {
+    const at = this.boatXY(p.charter.boats[0]!, this.bargeSail(p));
+    this.fx.add({ x: at.x + rand(2, BOAT_W - 2), y: at.y + boatLen(2) + rand(0, 2), vx: rand(-8, 8), vy: rand(4, 10), drag: 0.1, life: rand(0.5, 0.9), color: pickOne(["5", "6"]) });
+  }
+
+  /** The barge's position (in cells) while it sails out: past row 0, up through the mouth and away. */
+  private bargeSail(p: Celebration): number {
+    const k = easeInQuad(clamp01(p.t / SAIL));
+    // Out to where the open water ends (the far shore or the card); it fades on the way.
+    const away = (this.by - (this.shoreY() ?? this.seaTop) + 6) / CELL;
+    return -k * away;
+  }
+
+  // ---- drawing ----
+
+  draw(g: Gfx): void {
+    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
+    if (sh) {
+      g.ctx.save();
+      g.ctx.translate(sh, 0);
+    }
+    this.drawSea(g);
+    this.drawShip(g);
+    this.drawBasin(g);
+    this.drawWalls(g);
+    this.drawQuay(g);
+    this.fx.draw(g);
+    for (const f of this.flyers) this.drawFlyer(g, f);
+    if (sh) g.ctx.restore();
+    this.drawCard(g);
+    this.drawTopBar(g);
+    this.drawInfo(g);
+    for (const f of this.floaters) {
+      if (f.t < 0) continue;
+      const k = easeOutQuad(clamp01(f.t / 1.2));
+      const y = Math.round(f.y - k * 14);
+      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
+      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
+      g.text(f.text, f.x, y, f.color, { shadow: "0" });
+    }
+    this.ui.draw(g);
+  }
+
+  private drawFlyer(g: Gfx, f: Flyer): void {
+    if (f.delay > 0) return;
+    const t = clamp01(f.t);
+    const x = lerp(f.from.x, f.to.x, easeInOut(t));
+    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
+    g.sprite(f.sprite, x, y, { center: true });
+  }
+
+  /** Open water everywhere, with glints that drift with the wind. */
+  private drawSea(g: Gfx): void {
+    g.rect(0, 18, g.w, this.by + BOARD + 2 - 18, "3");
+    for (const wv of this.waves) {
+      const x = Math.round(wv.x + Math.sin(this.time * 0.6 + wv.ph) * 3 + ((this.time * 2) % g.w));
+      const y = Math.round(wv.y);
+      const xx = ((x % (g.w + 10)) + g.w + 10) % (g.w + 10) - 5;
+      const on = Math.sin(this.time * 1.1 + wv.ph);
+      if (on < -0.2) continue;
+      g.rect(xx, y, wv.len, 1, on > 0.75 ? "5" : "4");
+    }
+    // On tall screens the far shore of the bay shows above the open water.
+    const shore = this.shoreY();
+    if (shore !== null) this.drawShore(g, shore);
+    const open = this.by - WALL - (shore ?? this.seaTop);
+    if (open > 60) {
+      const sx = Math.round(((this.time * 2.5 + 40) % (g.w + 30)) - 15);
+      const sy = (shore ?? this.seaTop) + 10;
+      g.rect(sx, sy + 8, 7, 1, "4");
+      g.sprite("hb_sail", sx, sy + Math.round(Math.sin(this.time * 0.8)));
+    }
+    // Gulls glide over the outer water.
+    for (const gl of this.gulls) {
+      const flap = Math.floor(this.time * 4 + gl.ph) % 3 === 0;
+      const y = Math.round(gl.y + Math.sin(this.time + gl.ph) * 2);
+      g.ellipse(Math.round(gl.x) + 3, y + 9, 2, 1, "0", 0.2);
+      g.sprite(flap ? "hb_gull2" : "hb_gull", gl.x, y);
+    }
+  }
+
+  /** Where the far shore of the bay meets the water, or null when the screen is too short to show it. */
+  private shoreY(): number | null {
+    const sea = this.by - WALL - this.seaTop;
+    if (sea < 70) return null;
+    // Keep the open water between the shore and the breakwater to a calm strip; sky takes the rest.
+    return Math.max(this.seaTop + 18, this.by - WALL - 96);
+  }
+
+  /** A far shore under the sky: drifting clouds, green hills, a beach, the lighthouse on its point. */
+  private drawShore(g: Gfx, y: number): void {
+    g.rect(0, 18, g.w, y - 18, "5");
+    for (let k = 0; k < 3; k++) {
+      const cy = 64 + ((k * 37) % Math.max(1, y - 100));
+      if (cy > y - 26) continue;
+      const cx = ((this.time * (1.5 + k * 0.4) + k * 71) % (g.w + 60)) - 30;
+      g.ellipse(cx, cy + 1, 14 - k * 2, 4, "4", 0.35);
+      g.ellipse(cx, cy, 14 - k * 2, 4, "6");
+      g.ellipse(cx - 5, cy - 3, 7, 4, "6");
+      g.ellipse(cx + 4, cy - 2, 6, 3, "6");
+    }
+    // Hills, back row darker.
+    for (let x = 0; x < g.w; x++) {
+      const back = Math.round(9 + Math.sin(x * 0.045 + 1) * 5 + Math.sin(x * 0.13) * 2);
+      const front = Math.round(5 + Math.sin(x * 0.07 + 3) * 3);
+      g.rect(x, y - back, 1, back, "n");
+      g.rect(x, y - front, 1, front, "o");
+      g.pixel(x, y - front, "p");
+    }
+    g.rect(0, y, g.w, 2, "e");
+    g.rect(0, y + 2, g.w, 1, "6");
+    // The lighthouse, its lamp blinking slowly.
+    const lx = 150;
+    g.rect(lx, y - 16, 5, 14, "0");
+    g.rect(lx + 1, y - 15, 3, 12, "6");
+    g.rect(lx + 1, y - 11, 3, 2, "i");
+    g.rect(lx + 1, y - 6, 3, 2, "i");
+    g.rect(lx - 1, y - 18, 7, 3, "0");
+    g.rect(lx, y - 17, 5, 1, Math.sin(this.time * 1.5) > 0 ? "g" : "f");
+    // A cottage on the shore.
+    g.rect(28, y - 6, 8, 6, "0");
+    g.rect(29, y - 5, 6, 5, "6");
+    g.rect(27, y - 9, 10, 3, "i");
+    g.pixel(31, y - 3, "4");
+  }
+
+  /** The timber ship waiting just outside the mouth, rocking at anchor. */
+  private drawShip(g: Gfx): void {
+    const x = this.bx + (EXIT_COL + 1) * CELL + 14;
+    const y = this.by - WALL - 26 + Math.round(Math.sin(this.time * 0.9) * 1);
+    g.ellipse(x + 52, y + 13, 50, 9, "0", 0.2);
+    g.sprite("hb_ship", x, y);
+    // Its pennant streams out with the wind.
+    const fx = x + 30;
+    const fy = y + 6;
+    const s = sway(this.time, fx, 1);
+    g.rect(fx, fy - 3, 1, 4, "0");
+    g.rect(fx - 6, fy - 3 + s, 6, 1, "0");
+    g.rect(fx - 5, fy - 2 + s, 5, 1, "i");
+    g.rect(fx - 4, fy - 1 + s, 4, 1, "0");
+  }
+
+  private drawBasin(g: Gfx): void {
+    const v = this.view();
+    const { bx, by } = this;
+    // Mooring marks where cells meet, so the grid reads without drawing lines over the water.
+    for (let r = 1; r < SIZE; r++) {
+      for (let c = 1; c < SIZE; c++) g.pixel(bx + c * CELL, by + r * CELL, "2");
+    }
+    // The way out: chevrons in the mouth, gently pulsing upward.
+    const mx = bx + EXIT_COL * CELL + CELL / 2;
+    for (let k = 0; k < 3; k++) {
+      const yy = by - 4 - k * 6 - Math.floor((this.time * 6) % 6);
+      if (yy < this.seaTop + 2) continue;
+      g.rect(mx - 3, yy, 2, 1, "4");
+      g.rect(mx + 1, yy, 2, 1, "4");
+      g.pixel(mx - 1, yy - 1, "4");
+      g.pixel(mx, yy - 1, "4");
+    }
+    // The track of the boat being dragged.
+    const d = this.drag;
+    if (d) {
+      const b = v.charter.boats[d.boat]!;
+      const a = this.boatXY(b, d.lo);
+      const len = (d.hi - d.lo) * CELL + boatLen(b.len);
+      if (b.v) g.rectA(a.x, a.y, BOAT_W, len, "5", 0.16);
+      else g.rectA(a.x, a.y, len, BOAT_W, "5", 0.16);
+    }
+    // Rocks and buoys, foam lapping around them.
+    for (const [r, c, look] of v.charter.rocks) {
+      const x = bx + c * CELL;
+      const y = by + r * CELL;
+      const lap = Math.sin(this.time * 2 + r + c * 2) > 0 ? 1 : 0;
+      g.ellipse(x + 13, y + 15, 12 + lap, 9 + lap, "4", 0.5);
+      g.ellipse(x + 14, y + 16, 10, 7, "0", 0.25);
+      const name = ROCK_SPRITES[look] ?? ROCK_SPRITES[0];
+      if (name === "hb_buoy") {
+        const bob = Math.round(Math.sin(this.time * 1.7 + c) * 0.6);
+        g.sprite(name, x + 4, y + 4 + bob);
+      } else {
+        g.sprite(name, x + 2, y + 2);
+      }
+    }
+    // Boats: the grabbed one last, so it sits on top.
+    const order = [...v.charter.boats.keys()].filter((i) => i !== d?.boat);
+    if (d) order.push(d.boat);
+    for (const i of order) this.drawBoat(g, v.charter, v.pos, i, v.old);
+    if (this.hintMove && !v.old && !d) this.drawHint(g, this.hintMove);
+  }
+
+  private drawBoat(g: Gfx, c: Charter, pos: number[], i: number, old: boolean): void {
+    const b = c.boats[i]!;
+    const p = this.party;
+    let q = this.shown[i] ?? pos[i]!;
+    const d = this.drag;
+    if (d && d.boat === i) q = d.from + d.off / CELL;
+    let alpha: number | undefined;
+    if (old && p) {
+      if (i === 0) {
+        q = this.bargeSail(p);
+        alpha = 1 - clamp01((p.t / SAIL - 0.55) / 0.45);
+      } else if (p.t > SAIL + THANKS) alpha = 1 - clamp01((p.t - SAIL - THANKS) / FADE_OUT);
+      if (alpha !== undefined && alpha <= 0.05) return;
+      if (alpha !== undefined) alpha = Math.ceil(alpha * 4) / 4;
+    }
+    let at = this.boatXY(b, q);
+    // A gentle bob on the swell, each boat in its own time.
+    const bob = Math.sin(this.time * 1.3 + (this.phases[i] ?? 0)) > 0.6 ? 1 : 0;
+    const nudge = this.nudges.get(i);
+    const shift = nudge !== undefined ? Math.round(Math.sin(nudge * 30) * 2 * (1 - nudge / 0.4)) : 0;
+    at = b.v ? { x: at.x, y: at.y + shift } : { x: at.x + shift, y: at.y };
+    const len = boatLen(b.len);
+    const w = b.v ? BOAT_W : len;
+    const h = b.v ? len : BOAT_W;
+    // The barge out past the breakwater is drawn clipped to the sea.
+    // New boats drift in from below with a little bounce.
+    let arrive = 1;
+    if (!old && this.arriveT < ARRIVE + 0.4) arrive = clamp01((this.arriveT - i * 0.035) / ARRIVE);
+    if (arrive <= 0) return;
+    if (arrive < 1) {
+      alpha = Math.ceil(easeOutQuad(arrive) * 4) / 4;
+      at = { x: at.x, y: at.y + Math.round((1 - easeOutBack(arrive)) * 10) };
+    }
+    const lifted = d && d.boat === i;
+    // Shadow on the water: further off when the boat is picked up.
+    const so = lifted ? 3 : 2;
+    const name = boatSprite(b.len, b.v, b.look, b.kind);
+    g.sprite(name, at.x + so, at.y + so, { variant: "shadow", alpha: 0.24 * (alpha ?? 1) });
+    // Foam where the hull meets the water.
+    if (!old || i !== 0) {
+      const glint = Math.floor(this.time * 3 + (this.phases[i] ?? 0) * 2) % 4;
+      if (b.v) g.rect(at.x + 3 + glint * 4, at.y + h, 3, 1, "4");
+      else g.rect(at.x + w, at.y + 3 + glint * 4, 1, 3, "4");
+    }
+    let [sx, sy] = [1, 1];
+    const land = this.lands.get(i);
+    if (land !== undefined) {
+      const [a, bb] = wobble(land / 0.4, 0.12);
+      // Squash along the boat's own length.
+      [sx, sy] = b.v ? [bb, a] : [a, bb];
+    }
+    const y = at.y - (lifted ? 1 : bob);
+    if (sx !== 1 || sy !== 1) g.sprite(name, at.x + w / 2, y + h / 2, { center: true, sx, sy, alpha });
+    else g.sprite(name, at.x, y, { alpha });
+    if (i === 0) this.drawPennant(g, b, at.x, y);
+  }
+
+  /** The barge's pennant at the masthead, streaming with the wind (the mast is near the bow). */
+  private drawPennant(g: Gfx, b: Boat, x: number, y: number): void {
+    if (!b.v) return;
+    const mx = x + BOAT_W / 2 - 1;
+    const my = y + 11;
+    const s = sway(this.time, mx, 1);
+    g.rect(mx + 1, my - 1, 7, 3, "0");
+    g.rect(mx + 2, my, 5 + s, 1, "i");
+    g.pixel(mx + 7 + s, my, "0");
+    g.rect(mx + 2, my - 1 + (s > 0 ? 0 : 0), 1, 1, "k");
+  }
+
+  private drawHint(g: Gfx, m: Move): void {
+    const [i, from, to] = m;
+    const b = this.hs.charter.boats[i]!;
+    const target = this.boatXY(b, to);
+    const len = boatLen(b.len);
+    const w = b.v ? BOAT_W : len;
+    const h = b.v ? len : BOAT_W;
+    // A dashed outline where the boat should go.
+    const on = (k: number) => Math.floor(k / 2 + this.time * 6) % 2 === 0;
+    for (let k = 0; k < w; k++) {
+      if (on(k)) g.pixel(target.x + k, target.y, "6");
+      if (on(k + 1)) g.pixel(target.x + k, target.y + h - 1, "6");
+    }
+    for (let k = 0; k < h; k++) {
+      if (on(k)) g.pixel(target.x, target.y + k, "6");
+      if (on(k + 1)) g.pixel(target.x + w - 1, target.y + k, "6");
+    }
+    // An arrow on the boat pointing the way.
+    const at = this.boatXY(b, this.shown[i] ?? from);
+    const dir = Math.sign(to - from);
+    const bob = Math.round(Math.sin(this.time * 6) * 1.5) * dir;
+    const cx = at.x + w / 2;
+    const cy = at.y + h / 2;
+    this.drawArrow(g, b.v ? cx : cx + bob, b.v ? cy + bob : cy, b.v ? (dir < 0 ? "up" : "down") : dir < 0 ? "left" : "right");
+  }
+
+  private drawArrow(g: Gfx, x: number, y: number, way: "up" | "down" | "left" | "right"): void {
+    // Rows of the arrow pointing down, from the tail: [half-width] per row.
+    const rows = [1, 1, 4, 3, 2, 1, 0];
+    rows.forEach((hw, k) => {
+      const yy = k - 3;
+      for (let dx = -hw - 1; dx <= hw + 1; dx++) {
+        const c: PaletteKey = Math.abs(dx) === hw + 1 ? "0" : "g";
+        const [px, py] = way === "down" ? [dx, yy] : way === "up" ? [dx, -yy] : way === "right" ? [yy, dx] : [-yy, dx];
+        g.pixel(x + px, y + py, c);
+      }
+    });
+  }
+
+  /** Stone breakwaters round the basin, with the harbor lights on the pier heads. */
+  private drawWalls(g: Gfx): void {
+    const { bx, by } = this;
+    const top = by - WALL;
+    const bottom = by + BOARD;
+    const mouthL = bx + EXIT_COL * CELL;
+    const mouthR = mouthL + CELL;
+    const block = (x: number, y: number, w: number, h: number) => {
+      g.rect(x, y, w, h, "0");
+      g.rect(x + 1, y + 1, w - 2, h - 2, "8");
+      g.rect(x + 1, y + 1, w - 2, 1, "7");
+      g.rect(x + 1, y + 1, 1, h - 2, "7");
+      g.rect(x + w - 2, y + 2, 1, h - 3, "9");
+      g.rect(x + 2, y + h - 2, w - 3, 1, "9");
+    };
+    // Side walls: stacked blocks, staggered.
+    for (const [x0, x1] of [[0, bx - 1], [bx + BOARD + 1, g.w]] as const) {
+      for (let y = top, row = 0; y < bottom; y += 8, row++) {
+        const off = row % 2 ? 0 : -6;
+        for (let x = x0 + off; x < x1; x += 12) block(Math.max(x0, x), y, Math.min(12, x1 - Math.max(x0, x)), Math.min(8, bottom - y));
+      }
+    }
+    // Top breakwater either side of the mouth.
+    for (const [x0, x1] of [[0, mouthL - 1], [mouthR + 1, g.w]] as const) {
+      for (let x = x0; x < x1; x += 12) block(x, top, Math.min(12, x1 - x), WALL);
+    }
+    // Inner edges throw a shadow onto the basin water.
+    g.rectA(bx - 1, by, 2, BOARD, "0", 0.3);
+    g.rectA(bx - 1, by, BOARD + 2, 2, "0", 0.3);
+    // Pier-head lights: red to port, green to starboard, softly glowing.
+    const pulse = Math.sin(this.time * 2.2) > -0.3;
+    for (const [x, c, glow] of [[mouthL - 5, "i", "k"], [mouthR + 1, "o", "p"]] as const) {
+      const y = top - 5;
+      if (pulse) g.ellipse(x + 2, y + 2, 5, 4, glow, 0.25);
+      g.rect(x, y, 5, 6, "0");
+      g.rect(x + 1, y + 1, 3, 3, pulse ? glow : c);
+      g.pixel(x + 1, y + 1, "6");
+      g.rect(x + 1, y + 4, 3, 1, "t");
+    }
+  }
+
+  /** The quay below the basin, and on tall screens the timber yard behind it. */
+  private drawQuay(g: Gfx): void {
+    const y = this.by + BOARD;
+    g.rect(0, y, g.w, 1, "0");
+    g.rect(0, y + 1, g.w, QUAY - 1, "d");
+    for (let x = 4; x < g.w; x += 9) g.rect(x, y + 1, 1, QUAY - 1, "c");
+    g.rect(0, y + 1, g.w, 1, "e");
+    g.rect(0, y + QUAY - 1, g.w, 1, "c");
+    g.rect(0, y + QUAY, g.w, 1, "b");
+    for (const x of [24, 66, 112, 152]) {
+      g.ellipse(x + 3, y + 8, 3, 1, "0", 0.25);
+      g.sprite("hb_bollard", x, y + 3);
+    }
+    // Sandy paving down to the bottom bar, with the odd flagstone.
+    const land = y + QUAY + 1;
+    const end = this.game.display.h - 36;
+    g.rect(0, land, g.w, Math.max(0, end - land), "e");
+    for (let yy = land + 3, row = 0; yy < end - 3; yy += 7, row++) {
+      for (let x = ((row * 13) % 17) - 6; x < g.w; x += 17 + (row % 3) * 4) {
+        g.rect(x, yy, 9, 4, "d");
+        g.rect(x, yy, 9, 1, "f");
+        g.rect(x, yy + 3, 9, 1, "c");
+      }
+    }
+    g.rect(0, Math.max(land, end), g.w, g.h, "b");
+    g.rect(0, Math.max(land, end), g.w, 1, "a");
+    const room = end - land;
+    if (room < 18) return;
+    // The yard: timber stacked by the quay, crates and barrels, a lamp.
+    const prop = (name: string, x: number, base: number, h: number, w: number) => {
+      g.ellipse(x + w / 2, base, w / 2 + 1, 2, "0", 0.22);
+      g.sprite(name, x, base - h);
+    };
+    const row1 = land + 14;
+    prop("hb_stack", 8, row1, 7, 15);
+    g.sprite("hb_stack", 10, row1 - 12);
+    prop("hb_crate", 30, row1, 10, 10);
+    prop("hb_barrel", g.w - 46, row1, 8, 8);
+    prop("hb_stack", g.w - 34, row1, 7, 15);
+    g.sprite("hb_stack", g.w - 32, row1 - 12);
+    if (room > 30) prop("hb_lamp", 88, row1 + 2, 12, 5);
+    if (room > 90) {
+      const row3 = land + Math.min(room - 6, 80);
+      prop("hb_barrel", 18, row3, 8, 8);
+      prop("hb_crate", 100, row3, 10, 10);
+      prop("hb_stack", 128, row3, 7, 15);
+      g.sprite("hb_stack", 130, row3 - 12);
+      prop("hb_lamp", 160, row3 + 2, 12, 5);
+    }
+    if (room > 50) {
+      const row2 = land + Math.min(room - 6, 44);
+      prop("hb_crate", 52, row2, 10, 10);
+      g.sprite("hb_crate", 54, row2 - 19);
+      prop("hb_crate", 63, row2, 10, 10);
+      prop("hb_barrel", 120, row2, 8, 8);
+      prop("hb_barrel", 129, row2 - 3, 8, 8);
+      prop("hb_stack", 146, row2, 7, 15);
+    }
+  }
+
+  private drawTopBar(g: Gfx): void {
+    g.rect(0, 0, g.w, 17, "1");
+    g.rect(0, 17, g.w, 1, "0");
+    g.rect(0, 16, g.w, 1, "2");
+    g.text("HARBOR", 90, 6, "5", { align: "center", shadow: "0" });
+    let x = g.w - 3;
+    for (const id of [...TOP_RESOURCES].reverse()) {
+      const s = String(this.shownAmount(id));
+      const bump = this.bumps.has(id) ? -1 : 0;
+      g.text(s, x, 6 + bump, bump ? "g" : "6", { align: "right" });
+      x -= s.length * 4 + 8;
+      g.sprite(RESOURCES[id].icon, x, 5 + bump);
+      x -= 4;
+    }
+  }
+
+  private drawCard(g: Gfx): void {
+    const p = this.party;
+    const x = 4;
+    const w = g.w - 8;
+    const h = 36;
+    let y = 22;
+    let c = this.hs.charter;
+    let thanks = false;
+    if (p && p.t < SAIL + THANKS + FADE_OUT) {
+      c = p.charter;
+      if (p.t >= SAIL) {
+        thanks = true;
+        const k = p.t - SAIL;
+        // A small happy hop, then up and away.
+        y -= k < 0.3 ? Math.round(Math.sin((k / 0.3) * Math.PI) * 3) : 0;
+        if (k > THANKS) y -= Math.round(easeInQuad(clamp01((k - THANKS) / FADE_OUT)) * 70);
+      }
+    } else if (this.cardT < 0.5) {
+      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
+    }
+    g.rectA(x + 2, y + h + 1, w - 4, 2, "0", 0.35);
+    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+    if (thanks) {
+      g.text(`${c.skipper}:`, x + 8, y + 7, "n");
+      g.text(p?.best ? "FINEST SEAMANSHIP!" : "FAIR WINDS, THANK YOU!", x + 8, y + 16, "n");
+      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 8)), { center: true });
+      return;
+    }
+    // The skipper's request on the left, the payment on the right.
+    g.sprite("hb_anchor", x + 3, y + 10);
+    const tx = x + 22;
+    g.text(c.skipper, tx, y + 5, "a");
+    const lines = wrapText(`My barge must reach ${c.ship}`, w - 22 - 40);
+    lines.slice(0, 3).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
+    const items = entries(c.reward);
+    items.forEach(([id, n], k) => {
+      const ry = y + (items.length === 1 ? 14 : 8 + k * 12);
+      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
+      g.text(String(n), x + w - 18, ry + 1, "a");
+    });
+  }
+
+  private drawInfo(g: Gfx): void {
+    const y = g.h - 32;
+    const p = this.party;
+    const c = this.hs.charter;
+    const moves = this.hs.moves.length;
+    if (p) {
+      const text = p.t < SAIL ? "" : p.best ? `BEST ROUTE! +${p.charter.bonus} BONUS` : "SAFE PASSAGE!";
+      g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+      return;
+    }
+    if (moves === 0 && this.hs.solved < 2) {
+      g.text("DRAG BOATS TO FREE THE GOLD BARGE", g.w / 2, y, "f", { align: "center", shadow: "0" });
+      return;
+    }
+    // Moves on the left, the soft goal on the right.
+    // The bonus fades once it is out of reach, but there is never a penalty.
+    const over = moves > c.optimal;
+    const left = `MOVES ${moves}`;
+    const right = `BEST ${c.optimal}  +${c.bonus}`;
+    const total = (left.length + 3 + right.length) * 4 - 1 + 9;
+    const x0 = Math.round((g.w - total) / 2);
+    g.text(left, x0, y, "f", { shadow: "0" });
+    const rx = x0 + (left.length + 3) * 4;
+    g.text(right, rx, y, over ? "8" : "g", { shadow: "0" });
+    g.sprite(RESOURCES.timber.icon, rx + right.length * 4 + 1, y - 1, { alpha: over ? 0.5 : 1 });
+  }
+}

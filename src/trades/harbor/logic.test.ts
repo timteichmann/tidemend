@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { getSprite } from "../../engine/sprites";
 import {
-  EXIT_COL, SIZE, cellsOf, finishCharter, makeCharter, generateBasin, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor,
+  EXIT_COL, KINDS, LOOKS, SIZE, cellsOf, finishCharter, makeCharter, generateBasin, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor,
   planCharter, restart, slide, slideRange, solve, span, targetFor, timberFor, undo,
   type Boat, type HarborState, type Rock,
 } from "./logic";
+import { boatSprite } from "./sprites";
+import { harbor } from "./index";
 
 const barge: Boat = { len: 2, v: true, line: EXIT_COL, look: 0, kind: 0 };
 
@@ -266,5 +269,21 @@ describe("harbor saves", () => {
     const fixed = parseHarbor(raw)!;
     expect(fixed.charter.optimal).toBe(s.charter.optimal);
     expect(fixed.charter.reward).toEqual({ timber: 20 });
+  });
+});
+describe("harbor art", () => {
+  it("has a sign icon", () => {
+    const icon = getSprite(harbor.icon);
+    expect(icon.w).toBeLessThanOrEqual(16);
+    expect(harbor.id).toBe("harbor");
+    expect(harbor.produces).toEqual(["timber"]);
+  });
+
+  it("has a boat sprite for every look, kind and heading the generator can use", () => {
+    for (const len of [2, 3] as const) for (let look = 1; look < LOOKS; look++) for (let kind = 0; kind < KINDS[len]; kind++) {
+      for (const v of [true, false]) expect(() => getSprite(boatSprite(len, v, look, kind))).not.toThrow();
+    }
+    expect(getSprite(boatSprite(2, true, 0, 0)).h).toBe(48);
+    expect(getSprite(boatSprite(3, false, 1, 0)).w).toBe(74);
   });
 });
