@@ -23,9 +23,42 @@ play a game you don't enjoy.
 ## Repository layout
 
 - `src/`: game source (TypeScript)
+- `docs/`: developer notes
 - `assets/`: exported assets used by the game
 - `assets/branding/`: logo files (**not** covered by the AGPL, see below)
 - `assets-src/`: editable asset sources (e.g. `.aseprite`, DAW projects, stems)
+
+## Playing
+
+Tidemend runs in any modern mobile or desktop browser, in portrait. Progress
+is stored in the browser (IndexedDB). Use **Menu, then Export save** now and
+then to keep a backup file, and **Import save** to restore it or move to
+another device.
+
+## Development
+
+Requires Node.js 20.19+ (or 22.12+).
+
+```sh
+npm install
+npm run dev        # local dev server
+npm test           # unit tests and a headless smoke test
+npm run build      # typecheck and production build into dist/
+```
+
+The game has no runtime dependencies: the engine (low-res canvas with integer
+scaling, pixel font, sprites, input, scenes), game logic, art and storage are
+all written from scratch. Sprites are text maps in the source, drawn from one
+shared palette (`src/engine/palette.ts`).
+
+- `src/engine/`: rendering, input, scenes, UI
+- `src/core/`: resources, buildings, game state, saving
+- `src/town/`: the town hub and procedural building art
+- `src/trades/`: one folder per mini-game (see
+  [docs/adding-a-trade.md](docs/adding-a-trade.md))
+
+Pushes to `main` are tested, built and deployed to GitHub Pages by
+`.github/workflows/pages.yml`.
 
 ## Contributing
 
