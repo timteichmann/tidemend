@@ -13,6 +13,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -299,7 +300,10 @@ export class OrchardScene implements Scene {
       return;
     }
     this.selected = this.selected === i ? null : i;
-    if (this.selected !== null) this.squash(i, 0.3, 0.08);
+    if (this.selected !== null) {
+      this.squash(i, 0.3, 0.08);
+      audio.sfx("tick");
+    }
   }
 
   // ---- playing a move ----
@@ -328,8 +332,10 @@ export class OrchardScene implements Scene {
       // Not a match: slide halfway over and back with a little shrug.
       this.nudges.set(a, { dx: pb.x - pa.x, dy: pb.y - pa.y, t: 0, dur: 0.32 });
       this.nudges.set(b, { dx: pa.x - pb.x, dy: pa.y - pb.y, t: 0, dur: 0.32 });
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("slide");
     this.place(b, va.tile, { ox: pa.x - pb.x, oy: pa.y - pb.y, dur: SWAP_TIME });
     this.place(a, vb.tile, { ox: pb.x - pa.x, oy: pb.y - pa.y, dur: SWAP_TIME });
     for (const d of res.deliveries) {
@@ -389,6 +395,9 @@ export class OrchardScene implements Scene {
   }
 
   private popStep(step: Step, k: number): void {
+    // One chime per cascade step, climbing as the chain goes on.
+    audio.sfx("match", Math.min(6, k));
+    if (step.effects.some((e) => e.type === "sun")) audio.sfx("ping", 4);
     const centres: Point[] = [];
     for (const c of step.cleared) {
       const v = this.view[c.i];
@@ -439,6 +448,7 @@ export class OrchardScene implements Scene {
       this.at(0.14, () => {
         this.place(c.i, c.tile);
         this.squash(c.i, 0.4, 0.15, 0.1);
+        audio.sfx("ping", 2);
         const { x, y } = this.cellCenter(c.i);
         this.ring(x, y, 12, "6");
         this.fx.burst(x, y, 8, 30, { life: 0.6, twinkle: true, drag: 0.05 }, ["6", "g", "f"]);
@@ -488,6 +498,7 @@ export class OrchardScene implements Scene {
 
   private shuffle(perm: number[]): void {
     this.game.toasts.show("NO MOVES LEFT - SHUFFLING");
+    audio.sfx("slide");
     perm.forEach((from, to) => {
       const a = this.cellPos(from);
       const b = this.cellPos(to);
@@ -602,6 +613,7 @@ export class OrchardScene implements Scene {
           const r = this.cardRect(slot);
           this.fx.burst(r.x + r.w / 2, r.y + 20, 12, 55, { g: 80, size: 2 }, ["g", "k", "6", "p"]);
           this.payOut(c.reward, r.x + r.w / 2, r.y + 30);
+          audio.sfx("reward");
         }
         continue;
       }
