@@ -804,8 +804,8 @@ export class ApothecaryScene implements Scene {
     const shelf = this.view();
     const n = shelf.length;
     const rows = this.rowsFor(n);
-    // Planks.
-    for (let r = 0; r < 2; r++) {
+    // Planks: the two working shelves, plus stock shelves where tall screens leave room.
+    for (const r of this.shelfRows()) {
       const y = this.shelfTop + r * ROW_H + BH;
       g.rectA(4, y + 5, g.w - 8, 3, "0", 0.3);
       g.rect(3, y, g.w - 6, 5, "0");
@@ -850,16 +850,9 @@ export class ApothecaryScene implements Scene {
       g.sprite("ap_jar", 6, upY - 8);
       g.sprite("ap_book", g.w - 15, upY - 6);
     } else {
-      // The upper shelf is the shop's own stock.
-      const props: [string, number, number][] = [
-        ["ap_jar", 22, 8], ["ap_flask", 34, 16], ["ap_book", 58, 6], ["ap_book", 59, 11], ["ap_jar", 76, 8],
-        ["ap_mortar", 96, 9], ["ap_flask", 118, 16], ["ap_jar", 140, 8], ["ap_candle", 158, 8],
-      ];
-      for (const [name, x, h] of props) {
-        g.ellipse(x + 4, upY, 4, 1, "0", 0.2);
-        g.sprite(name, x, upY - h);
-      }
+      this.drawStock(g, upY, 0);
     }
+    for (const r of this.shelfRows()) if (r < 0 || r > 1) this.drawStock(g, this.shelfTop + r * ROW_H + BH, r);
     // Herbs drying on a string under the card.
     const sy = 66;
     g.rect(0, sy, g.w, 1, "a");
@@ -881,6 +874,31 @@ export class ApothecaryScene implements Scene {
     }
     // A wisp of candle smoke now and then.
     if (chance(0.03)) this.fx.add({ x: 10, y: lowY - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9" });
+  }
+
+  /** Shelf rows to draw, relative to the first working shelf (0 and 1 are the working ones). */
+  private shelfRows(): number[] {
+    const rows = [0, 1];
+    // At most one stock shelf above and one below, so the working shelves stay the focus.
+    if (this.shelfTop - ROW_H + BH - 20 > 80) rows.push(-1);
+    if (this.shelfTop + 2 * ROW_H + BH < this.game.display.h - 44) rows.push(2);
+    return rows;
+  }
+
+  /** The shop's own stock on a shelf that is not in use; `variant` shuffles the arrangement. */
+  private drawStock(g: Gfx, y: number, variant: number): void {
+    const props: [string, number][] = [
+      ["ap_jar", 8], ["ap_flask", 16], ["ap_book", 6], ["ap_jar", 8], ["ap_mortar", 9], ["ap_flask", 16], ["ap_jar", 8], ["ap_candle", 8],
+    ];
+    const shift = ((variant % props.length) + props.length) % props.length;
+    let x = 20 + (variant & 1) * 6;
+    for (let k = 0; k < props.length && x < g.w - 26; k++) {
+      const [name, h] = props[(k + shift * 3) % props.length]!;
+      g.ellipse(x + 4, y, 4, 1, "0", 0.2);
+      g.sprite(name, x, y - h);
+      if (name === "ap_book") g.sprite("ap_book", x + 1, y - h - 5);
+      x += name === "ap_mortar" || name === "ap_flask" ? 22 : 18;
+    }
   }
 
   private drawBottle(g: Gfx, i: number, off: number): void {
