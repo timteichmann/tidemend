@@ -1,0 +1,296 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+import { describe, expect, it } from "vitest";
+import { getSprite } from "../../engine/sprites";
+import {
+  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, findGroups, findMove, findRuns, idx, makeBasket, newOrchard,
+  parseOrchard, reshuffle, specialFor, spriteFor, trySwap, type Kind, type OrchardState, type Tile,
+} from "./logic";
+import "./sprites";
+
+const LETTER: Record<string, Kind> = { a: "apple", p: "pear", u: "plum", m: "mint", c: "chamomile", l: "lavender" };
+
+/**
+ * The base pattern (x + 2y) % 6 has no lines and no moves at all; tests
+ * override a few cells to set up exactly the move they need.
+ */
+function base(): Tile[] {
+  const t: Tile[] = [];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) t.push({ kind: KINDS[(x + 2 * y) % 6]! });
+  return t;
+}
+
+function setup(over: Record<string, string> = {}): OrchardState {
+  const s = newOrchard(5);
+  s.tiles = base();
+  for (const [at, v] of Object.entries(over)) {
+    const [x, y] = at.split(",").map(Number) as [number, number];
+    const [letter, special] = v.split(":");
+    s.tiles[idx(x, y)] = { kind: LETTER[letter!]!, ...(special ? { special: special as Tile["special"] } : {}) };
+  }
+  expect(findRuns(s.tiles)).toEqual([]);
+  return s;
+}
+
+const kinds = (s: OrchardState) => s.tiles.map((t) => t.kind);
+
+describe("orchard board", () => {
+  it("starts without lines but with a move, for many seeds", () => {
+    for (let seed = 1; seed < 60; seed++) {
+      const s = newOrchard(seed);
+      expect(s.tiles).toHaveLength(COLS * ROWS);
+      expect(findRuns(s.tiles)).toEqual([]);
+      expect(findMove(s.tiles)).not.toBeNull();
+      expect(s.baskets).toHaveLength(BASKET_SLOTS);
+    }
+  });
+
+  it("is deterministic for a seed", () => {
+    expect(kinds(newOrchard(9))).toEqual(kinds(newOrchard(9)));
+  });
+
+  it("rejects swaps that make no line, or that are not neighbours", () => {
+    const s = setup();
+    const before = kinds(s);
+    expect(trySwap(s, idx(0, 0), idx(1, 0))).toBeNull();
+    expect(trySwap(s, idx(0, 0), idx(2, 0))).toBeNull();
+    expect(trySwap(s, idx(6, 0), idx(0, 1))).toBeNull(); // wraps around a row edge
+    expect(kinds(s)).toEqual(before);
+  });
+
+  it("finds lines of 3, 4 and 5 and joins L/T shapes", () => {
+    const t: (Tile | null)[] = new Array(COLS * ROWS).fill(null);
+    const put = (x: number, y: number, k: Kind) => (t[idx(x, y)] = { kind: k });
+    for (let x = 0; x < 3; x++) put(x, 0, "apple");
+    for (let x = 0; x < 4; x++) put(x, 2, "pear");
+    for (let y = 3; y < 8; y++) put(6, y, "plum");
+    // L: corner at (0,7).
+    for (let x = 0; x < 3; x++) put(x, 7, "mint");
+    for (let y = 5; y < 7; y++) put(0, y, "mint");
+    const groups = findGroups(t);
+    const by = (k: Kind) => groups.find((g) => g.kind === k)!;
+    expect(groups).toHaveLength(4);
+    expect(specialFor(by("apple"))).toBeNull();
+    expect(specialFor(by("pear"))).toEqual({ i: idx(1, 2), special: "row" });
+    expect(specialFor(by("plum"))).toEqual({ i: idx(6, 5), special: "sun" });
+    expect(by("mint").cells).toHaveLength(5);
+    expect(specialFor(by("mint"))).toEqual({ i: idx(0, 7), special: "sun" });
+    // Specials go where the player moved, if that is part of the group.
+    expect(specialFor(by("pear"), [idx(3, 2)])).toEqual({ i: idx(3, 2), special: "row" });
+  });
+
+  it("clears a line, drops tiles down and refills from the top", () => {
+    // Row 6: a a u ...; an apple below the plum at (2,7).
+    const s = setup({ "1,6": "a", "2,7": "a", "0,7": "l", "0,4": "l", "0,5": "l" });
+    const above = s.tiles[idx(1, 5)]!;
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    expect(r).not.toBeNull();
+    const first = r.steps[0]!;
+    expect(first.cleared.map((c) => c.i).sort((a, b) => a - b)).toEqual([idx(0, 6), idx(1, 6), idx(2, 6)]);
+    // The tile above (1,6) fell one row; a new tile dropped in at the top.
+    expect(first.falls).toContainEqual({ i: idx(1, 6), from: 5, tile: above });
+    expect(first.falls.some((f) => f.i === idx(1, 0) && f.from === -1)).toBe(true);
+    expect(s.tiles.every((t) => t !== null)).toBe(true);
+    expect(findRuns(s.tiles)).toEqual([]);
+  });
+
+  it("chains cascades when fallen tiles line up", () => {
+    // Clearing row 6 drops the lavenders in column 0 onto the one at the bottom.
+    const s = setup({ "1,6": "a", "2,7": "a", "0,7": "l", "0,4": "l", "0,5": "l" });
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    expect(r.steps.length).toBeGreaterThanOrEqual(2);
+    const second = r.steps[1]!.cleared.map((c) => c.i);
+    expect(second).toEqual(expect.arrayContaining([idx(0, 5), idx(0, 6), idx(0, 7)]));
+    expect(findRuns(s.tiles)).toEqual([]);
+  });
+
+  it("settles every move and never gets stuck over long play", () => {
+    for (let seed = 1; seed < 15; seed++) {
+      const s = newOrchard(seed);
+      for (let m = 0; m < 40; m++) {
+        const mv = findMove(s.tiles)!;
+        expect(trySwap(s, mv[0], mv[1])).not.toBeNull();
+        expect(findRuns(s.tiles)).toEqual([]);
+        expect(findMove(s.tiles)).not.toBeNull();
+      }
+    }
+  });
+
+  it("reshuffles a stuck board into one with a move and no lines", () => {
+    const s = setup();
+    expect(findMove(s.tiles)).toBeNull();
+    const before = kinds(s);
+    const perm = reshuffle(s);
+    expect(findRuns(s.tiles)).toEqual([]);
+    expect(findMove(s.tiles)).not.toBeNull();
+    expect([...kinds(s)].sort()).toEqual([...before].sort());
+    perm.forEach((from, to) => expect(s.tiles[to]!.kind).toBe(before[from]));
+  });
+
+  it("reshuffles after a move that leaves no moves", () => {
+    // Search seeds for a move result with a shuffle; the board must be playable afterwards.
+    let found = false;
+    for (let seed = 1; seed < 60 && !found; seed++) {
+      const s = newOrchard(seed);
+      for (let m = 0; m < 60 && !found; m++) {
+        const mv = findMove(s.tiles)!;
+        const r = trySwap(s, mv[0], mv[1])!;
+        if (r.shuffle) {
+          found = true;
+          expect(r.shuffle).toHaveLength(COLS * ROWS);
+          expect(findMove(s.tiles)).not.toBeNull();
+        }
+      }
+    }
+    expect(found).toBe(true);
+  });
+});
+
+describe("orchard specials", () => {
+  it("a line of four leaves a bee that clears its row when matched", () => {
+    // Row 6: a a u a with an apple below the plum.
+    const s = setup({ "1,6": "a", "3,6": "a", "2,7": "a" });
+    const r = trySwap(s, idx(2, 7), idx(2, 6))!;
+    expect(r.steps[0]!.created).toEqual([{ i: idx(2, 6), tile: { kind: "apple", special: "row" } }]);
+    expect(s.tiles[idx(2, 7)]).toEqual({ kind: "plum" });
+
+    // A vertical line of four makes a column bee.
+    const v = setup({ "0,4": "l", "0,5": "l", "0,7": "l", "1,6": "l" });
+    const rv = trySwap(v, idx(1, 6), idx(0, 6))!;
+    expect(rv.steps[0]!.created).toEqual([{ i: idx(0, 6), tile: { kind: "lavender", special: "col" } }]);
+
+    // A bee cleared by a match fires along its line.
+    const s3 = setup({ "0,6": "a:row", "1,6": "a", "2,7": "a" });
+    const r3 = trySwap(s3, idx(2, 7), idx(2, 6))!;
+    expect(r3.steps[0]!.effects).toContainEqual({ type: "row", at: idx(0, 6) });
+    const cleared = r3.steps[0]!.cleared.map((c) => c.i);
+    for (let x = 0; x < COLS; x++) expect(cleared).toContain(idx(x, 6));
+  });
+
+  it("a sunbeam swapped with a neighbour clears every tile of that kind", () => {
+    const s = setup({ "3,3": "a:sun" });
+    const target = s.tiles[idx(4, 3)]!.kind;
+    const count = s.tiles.filter((t) => t.kind === target && t.special !== "sun").length;
+    const r = trySwap(s, idx(3, 3), idx(4, 3))!;
+    expect(r).not.toBeNull();
+    const first = r.steps[0]!;
+    expect(first.effects[0]).toMatchObject({ type: "sun", target });
+    expect(first.cleared.filter((c) => c.tile.kind === target && c.tile.special !== "sun")).toHaveLength(count);
+    expect(first.cleared.some((c) => c.tile.special === "sun")).toBe(true);
+  });
+
+  it("two sunbeams clear the whole board", () => {
+    const s = setup({ "3,3": "a:sun", "4,3": "p:sun" });
+    const r = trySwap(s, idx(3, 3), idx(4, 3))!;
+    expect(r.steps[0]!.cleared).toHaveLength(COLS * ROWS);
+  });
+
+  it("a line of five or an L shape leaves a sunbeam", () => {
+    // Row 6: a a u a a, apple below the plum.
+    const s = setup({ "0,6": "a", "1,6": "a", "3,6": "a", "4,6": "a", "2,7": "a", "4,7": "u" });
+    const r = trySwap(s, idx(2, 7), idx(2, 6))!;
+    expect(r.steps[0]!.created[0]).toEqual({ i: idx(2, 6), tile: { kind: "apple", special: "sun" } });
+    // L: apples at (0,4),(0,5) above and (1,6),(2,6) right of (0,6); swap an apple into (0,6).
+    const l = setup({ "0,3": "m", "0,4": "a", "0,5": "a", "1,6": "a", "2,6": "a", "0,7": "a", "0,6": "m" });
+    const rl = trySwap(l, idx(0, 7), idx(0, 6))!;
+    expect(rl.steps[0]!.created[0]).toEqual({ i: idx(0, 6), tile: { kind: "apple", special: "sun" } });
+  });
+});
+
+describe("orchard baskets", () => {
+  it("cleared tiles fill baskets, and a full basket is delivered and replaced", () => {
+    const s = setup({ "1,6": "a", "2,7": "a" });
+    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "apple", n: 3, have: 0 }], reward: { fruit: 4 } };
+    s.baskets[1] = { id: 98, patron: "Ivy", wants: [{ kind: "apple", n: 10, have: 0 }], reward: { fruit: 5 } };
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    const apples = r.steps[0]!.cleared.filter((c) => c.tile.kind === "apple");
+    expect(apples.map((c) => c.basket)).toEqual([0, 0, 0]);
+    expect(r.deliveries).toHaveLength(1);
+    expect(r.deliveries[0]).toMatchObject({ slot: 0, reward: { fruit: 4 } });
+    expect(s.delivered).toBe(1);
+    expect(s.baskets[0]!.id).not.toBe(99);
+    expect(s.baskets[1]!.wants[0]!.have).toBe(0);
+  });
+
+  it("overflow goes to the next basket that wants the kind", () => {
+    const s = setup({ "1,6": "a", "2,7": "a" });
+    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "apple", n: 5, have: 4 }], reward: { fruit: 4 } };
+    s.baskets[1] = { id: 98, patron: "Ivy", wants: [{ kind: "apple", n: 10, have: 0 }], reward: { fruit: 5 } };
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    expect(r.steps[0]!.cleared.filter((c) => c.tile.kind === "apple").map((c) => c.basket)).toEqual([0, 1, 1]);
+  });
+
+  it("pays 4-10 fruit and herbs in proportion, plus an occasional trickle, growing slowly", () => {
+    let trickles = 0;
+    const N = 400;
+    for (let seed = 1; seed <= N; seed++) {
+      const s = newOrchard(seed);
+      s.delivered = seed % 20;
+      const b = makeBasket(s);
+      const total = b.wants.reduce((a, w) => a + w.n, 0);
+      const main = (b.reward.fruit ?? 0) + (b.reward.herbs ?? 0);
+      expect(main).toBeGreaterThanOrEqual(4);
+      expect(main).toBeLessThanOrEqual(10);
+      expect(new Set(b.wants.map((w) => w.kind)).size).toBe(b.wants.length);
+      if (b.wants.every((w) => KIND_DEFS[w.kind].resource === "fruit")) expect(b.reward.herbs ?? 0).toBe(0);
+      if (b.wants.every((w) => KIND_DEFS[w.kind].resource === "herbs")) expect(b.reward.fruit ?? 0).toBe(0);
+      if (TRICKLE.some((id) => (b.reward[id] ?? 0) > 0)) trickles++;
+      expect(total).toBeGreaterThanOrEqual(10);
+    }
+    expect(trickles / N).toBeGreaterThan(0.25);
+    expect(trickles / N).toBeLessThan(0.45);
+    const early = newOrchard(1);
+    const late = newOrchard(1);
+    late.delivered = 20;
+    const size = (s: OrchardState) => makeBasket(s).wants.reduce((a, w) => a + w.n, 0);
+    expect(size(late)).toBeGreaterThan(size(early) + 10);
+  });
+});
+
+describe("orchard saves", () => {
+  it("round-trips through JSON", () => {
+    const s = newOrchard(11);
+    const mv = findMove(s.tiles)!;
+    trySwap(s, mv[0], mv[1]);
+    const back = parseOrchard(JSON.parse(JSON.stringify(s)))!;
+    expect(back).toEqual(s);
+    // Same RNG state: the same move gives the same result.
+    const m2 = findMove(s.tiles)!;
+    expect(trySwap(back, m2[0], m2[1])).toEqual(trySwap(s, m2[0], m2[1]));
+  });
+
+  it("rejects or repairs bad data", () => {
+    expect(parseOrchard(null)).toBeNull();
+    expect(parseOrchard("x")).toBeNull();
+    expect(parseOrchard({ tiles: [], baskets: [] })).toBeNull();
+    const s = newOrchard(3);
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.tiles[4] = { kind: "durian" };
+    expect(parseOrchard(raw)).toBeNull();
+
+    const fix = JSON.parse(JSON.stringify(s));
+    fix.tiles[0] = { kind: "apple", special: "laser" };
+    fix.baskets = [{ id: 1, patron: "X", wants: [{ kind: "nope", n: 3 }], reward: {} }, { id: 2, patron: "Y", wants: [{ kind: "mint", n: 1e9 }], reward: {} },
+      { id: 3, patron: "Z", wants: [{ kind: "mint", n: 5, have: 50 }], reward: { fruit: 3, gold: 9 } }, "junk"];
+    fix.delivered = -4;
+    const p = parseOrchard(fix)!;
+    expect(p.tiles[0]).toEqual({ kind: "apple" });
+    expect(p.baskets).toHaveLength(BASKET_SLOTS);
+    expect(p.baskets.every((b) => b.wants.every((w) => w.have < w.n))).toBe(true);
+    expect(p.delivered).toBe(0);
+  });
+
+  it("reshuffles a saved board that is stuck or has lines", () => {
+    const s = setup();
+    const p = parseOrchard(JSON.parse(JSON.stringify(s)))!;
+    expect(findMove(p.tiles)).not.toBeNull();
+    expect(findRuns(p.tiles)).toEqual([]);
+  });
+});
+
+describe("orchard sprites", () => {
+  it("has a 16x16 sprite for every kind and the sunbeam", () => {
+    for (const k of KINDS) expect(getSprite(spriteFor({ kind: k }))).toMatchObject({ w: 16, h: 16 });
+    expect(getSprite(spriteFor({ kind: "apple", special: "sun" }))).toMatchObject({ w: 16, h: 16 });
+  });
+});
