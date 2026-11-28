@@ -3,11 +3,12 @@
 import type { TradeDef } from "./types";
 import { apothecary } from "./apothecary";
 import { market } from "./market";
+import { orchard } from "./orchard";
 import { workshop } from "./workshop";
 
 export const TRADES: TradeDef[] = [
   workshop,
-  { id: "orchard", name: "Orchard", kind: "Match 3", produces: ["fruit", "herbs"], icon: "res_fruit" },
+  orchard,
   apothecary,
   market,
 ];
