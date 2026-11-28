@@ -28,7 +28,7 @@ import {
 } from "./logic";
 import "./sprites";
 
-const CELL = 22;
+const CELL = 24;
 const DRAG_START = 3;
 /** Seconds without input before a merge hint wiggles. */
 const HINT_AFTER = 6;
@@ -105,6 +105,8 @@ export class WorkshopScene implements Scene {
   /** Cells whose item is still on its way there. */
   private hidden = new Map<number, number>();
   private cards = new Map<number, CardAnim>();
+  /** Dust sheets being pulled off: cell index -> seconds since. */
+  private sheetsOff = new Map<number, number>();
   /** Reward icons still flying, per resource; counters show the total minus these. */
   private pending = new Map<ResourceId, number>();
   private bumps = new Map<ResourceId, number>();
@@ -237,6 +239,13 @@ export class WorkshopScene implements Scene {
     if (this.dragging && from !== null) this.finishDrag(from, p);
     else if (from !== null && this.cellAt(p) === from) this.tapCell(from);
     else if (this.downOrder !== null && this.orderAt(p) === this.downOrder) this.tapOrder(this.downOrder);
+    else if (!this.dragging && this.downAt) {
+      const i = this.cellAt(p);
+      if (i !== null && this.ws.dust[i] && i === this.cellAt(this.downAt)) {
+        this.game.toasts.show("MERGE NEXT TO A DUST SHEET");
+        this.squash(i, 0.3, 0.05);
+      }
+    }
     this.pointerCancel();
   }
 
@@ -282,6 +291,7 @@ export class WorkshopScene implements Scene {
       return;
     }
     const to = this.cellAt(p);
+    const dustBefore = this.ws.dust.slice();
     const r = to === null || this.hidden.has(to) ? "none" : drop(this.ws, from, to);
     if (to === null || r === "none") {
       // Snap back home.
@@ -290,7 +300,16 @@ export class WorkshopScene implements Scene {
     }
     this.selected = to;
     if (r === "merge") {
-      this.flyInto(to, lifted, 0.07, 0, () => this.mergeFx(to));
+      const uncovered = dustBefore.flatMap((d, i) => (d && !this.ws.dust[i] ? [i] : []));
+      // Sheets stay put (and finds stay hidden) until the merge lands.
+      for (const i of uncovered) {
+        this.sheetsOff.set(i, -0.1);
+        if (this.ws.cells[i]) this.anims.set(i, { t: -0.3, dur: 0.4, amount: 0.12, flash: 0.06 });
+      }
+      this.flyInto(to, lifted, 0.07, 0, () => {
+        this.mergeFx(to);
+        for (const i of uncovered) this.pullSheet(i);
+      });
     } else if (r === "move") {
       this.flyInto(to, lifted, 0.07, 0, () => this.squash(to, 0.3, 0.1));
     } else {
@@ -333,6 +352,20 @@ export class WorkshopScene implements Scene {
     for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-5, 5), y: y + rand(-2, 2), vx: rand(-20, 20), vy: rand(-25, -5), drag: 0.05, life: rand(0.3, 0.55), color: pickOne(colors), size: 2 });
   }
 
+  /** A dust sheet lifts off and drifts away; a find underneath pops up. */
+  private pullSheet(i: number): void {
+    this.sheetsOff.set(i, 0);
+    const p = this.cellPos(i);
+    for (let k = 0; k < 7; k++) {
+      this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(4, CELL - 4), vx: rand(-12, 12), vy: rand(-20, -6), drag: 0.1, life: rand(0.5, 0.9), color: pickOne<PaletteKey>(["7", "8", "s"]), size: 2 });
+    }
+    if (this.ws.cells[i]) {
+      this.anims.set(i, { t: -0.2, dur: 0.4, amount: 0.12, flash: 0.06 });
+      const c = this.cellCenter(i);
+      this.fx.burst(c.x, c.y, 8, 30, { life: 0.6, twinkle: true, drag: 0.05 }, ["6", "g"]);
+    }
+  }
+
   private squash(i: number, dur: number, amount: number, flash?: number): void {
     this.anims.set(i, { t: 0, dur, amount, flash });
   }
@@ -340,6 +373,7 @@ export class WorkshopScene implements Scene {
   private tapCell(i: number): void {
     const c = this.ws.cells[i];
     if (!c) return;
+    // (Dusty cells are always empty, see logic.ts.)
     if (c.kind === "gen") {
       const at = spawnFrom(this.ws, i);
       this.squash(i, 0.3, 0.12);
@@ -425,6 +459,7 @@ export class WorkshopScene implements Scene {
       a.t += dt;
       if (a.t > a.dur) this.anims.delete(k);
     }
+    for (const [k, v] of this.sheetsOff) (v + dt > 0.5 ? this.sheetsOff.delete(k) : this.sheetsOff.set(k, v + dt));
     for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
     for (const [k, c] of this.cards) {
       c.t += dt;
@@ -451,6 +486,12 @@ export class WorkshopScene implements Scene {
         const p = this.cellPos(i);
         this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(["6", "g"]) });
       }
+    });
+    // Dust motes drift up from the sheets now and then.
+    this.ws.dust.forEach((d, i) => {
+      if (!d || !chance(0.003)) return;
+      const p = this.cellPos(i);
+      this.fx.add({ x: p.x + rand(2, CELL - 2), y: p.y + rand(2, CELL - 6), vx: rand(-3, 3), vy: rand(-8, -4), life: rand(1, 1.8), color: "7", twinkle: true });
     });
     if (this.idle > HINT_AFTER && !this.dragging) {
       const pair = findMergePair(this.ws);
@@ -622,6 +663,12 @@ export class WorkshopScene implements Scene {
       g.rect(p.x, p.y, CELL, 1, light ? "6" : "f");
       g.rect(p.x, p.y + CELL - 1, CELL, 1, light ? "e" : "d");
       const c = this.ws.cells[i];
+      if (this.ws.dust[i]) {
+        this.drawSheet(g, p.x, p.y, i, 0);
+        continue;
+      }
+      const off = this.sheetsOff.get(i);
+      if (off !== undefined) this.drawSheet(g, p.x, p.y, i, Math.max(0, off) / 0.5);
       if (dragged !== null && i !== dragged && canMerge(draggedCell, c ?? null)) {
         const pulse = Math.sin(this.time * 10) > 0;
         g.rectA(p.x, p.y, CELL, CELL, "g", pulse ? 0.55 : 0.3);
@@ -657,6 +704,43 @@ export class WorkshopScene implements Scene {
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       }
     }
+  }
+
+  /** A dust sheet over a cell; `lift` 0..1 animates it lifting off and fading. */
+  private drawSheet(g: Gfx, x: number, y: number, i: number, lift: number): void {
+    const sq = this.anims.get(i);
+    const dy = Math.round(-lift * 12);
+    const inset = Math.round(lift * 4);
+    const alpha = 1 - lift;
+    if (alpha <= 0) return;
+    const wob = sq && sq.t >= 0 && !lift ? Math.round(Math.sin(sq.t * 40)) : 0;
+    const ctx = g.ctx;
+    ctx.globalAlpha = alpha;
+    const x0 = x + 1 + inset + wob;
+    const y0 = y + 1 + dy + inset;
+    const w = CELL - 2 - inset * 2;
+    const h = CELL - 2 - inset * 2;
+    // Draped linen: light from the top left, a shaded hem, diagonal folds.
+    g.rect(x0, y0, w, h, "r");
+    g.rect(x0, y0, w - 1, h - 2, "s");
+    g.rect(x0 + 1, y0, w - 3, 1, "6");
+    g.rect(x0, y0 + 1, 1, h - 4, "6");
+    const f = (i * 5) % 7;
+    for (let k = 0; k < h - 4; k++) {
+      const fx = x0 + 3 + f + Math.floor(k / 2);
+      if (fx < x0 + w - 2) {
+        g.pixel(fx, y0 + 2 + k, "r");
+        g.pixel(fx - 1, y0 + 2 + k, "6");
+      }
+      const fx2 = fx - 9;
+      if (fx2 > x0 + 1 && k > 4) g.pixel(fx2, y0 + 2 + k, "r");
+    }
+    // Scalloped hem.
+    for (let k = 1; k < w - 1; k += 3) g.pixel(x0 + k, y0 + h - 1, "8");
+    // A few specks of dust.
+    g.pixel(x0 + 3 + ((i * 3) % 8), y0 + 4 + ((i * 7) % 9), "7");
+    g.pixel(x0 + 12 - ((i * 5) % 6), y0 + 13 - ((i * 2) % 5), "7");
+    ctx.globalAlpha = 1;
   }
 
   private drawSelection(g: Gfx, x: number, y: number): void {

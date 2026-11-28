@@ -82,28 +82,42 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       strip("town_restored", r, 3, 0.7);
     }
 
-    // Workshop with a busy board.
+    // Workshop: a fresh dusty board, then a busier one.
     {
       const s = setup();
-      const ws = newWorkshop(7);
+      s.game.openTrade("workshop");
+      s.step(0.8);
+      s.render();
+      save("workshop_new", s.canvas);
+      const live = (s.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
+      const CELL = 24;
+      const bx = (180 - COLS * CELL) / 2;
+      const by = 76 + Math.floor((H - 320) / 2);
+      const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
+
+      // Merge the starter pair right under the dust: sheets come off.
+      s.scenes.pointerDown(center(idx(2, 3)));
+      s.scenes.pointerMove({ x: center(idx(2, 3)).x + 8, y: center(idx(2, 3)).y });
+      s.scenes.pointerMove(center(idx(3, 3)));
+      s.scenes.pointerUp(center(idx(3, 3)));
+      strip("workshop_uncover", s, 6, 0.08, { y: by - 6, h: 120 });
+
+      // A busier board in a later game.
       let k = 0;
-      for (let y = 0; y < ROWS - 2; y++) for (let x = 0; x < COLS; x++) {
-        if ((x + y * 3) % 5 === 0) continue;
-        const chain = CHAINS[k % 3]!;
-        ws.cells[idx(x, y)] = { kind: "item", chain, level: 1 + (k % MAX_LEVEL) };
+      live.dust.fill(false);
+      for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS; x++) {
+        if ((x + y * 3) % 5 === 0) { live.cells[idx(x, y)] = null; continue; }
+        live.cells[idx(x, y)] = { kind: "item", chain: CHAINS[k % 3]!, level: 1 + (k % MAX_LEVEL) };
         k++;
       }
-      s.game.state.trades.workshop = ws;
-      s.game.openTrade("workshop");
-      s.step(0.5);
-      strip("workshop", s, 3, 0.4);
-      const live = (s.scenes.current as unknown as { ws: typeof ws }).ws;
+      for (const i of [idx(0, 0), idx(1, 0), idx(2, 0), idx(3, 0), idx(0, 1)]) { live.cells[i] = null; live.dust[i] = true; }
+      s.step(1);
+      strip("workshop", s, 2, 0.4);
 
       // Merge two level-4 items and watch the burst.
-      const a = idx(0, 6), b = idx(2, 6);
+      const a = idx(0, 5), b = idx(2, 5);
       live.cells[a] = { kind: "item", chain: "iron", level: 4 };
       live.cells[b] = { kind: "item", chain: "iron", level: 4 };
-      const center = (i: number) => ({ x: 9 + (i % COLS) * 22 + 11, y: 76 + Math.floor((H - 320) / 2) + Math.floor(i / COLS) * 22 + 11 });
       s.step(1);
       s.scenes.pointerDown(center(a));
       s.scenes.pointerMove({ x: center(a).x + 10, y: center(a).y });
@@ -111,18 +125,11 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.render();
       save("workshop_drag", s.canvas);
       s.scenes.pointerUp(center(b));
-      strip("workshop_merge", s, 6, 0.05, { y: 150, h: 130 });
-
-      // Tap the iron generator: an item flies out.
-      const gen = live.cells.findIndex((c) => c?.kind === "gen" && c.chain === "cloth");
-      s.step(1);
-      s.scenes.pointerDown(center(gen));
-      s.scenes.pointerUp(center(gen));
-      strip("workshop_spawn", s, 6, 0.05, { y: 150, h: 130 });
+      strip("workshop_merge", s, 6, 0.05, { y: by + 90, h: 100 });
 
       // Deliver a ready order.
       const order = live.orders[0]!;
-      order.wants.forEach((w, k) => { live.cells[idx(k, 6)] = { kind: "item", chain: w.chain, level: w.level }; });
+      order.wants.forEach((w, n) => { live.cells[idx(n, 5)] = { kind: "item", chain: w.chain, level: w.level }; });
       s.step(1);
       s.scenes.pointerDown({ x: 30, y: 40 });
       s.scenes.pointerUp({ x: 30, y: 40 });
