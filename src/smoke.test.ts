@@ -15,7 +15,7 @@ import { Gfx } from "./engine/gfx";
 import { SceneManager } from "./engine/scene";
 import { Toasts } from "./engine/ui";
 import { TownScene } from "./town/scene";
-import { getTrade } from "./trades/registry";
+import { TRADES, getTrade } from "./trades/registry";
 import { COLS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
 import { WorkshopScene } from "./trades/workshop/scene";
 
@@ -133,5 +133,26 @@ describe("smoke", () => {
       frame(2);
       expect(scenes.current).toBeInstanceOf(TownScene);
     });
+  }
+
+  for (const trade of TRADES.filter((t) => t.createScene)) {
+    for (const h of [320, 640]) {
+      it(`opens, plays and leaves the ${trade.id} trade (h=${h})`, () => {
+        const { game, scenes, frame, tap, drag } = setup(h);
+        game.openTrade(trade.id);
+        frame(15);
+        // Tap and drag around the whole screen; nothing may throw.
+        for (let y = 20; y < h; y += 13) {
+          for (let x = 8; x < 180; x += 21) tap(x, y);
+          drag({ x: 20, y }, { x: 42, y });
+          frame(3);
+        }
+        frame(40);
+        expect(game.state.trades[trade.id]).toBeDefined();
+        tap(20, 8); // < TOWN
+        frame(5);
+        expect(scenes.current).toBeInstanceOf(TownScene);
+      });
+    }
   }
 });
