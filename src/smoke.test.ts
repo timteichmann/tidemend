@@ -63,7 +63,7 @@ function setup(h = 320) {
 }
 
 describe("smoke", () => {
-  for (const h of [320, 400]) {
+  for (const h of [320, 400, 480]) {
     it(`plays from intro to a restored building (h=${h})`, () => {
       const { game, scenes, frame, tap, drag } = setup(h);
       game.goTown();
