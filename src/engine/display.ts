@@ -30,8 +30,12 @@ export class Display {
     window.visualViewport?.addEventListener("resize", () => this.resize());
   }
 
-  onResize(fn: (w: number, h: number) => void): void {
+  /** Subscribe to size changes; returns an unsubscribe function. */
+  onResize(fn: (w: number, h: number) => void): () => void {
     this.listeners.push(fn);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== fn);
+    };
   }
 
   resize(): void {
