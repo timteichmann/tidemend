@@ -6,9 +6,9 @@
  *
  *   in:  { irL, irR, scale }                 once, the impulse response
  *   in:  { id, dry, send }                   mono audio and its send level
- *   out: { id, left, right }                 dry + send · reverb, in stereo
+ *   out: { id, left, right }                 dry + send · reverb, in stereo, without the silent tail
  */
-import { StereoConvolver } from "./reverb";
+import { soundEnd, StereoConvolver } from "./reverb";
 
 export interface ReverbInit { irL: Float32Array; irR: Float32Array; scale: number }
 export interface ReverbJob { id: number; dry: Float32Array; send: number }
@@ -28,6 +28,8 @@ scope.onmessage = (e: MessageEvent<ReverbInit | ReverbJob>) => {
     left[i] = left[i]! + m.dry[i]!;
     right[i] = right[i]! + m.dry[i]!;
   }
-  const done: ReverbDone = { id: m.id, left, right };
+  // Without the silent end of the reverb tail.
+  const end = soundEnd([left, right]);
+  const done: ReverbDone = { id: m.id, left: left.subarray(0, end), right: right.subarray(0, end) };
   scope.postMessage(done, [left.buffer, right.buffer]);
 };

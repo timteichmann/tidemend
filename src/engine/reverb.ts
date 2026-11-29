@@ -33,6 +33,16 @@ export function normalizationScale(channels: readonly Float32Array[], sampleRate
   return scale;
 }
 
+/**
+ * Where the silent tail of some audio starts: the envelopes fade towards
+ * zero long before the oscillators stop, and so does the reverb.
+ */
+export function soundEnd(channels: readonly Float32Array[]): number {
+  let end = channels[0]!.length;
+  while (end > 1 && channels.every((d) => Math.abs(d[end - 1]!) < 1e-5)) end--;
+  return end;
+}
+
 /** In-place iterative radix-2 complex FFT of size `n` (a power of two). */
 class FFT {
   private cos: Float64Array;

@@ -13,7 +13,7 @@
  * on the first tap. Everything is a no-op until then (and in tests).
  */
 import { Composer, getTheme, pentatonic, type Ambience, type NoteEvent, type Theme, type Voice } from "./composer";
-import { normalizationScale } from "./reverb";
+import { normalizationScale, soundEnd } from "./reverb";
 import type { ReverbDone, ReverbInit, ReverbJob } from "./reverbWorker";
 
 export type SfxName =
@@ -325,44 +325,45 @@ export class AudioEngine {
     }
 
     tr.rendering = true;
-    let off: OfflineAudioContext;
-    try {
+    // In small steps, with the main thread free in between: it may be busy with a scene switch.
+    const render = async () => {
       // A little past the last note: the filters ring on briefly after their oscillators stop.
-      off = new Offline(1, Math.ceil((bar0 + length + 0.25) * rate), rate);
-      for (const { n, at } of notes) playVoice(off, n.voice, bar0 + at, mtof(n.midi), n.dur * spb, n.vel, off.destination);
-    } catch {
-      this.synthesiseLive(tr);
-      return;
-    }
-    void off
-      .startRendering()
-      .then((dry) => worker.render(trimSilence(dry, off).getChannelData(0).slice(), MUSIC_SEND * REVERB_LEVEL))
-      .then(([left, right]) => {
+      const off = new Offline(1, Math.ceil((bar0 + length + 0.25) * rate), rate);
+      for (let i = 0; i < notes.length; i++) {
+        const { n, at } = notes[i]!;
+        playVoice(off, n.voice, bar0 + at, mtof(n.midi), n.dur * spb, n.vel, off.destination);
+        if (i % 6 === 5) await nextTask();
+      }
+      const dry = (await off.startRendering()).getChannelData(0);
+      const [left, right] = await worker.render(dry.slice(0, soundEnd([dry])), MUSIC_SEND * REVERB_LEVEL);
+      if (tr.ended) return;
+      const buf = await stereoBuffer(ctx, left, right);
+      if (tr.ended) return;
+      const now = Math.ceil((ctx.currentTime + 0.02) * rate);
+      if (bufFrame === null) {
+        // The first chunk: the music starts now (on a quantum).
+        bufFrame = Math.ceil(now / Q) * Q;
+        tr.startFrame = bufFrame + Math.round(bar0 * rate);
+      }
+      const skip = Math.max(0, now - bufFrame);
+      if (skip >= buf.length) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(tr.gain);
+      src.start((bufFrame + skip) / rate, skip / rate);
+      tr.sources.add(src);
+      src.onended = () => {
+        src.disconnect();
+        tr.sources.delete(src);
+      };
+    };
+    render().then(
+      () => {
         tr.rendering = false;
-        if (tr.ended) return;
-        const buf = ctx.createBuffer(2, left.length, rate);
-        buf.copyToChannel(left, 0);
-        buf.copyToChannel(right, 1);
-        const now = Math.ceil((ctx.currentTime + 0.02) * rate);
-        if (bufFrame === null) {
-          // The first chunk: the music starts now (on a quantum).
-          bufFrame = Math.ceil(now / Q) * Q;
-          tr.startFrame = bufFrame + Math.round(bar0 * rate);
-        }
-        const skip = Math.max(0, now - bufFrame);
-        if (skip >= buf.length) return;
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.connect(tr.gain);
-        src.start((bufFrame + skip) / rate, skip / rate);
-        tr.sources.add(src);
-        src.onended = () => {
-          src.disconnect();
-          tr.sources.delete(src);
-        };
         this.renderAhead(tr);
-      })
-      .catch(() => this.synthesiseLive(tr));
+      },
+      () => this.synthesiseLive(tr),
+    );
   }
 
   /** Rendering ahead failed: synthesise the music live from now on, with the live reverb. */
@@ -501,15 +502,16 @@ export class AudioEngine {
       const Q = 128;
       const off = new Offline(1, Q + Math.ceil(rate * SFX_MAX_SECONDS[job.name]), rate);
       voiceSfx(off, off.destination, this.noiseBuf, job.theme, job.name, job.level, Q / rate);
-      const dry = trimSilence(await off.startRendering(), ctx, Q);
-      let take = dry;
+      const rendered = (await off.startRendering()).getChannelData(0);
+      const dry = rendered.slice(Q, Math.max(Q + 1, soundEnd([rendered])));
+      let take: AudioBuffer;
       if (this.reverbWorker) {
         // Add the reverb here too, so playing the take doesn't feed the live reverb.
-        const [left, right] = await this.reverbWorker.render(dry.getChannelData(0).slice(), SFX_SEND * REVERB_LEVEL);
-        const wet = ctx.createBuffer(2, left.length, rate);
-        wet.copyToChannel(left, 0);
-        wet.copyToChannel(right, 1);
-        take = trimSilence(wet, ctx);
+        const [left, right] = await this.reverbWorker.render(dry, SFX_SEND * REVERB_LEVEL);
+        take = await stereoBuffer(ctx, left, right);
+      } else {
+        take = ctx.createBuffer(1, dry.length, rate);
+        take.copyToChannel(dry, 0);
       }
       const takes = this.sfxCache.get(job.key) ?? [];
       if (takes.length < sfxTakes(job.name)) {
@@ -610,18 +612,21 @@ const SFX_MAX_SECONDS: Record<SfxName, number> = {
   splash: 1, hop: 0.5, flutter: 0.6, scuttle: 0.5, squeak: 0.5,
 };
 
-/**
- * A copy of `buf` without its silent tail (the envelopes fade towards zero
- * long before the oscillators stop), and without its first `skip` frames.
- */
-function trimSilence(buf: AudioBuffer, ctx: BaseAudioContext, skip = 0): AudioBuffer {
-  const channels = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
-  let end = buf.length;
-  while (end > skip + 1 && channels.every((d) => Math.abs(d[end - 1]!) < 1e-5)) end--;
-  if (end === buf.length && skip === 0) return buf;
-  const out = ctx.createBuffer(channels.length, end - skip, buf.sampleRate);
-  channels.forEach((d, c) => out.getChannelData(c).set(d.subarray(skip, end)));
-  return out;
+/** Let the main thread draw a frame or handle a tap before carrying on. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Two channels in an AudioBuffer, copied a slice at a time so no single task takes long. */
+async function stereoBuffer(ctx: BaseAudioContext, left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>): Promise<AudioBuffer> {
+  const buf = ctx.createBuffer(2, left.length, ctx.sampleRate);
+  const SLICE = 1 << 16;
+  for (let i = 0; i < left.length; i += SLICE) {
+    if (i) await nextTask();
+    buf.copyToChannel(left.subarray(i, i + SLICE), 0, i);
+    buf.copyToChannel(right.subarray(i, i + SLICE), 1, i);
+  }
+  return buf;
 }
 
 /** Voice one sound effect into `out`, starting at `t`. Runs live or offline (see queueRender). */
