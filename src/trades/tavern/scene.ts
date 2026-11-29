@@ -17,6 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
@@ -117,6 +118,9 @@ export class TavernScene implements Scene {
 
   // ---- visual-only state ----
   private fx = new Particles();
+  /** A spider on the wall, a coin flipped on the baize, when tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private downAt: Point | null = null;
   private flights: Flight[] = [];
   private shakes = new Map<number, number>();
   private landT = new Map<number | "pile", number>();
@@ -275,7 +279,9 @@ export class TavernScene implements Scene {
   // ---- input ----
 
   pointerDown(p: Point): void {
+    this.downAt = null;
     if (this.ui.down(p)) return;
+    this.downAt = p;
     if (this.busy() || this.outShown) {
       this.down = null;
       return;
@@ -291,9 +297,19 @@ export class TavernScene implements Scene {
     if (this.ui.up(p)) return;
     const d = this.down;
     this.down = null;
+    if (d === null && !this.outShown && isTap(this.downAt, p) && this.slotAt(p) === null && !this.onStock(p)) return this.tapBackdrop(p);
     if (d === null || this.busy() || this.outShown) return;
     if (d === "stock" && this.onStock(p)) this.tapStock();
     else if (typeof d === "number" && this.slotAt(p) === d) this.tapCard(d);
+  }
+
+  /** The bare wall or the baize away from the cards. */
+  private tapBackdrop(p: Point): void {
+    // The order card ends at y 58; the shelf sits just above the table.
+    if (p.y > 62 && p.y < this.feltTop - 12) {
+      return this.critters.play("spider", p.x, p.y, { top: Math.max(59, p.y - 34) });
+    }
+    if (p.y > this.feltTop + 8 && p.y < this.deckY - 6 && p.x > 6 && p.x < this.game.display.w - 6) this.critters.play("coin", p.x, p.y);
   }
 
   pointerCancel(): void {
@@ -567,6 +583,7 @@ export class TavernScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
     if (calmStep > 0 && chance(calmStep * 4)) this.flame = Math.floor(rand(0, 4));
   }
 
@@ -580,6 +597,7 @@ export class TavernScene implements Scene {
     }
     this.drawWall(g);
     this.drawTable(g);
+    this.critters.draw(g);
     this.drawCards(g);
     this.drawDeck(g);
     for (const f of this.flights) this.drawFlight(g, f);
