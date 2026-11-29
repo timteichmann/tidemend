@@ -22,6 +22,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
+import { Layer } from "../../engine/layer";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
   CHAIN_DEFS, COLS, MAX_LEVEL, ORDER_SLOTS, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems,
@@ -118,6 +119,9 @@ export class WorkshopScene implements Scene {
   private crateT = 0;
   private phases: number[] = Array.from({ length: COLS * ROWS }, () => rand(0, Math.PI * 2));
   private grain: { x: number; y: number; w: number }[] = [];
+  /** Static parts, painted once (see engine/layer.ts). */
+  private backLayer = new Layer();
+  private boardLayer = new Layer();
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
@@ -148,6 +152,7 @@ export class WorkshopScene implements Scene {
     this.ui.add(new Button(3, 3, 34, 11, "< TOWN", () => this.game.goTown(), { style: "quiet" }));
     // Random knots and grain streaks for the workbench backdrop.
     this.grain = Array.from({ length: Math.floor(h / 4) }, () => ({ x: rand(0, w), y: rand(0, h), w: rand(4, 20) }));
+    this.backLayer.invalidate();
   }
 
   private persist(): void {
@@ -563,6 +568,10 @@ export class WorkshopScene implements Scene {
   }
 
   private drawBackdrop(g: Gfx): void {
+    this.backLayer.draw(g, "", (lg) => this.paintBackdrop(lg));
+  }
+
+  private paintBackdrop(g: Gfx): void {
     g.clear("b");
     // Workbench planks with grain, knots and nails.
     for (let y = 0; y < g.h; y += 12) {
@@ -665,26 +674,39 @@ export class WorkshopScene implements Scene {
   private drawBoard(g: Gfx): void {
     const bw = COLS * CELL;
     const bh = ROWS * CELL;
-    // Frame with a soft drop shadow.
+    // Frame with a soft drop shadow (drawn live: translucent pixels stay exact that way).
     g.rectA(this.bx - 2, this.by - 1, bw + 6, bh + 6, "0", 0.35);
-    g.rect(this.bx - 4, this.by - 4, bw + 8, bh + 8, "0");
-    g.rect(this.bx - 3, this.by - 3, bw + 6, bh + 6, "c");
-    g.rect(this.bx - 3, this.by - 3, bw + 6, 1, "d");
-    g.rect(this.bx - 1, this.by - 1, bw + 2, bh + 2, "a");
+    // Frame, tiles and resting dust sheets are one cached layer; a sheet that wobbles is drawn live.
+    const wobbles = (i: number) => {
+      const a = this.anims.get(i);
+      return !!a && a.t >= 0;
+    };
+    let dust = "";
+    for (let i = 0; i < COLS * ROWS; i++) dust += this.ws.dust[i] ? (wobbles(i) ? "w" : "d") : ".";
+    this.boardLayer.draw(g, `${this.bx},${this.by},${dust}`, (lg) => {
+      lg.rect(this.bx - 4, this.by - 4, bw + 8, bh + 8, "0");
+      lg.rect(this.bx - 3, this.by - 3, bw + 6, bh + 6, "c");
+      lg.rect(this.bx - 3, this.by - 3, bw + 6, 1, "d");
+      lg.rect(this.bx - 1, this.by - 1, bw + 2, bh + 2, "a");
+      for (let i = 0; i < COLS * ROWS; i++) {
+        const p = this.cellPos(i);
+        const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
+        // Bevelled tile: lit top-left edge, shaded bottom-right edge.
+        lg.rect(p.x, p.y, CELL, CELL, light ? "f" : "e");
+        lg.rect(p.x, p.y, CELL, 1, light ? "6" : "f");
+        lg.rect(p.x, p.y + CELL - 1, CELL, 1, light ? "e" : "d");
+        if (dust[i] === "d") this.drawSheet(lg, p.x, p.y, i, 0);
+      }
+    });
     const dragged = this.dragging ? this.downCell : null;
     const draggedCell = dragged !== null ? this.ws.cells[dragged] ?? null : null;
     const hover = this.dragging ? this.cellAt(this.dragPos) : null;
 
     for (let i = 0; i < COLS * ROWS; i++) {
       const p = this.cellPos(i);
-      const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
-      // Bevelled tile: lit top-left edge, shaded bottom-right edge.
-      g.rect(p.x, p.y, CELL, CELL, light ? "f" : "e");
-      g.rect(p.x, p.y, CELL, 1, light ? "6" : "f");
-      g.rect(p.x, p.y + CELL - 1, CELL, 1, light ? "e" : "d");
       const c = this.ws.cells[i];
       if (this.ws.dust[i]) {
-        this.drawSheet(g, p.x, p.y, i, 0);
+        if (dust[i] === "w") this.drawSheet(g, p.x, p.y, i, 0);
         continue;
       }
       const off = this.sheetsOff.get(i);
