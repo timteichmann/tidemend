@@ -648,11 +648,12 @@ export class OrchardScene implements Scene {
   /** Little bits of life: sparkles on specials, leaves and petals on the wind. */
   private ambient(dt: number): void {
     this.view.forEach((v, i) => {
-      if (!v?.tile.special || v.t < v.delay + v.dur || !chance(v.tile.special === "sun" ? 0.05 : 0.025)) return;
+      // Per second, so a fast screen doesn't sparkle more.
+      if (!v?.tile.special || v.t < v.delay + v.dur || !chance(dt * (v.tile.special === "sun" ? 1.2 : 0.6))) return;
       const p = this.cellPos(i);
       this.fx.add({ x: p.x + rand(2, CELL - 2), y: p.y + rand(2, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(["6", "g"]) });
     });
-    if (chance(dt * (0.35 + wind(this.time) * 0.6))) {
+    if (chance(dt * (0.15 + wind(this.time) * 0.3))) {
       const { h } = this.game.display;
       const petal = chance(0.35);
       this.fx.add({
@@ -774,7 +775,7 @@ export class OrchardScene implements Scene {
     if (thanks) {
       g.text("THANK", r.x + r.w / 2, y + 17, "n", { align: "center" });
       g.text("YOU!", r.x + r.w / 2, y + 24, "n", { align: "center" });
-      g.sprite("ui_heart", r.x + r.w / 2, y + 38 + Math.round(Math.sin(this.time * 12)), { center: true });
+      g.sprite("ui_heart", r.x + r.w / 2, y + 38 + Math.round(Math.sin(this.time * 5)), { center: true });
       return;
     }
     const n = basket.wants.length;
@@ -876,7 +877,7 @@ export class OrchardScene implements Scene {
   }
 
   private tileSprite(t: Tile): string {
-    if (t.special === "sun") return Math.sin(this.time * 4) > 0 ? "or_sun" : "or_sun_2";
+    if (t.special === "sun") return Math.sin(this.time * 2) > 0 ? "or_sun" : "or_sun_2";
     return spriteFor(t);
   }
 
@@ -885,7 +886,7 @@ export class OrchardScene implements Scene {
     const a = i >= 0 ? this.anims.get(i) : undefined;
     let [sx, sy] = a ? wobble(a.t / a.dur, a.amount) : [1, 1];
     // Idle life: now and then a tile rises a pixel, each on its own beat.
-    if (!a && !moving && i >= 0 && Math.sin(this.time * 1.1 + this.phases[i]!) > 0.94) sy = 1.06;
+    if (!a && !moving && i >= 0 && Math.sin(this.time * 0.8 + this.phases[i]!) > 0.96) sy = 1.06;
     const name = this.tileSprite(t);
     const top = y + 2;
     if (top < this.by - 1) {
@@ -894,7 +895,7 @@ export class OrchardScene implements Scene {
       return;
     }
     if (t.special) {
-      const pulse = 0.18 + Math.sin(this.time * 3 + (i % 7)) * 0.08;
+      const pulse = 0.18 + Math.sin(this.time * 1.8 + (i % 7)) * 0.08;
       g.rectA(x + 2, y + 2, CELL - 4, CELL - 4, t.special === "sun" ? "g" : "f", pulse);
     }
     if (!moving) g.ellipse(cx, y + CELL - 4, 6 * sx, 2, "0", 0.18);
@@ -902,10 +903,10 @@ export class OrchardScene implements Scene {
     g.sprite(name, cx, y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
     if (t.special === "row" || t.special === "col") {
       // The bee buzzes along the line it will clear.
-      const w = Math.sin(this.time * 2.4 + i);
+      const w = Math.sin(this.time * 1.4 + i);
       const bx = t.special === "row" ? Math.round(w * 2.5) : 0;
-      const by = t.special === "col" ? Math.round(w * 2.5) : Math.round(Math.sin(this.time * 9 + i) * 0.6);
-      g.sprite("or_bee", x + 11 + bx, y + (t.special === "col" ? 6 : 1) + by, { flipX: t.special === "row" && Math.cos(this.time * 2.4 + i) > 0 });
+      const by = t.special === "col" ? Math.round(w * 2.5) : Math.round(Math.sin(this.time * 4 + i) * 0.6);
+      g.sprite("or_bee", x + 11 + bx, y + (t.special === "col" ? 6 : 1) + by, { flipX: t.special === "row" && Math.cos(this.time * 1.4 + i) > 0 });
     }
   }
 
@@ -918,7 +919,7 @@ export class OrchardScene implements Scene {
   }
 
   private drawSelection(g: Gfx, x: number, y: number): void {
-    const o = Math.sin(this.time * 6) > 0 ? 0 : 1;
+    const o = Math.sin(this.time * 3.5) > 0 ? 0 : 1;
     const k: PaletteKey = "3";
     for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + CELL - 1, y, -1, 1], [x, y + CELL - 1, 1, -1], [x + CELL - 1, y + CELL - 1, -1, -1]] as const) {
       const px = cx + dx * o;
@@ -935,10 +936,10 @@ export class OrchardScene implements Scene {
     g.rectA(x0 + 2, y0 + 39, 62, 2, "0", 0.3);
     g.panel(x0, y0, 64, 40, "d", "a", "e");
     g.rect(x0 + 2, y0 + 20, 60, 1, "c");
-    g.sprite("or_bee", x0 + 5, y0 + 6 + Math.round(Math.sin(this.time * 3)));
+    g.sprite("or_bee", x0 + 5, y0 + 6 + Math.round(Math.sin(this.time * 1.8)));
     g.text("4 IN A", x0 + 20, y0 + 4, "a");
     g.text("ROW", x0 + 20, y0 + 11, "a");
-    g.sprite(Math.sin(this.time * 4) > 0 ? "or_sun" : "or_sun_2", x0 + 10, y0 + 30, { center: true });
+    g.sprite(Math.sin(this.time * 2) > 0 ? "or_sun" : "or_sun_2", x0 + 10, y0 + 30, { center: true });
     g.text("5 OR L", x0 + 20, y0 + 25, "a");
     g.text("SHAPE", x0 + 20, y0 + 32, "a");
 
