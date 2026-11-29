@@ -17,6 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { MAX_H, type Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { PALETTE, type PaletteKey } from "../../engine/palette";
@@ -115,6 +116,9 @@ export class NetsScene implements Scene {
 
   // ---- visual-only state ----
   private fx = new Particles();
+  /** Fish in the cove, crabs on the boardwalk, when tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private downAt: Point | null = null;
   private pops = new Map<number, number>();
   private floaters: Floater[] = [];
   private flyers: Flyer[] = [];
@@ -249,7 +253,9 @@ export class NetsScene implements Scene {
   // ---- input ----
 
   pointerDown(p: Point): void {
+    this.downAt = null;
     if (this.ui.down(p)) return;
+    this.downAt = p;
     if (this.busy()) return;
     const c = this.cellAt(p);
     if (c === null) return;
@@ -290,6 +296,7 @@ export class NetsScene implements Scene {
     if (this.ui.up(p)) return;
     const st = this.stroke;
     this.stroke = null;
+    if (!st && isTap(this.downAt, p)) return this.tapBackdrop(p);
     if (!st || this.busy()) return;
     if (!commitStroke(this.s, st)) return;
     this.syncJoined(true);
@@ -298,6 +305,19 @@ export class NetsScene implements Scene {
     if (isSolved(this.s.net, this.s.paths)) this.solved();
     else this.checkGaps();
     this.persist();
+  }
+
+  /** The cove above the net or the bare boardwalk around it. */
+  private tapBackdrop(p: Point): void {
+    const geo = this.geo();
+    const size = geo.n * geo.cell;
+    const m = FRAME + 3;
+    if (p.y < 62 || p.y > this.game.display.h - 22) return;
+    if (p.x >= geo.x - m && p.x < geo.x + size + m && p.y >= geo.y - m && p.y < geo.y + size + m) return;
+    const edge = geo.y - FRAME - 14;
+    if (edge >= 76 && p.y < edge - 2) return this.critters.play("fish", p.x, p.y);
+    if (edge >= 76 && p.y < edge + 8) return;
+    this.critters.play("crab", p.x, p.y);
   }
 
   pointerCancel(): void {
@@ -483,6 +503,7 @@ export class NetsScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
   }
 
   // ---- drawing ----
@@ -496,6 +517,7 @@ export class NetsScene implements Scene {
     this.drawBackdrop(g);
     this.drawCard(g);
     this.drawBoard(g);
+    this.critters.draw(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
     if (sh) g.ctx.restore();
