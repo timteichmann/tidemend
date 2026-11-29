@@ -20,6 +20,7 @@ import { contentX, type Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway } from "../../engine/fx";
+import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -151,17 +152,14 @@ function paintFlag(g: Gfx, x: number, top: number, c: number, sw: number): void 
   }
 }
 
-const flagCache = new Map<string, HTMLCanvasElement>();
+const flagCache = new Map<string, Baked>();
 
 /** A flag as an image, drawn with its left edge one pixel left of `x` (see drawBunting). */
-function flagImage(c: number, sw: number): HTMLCanvasElement {
+function flagImage(c: number, sw: number): Baked {
   const key = `${c}|${sw}`;
   let img = flagCache.get(key);
   if (!img) {
-    img = document.createElement("canvas");
-    img.width = 10;
-    img.height = 6;
-    paintFlag(new Gfx(img.getContext("2d")!, 10, 6), 1, 0, c, sw);
+    img = bake(10, 6, (ctx) => paintFlag(new Gfx(ctx, 10, 6), 1, 0, c, sw));
     flagCache.set(key, img);
   }
   return img;

@@ -19,6 +19,7 @@ import { MAX_H, type Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { bake, type Baked } from "../../engine/bake";
 import type { Gfx } from "../../engine/gfx";
 import { PALETTE, type PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -915,7 +916,7 @@ export class NetsScene implements Scene {
 
 /** Longest stretch of twine a strip covers: any coordinate on the screen. */
 const STRIP_SPAN = MAX_H + 4;
-const strips = new Map<string, HTMLCanvasElement>();
+const strips = new Map<string, Baked>();
 
 /**
  * A strip of twine in look `look`, `half * 2 + 1` pixels across and running
@@ -923,26 +924,24 @@ const strips = new Map<string, HTMLCanvasElement>();
  * strands winding round every third pixel. The pattern follows the screen
  * coordinate, so a segment is just the part of the strip under it.
  */
-function twineStrip(look: number, half: number, horiz: boolean): HTMLCanvasElement {
+function twineStrip(look: number, half: number, horiz: boolean): Baked {
   const key = `${look}:${half}:${horiz ? "h" : "v"}`;
   let c = strips.get(key);
   if (c) return c;
   const l = LOOKS[look]!;
   const across = half * 2 + 1;
-  c = document.createElement("canvas");
-  c.width = horiz ? STRIP_SPAN : across;
-  c.height = horiz ? across : STRIP_SPAN;
-  const ctx = c.getContext("2d")!;
-  for (let along = 0; along < STRIP_SPAN; along++) {
-    for (let j = -half; j <= half; j++) {
-      let col: PaletteKey = j === -half ? l.hi : j === half ? l.shadow : l.base;
-      if (j > -half && j < half && (along + j) % 3 === 0) col = l.shadow;
-      if (j === -half && along % 3 === 1) col = "6";
-      ctx.fillStyle = PALETTE[col];
-      if (horiz) ctx.fillRect(along, j + half, 1, 1);
-      else ctx.fillRect(j + half, along, 1, 1);
+  c = bake(horiz ? STRIP_SPAN : across, horiz ? across : STRIP_SPAN, (ctx) => {
+    for (let along = 0; along < STRIP_SPAN; along++) {
+      for (let j = -half; j <= half; j++) {
+        let col: PaletteKey = j === -half ? l.hi : j === half ? l.shadow : l.base;
+        if (j > -half && j < half && (along + j) % 3 === 0) col = l.shadow;
+        if (j === -half && along % 3 === 1) col = "6";
+        ctx.fillStyle = PALETTE[col];
+        if (horiz) ctx.fillRect(along, j + half, 1, 1);
+        else ctx.fillRect(j + half, along, 1, 1);
+      }
     }
-  }
+  });
   strips.set(key, c);
   return c;
 }

@@ -18,6 +18,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -115,19 +116,19 @@ function paintTileBody(g: Gfx, X: number, Y: number, w: number, h: number, T: nu
 }
 
 /** Tile bodies, cached per look (see drawTile). Squash animations pass through many sizes; keep it small. */
-const tileCache = new Map<string, HTMLCanvasElement>();
+const tileCache = new Map<string, Baked>();
 
-function tileImage(kind: number, w: number, h: number, T: number, side: boolean, face: boolean, white: boolean): HTMLCanvasElement {
+function tileImage(kind: number, w: number, h: number, T: number, side: boolean, face: boolean, white: boolean): Baked {
   const key = `${kind}|${w}|${h}|${T}|${side}|${face}|${white}`;
   let img = tileCache.get(key);
   if (!img) {
     if (tileCache.size >= 96) tileCache.clear();
-    img = document.createElement("canvas");
-    img.width = w + T + 1;
-    img.height = h + T + 1;
-    const ctx = img.getContext("2d")!;
-    ctx.imageSmoothingEnabled = false;
-    paintTileBody(new Gfx(ctx, img.width, img.height), 0, 0, w, h, T, kind, side, face, white);
+    const iw = w + T + 1;
+    const ih = h + T + 1;
+    img = bake(iw, ih, (ctx) => {
+      ctx.imageSmoothingEnabled = false;
+      paintTileBody(new Gfx(ctx, iw, ih), 0, 0, w, h, T, kind, side, face, white);
+    });
     tileCache.set(key, img);
   }
   return img;

@@ -18,6 +18,7 @@ import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, sway, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand } from "../../engine/fx";
+import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -138,30 +139,28 @@ function mouthAt(a: number): Point {
 }
 
 /** Opaque pixels of upright bottles, cached by their contents (see drawGrid). */
-const opaqueCache = new Map<string, HTMLCanvasElement>();
+const opaqueCache = new Map<string, Baked>();
 
 /** The opaque cells of a grid as an image; built once per distinct content. */
-function opaqueImage(grid: readonly Cell[]): HTMLCanvasElement {
+function opaqueImage(grid: readonly Cell[]): Baked {
   const key = grid.map((c) => c ?? ".").join("");
   let img = opaqueCache.get(key);
   if (!img) {
     // Pours animate the levels, so many short-lived grids pass through; keep it small.
     if (opaqueCache.size >= 64) opaqueCache.clear();
-    img = document.createElement("canvas");
-    img.width = BW;
-    img.height = BH;
-    const ctx = img.getContext("2d")!;
-    const lg = new Gfx(ctx, BW, BH);
-    for (let r = 0; r < BH; r++) {
-      let start = 0;
-      for (let c = 1; c <= BW; c++) {
-        if (c === BW || grid[r * BW + c] !== grid[r * BW + start]) {
-          const v = grid[r * BW + start];
-          if (v && v !== "~" && v !== "=") lg.rect(start, r, c - start, 1, v);
-          start = c;
+    img = bake(BW, BH, (ctx) => {
+      const lg = new Gfx(ctx, BW, BH);
+      for (let r = 0; r < BH; r++) {
+        let start = 0;
+        for (let c = 1; c <= BW; c++) {
+          if (c === BW || grid[r * BW + c] !== grid[r * BW + start]) {
+            const v = grid[r * BW + start];
+            if (v && v !== "~" && v !== "=") lg.rect(start, r, c - start, 1, v);
+            start = c;
+          }
         }
       }
-    }
+    });
     opaqueCache.set(key, img);
   }
   return img;

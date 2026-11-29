@@ -8,7 +8,7 @@
  * per-frame work, which is the biggest cost left on phones.
  *
  * Covers exactly the parts of CanvasRenderingContext2D the game uses. Images
- * are compared by identity, so offscreen canvases must not be repainted in
+ * are compared by identity, so cached images must not be repainted in
  * place once drawn (Layer paints a fresh canvas each time, see layer.ts).
  */
 

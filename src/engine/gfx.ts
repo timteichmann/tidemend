@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Thin drawing layer over a low-resolution canvas. All coordinates are snapped to whole pixels. */
 import { ADVANCE, GLYPH_H, GLYPH_ORDER, GLYPH_W, glyphBits, textWidth } from "./font";
-import { bake } from "./experiments";
+import { bake, type Baked } from "./bake";
 import { PALETTE, type PaletteKey } from "./palette";
 import { getSprite, spriteImage, type Variant } from "./sprites";
 
@@ -28,9 +28,9 @@ export interface SpriteOpts {
   clipY?: number;
 }
 
-const atlases = new Map<PaletteKey, HTMLCanvasElement | ImageBitmap>();
+const atlases = new Map<PaletteKey, Baked>();
 
-function glyphAtlas(c: PaletteKey): HTMLCanvasElement | ImageBitmap {
+function glyphAtlas(c: PaletteKey): Baked {
   let a = atlases.get(c);
   if (a) return a;
   a = bake(GLYPH_ORDER.length * ADVANCE, GLYPH_H, (ctx) => {

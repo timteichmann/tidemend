@@ -6,7 +6,7 @@
  * Space or "." mean transparent. Rows are right-padded with transparency to the widest row.
  */
 import { DERELICT, PALETTE, TRANSPARENT, isPaletteKey, type PaletteKey } from "./palette";
-import { bake } from "./experiments";
+import { bake, type Baked } from "./bake";
 
 export interface SpriteDef {
   readonly name: string;
@@ -66,7 +66,7 @@ export function allSprites(): SpriteDef[] {
 
 // ---- Rendering (browser only) ----
 
-const cache = new Map<string, Map<Variant, HTMLCanvasElement | ImageBitmap>>();
+const cache = new Map<string, Map<Variant, Baked>>();
 
 function variantColor(k: PaletteKey, v: Variant): string {
   switch (v) {
@@ -81,7 +81,7 @@ function variantColor(k: PaletteKey, v: Variant): string {
   }
 }
 
-export function spriteImage(name: string, variant: Variant = "normal"): HTMLCanvasElement | ImageBitmap {
+export function spriteImage(name: string, variant: Variant = "normal"): Baked {
   let byVariant = cache.get(name);
   if (!byVariant) {
     byVariant = new Map();

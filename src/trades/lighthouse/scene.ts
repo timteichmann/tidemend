@@ -19,6 +19,7 @@ import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -566,7 +567,7 @@ export class LighthouseScene implements Scene {
   /** Open water at dusk around the bay, with starlight glinting on the swell. */
   /** Sand and pebbles, painted once; a strip of one row of swells, copied per row (see engine/layer.ts). */
   private sandLayer = new Layer();
-  private swellStrip: HTMLCanvasElement | null = null;
+  private swellStrip: Baked | null = null;
 
   private drawBackdrop(g: Gfx): void {
     g.clear("1");
@@ -623,13 +624,10 @@ export class LighthouseScene implements Scene {
 
   /** The cove's beach under the buttons: wet sand, pebbles and foam that laps in and out. */
   /** One row of swells as an image, from x = 0 (see drawBackdrop). */
-  private swells(w: number): HTMLCanvasElement {
+  private swells(w: number): Baked {
     if (!this.swellStrip || this.swellStrip.width !== w + 46) {
-      const c = document.createElement("canvas");
-      c.width = w + 46;
-      c.height = 2;
-      paintSwells(new Gfx(c.getContext("2d")!, c.width, 2), 0, 0, c.width);
-      this.swellStrip = c;
+      const sw = w + 46;
+      this.swellStrip = bake(sw, 2, (ctx) => paintSwells(new Gfx(ctx, sw, 2), 0, 0, sw));
     }
     return this.swellStrip;
   }

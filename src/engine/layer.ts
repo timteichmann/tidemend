@@ -10,14 +10,14 @@
  * part of the key. Pixels come out exactly as if drawn directly (see
  * tools/layers.test.ts, which compares both ways for every scene).
  */
-import { bake } from "./experiments";
+import { bake, type Baked } from "./bake";
 import { Gfx } from "./gfx";
 
 export class Layer {
   /** Off draws straight to the screen every frame (used by tests to compare). */
   static enabled = true;
 
-  private canvas: HTMLCanvasElement | ImageBitmap | null = null;
+  private canvas: Baked | null = null;
   private key = "";
 
   /** Draw the layer, repainting it with `paint` first if `key` (or the size) changed. */
@@ -28,7 +28,7 @@ export class Layer {
     }
     const full = `${g.w}x${g.h}+${g.ox}:${key}`;
     if (!this.canvas || full !== this.key) {
-      // A fresh canvas rather than repainting the old one: the frame recorder compares images
+      // A fresh image rather than repainting the old one: the frame recorder compares images
       // by identity, so a changed layer must be a different image (see recorder.ts).
       this.canvas = bake(g.w, g.h, (ctx) => {
         ctx.imageSmoothingEnabled = false;
