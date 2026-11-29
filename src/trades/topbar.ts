@@ -50,6 +50,7 @@ export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonl
   g.rect(0, 0, g.w, 17, "1");
   g.rect(0, 17, g.w, 1, "0");
   g.rect(0, 16, g.w, 1, "2");
+  g.rectA(0, 18, g.w, 2, "0", 0.18);
   g.text(title, titleX(g.w, counters), 6, color, { align: "center", shadow: "0" });
   const xs = counterXs(g.w, counters);
   counters.forEach((c, i) => {
