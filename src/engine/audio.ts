@@ -13,6 +13,8 @@
  * on the first tap. Everything is a no-op until then (and in tests).
  */
 import { Composer, getTheme, pentatonic, type Ambience, type NoteEvent, type Theme, type Voice } from "./composer";
+import { normalizationScale } from "./reverb";
+import type { ReverbDone, ReverbInit, ReverbJob } from "./reverbWorker";
 
 export type SfxName =
   | "tap" | "pick" | "drop" | "slide" | "invalid" | "undo"
@@ -30,7 +32,17 @@ const STORAGE_KEY = "tidemend.audio";
 const LOOKAHEAD = 0.6;
 const CROSSFADE = 1.6;
 
+/**
+ * Music is rendered ahead in chunks of about this many seconds (whole bars),
+ * and the next chunk starts rendering once less than RENDER_AHEAD seconds of
+ * rendered music are left to play.
+ */
+const CHUNK_SECONDS = 6;
+const RENDER_AHEAD = 12;
+
 const MUSIC_LEVEL = 0.55;
+const MUSIC_SEND = 0.55;
+const REVERB_LEVEL = 0.5;
 const AMBIENCE_LEVEL = 0.32;
 const SFX_LEVEL = 0.7;
 
@@ -43,8 +55,16 @@ interface Track {
   theme: Theme;
   composer: Composer;
   gain: GainNode;
+  /** Live synthesis only: context time of the next bar to schedule. */
   nextBar: number;
   ambience: { gain: GainNode; sources: AudioScheduledSourceNode[] } | null;
+  /** Pre-rendered music (see renderAhead): the frame its first chunk started at, once it has. */
+  startFrame: number | null;
+  /** Seconds of music, from the start, handed to rendering so far. */
+  rendered: number;
+  rendering: boolean;
+  ended: boolean;
+  sources: Set<AudioBufferSourceNode>;
 }
 
 export class AudioEngine {
@@ -53,6 +73,9 @@ export class AudioEngine {
   private ambienceBus!: GainNode;
   private sfxBus!: GainNode;
   private reverb!: GainNode;
+  private musicSend!: GainNode;
+  /** Adds the reverb to pre-rendered music off the audio thread; null means music is synthesised live. */
+  private reverbWorker: ReverbWorker | null = null;
   private noiseBuf!: AudioBuffer;
   private brownBuf!: AudioBuffer;
   private track: Track | null = null;
@@ -118,10 +141,12 @@ export class AudioEngine {
     master.connect(comp);
 
     const conv = ctx.createConvolver();
-    conv.buffer = makeImpulse(ctx, 2.6);
+    const impulse = makeImpulse(ctx, 2.6);
+    conv.buffer = impulse;
     this.reverb = ctx.createGain();
-    this.reverb.gain.value = 0.5;
+    this.reverb.gain.value = REVERB_LEVEL;
     this.reverb.connect(conv).connect(master);
+    if (offlineContext()) this.reverbWorker = ReverbWorker.create(impulse);
 
     this.musicBus = ctx.createGain();
     this.ambienceBus = ctx.createGain();
@@ -134,8 +159,9 @@ export class AudioEngine {
       const g = ctx.createGain();
       g.gain.value = amount;
       from.connect(g).connect(this.reverb);
+      return g;
     };
-    send(this.musicBus, 0.55);
+    this.musicSend = send(this.musicBus, this.reverbWorker ? 0 : MUSIC_SEND);
     send(this.sfxBus, 0.25);
 
     this.noiseBuf = makeNoise(ctx, 4, false);
@@ -173,6 +199,8 @@ export class AudioEngine {
     const t = ctx.currentTime;
     const old = this.track;
     if (old) {
+      old.ended = true;
+      for (const s of old.sources) s.stop(t + CROSSFADE + 0.1);
       old.gain.gain.cancelScheduledValues(t);
       old.gain.gain.setValueAtTime(old.gain.gain.value, t);
       old.gain.gain.linearRampToValueAtTime(0, t + CROSSFADE);
@@ -200,6 +228,11 @@ export class AudioEngine {
       gain,
       nextBar: t + (fade ? 0.4 : 0.1),
       ambience: this.startAmbience(theme.ambience, theme.ambienceLevel, fade),
+      startFrame: null,
+      rendered: 0,
+      rendering: false,
+      ended: false,
+      sources: new Set(),
     };
     // After the crossfade, which is busy enough on its own.
     setTimeout(() => this.prerender(), (fade ? CROSSFADE + 0.5 : 0.5) * 1000);
@@ -209,6 +242,10 @@ export class AudioEngine {
     const ctx = this.ctx;
     const tr = this.track;
     if (!ctx || !tr || ctx.state !== "running") return;
+    if (this.reverbWorker) {
+      this.renderAhead(tr);
+      return;
+    }
     const now = ctx.currentTime;
     // After a suspend the clock may have jumped: don't try to catch up.
     if (tr.nextBar < now) tr.nextBar = now + 0.1;
@@ -221,6 +258,114 @@ export class AudioEngine {
 
   private note(n: NoteEvent, at: number, spb: number, dest: AudioNode): void {
     playVoice(this.ctx!, n.voice, Math.max(at, this.ctx!.currentTime), mtof(n.midi), n.dur * spb, n.vel, dest);
+  }
+
+  /**
+   * Render the next few bars of music ahead of time, off the real-time audio
+   * thread: the notes in an OfflineAudioContext, the reverb in a worker. The
+   * audio thread then only plays one buffer per chunk instead of running
+   * hundreds of oscillators, filters and a long convolution, which phones
+   * can't always keep up with (the music crackles). Sounds the same as the
+   * live synthesis in tick(), which remains as the fallback.
+   */
+  private renderAhead(tr: Track): void {
+    const ctx = this.ctx!;
+    const worker = this.reverbWorker!;
+    const Offline = offlineContext()!;
+    if (tr.rendering || tr.ended || !this.settings.music) return;
+    const rate = ctx.sampleRate;
+    const now = ctx.currentTime;
+    if (tr.startFrame !== null) {
+      const queued = tr.startFrame / rate + tr.rendered - now;
+      if (queued > RENDER_AHEAD) return;
+      // Fallen behind (music was off, or the tab was away): carry on from now rather than catch up.
+      if (queued < 0.05) tr.rendered = now + 0.1 - tr.startFrame / rate;
+    }
+    const spb = 60 / tr.theme.bpm;
+    const barSeconds = tr.composer.barSeconds;
+    const bars = tr.rendered === 0 ? 1 : Math.max(1, Math.round(CHUNK_SECONDS / barSeconds));
+    const offset = tr.rendered;
+    const notes: { n: NoteEvent; at: number }[] = [];
+    let first = 0;
+    let length = 0;
+    for (let b = 0; b < bars; b++) {
+      for (const n of tr.composer.nextBar()) {
+        // Notes may be nudged a little before the bar (see Composer.jitter).
+        const at = b * barSeconds + n.beat * spb;
+        notes.push({ n, at });
+        first = Math.min(first, at);
+        length = Math.max(length, at + voiceLength(n.voice, n.dur * spb));
+      }
+    }
+    for (let b = 0; b < bars; b++) tr.rendered += barSeconds;
+    if (tr.startFrame === null && !notes.length) tr.startFrame = Math.ceil((now + 0.05) * rate);
+    if (!notes.length) return;
+
+    // Buffers start on a render quantum of the real context: then every note
+    // falls on the same frame, and the same place within its quantum, as it
+    // would played live. That matters for the FM voices, which come out
+    // differently depending on where in a quantum they start. And they start
+    // a quantum early, as Chromium renders a note that starts between two
+    // frames of an offline context's first quantum differently too.
+    const Q = 128;
+    let bufFrame: number | null = null;
+    /** Where the chunk's bar 0 falls in the buffer, in seconds. */
+    let bar0: number;
+    if (tr.startFrame === null) {
+      bar0 = (Q + Math.ceil(-first * rate)) / rate;
+    } else {
+      const abs = tr.startFrame / rate + offset;
+      bufFrame = (Math.floor(((abs + first) * rate) / Q) - 1) * Q;
+      bar0 = abs - bufFrame / rate;
+    }
+
+    tr.rendering = true;
+    let off: OfflineAudioContext;
+    try {
+      // A little past the last note: the filters ring on briefly after their oscillators stop.
+      off = new Offline(1, Math.ceil((bar0 + length + 0.25) * rate), rate);
+      for (const { n, at } of notes) playVoice(off, n.voice, bar0 + at, mtof(n.midi), n.dur * spb, n.vel, off.destination);
+    } catch {
+      this.synthesiseLive(tr);
+      return;
+    }
+    void off
+      .startRendering()
+      .then((dry) => worker.render(trimSilence(dry, off).getChannelData(0).slice(), MUSIC_SEND * REVERB_LEVEL))
+      .then(([left, right]) => {
+        tr.rendering = false;
+        if (tr.ended) return;
+        const buf = ctx.createBuffer(2, left.length, rate);
+        buf.copyToChannel(left, 0);
+        buf.copyToChannel(right, 1);
+        const now = Math.ceil((ctx.currentTime + 0.02) * rate);
+        if (bufFrame === null) {
+          // The first chunk: the music starts now (on a quantum).
+          bufFrame = Math.ceil(now / Q) * Q;
+          tr.startFrame = bufFrame + Math.round(bar0 * rate);
+        }
+        const skip = Math.max(0, now - bufFrame);
+        if (skip >= buf.length) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(tr.gain);
+        src.start((bufFrame + skip) / rate, skip / rate);
+        tr.sources.add(src);
+        src.onended = () => {
+          src.disconnect();
+          tr.sources.delete(src);
+        };
+        this.renderAhead(tr);
+      })
+      .catch(() => this.synthesiseLive(tr));
+  }
+
+  /** Rendering ahead failed: synthesise the music live from now on, with the live reverb. */
+  private synthesiseLive(tr: Track): void {
+    tr.rendering = false;
+    this.reverbWorker = null;
+    this.musicSend.gain.value = MUSIC_SEND;
+    tr.nextBar = this.ctx!.currentTime + 0.1;
   }
 
   // ---------------------------------------------------------------- ambience
@@ -339,7 +484,7 @@ export class AudioEngine {
   private async renderNext(): Promise<void> {
     const job = this.renderQueue[0];
     const ctx = this.ctx;
-    const Offline = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    const Offline = offlineContext();
     if (!job || !ctx || !Offline) {
       this.renderQueue.length = 0;
       return;
@@ -364,6 +509,53 @@ export class AudioEngine {
   /** Render the big sounds of a theme ahead of time, so even their first play is light. */
   private prerender(): void {
     for (const name of PRERENDER) this.queueRender(name, 0);
+  }
+}
+
+function offlineContext(): typeof OfflineAudioContext | undefined {
+  return window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+}
+
+/** The worker in reverbWorker.ts, as promises. */
+class ReverbWorker {
+  private next = 0;
+  private jobs = new Map<number, { resolve: (r: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>]) => void; reject: (e: unknown) => void }>();
+
+  private constructor(private worker: Worker) {
+    worker.onmessage = (e: MessageEvent<ReverbDone>) => {
+      const job = this.jobs.get(e.data.id);
+      this.jobs.delete(e.data.id);
+      job?.resolve([e.data.left, e.data.right]);
+    };
+    worker.onerror = (e) => {
+      for (const job of this.jobs.values()) job.reject(e);
+      this.jobs.clear();
+    };
+  }
+
+  /** Null where workers aren't available. */
+  static create(impulse: AudioBuffer): ReverbWorker | null {
+    if (typeof Worker === "undefined") return null;
+    try {
+      const worker = new Worker(new URL("./reverbWorker.ts", import.meta.url), { type: "module" });
+      const irL = impulse.getChannelData(0).slice();
+      const irR = impulse.getChannelData(1).slice();
+      const init: ReverbInit = { irL, irR, scale: normalizationScale([irL, irR], impulse.sampleRate) };
+      worker.postMessage(init, [irL.buffer, irR.buffer]);
+      return new ReverbWorker(worker);
+    } catch {
+      return null;
+    }
+  }
+
+  /** `dry` plus `send` times its reverb, as left and right channels. */
+  render(dry: Float32Array, send: number): Promise<[Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>]> {
+    const id = this.next++;
+    const job: ReverbJob = { id, dry, send };
+    return new Promise((resolve, reject) => {
+      this.jobs.set(id, { resolve, reject });
+      this.worker.postMessage(job, [dry.buffer]);
+    });
   }
 }
 
@@ -569,6 +761,19 @@ class Synth {
   }
 }
 
+/** Seconds from a note's start until its voice has stopped sounding (see playVoice). */
+export function voiceLength(voice: Voice, dur: number): number {
+  switch (voice) {
+    case "keys": return Math.min(3.2, dur + 1.4) * 1.3;
+    case "bell": return 2.6 * 1.3;
+    case "marimba": return 0.9 * 1.3;
+    case "pluck": return 1.2 * 1.3;
+    case "harp": return 2 * 1.3;
+    case "pad": return dur + 3;
+    case "bass": return dur + 0.8;
+  }
+}
+
 /** Instrument voices for the music. All soft attacks or gentle plucks, filtered warm. */
 function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number, dur: number, vel: number, out: AudioNode): void {
   const amp = ctx.createGain();
@@ -596,7 +801,6 @@ function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number,
     amp.gain.setValueAtTime(0, t);
     amp.gain.linearRampToValueAtTime(peak * vel, t + 0.006);
     amp.gain.setTargetAtTime(0, t + 0.006, decay / 4);
-    return t + decay * 1.3;
   };
   const fm = (carrier: OscillatorNode, ratio: number, index: number, fall: number) => {
     const depth = ctx.createGain();
@@ -606,19 +810,18 @@ function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number,
     depth.gain.setTargetAtTime(freq * index * 0.1, t, fall);
   };
 
-  let end: number;
   switch (voice) {
     case "keys": {
       // Electric-piano-ish FM: a mellow tine that fades out.
       const c = osc("sine", freq, lowpass(2600));
       fm(c, 1, 1.1, 0.25);
-      end = pluck(0.2, Math.min(3.2, dur + 1.4));
+      pluck(0.2, Math.min(3.2, dur + 1.4));
       break;
     }
     case "bell": {
       const c = osc("sine", freq, lowpass(4000));
       fm(c, 3.5, 0.45, 0.12);
-      end = pluck(0.11, 2.6);
+      pluck(0.11, 2.6);
       break;
     }
     case "marimba": {
@@ -629,7 +832,7 @@ function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number,
       hi.gain.setTargetAtTime(0, t, 0.02);
       hi.connect(lp);
       osc("sine", freq * 4, hi);
-      end = pluck(0.26, 0.9);
+      pluck(0.26, 0.9);
       break;
     }
     case "pluck": {
@@ -641,14 +844,14 @@ function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number,
       lp.connect(amp);
       osc("triangle", freq, lp);
       osc("triangle", freq, lp, 7);
-      end = pluck(0.16, 1.2);
+      pluck(0.16, 1.2);
       break;
     }
     case "harp": {
       const lp = lowpass(2200);
       osc("triangle", freq, lp);
       osc("sine", freq * 2, lp);
-      end = pluck(0.13, 2);
+      pluck(0.13, 2);
       break;
     }
     case "pad": {
@@ -661,7 +864,6 @@ function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number,
       amp.gain.linearRampToValueAtTime(0.045 * vel, t + atk);
       amp.gain.setValueAtTime(0.045 * vel, t + dur);
       amp.gain.setTargetAtTime(0, t + dur, 0.6);
-      end = t + dur + 3;
       break;
     }
     case "bass": {
@@ -670,10 +872,10 @@ function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number,
       amp.gain.linearRampToValueAtTime(0.32 * vel, t + 0.02);
       amp.gain.setTargetAtTime(0.18 * vel, t + 0.02, 0.4);
       amp.gain.setTargetAtTime(0, t + dur, 0.15);
-      end = t + dur + 0.8;
       break;
     }
   }
+  const end = t + voiceLength(voice, dur);
   for (const o of oscs) {
     o.start(t);
     o.stop(end);

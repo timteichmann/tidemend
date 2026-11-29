@@ -55,6 +55,7 @@ class FakeBuffer {
   }
   get duration() { return this.length / this.sampleRate; }
   getChannelData(i: number) { return this.data[i]!; }
+  copyToChannel(src: Float32Array, i: number) { this.data[i]!.set(src); }
 }
 
 class FakeContext {
@@ -170,6 +171,91 @@ describe("audio engine", () => {
       expect(live).toBe(1); // no oscillators, filters or gains on the live context
       await vi.advanceTimersByTimeAsync(10);
     }
+  });
+
+  describe("pre-rendered music", () => {
+    let rendered: number;
+    let fail: boolean;
+    beforeEach(() => {
+      rendered = 0;
+      fail = false;
+      class FakeOffline extends FakeContext {
+        constructor(_ch: number, readonly length: number, sr: number) {
+          super();
+          this.sampleRate = sr;
+        }
+        startRendering() {
+          rendered++;
+          if (fail) return Promise.reject(new Error("no offline rendering"));
+          const b = new FakeBuffer(1, this.length, this.sampleRate);
+          b.getChannelData(0).fill(0.1);
+          return Promise.resolve(b);
+        }
+      }
+      class FakeWorker {
+        onmessage: ((e: { data: unknown }) => void) | null = null;
+        onerror: (() => void) | null = null;
+        postMessage(m: { id?: number; dry?: Float32Array }) {
+          if (m.dry) {
+            const out = { id: m.id, left: m.dry.slice(), right: m.dry.slice() };
+            queueMicrotask(() => this.onmessage?.({ data: out }));
+          }
+        }
+      }
+      vi.stubGlobal("window", { ...(window as object), OfflineAudioContext: FakeOffline });
+      vi.stubGlobal("Worker", FakeWorker);
+    });
+
+    const start = () => {
+      const a = new AudioEngine();
+      a.attach();
+      listeners.pointerdown!();
+      const counts = { osc: 0, sources: [] as FakeNode[] };
+      const osc = ctx.createOscillator.bind(ctx);
+      const src = ctx.createBufferSource.bind(ctx);
+      ctx.createOscillator = () => (counts.osc++, osc());
+      ctx.createBufferSource = () => {
+        const n = src();
+        counts.sources.push(n);
+        return n;
+      };
+      return { a, counts };
+    };
+    const run = async (seconds: number) => {
+      for (let i = 0; i < seconds * 10; i++) {
+        ctx.currentTime += 0.1;
+        await vi.advanceTimersByTimeAsync(100);
+      }
+    };
+
+    it("plays the music as a few buffers, starting on render quanta, instead of oscillators", async () => {
+      const { a, counts } = start();
+      a.setTheme("tavern");
+      await run(30);
+      expect(rendered).toBeGreaterThan(3);
+      expect(counts.osc).toBe(0);
+      // Ambience loops plus one buffer per rendered chunk (the town's might not have started before the switch).
+      const music = counts.sources.filter((s) => (s.buffer as FakeBuffer | undefined)?.getChannelData(1));
+      expect(music.length).toBeGreaterThan(3);
+      for (const s of music) expect(Math.round((s.started! * ctx.sampleRate) % 128)).toBe(0);
+    });
+
+    it("stops rendering while the music is off", async () => {
+      const { a } = start();
+      await run(5);
+      a.setMusic(false);
+      await run(1);
+      const n = rendered;
+      await run(30);
+      expect(rendered).toBe(n);
+    });
+
+    it("falls back to live synthesis if rendering fails", async () => {
+      fail = true;
+      const { counts } = start();
+      await run(10);
+      expect(counts.osc).toBeGreaterThan(0);
+    });
   });
 
   it("loops noise seamlessly: the wrap is no bigger a step than any inside the buffer", () => {
