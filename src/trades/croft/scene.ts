@@ -30,7 +30,7 @@ import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
   UNDOS, VISIBLE, cannotTake, currentPlay, freeSlot, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
-  undo, type CroftState, type Play, type Puzzle, type Wound,
+  undo, type CroftState, type Play, type Puzzle, type WindStep, type Wound,
 } from "./logic";
 import { ballSprite } from "./sprites";
 import * as topBar from "../topbar";
@@ -60,7 +60,7 @@ const WINDOW_ROOM = 70;
 
 /** Seconds: a spool flying to the winder, one round of pulls, a column moving up, a yarn strand's flight. */
 const FLY = 0.2;
-const ROUND = 0.25;
+const ROUND = 0.125;
 const SHIFT = 0.18;
 const STRAND = 0.28;
 const SLIDE_IN = 0.5;
@@ -234,8 +234,12 @@ export class CroftScene implements Scene {
   // ---- shown state, lagging behind the rules ----
   private view: { puzzle: Puzzle; grid: (PaletteKey | null)[]; slots: (Wound | null)[]; taken: number[] };
   private queue: Ev[] = [];
-  /** When the timeline is free for the next tap's events. */
+  /** When the last scheduled event has played out. */
   private cursor = 0;
+  /** Cells whose pull is scheduled but not yet shown: cell -> time. */
+  private pullAt = new Map<number, number>();
+  /** Per slot: the earliest its spool can show its next pull. */
+  private slotReady: number[] = [];
   private flights: Flight[] = [];
   private strands: Strand[] = [];
   private leavers: Leaver[] = [];
@@ -489,20 +493,53 @@ export class CroftScene implements Scene {
     audio.sfx("pick");
     // The spool flies off now; its pulls follow once it has landed and the pulls before are shown.
     this.flights.push({ slot: r.slot, spool, from, t0: this.now });
-    const t0 = Math.max(this.now + FLY, this.cursor);
-    let end = t0;
-    for (const st of r.steps) {
-      const at = t0 + st.round * ROUND;
-      if (st.full) this.queue.push({ at: at + ROUND * 0.6, kind: "full", slot: st.slot });
-      else this.queue.push({ at, kind: "pull", slot: st.slot, cell: st.cell, round: st.round });
-      end = Math.max(end, at + ROUND);
-    }
-    this.cursor = end;
+    this.schedule(r.slot, r.steps);
     this.view.taken[col]!++;
     this.shifts[col] = this.now;
-    if (isDone(this.play)) this.finish(end - this.now);
+    if (isDone(this.play)) this.finish(this.cursor - this.now);
     this.syncUndoLabel();
     this.persist();
+  }
+
+  /**
+   * Put a tap's winding on the timeline. The rules wind in rounds, but the
+   * shown spools work in parallel: each pull is shown as soon as its spool is
+   * free (landed, its earlier pulls shown) and its stitch is visibly free (on
+   * the edge, or next to a stitch shown pulled a round earlier), even while
+   * the pulls of earlier taps are still playing.
+   */
+  private schedule(newSlot: number, steps: readonly WindStep[]): void {
+    const size = this.view.puzzle.rows.length;
+    const grid = this.view.grid;
+    const shownAt = (i: number): number => (grid[i] === null ? -Infinity : (this.pullAt.get(i) ?? Infinity));
+    const freeAt = (i: number): number => {
+      const r = Math.floor(i / size);
+      const c = i % size;
+      if (r === 0 || c === 0 || r === size - 1 || c === size - 1) return -Infinity;
+      return Math.min(shownAt(i - 1), shownAt(i + 1), shownAt(i - size), shownAt(i + size)) + ROUND;
+    };
+    this.slotReady[newSlot] = this.now + FLY;
+    const ready = (slot: number) => Math.max(this.now, this.slotReady[slot] ?? this.now);
+    for (const st of steps) {
+      if (st.full) {
+        const at = ready(st.slot) - ROUND * 0.4;
+        this.insert({ at, kind: "full", slot: st.slot });
+        this.cursor = Math.max(this.cursor, at + ROUND * 0.4);
+        continue;
+      }
+      const at = Math.max(ready(st.slot), freeAt(st.cell));
+      this.pullAt.set(st.cell, at);
+      this.slotReady[st.slot] = at + ROUND;
+      this.insert({ at, kind: "pull", slot: st.slot, cell: st.cell, round: st.round });
+      this.cursor = Math.max(this.cursor, at + ROUND);
+    }
+  }
+
+  /** Add an event to the timeline, after any due at the same time. */
+  private insert(ev: Ev): void {
+    let k = this.queue.length;
+    while (k > 0 && this.queue[k - 1]!.at > ev.at) k--;
+    this.queue.splice(k, 0, ev);
   }
 
   /** A slot still showing a spool, or one flying to it. */
@@ -535,6 +572,8 @@ export class CroftScene implements Scene {
     this.flights = [];
     this.strands = [];
     this.cursor = this.now;
+    this.pullAt.clear();
+    this.slotReady = [];
     this.pulled.clear();
     this.view = this.freshView();
     this.stuckShownAt = null;
@@ -635,6 +674,7 @@ export class CroftScene implements Scene {
       if (ev.kind === "pull") {
         const c = this.view.grid[ev.cell];
         this.view.grid[ev.cell] = null;
+        this.pullAt.delete(ev.cell);
         const sp = this.view.slots[ev.slot];
         if (sp && sp.got < sp.n) sp.got++;
         this.pulled.set(ev.cell, this.now);
