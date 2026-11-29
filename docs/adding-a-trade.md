@@ -14,7 +14,12 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      changes, and pay out with `game.grant(bundle)`.
    - `index.ts`: exports the `TradeDef` (`id`, `name`, `kind`, `produces`,
      `icon`, `createScene`).
-   - `logic.test.ts`: rules tests.
+   - `logic.test.ts`: rules tests. Speed budgets only warn (`warnIfSlow` in
+     `src/slow.ts`); a test must never fail because code is slow.
+   - **Sound:** add a theme for the trade's id to `THEMES` in
+     `src/engine/composer.ts` (otherwise it plays the town's), and call
+     `audio.sfx(...)` from the scene for its key moments: one soft sound per
+     action, `"win"` for a solved puzzle, `"reward"` for a filled order.
 2. **Register it** in `src/trades/registry.ts`, replacing the "coming soon"
    stub if there is one.
 3. **Building:** add or reuse a building in `src/core/buildings.ts` with

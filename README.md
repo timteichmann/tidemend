@@ -56,7 +56,9 @@ npm run shots      # render screenshots into shots/ to review art
 The game has no runtime dependencies: the engine (low-res canvas with integer
 scaling, pixel font, sprites, input, scenes), game logic, art and storage are
 all written from scratch. Sprites are text maps in the source, drawn from one
-shared palette (`src/engine/palette.ts`). See
+shared palette (`src/engine/palette.ts`). Music, ambience and sound effects are
+synthesised at runtime with Web Audio (`src/engine/audio.ts`, with the
+generative composer in `src/engine/composer.ts`), so there are no audio files. See
 [docs/art-style.md](docs/art-style.md) for the art and animation rules.
 
 - `src/engine/`: rendering, input, scenes, UI
