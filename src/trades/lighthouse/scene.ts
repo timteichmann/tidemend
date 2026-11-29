@@ -18,7 +18,8 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
-import type { Gfx } from "../../engine/gfx";
+import { Gfx } from "../../engine/gfx";
+import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
@@ -84,6 +85,14 @@ interface Celebration {
 }
 
 const pieceKey = (p: Piece) => `${p.x0},${p.y0},${p.x1},${p.y1},${p.d0}`;
+
+/** A row of swells starting at x (a swell every 23 px, `width` px long), with its crest one pixel above y + 1. */
+function paintSwells(g: Gfx, x0: number, y: number, width: number): void {
+  for (let x = x0; x < x0 + width; x += 23) {
+    g.rect(x, y + 1, 6, 1, "2");
+    g.rect(x + 2, y, 3, 1, "2");
+  }
+}
 
 export class LighthouseScene implements Scene {
   private lh: LighthouseState;
@@ -533,16 +542,18 @@ export class LighthouseScene implements Scene {
   }
 
   /** Open water at dusk around the bay, with starlight glinting on the swell. */
+  /** Sand and pebbles, painted once; a strip of one row of swells, copied per row (see engine/layer.ts). */
+  private sandLayer = new Layer();
+  private swellStrip: HTMLCanvasElement | null = null;
+
   private drawBackdrop(g: Gfx): void {
     g.clear("1");
     for (let y = CARD_Y + CARD_H + 4; y < g.h - 22; y += 9) {
-      // Long low swells, drifting with the wind.
+      // Long low swells, drifting with the wind. Every row is the same pattern (a swell every 23 px), shifted.
       const row = Math.floor(y / 9);
-      for (let x = ((row * 37) % 23) - 23; x < g.w; x += 23) {
-        const sx = Math.round(x + ((this.time * 3 + row * 5) % 23));
-        g.rect(sx, y, 6, 1, "2");
-        g.rect(sx + 2, y - 1, 3, 1, "2");
-      }
+      const start = ((row * 37) % 23) - 23 + Math.round((this.time * 3 + row * 5) % 23);
+      if (Layer.enabled) g.ctx.drawImage(this.swells(g.w), start, y - 1);
+      else paintSwells(g, start, y - 1, g.w + 46);
     }
     for (const s of this.glints) {
       const on = Math.sin(this.time * 1.7 + s.ph * 3);
@@ -589,17 +600,41 @@ export class LighthouseScene implements Scene {
   }
 
   /** The cove's beach under the buttons: wet sand, pebbles and foam that laps in and out. */
+  /** One row of swells as an image, from x = 0 (see drawBackdrop). */
+  private swells(w: number): HTMLCanvasElement {
+    if (!this.swellStrip || this.swellStrip.width !== w + 46) {
+      const c = document.createElement("canvas");
+      c.width = w + 46;
+      c.height = 2;
+      paintSwells(new Gfx(c.getContext("2d")!, c.width, 2), 0, 0, c.width);
+      this.swellStrip = c;
+    }
+    return this.swellStrip;
+  }
+
+  private beachEdge(x: number, h: number): number {
+    return h - 26 + Math.round(Math.sin(x * 0.11 + 1) * 1.5 + Math.sin(x * 0.27) * 0.8);
+  }
+
   private drawBeach(g: Gfx): void {
-    const top = g.h - 26;
+    this.sandLayer.draw(g, "", (lg) => this.paintSand(lg));
+    // Foam rides up the sand and slides back.
     const lap = Math.round(Math.sin(this.time * 0.9) * 1.5);
     for (let x = 0; x < g.w; x++) {
-      const edge = top + Math.round(Math.sin(x * 0.11 + 1) * 1.5 + Math.sin(x * 0.27) * 0.8);
+      const foam = this.beachEdge(x, g.h) + lap;
+      if ((x + Math.floor(this.time * 4)) % 9 < 6) {
+        g.pixel(x, foam, "6");
+        g.pixel(x, foam + 1, "5");
+      } else g.rect(x, foam, 1, 2, "5");
+    }
+  }
+
+  /** The sand below the waterline, and pebbles (the foam is drawn over it live). */
+  private paintSand(g: Gfx): void {
+    for (let x = 0; x < g.w; x++) {
+      const edge = this.beachEdge(x, g.h);
       g.rect(x, edge + 2, 1, g.h - edge, "e");
       g.rect(x, edge + 2, 1, 2, "d");
-      // Foam rides up the sand and slides back.
-      const foam = edge + lap;
-      g.pixel(x, foam, (x + Math.floor(this.time * 4)) % 9 < 6 ? "6" : "5");
-      g.pixel(x, foam + 1, "5");
     }
     for (let k = 0; k < 9; k++) {
       const x = (k * 47 + 13) % g.w;
