@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Thin drawing layer over a low-resolution canvas. All coordinates are snapped to whole pixels. */
 import { ADVANCE, GLYPH_H, GLYPH_ORDER, GLYPH_W, glyphBits, textWidth } from "./font";
+import { bake } from "./experiments";
 import { PALETTE, type PaletteKey } from "./palette";
 import { getSprite, spriteImage, type Variant } from "./sprites";
 
@@ -27,21 +28,19 @@ export interface SpriteOpts {
   clipY?: number;
 }
 
-const atlases = new Map<PaletteKey, HTMLCanvasElement>();
+const atlases = new Map<PaletteKey, HTMLCanvasElement | ImageBitmap>();
 
-function glyphAtlas(c: PaletteKey): HTMLCanvasElement {
+function glyphAtlas(c: PaletteKey): HTMLCanvasElement | ImageBitmap {
   let a = atlases.get(c);
   if (a) return a;
-  a = document.createElement("canvas");
-  a.width = GLYPH_ORDER.length * ADVANCE;
-  a.height = GLYPH_H;
-  const ctx = a.getContext("2d")!;
-  ctx.fillStyle = PALETTE[c];
-  GLYPH_ORDER.forEach((ch, i) => {
-    const bits = glyphBits(ch);
-    for (let p = 0; p < 15; p++) {
-      if (bits[p] === "1") ctx.fillRect(i * ADVANCE + (p % GLYPH_W), Math.floor(p / GLYPH_W), 1, 1);
-    }
+  a = bake(GLYPH_ORDER.length * ADVANCE, GLYPH_H, (ctx) => {
+    ctx.fillStyle = PALETTE[c];
+    GLYPH_ORDER.forEach((ch, i) => {
+      const bits = glyphBits(ch);
+      for (let p = 0; p < 15; p++) {
+        if (bits[p] === "1") ctx.fillRect(i * ADVANCE + (p % GLYPH_W), Math.floor(p / GLYPH_W), 1, 1);
+      }
+    });
   });
   atlases.set(c, a);
   return a;

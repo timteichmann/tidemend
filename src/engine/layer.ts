@@ -10,13 +10,14 @@
  * part of the key. Pixels come out exactly as if drawn directly (see
  * tools/layers.test.ts, which compares both ways for every scene).
  */
+import { bake } from "./experiments";
 import { Gfx } from "./gfx";
 
 export class Layer {
   /** Off draws straight to the screen every frame (used by tests to compare). */
   static enabled = true;
 
-  private canvas: HTMLCanvasElement | null = null;
+  private canvas: HTMLCanvasElement | ImageBitmap | null = null;
   private key = "";
 
   /** Draw the layer, repainting it with `paint` first if `key` (or the size) changed. */
@@ -29,19 +30,16 @@ export class Layer {
     if (!this.canvas || full !== this.key) {
       // A fresh canvas rather than repainting the old one: the frame recorder compares images
       // by identity, so a changed layer must be a different image (see recorder.ts).
-      const c = document.createElement("canvas");
-      c.width = g.w;
-      c.height = g.h;
-      const ctx = c.getContext("2d")!;
-      ctx.imageSmoothingEnabled = false;
-      const lg = new Gfx(ctx, g.w, g.h);
-      // The layer covers the whole screen; inside Gfx.content it paints with the same shift.
-      if (g.ox) {
-        ctx.translate(g.ox, 0);
-        lg.ox = g.ox;
-      }
-      paint(lg);
-      this.canvas = c;
+      this.canvas = bake(g.w, g.h, (ctx) => {
+        ctx.imageSmoothingEnabled = false;
+        const lg = new Gfx(ctx, g.w, g.h);
+        // The layer covers the whole screen; inside Gfx.content it paints with the same shift.
+        if (g.ox) {
+          ctx.translate(g.ox, 0);
+          lg.ox = g.ox;
+        }
+        paint(lg);
+      });
       this.key = full;
     }
     g.ctx.drawImage(this.canvas, -g.ox, 0);

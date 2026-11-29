@@ -7,6 +7,7 @@ import { SaveManager } from "./core/saves";
 import { openBestStore } from "./core/storage";
 import { Display } from "./engine/display";
 import { audio } from "./engine/audio";
+import { experiments } from "./engine/experiments";
 import { Gfx } from "./engine/gfx";
 import { attachInput } from "./engine/input";
 import { PerfHud } from "./engine/perfhud";
@@ -66,7 +67,7 @@ async function boot(): Promise<void> {
     scenes.draw(g);
     game.menu.draw(g);
     toasts.draw(g);
-    const drew = recorder.end(display.ctx);
+    const drew = recorder.end(display.ctx, experiments.noskip);
     hud?.frameEnd(drew, workStart);
     requestAnimationFrame(frame);
   };

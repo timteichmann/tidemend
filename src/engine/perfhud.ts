@@ -9,6 +9,8 @@
  * It is a plain HTML element over the canvas, updated twice a second, so it
  * doesn't change what the game draws or which frames it skips.
  */
+import { activeExperiments } from "./experiments";
+
 export class PerfHud {
   private el: HTMLPreElement;
   /** Gaps between animation frames (ms), since the last report. */
@@ -73,6 +75,8 @@ export class PerfHud {
     if (this.inputDelays.length) lines.push(`tap delay last ${f(this.inputDelays[this.inputDelays.length - 1]!)} max ${f(Math.max(...this.inputDelays))}`);
     const c = document.getElementById("game") as HTMLCanvasElement | null;
     if (c) lines.push(`canvas ${c.width}x${c.height} css ${c.style.width} x ${c.style.height} dpr ${devicePixelRatio}`);
+    const on = activeExperiments();
+    if (on.length) lines.push(`trying ${on.join(" ")}`);
     this.el.textContent = lines.join("\n");
     this.gaps = [];
     this.work = [];

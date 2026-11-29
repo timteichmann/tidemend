@@ -6,6 +6,7 @@
  * Space or "." mean transparent. Rows are right-padded with transparency to the widest row.
  */
 import { DERELICT, PALETTE, TRANSPARENT, isPaletteKey, type PaletteKey } from "./palette";
+import { bake } from "./experiments";
 
 export interface SpriteDef {
   readonly name: string;
@@ -65,7 +66,7 @@ export function allSprites(): SpriteDef[] {
 
 // ---- Rendering (browser only) ----
 
-const cache = new Map<string, Map<Variant, HTMLCanvasElement>>();
+const cache = new Map<string, Map<Variant, HTMLCanvasElement | ImageBitmap>>();
 
 function variantColor(k: PaletteKey, v: Variant): string {
   switch (v) {
@@ -80,7 +81,7 @@ function variantColor(k: PaletteKey, v: Variant): string {
   }
 }
 
-export function spriteImage(name: string, variant: Variant = "normal"): HTMLCanvasElement {
+export function spriteImage(name: string, variant: Variant = "normal"): HTMLCanvasElement | ImageBitmap {
   let byVariant = cache.get(name);
   if (!byVariant) {
     byVariant = new Map();
@@ -89,18 +90,16 @@ export function spriteImage(name: string, variant: Variant = "normal"): HTMLCanv
   let img = byVariant.get(variant);
   if (img) return img;
   const def = getSprite(name);
-  img = document.createElement("canvas");
-  img.width = def.w;
-  img.height = def.h;
-  const ctx = img.getContext("2d")!;
-  for (let y = 0; y < def.h; y++) {
-    for (let x = 0; x < def.w; x++) {
-      const k = def.px[y * def.w + x];
-      if (!k) continue;
-      ctx.fillStyle = variantColor(k, variant);
-      ctx.fillRect(x, y, 1, 1);
+  img = bake(def.w, def.h, (ctx) => {
+    for (let y = 0; y < def.h; y++) {
+      for (let x = 0; x < def.w; x++) {
+        const k = def.px[y * def.w + x];
+        if (!k) continue;
+        ctx.fillStyle = variantColor(k, variant);
+        ctx.fillRect(x, y, 1, 1);
+      }
     }
-  }
+  });
   byVariant.set(variant, img);
   return img;
 }
