@@ -72,6 +72,8 @@ export class AudioEngine {
   private musicBus!: GainNode;
   private ambienceBus!: GainNode;
   private sfxBus!: GainNode;
+  /** Sound effects rendered with their reverb already in (see renderNext): no live reverb send. */
+  private sfxWetBus!: GainNode;
   private reverb!: GainNode;
   private musicSend!: GainNode;
   /** Adds the reverb to pre-rendered music off the audio thread; null means music is synthesised live. */
@@ -83,6 +85,7 @@ export class AudioEngine {
   private lastSfx = new Map<string, number>();
   /** Rendered sound effects by theme, name and level; see queueRender. */
   private sfxCache = new Map<string, AudioBuffer[]>();
+  private sfxCacheBytes = 0;
   private renderQueue: { key: string; name: SfxName; level: number; theme: Theme }[] = [];
   settings: AudioSettings = { music: true, sounds: true };
 
@@ -153,8 +156,9 @@ export class AudioEngine {
     this.sfxBus = ctx.createGain();
     this.musicBus.gain.value = this.settings.music ? MUSIC_LEVEL : 0;
     this.ambienceBus.gain.value = this.settings.music ? AMBIENCE_LEVEL : 0;
-    this.sfxBus.gain.value = this.settings.sounds ? SFX_LEVEL : 0;
-    for (const bus of [this.musicBus, this.ambienceBus, this.sfxBus]) bus.connect(master);
+    this.sfxWetBus = ctx.createGain();
+    this.sfxBus.gain.value = this.sfxWetBus.gain.value = this.settings.sounds ? SFX_LEVEL : 0;
+    for (const bus of [this.musicBus, this.ambienceBus, this.sfxBus, this.sfxWetBus]) bus.connect(master);
     const send = (from: GainNode, amount: number) => {
       const g = ctx.createGain();
       g.gain.value = amount;
@@ -162,7 +166,7 @@ export class AudioEngine {
       return g;
     };
     this.musicSend = send(this.musicBus, this.reverbWorker ? 0 : MUSIC_SEND);
-    send(this.sfxBus, 0.25);
+    send(this.sfxBus, SFX_SEND);
 
     this.noiseBuf = makeNoise(ctx, 4, false);
     this.brownBuf = makeNoise(ctx, 6, true);
@@ -182,7 +186,8 @@ export class AudioEngine {
   setSounds(on: boolean): void {
     this.settings.sounds = on;
     saveSettings(this.settings);
-    if (this.ctx) this.sfxBus.gain.setTargetAtTime(on ? SFX_LEVEL : 0, this.ctx.currentTime, 0.05);
+    if (!this.ctx) return;
+    for (const bus of [this.sfxBus, this.sfxWetBus]) bus.gain.setTargetAtTime(on ? SFX_LEVEL : 0, this.ctx.currentTime, 0.05);
   }
 
   // ------------------------------------------------------------------- music
@@ -457,14 +462,15 @@ export class AudioEngine {
       this.sfxCache.set(key, takes);
       const src = ctx.createBufferSource();
       src.buffer = takes[Math.floor(Math.random() * takes.length)]!;
-      src.connect(this.sfxBus);
+      // Stereo takes have the reverb in already.
+      src.connect(src.buffer.numberOfChannels === 2 ? this.sfxWetBus : this.sfxBus);
       src.start(now + 0.005);
       src.onended = () => src.disconnect();
     } else {
       voiceSfx(ctx, this.sfxBus, this.noiseBuf, getTheme(this.themeId), name, level, now + 0.005);
     }
     // Sounds vary a little each time (pitch, noise, glugs): keep a few takes to pick from.
-    if ((takes?.length ?? 0) < SFX_TAKES) this.queueRender(name, level);
+    if ((takes?.length ?? 0) < sfxTakes(name)) this.queueRender(name, level);
   }
 
   /**
@@ -491,14 +497,33 @@ export class AudioEngine {
     }
     try {
       const rate = ctx.sampleRate;
-      const off = new Offline(1, Math.ceil(rate * SFX_MAX_SECONDS[job.name]), rate);
-      voiceSfx(off, off.destination, this.noiseBuf, job.theme, job.name, job.level, 0);
-      const take = trimSilence(await off.startRendering(), ctx);
+      // Starts a render quantum in (see renderAhead on Chromium and the first quantum), trimmed off after.
+      const Q = 128;
+      const off = new Offline(1, Q + Math.ceil(rate * SFX_MAX_SECONDS[job.name]), rate);
+      voiceSfx(off, off.destination, this.noiseBuf, job.theme, job.name, job.level, Q / rate);
+      const dry = trimSilence(await off.startRendering(), ctx, Q);
+      let take = dry;
+      if (this.reverbWorker) {
+        // Add the reverb here too, so playing the take doesn't feed the live reverb.
+        const [left, right] = await this.reverbWorker.render(dry.getChannelData(0).slice(), SFX_SEND * REVERB_LEVEL);
+        const wet = ctx.createBuffer(2, left.length, rate);
+        wet.copyToChannel(left, 0);
+        wet.copyToChannel(right, 1);
+        take = trimSilence(wet, ctx);
+      }
       const takes = this.sfxCache.get(job.key) ?? [];
-      if (takes.length < SFX_TAKES) takes.push(take);
+      if (takes.length < sfxTakes(job.name)) {
+        takes.push(take);
+        this.sfxCacheBytes += bytes(take);
+      }
       this.sfxCache.delete(job.key);
       this.sfxCache.set(job.key, takes);
-      while (this.sfxCache.size > SFX_CACHE_SIZE) this.sfxCache.delete(this.sfxCache.keys().next().value!);
+      // Drop the least recently played sounds while over budget (but never the one just made).
+      for (const [key, old] of this.sfxCache) {
+        if (this.sfxCacheBytes <= SFX_CACHE_BYTES || key === job.key) break;
+        this.sfxCache.delete(key);
+        for (const b of old) this.sfxCacheBytes -= bytes(b);
+      }
     } catch {
       // No offline rendering here: the sound just keeps playing live.
     }
@@ -559,9 +584,22 @@ class ReverbWorker {
   }
 }
 
-/** Takes kept per sound (each slightly different), and sounds kept in all. */
-const SFX_TAKES = 3;
-const SFX_CACHE_SIZE = 72;
+/**
+ * Takes kept per sound: several of the ones that vary a little each time
+ * (pitch, noise), so repeats don't sound copied; one of the others, which
+ * always come out the same.
+ */
+function sfxTakes(name: SfxName): number {
+  return VARIED_SFX.has(name) ? 3 : 1;
+}
+const VARIED_SFX = new Set<SfxName>(["tap", "pick", "drop", "slide", "tick", "card", "pour", "splash", "hop", "flutter", "scuttle", "squeak"]);
+/** Memory for rendered sound effects, in bytes: a scene's sounds, with their reverb tails, fit easily. */
+const SFX_CACHE_BYTES = 32 * 1024 * 1024;
+const SFX_SEND = 0.25;
+
+function bytes(b: AudioBuffer): number {
+  return b.length * b.numberOfChannels * 4;
+}
 /** Sounds rendered as soon as a theme starts: the heaviest ones and the most common. */
 const PRERENDER: SfxName[] = ["restore", "win", "reward", "tap"];
 
@@ -572,14 +610,17 @@ const SFX_MAX_SECONDS: Record<SfxName, number> = {
   splash: 1, hop: 0.5, flutter: 0.6, scuttle: 0.5, squeak: 0.5,
 };
 
-/** A copy of `buf` without its silent tail (the envelopes fade towards zero long before the oscillators stop). */
-function trimSilence(buf: AudioBuffer, ctx: BaseAudioContext): AudioBuffer {
-  const d = buf.getChannelData(0);
-  let end = d.length;
-  while (end > 1 && Math.abs(d[end - 1]!) < 1e-5) end--;
-  if (end === d.length) return buf;
-  const out = ctx.createBuffer(1, end, buf.sampleRate);
-  out.getChannelData(0).set(d.subarray(0, end));
+/**
+ * A copy of `buf` without its silent tail (the envelopes fade towards zero
+ * long before the oscillators stop), and without its first `skip` frames.
+ */
+function trimSilence(buf: AudioBuffer, ctx: BaseAudioContext, skip = 0): AudioBuffer {
+  const channels = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
+  let end = buf.length;
+  while (end > skip + 1 && channels.every((d) => Math.abs(d[end - 1]!) < 1e-5)) end--;
+  if (end === buf.length && skip === 0) return buf;
+  const out = ctx.createBuffer(channels.length, end - skip, buf.sampleRate);
+  channels.forEach((d, c) => out.getChannelData(c).set(d.subarray(skip, end)));
   return out;
 }
 

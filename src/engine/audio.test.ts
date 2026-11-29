@@ -54,6 +54,7 @@ class FakeBuffer {
     this.data = Array.from({ length: ch }, () => new Float32Array(length));
   }
   get duration() { return this.length / this.sampleRate; }
+  get numberOfChannels() { return this.data.length; }
   getChannelData(i: number) { return this.data[i]!; }
   copyToChannel(src: Float32Array, i: number) { this.data[i]!.set(src); }
 }
@@ -238,6 +239,15 @@ describe("audio engine", () => {
       const music = counts.sources.filter((s) => (s.buffer as FakeBuffer | undefined)?.getChannelData(1));
       expect(music.length).toBeGreaterThan(3);
       for (const s of music) expect(Math.round((s.started! * ctx.sampleRate) % 128)).toBe(0);
+    });
+
+    it("renders sound effects with their reverb, so they skip the live one", async () => {
+      const { a, counts } = start();
+      await run(3);
+      counts.sources.length = 0;
+      a.sfx("restore");
+      expect(counts.sources).toHaveLength(1);
+      expect((counts.sources[0]!.buffer as FakeBuffer).numberOfChannels).toBe(2);
     });
 
     it("stops rendering while the music is off", async () => {
