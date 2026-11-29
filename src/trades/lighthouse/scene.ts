@@ -17,7 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
-import { Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -98,6 +98,7 @@ export class LighthouseScene implements Scene {
   private lh: LighthouseState;
   private ui = new ButtonGroup();
   private time = 0;
+  private calm = new CalmClock();
   private downCell: number | null = null;
   private tr: Trace;
 
@@ -425,7 +426,9 @@ export class LighthouseScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    this.calm.tick(dt);
+    this.time = this.calm.t;
     this.enterT += dt;
     this.cardT += dt;
     this.shake = Math.max(0, this.shake - dt);
@@ -489,7 +492,7 @@ export class LighthouseScene implements Scene {
     const k = Math.random();
     const x = lerp(this.px(pc.x0, this.bx), this.px(pc.x1, this.bx), k) + this.boardOff();
     const y = lerp(this.px(pc.y0, this.by), this.px(pc.y1, this.by), k);
-    this.fx.add({ x, y, vx: rand(-4, 4), vy: rand(-10, -4), drag: 0.3, life: rand(0.4, 0.8), color: pickOne(["f", "g"]), twinkle: true });
+    this.fx.add({ x, y, vx: rand(-4, 4), vy: rand(-10, -4), drag: 0.3, life: rand(0.4, 0.8), color: pickOne(["f", "g"]), twinkle: true, calm: true });
   }
 
   // ---- drawing ----
