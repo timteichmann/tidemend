@@ -535,7 +535,7 @@ export class SailloftScene implements Scene {
   // ---- effects ----
 
   private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    this.game.grant(b);
+    b = this.game.grant(b);
     entries(b).forEach(([id, n], k) => {
       const icon = RESOURCES[id].icon;
       const shown = Math.min(n, 6);

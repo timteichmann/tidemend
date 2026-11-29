@@ -342,10 +342,10 @@ export class OrchardScene implements Scene {
     for (const d of res.deliveries) {
       const old = before[d.slot]!;
       old.wants.forEach((w) => (w.have = w.n));
-      this.cards.set(d.slot, { old, reward: d.reward, t: -1, armed: false });
       // Paid right away (and saved); the counters catch up when the icons land.
-      this.game.grant(d.reward);
-      for (const [id, n] of entries(d.reward)) this.pending.set(id, (this.pending.get(id) ?? 0) + n);
+      const got = this.game.grant(d.reward);
+      this.cards.set(d.slot, { old, reward: got, t: -1, armed: false });
+      for (const [id, n] of entries(got)) this.pending.set(id, (this.pending.get(id) ?? 0) + n);
     }
     // Every collected tile is "in flight" until it lands, so cards don't fill up early.
     for (const step of res.steps) {

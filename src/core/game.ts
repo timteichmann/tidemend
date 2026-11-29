@@ -10,6 +10,7 @@ import { grant } from "./economy";
 import type { Bundle } from "./resources";
 import type { SaveManager } from "./saves";
 import type { GameState } from "./state";
+import { withPerks } from "./works";
 
 export class Game {
   /** The game menu, shown over any scene. Route pointer input through it. */
@@ -32,9 +33,15 @@ export class Game {
     this.saves.queue(this.state);
   }
 
-  grant(b: Bundle): void {
-    grant(this.state.resources, b);
+  /**
+   * Pay out a trade's reward, with the perks of finished Cove Works added.
+   * Returns what was actually granted, for the trade to show.
+   */
+  grant(b: Bundle): Bundle {
+    const got = withPerks(this.state, b);
+    grant(this.state.resources, got);
     this.save();
+    return got;
   }
 
   goTown(): void {

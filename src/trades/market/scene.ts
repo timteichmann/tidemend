@@ -490,7 +490,7 @@ export class MarketScene implements Scene {
 
   /** Grant resources and fly their icons to the counters in the top bar. */
   private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    this.game.grant(b);
+    b = this.game.grant(b);
     entries(b).forEach(([id, n], k) => {
       const icon = RESOURCES[id].icon;
       this.floaters.push({ text: `+${n}`, icon, x: x - 6 + k * 24, y: y + 8, t: -delay, color: "f" });
