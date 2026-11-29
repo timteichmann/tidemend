@@ -536,10 +536,10 @@ export class HarborScene implements Scene {
   private drawSea(g: Gfx): void {
     g.rect(0, 18, g.w, this.by + BOARD + 2 - 18, "3");
     for (const wv of this.waves) {
-      const x = Math.round(wv.x + Math.sin(this.time * 0.6 + wv.ph) * 3 + ((this.time * 2) % g.w));
+      const x = Math.round(wv.x + Math.sin(this.time * 0.4 + wv.ph) * 3 + ((this.time * 1.2) % g.w));
       const y = Math.round(wv.y);
       const xx = ((x % (g.w + 10)) + g.w + 10) % (g.w + 10) - 5;
-      const on = Math.sin(this.time * 1.1 + wv.ph);
+      const on = Math.sin(this.time * 0.7 + wv.ph);
       if (on < -0.2) continue;
       g.rect(xx, y, wv.len, 1, on > 0.75 ? "5" : "4");
     }
@@ -548,15 +548,15 @@ export class HarborScene implements Scene {
     if (shore !== null) this.drawShore(g, shore);
     const open = this.by - WALL - (shore ?? this.seaTop);
     if (open > 60) {
-      const sx = Math.round(((this.time * 2.5 + 40) % (g.w + 30)) - 15);
+      const sx = Math.round(((this.time * 1.5 + 40) % (g.w + 30)) - 15);
       const sy = (shore ?? this.seaTop) + 10;
       g.rect(sx, sy + 8, 7, 1, "4");
-      g.sprite("hb_sail", sx, sy + Math.round(Math.sin(this.time * 0.8)));
+      g.sprite("hb_sail", sx, sy + Math.round(Math.sin(this.time * 0.6)));
     }
     // Gulls glide over the outer water.
     for (const gl of this.gulls) {
-      const flap = Math.floor(this.time * 4 + gl.ph) % 3 === 0;
-      const y = Math.round(gl.y + Math.sin(this.time + gl.ph) * 2);
+      const flap = Math.floor(this.time * 2.5 + gl.ph) % 3 === 0;
+      const y = Math.round(gl.y + Math.sin(this.time * 0.7 + gl.ph) * 2);
       g.ellipse(Math.round(gl.x) + 3, y + 9, 2, 1, "0", 0.2);
       g.sprite(flap ? "hb_gull2" : "hb_gull", gl.x, y);
     }
@@ -576,7 +576,7 @@ export class HarborScene implements Scene {
     for (let k = 0; k < 3; k++) {
       const cy = 64 + ((k * 37) % Math.max(1, y - 100));
       if (cy > y - 26) continue;
-      const cx = ((this.time * (1.5 + k * 0.4) + k * 71) % (g.w + 60)) - 30;
+      const cx = ((this.time * (1 + k * 0.3) + k * 71) % (g.w + 60)) - 30;
       g.ellipse(cx, cy + 1, 14 - k * 2, 4, "4", 0.35);
       g.ellipse(cx, cy, 14 - k * 2, 4, "6");
       g.ellipse(cx - 5, cy - 3, 7, 4, "6");
@@ -599,7 +599,7 @@ export class HarborScene implements Scene {
     g.rect(lx + 1, y - 11, 3, 2, "i");
     g.rect(lx + 1, y - 6, 3, 2, "i");
     g.rect(lx - 1, y - 18, 7, 3, "0");
-    g.rect(lx, y - 17, 5, 1, Math.sin(this.time * 1.5) > 0 ? "g" : "f");
+    g.rect(lx, y - 17, 5, 1, Math.sin(this.time * 0.9) > 0 ? "g" : "f");
     // A cottage on the shore.
     g.rect(28, y - 6, 8, 6, "0");
     g.rect(29, y - 5, 6, 5, "6");
@@ -610,7 +610,7 @@ export class HarborScene implements Scene {
   /** The timber ship waiting just outside the mouth, rocking at anchor. */
   private drawShip(g: Gfx): void {
     const x = this.bx + (EXIT_COL + 1) * CELL + 14;
-    const y = this.by - WALL - 26 + Math.round(Math.sin(this.time * 0.9) * 1);
+    const y = this.by - WALL - 26 + Math.round(Math.sin(this.time * 0.6) * 1);
     g.ellipse(x + 52, y + 13, 50, 9, "0", 0.2);
     g.sprite("hb_ship", x, y);
     // Its pennant streams out with the wind.
@@ -633,7 +633,7 @@ export class HarborScene implements Scene {
     // The way out: chevrons in the mouth, gently pulsing upward.
     const mx = bx + EXIT_COL * CELL + CELL / 2;
     for (let k = 0; k < 3; k++) {
-      const yy = by - 4 - k * 6 - Math.floor((this.time * 6) % 6);
+      const yy = by - 4 - k * 6 - Math.floor((this.time * 3) % 6);
       if (yy < this.seaTop + 2) continue;
       g.rect(mx - 3, yy, 2, 1, "4");
       g.rect(mx + 1, yy, 2, 1, "4");
@@ -653,12 +653,12 @@ export class HarborScene implements Scene {
     for (const [r, c, look] of v.charter.rocks) {
       const x = bx + c * CELL;
       const y = by + r * CELL;
-      const lap = Math.sin(this.time * 2 + r + c * 2) > 0 ? 1 : 0;
+      const lap = Math.sin(this.time * 1.2 + r + c * 2) > 0 ? 1 : 0;
       g.ellipse(x + 13, y + 15, 12 + lap, 9 + lap, "4", 0.5);
       g.ellipse(x + 14, y + 16, 10, 7, "0", 0.25);
       const name = ROCK_SPRITES[look] ?? ROCK_SPRITES[0];
       if (name === "hb_buoy") {
-        const bob = Math.round(Math.sin(this.time * 1.7 + c) * 0.6);
+        const bob = Math.round(Math.sin(this.time * 1 + c) * 0.6);
         g.sprite(name, x + 4, y + 4 + bob);
       } else {
         g.sprite(name, x + 2, y + 2);
@@ -688,7 +688,7 @@ export class HarborScene implements Scene {
     }
     let at = this.boatXY(b, q);
     // A gentle bob on the swell, each boat in its own time.
-    const bob = Math.sin(this.time * 1.3 + (this.phases[i] ?? 0)) > 0.6 ? 1 : 0;
+    const bob = Math.sin(this.time * 0.8 + (this.phases[i] ?? 0)) > 0.7 ? 1 : 0;
     const nudge = this.nudges.get(i);
     const shift = nudge !== undefined ? Math.round(Math.sin(nudge * 30) * 2 * (1 - nudge / 0.4)) : 0;
     at = b.v ? { x: at.x, y: at.y + shift } : { x: at.x + shift, y: at.y };
@@ -711,7 +711,7 @@ export class HarborScene implements Scene {
     g.sprite(name, at.x + so, at.y + so, { variant: "shadow", alpha: 0.24 * (alpha ?? 1) });
     // Foam where the hull meets the water.
     if (!old || i !== 0) {
-      const glint = Math.floor(this.time * 3 + (this.phases[i] ?? 0) * 2) % 4;
+      const glint = Math.floor(this.time * 1.5 + (this.phases[i] ?? 0) * 2) % 4;
       if (b.v) g.rect(at.x + 3 + glint * 4, at.y + h, 3, 1, "4");
       else g.rect(at.x + w, at.y + 3 + glint * 4, 1, 3, "4");
     }
@@ -748,7 +748,7 @@ export class HarborScene implements Scene {
     const w = b.v ? BOAT_W : len;
     const h = b.v ? len : BOAT_W;
     // A dashed outline where the boat should go.
-    const on = (k: number) => Math.floor(k / 2 + this.time * 6) % 2 === 0;
+    const on = (k: number) => Math.floor(k / 2 + this.time * 3) % 2 === 0;
     for (let k = 0; k < w; k++) {
       if (on(k)) g.pixel(target.x + k, target.y, "6");
       if (on(k + 1)) g.pixel(target.x + k, target.y + h - 1, "6");
@@ -760,7 +760,7 @@ export class HarborScene implements Scene {
     // An arrow on the boat pointing the way.
     const at = this.boatXY(b, this.shown[i] ?? from);
     const dir = Math.sign(to - from);
-    const bob = Math.round(Math.sin(this.time * 6) * 1.5) * dir;
+    const bob = Math.round(Math.sin(this.time * 3)) * dir;
     const cx = at.x + w / 2;
     const cy = at.y + h / 2;
     this.drawArrow(g, b.v ? cx : cx + bob, b.v ? cy + bob : cy, b.v ? (dir < 0 ? "up" : "down") : dir < 0 ? "left" : "right");
@@ -794,7 +794,7 @@ export class HarborScene implements Scene {
     g.rectA(bx - 1, by, 2, BOARD, "0", 0.3);
     g.rectA(bx - 1, by, BOARD + 2, 2, "0", 0.3);
     // Pier-head lights: red to port, green to starboard, softly glowing.
-    const pulse = Math.sin(this.time * 2.2) > -0.3;
+    const pulse = Math.sin(this.time * 1.3) > -0.3;
     for (const [x, c, glow] of [[mouthL - 5, "i", "k"], [mouthR + 1, "o", "p"]] as const) {
       const y = top - 5;
       if (pulse) g.ellipse(x + 2, y + 2, 5, 4, glow, 0.25);
@@ -942,7 +942,7 @@ export class HarborScene implements Scene {
     if (thanks) {
       g.text(`${c.skipper}:`, x + 8, y + 7, "n");
       g.text(p?.best ? "FINEST SEAMANSHIP!" : "FAIR WINDS, THANK YOU!", x + 8, y + 16, "n");
-      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 8)), { center: true });
+      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     // The skipper's request on the left, the payment on the right.
