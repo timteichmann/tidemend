@@ -4,6 +4,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
+import { pwa } from "./tools/pwa.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -27,6 +28,7 @@ function buildInfo(): string {
 export default defineConfig({
   // Relative base so the build works under any GitHub Pages sub-path.
   base: "./",
+  plugins: [pwa()],
   define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_BUILD__: JSON.stringify(buildInfo()) },
   test: {
     // Never fail on slow code: CI machines vary. Speed budgets only warn (src/slow.ts).

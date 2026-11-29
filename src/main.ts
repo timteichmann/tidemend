@@ -75,3 +75,8 @@ async function boot(): Promise<void> {
 }
 
 void boot();
+
+// Offline cache and "install app" support; the worker is only in the build (tools/pwa.ts).
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => void navigator.serviceWorker.register("./sw.js").catch(() => {}));
+}
