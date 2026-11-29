@@ -11,6 +11,7 @@ import { Gfx } from "./engine/gfx";
 import { attachInput } from "./engine/input";
 import { FrameRecorder } from "./engine/recorder";
 import { SceneManager } from "./engine/scene";
+import { keepScreenOn } from "./engine/wakelock";
 import { Toasts } from "./engine/ui";
 import { TownScene } from "./town/scene";
 import { getTrade } from "./trades/registry";
@@ -31,6 +32,7 @@ async function boot(): Promise<void> {
 
   attachInput(display, game.menu);
   audio.attach();
+  keepScreenOn();
   // Save right away when the tab is hidden or closed (mobile browsers may kill it).
   const flush = () => void saves.flush();
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());
