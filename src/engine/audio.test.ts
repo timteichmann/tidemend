@@ -6,7 +6,7 @@
  * zero, stopping before starting), so mistakes show up without a browser.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AudioEngine, type SfxName } from "./audio";
+import { AudioEngine, makeNoise, type SfxName } from "./audio";
 import { THEMES } from "./composer";
 
 const finite = (v: number, what: string) => {
@@ -132,5 +132,14 @@ describe("audio engine", () => {
     const n = nodes;
     a.sfx("win");
     expect(nodes).toBe(n);
+  });
+
+  it("loops noise seamlessly: the wrap is no bigger a step than any inside the buffer", () => {
+    for (let k = 0; k < 10; k++) {
+      const d = makeNoise(new FakeContext() as unknown as BaseAudioContext, 1, true).getChannelData(0);
+      let maxStep = 0;
+      for (let i = 1; i < d.length; i++) maxStep = Math.max(maxStep, Math.abs(d[i]! - d[i - 1]!));
+      expect(Math.abs(d[0]! - d[d.length - 1]!)).toBeLessThanOrEqual(maxStep);
+    }
   });
 });

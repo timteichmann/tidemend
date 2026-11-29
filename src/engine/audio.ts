@@ -569,23 +569,31 @@ function playVoice(ctx: AudioContext, voice: Voice, t: number, freq: number, dur
 
 // --------------------------------------------------------------- noise buffers
 
-function makeNoise(ctx: AudioContext, seconds: number, brown: boolean): AudioBuffer {
+/**
+ * A seamless noise loop. The noise runs on past the loop length and the
+ * extra tail is crossfaded into the start, so the last sample flows into
+ * the first one exactly as neighbouring samples do (a jump there clicks,
+ * which matters most for smooth, slow brown noise).
+ */
+export function makeNoise(ctx: BaseAudioContext, seconds: number, brown: boolean): AudioBuffer {
   const len = Math.floor(ctx.sampleRate * seconds);
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const d = buf.getChannelData(0);
+  const fade = Math.floor(ctx.sampleRate * 0.05);
+  const raw = new Float32Array(len + fade);
   let last = 0;
-  for (let i = 0; i < len; i++) {
+  for (let i = 0; i < raw.length; i++) {
     const w = Math.random() * 2 - 1;
     if (brown) {
       last = (last + 0.02 * w) / 1.02;
-      d[i] = last * 3.5;
-    } else d[i] = w * 0.5;
+      raw[i] = last * 3.5;
+    } else raw[i] = w * 0.5;
   }
-  // Crossfade the ends so the loop point doesn't click.
-  const fade = Math.floor(ctx.sampleRate * 0.05);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  d.set(raw.subarray(0, len));
+  // Equal-power: the two halves are unrelated noise, so this keeps the loudness even.
   for (let i = 0; i < fade; i++) {
-    const k = i / fade;
-    d[len - fade + i] = d[len - fade + i]! * (1 - k) + d[i]! * k;
+    const k = (i / fade) * (Math.PI / 2);
+    d[i] = raw[i]! * Math.sin(k) + raw[len + i]! * Math.cos(k);
   }
   return buf;
 }
