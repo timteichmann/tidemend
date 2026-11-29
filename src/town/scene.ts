@@ -33,6 +33,9 @@ type Modal =
   | { kind: "letter" }
   | { kind: "finished"; f: Finished };
 
+/** The buildings back to front, by the row their walls stand on. */
+const BY_DEPTH = [...PLACEMENTS].sort((a, b) => a.y + a.art.h - (b.y + b.art.h));
+
 const INTRO =
   "Welcome to " + TOWN_NAME + "! Our old trades have gone quiet, but the cove still has a kind heart. " +
   "Start at the Workshop: fill the neighbours' requests, then spend what you earn to mend the town, one building at a time. " +
@@ -369,10 +372,12 @@ export class TownScene implements Scene {
       this.scenery.drawBack(g, stage);
       this.worksLayer.draw(g, `${f.key}:${w.done}`, (lg) => this.works.paintStatic(lg, f, w));
       this.works.drawBack(g, f, this.time, w, cargoReady(w, today()));
-      this.drawBuildings(g);
+      const front = this.drawBuildings(g);
       this.scenery.drawFront(g, (id) => this.isRestored(id));
       this.works.drawFront(g, f, this.time, w);
-      this.critters.draw(g);
+      // Critters in front of every building; the rest went in between them.
+      this.critters.drawRows(g, front, Infinity);
+      this.critters.fx.draw(g);
     });
     this.scenery.drawVignette(g);
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
@@ -396,7 +401,12 @@ export class TownScene implements Scene {
     }
   }
 
-  private drawBuildings(g: Gfx): void {
+  /**
+   * Draws the buildings back to front, each critter standing behind one drawn
+   * just before it, so a hare hopping past a house goes behind it. Returns the
+   * row from which on critters stand in front of them all.
+   */
+  private drawBuildings(g: Gfx): number {
     this.drawBoard(g);
     // Shadows first, so none falls across a neighbour's wall.
     for (const p of PLACEMENTS) {
@@ -410,8 +420,12 @@ export class TownScene implements Scene {
       g.sprite(`${name}_shadow`, p.x, y, { alpha: 0.3 });
       g.rectA(p.x + 1, y + p.art.h, p.art.w - 1, 1, "0", 0.2);
     }
-    for (const p of PLACEMENTS) {
+    let row = -Infinity;
+    for (const p of BY_DEPTH) {
       const y = this.f.y(p.y);
+      const base = y + p.art.h;
+      this.critters.drawRows(g, row, base);
+      row = Math.max(row, base);
       const restored = this.isRestored(p.id);
       g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y);
       const b = getBuilding(p.id);
@@ -431,6 +445,7 @@ export class TownScene implements Scene {
         g.sprite(getTrade(b.unlocksTrade)!.icon, bx, y - 8 + bob, { center: true, scale: 1 });
       }
     }
+    return row;
   }
 
   private drawHeader(g: Gfx): void {

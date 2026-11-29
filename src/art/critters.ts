@@ -385,8 +385,16 @@ export class Critters {
   }
 
   draw(g: Gfx): void {
-    for (const c of this.list) this.drawOne(g, c);
+    this.drawRows(g, -Infinity, Infinity);
     this.fx.draw(g);
+  }
+
+  /**
+   * Only the critters standing on rows `from` <= y < `to` (no particles), so a
+   * scene can tuck them in between the things nearer and further away.
+   */
+  drawRows(g: Gfx, from: number, to: number): void {
+    for (const c of this.list) if (c.y >= from && c.y < to) this.drawOne(g, c);
   }
 
   private drawOne(g: Gfx, c: Critter): void {
