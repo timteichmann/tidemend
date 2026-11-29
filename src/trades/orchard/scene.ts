@@ -27,7 +27,7 @@ import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
 import { ButtonGroup } from "../../engine/ui";
 import {
-  BASKET_SLOTS, COLS, KIND_DEFS, ROWS, adjacent, findMove, newOrchard, parseOrchard, spriteFor, trySwap, xy,
+  BASKET_SLOTS, COLS, KIND_DEFS, ROWS, adjacent, findMove, fixed, newOrchard, parseOrchard, spriteFor, trySwap, xy,
   type Basket, type Kind, type MoveResult, type OrchardState, type Step, type Tile,
 } from "./logic";
 import "./sprites";
@@ -40,6 +40,8 @@ const SWIPE = 6;
 const HINT_AFTER = 6;
 const SWAP_TIME = 0.16;
 const TOP_RESOURCES: ResourceId[] = ["fruit", "herbs"];
+const BRAMBLE_FX: PaletteKey[] = ["k", "j", "o", "p"];
+const STONE_FX: PaletteKey[] = ["7", "8", "9"];
 
 /** Juice colours per kind: highlight, base, shadow. */
 const KIND_FX: Record<Kind, PaletteKey[]> = {
@@ -364,9 +366,12 @@ export class OrchardScene implements Scene {
     const pa = this.cellPos(a);
     const pb = this.cellPos(b);
     if (!res) {
-      // Not a match: slide halfway over and back with a little shrug.
-      this.nudges.set(a, { dx: pb.x - pa.x, dy: pb.y - pa.y, t: 0, dur: 0.32 });
-      this.nudges.set(b, { dx: pa.x - pb.x, dy: pa.y - pb.y, t: 0, dur: 0.32 });
+      // Not a match: slide halfway over and back with a little shrug (brambles and stones only shiver).
+      const stuck = fixed(va.tile) || fixed(vb.tile);
+      const k = stuck ? 0.25 : 1;
+      if (!fixed(va.tile)) this.nudges.set(a, { dx: (pb.x - pa.x) * k, dy: (pb.y - pa.y) * k, t: 0, dur: 0.32 });
+      if (!fixed(vb.tile)) this.nudges.set(b, { dx: (pa.x - pb.x) * k, dy: (pa.y - pb.y) * k, t: 0, dur: 0.32 });
+      for (const i of [a, b]) if (fixed(this.view[i]!.tile)) this.squash(i, 0.25, 0.06);
       audio.sfx("invalid");
       return;
     }
@@ -405,8 +410,11 @@ export class OrchardScene implements Scene {
     });
     this.at(t, () => {
       for (const c of this.cards.values()) c.armed = true;
-      if (res.shuffle) this.shuffle(res.shuffle);
-      else this.sync();
+      // Sprouting cells keep their old produce until their turn comes.
+      const later = new Set(res.sprouted);
+      if (res.shuffle) this.shuffle(res.shuffle, later);
+      else this.sync(later);
+      this.sproutIn(res.sprouted);
     });
   }
 
@@ -478,6 +486,33 @@ export class OrchardScene implements Scene {
         }
       }
     }
+    for (const c of step.cut) {
+      // Snip: the bramble falls away in bits and the produce underneath wakes up.
+      this.at(this.popDelay(step, c.i), () => {
+        this.place(c.i, c.tile);
+        this.squash(c.i, 0.35, 0.14, 0.06);
+        audio.sfx("pick");
+        const { x, y } = this.cellCenter(c.i);
+        this.fx.burst(x, y, 9, 45, { g: 120, drag: 0.08, life: 0.5 }, BRAMBLE_FX);
+      });
+    }
+    for (const c of step.chipped) {
+      this.at(this.popDelay(step, c.i), () => {
+        const { x, y } = this.cellCenter(c.i);
+        audio.sfx("drop");
+        this.fx.burst(x, y + 2, c.tile ? 5 : 12, c.tile ? 35 : 55, { g: 140, drag: 0.08, size: 2, life: 0.45 }, STONE_FX);
+        if (c.tile) {
+          this.place(c.i, c.tile);
+          this.squash(c.i, 0.25, 0.1, 0.05);
+        } else {
+          // Broken: the stone crumbles away and the gap is filled by the fall.
+          const v = this.view[c.i];
+          this.view[c.i] = null;
+          if (v) this.pops.push({ tile: v.tile, x, y, t: 0, delay: 0, fired: true, fire: () => {} });
+          this.shake = Math.max(this.shake, 0.04);
+        }
+      });
+    }
     for (const c of step.created) {
       // The new special appears where the line was made, with a sparkle.
       this.at(0.14, () => {
@@ -525,16 +560,48 @@ export class OrchardScene implements Scene {
   }
 
   /** Make the view match the rules exactly (after a move or a shuffle). */
-  private sync(): void {
+  private sync(skip: ReadonlySet<number> = new Set()): void {
     this.os.tiles.forEach((tile, i) => {
-      if (this.view[i]?.tile !== tile) this.place(i, tile);
+      if (this.view[i]?.tile !== tile && !skip.has(i)) this.place(i, tile);
     });
   }
 
-  private shuffle(perm: number[]): void {
+  /** Brambles creep over produce and stones thump down, after a delivery. */
+  private sproutIn(cells: number[]): void {
+    cells.forEach((i, k) => {
+      const tile = this.os.tiles[i]!;
+      if (tile.stone) {
+        this.at(0.25 + k * 0.12, () => {
+          // The stone drops onto the produce, which pops away as it lands.
+          const old = this.view[i];
+          const fall = 0.28;
+          this.place(i, tile, { oy: -CELL * 2, dur: fall, ease: "fall", land: true });
+          const { x, y } = this.cellCenter(i);
+          const thud = () => {
+            audio.sfx("drop");
+            this.fx.burst(x, y + 6, 8, 35, { g: 80, drag: 0.1, life: 0.4 }, ["e", "d", ...STONE_FX]);
+            this.shake = Math.max(this.shake, 0.04);
+          };
+          if (old && !fixed(old.tile)) this.pops.push({ tile: old.tile, x, y, t: 0, delay: fall, fired: false, fire: thud });
+          else this.at(fall, thud);
+        });
+      } else {
+        this.at(0.25 + k * 0.12, () => {
+          this.place(i, tile);
+          this.squash(i, 0.4, 0.16, 0.08);
+          audio.sfx("pick");
+          const { x, y } = this.cellCenter(i);
+          this.fx.burst(x, y, 6, 25, { g: 40, drag: 0.08, life: 0.5 }, BRAMBLE_FX);
+        });
+      }
+    });
+  }
+
+  private shuffle(perm: number[], skip: ReadonlySet<number>): void {
     this.game.toasts.show("NO MOVES LEFT - SHUFFLING");
     audio.sfx("slide");
     perm.forEach((from, to) => {
+      if (skip.has(to)) return;
       const a = this.cellPos(from);
       const b = this.cellPos(to);
       this.place(to, this.os.tiles[to]!, { ox: a.x - b.x, oy: a.y - b.y, dur: 0.55, delay: rand(0, 0.12), arc: 10, land: true });
@@ -813,7 +880,7 @@ export class OrchardScene implements Scene {
     const bump = this.cardBump.has(slot) ? -1 : 0;
     const y = r.y + dy + bump;
     if (dy === 0) g.rectA(r.x + 2, r.y + r.h + 1, r.w - 4, 2, "0", 0.35);
-    if (slot === this.os.focus && !thanks) this.drawSelection(g, r.x - 2, y - 1, r.w + 4, r.h + 3);
+    if (slot === this.os.focus && !thanks) this.drawSelection(g, r.x - 2, y - 1, r.w + 4, r.h + 3, "g");
     const total = basket.wants.reduce((a, w) => a + w.n, 0);
     const have = basket.wants.reduce((a, w) => a + Math.max(0, this.shownHave(slot, w.kind, w.have)), 0);
     const full = have >= total;
@@ -884,9 +951,10 @@ export class OrchardScene implements Scene {
 
     const hint = this.idle > HINT_AFTER && !this.busy ? findMove(this.os.tiles) : null;
     const hintPhase = (this.idle - HINT_AFTER) % 3;
-    for (let i = 0; i < COLS * ROWS; i++) {
+    // Movable tiles first: falling produce slips behind brambles and stones.
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < COLS * ROWS; i++) {
       const v = this.view[i];
-      if (!v) continue;
+      if (!v || fixed(v.tile) !== (pass === 1)) continue;
       const p = this.cellPos(i);
       let x = p.x;
       let y = p.y;
@@ -933,12 +1001,13 @@ export class OrchardScene implements Scene {
     const a = i >= 0 ? this.anims.get(i) : undefined;
     let [sx, sy] = a ? wobble(a.t / a.dur, a.amount) : [1, 1];
     // Idle life: now and then a tile rises a pixel, each on its own beat.
-    if (!a && !moving && i >= 0 && Math.sin(this.time * 0.8 + this.phases[i]!) > 0.96) sy = 1.06;
+    if (!a && !moving && i >= 0 && !fixed(t) && Math.sin(this.time * 0.8 + this.phases[i]!) > 0.96) sy = 1.06;
     const name = this.tileSprite(t);
     const top = y + 2;
     if (top < this.by - 1) {
       // Still dropping in above the board: draw only the part below the top edge.
       this.drawClipped(g, name, cx - 8, top);
+      if (t.bramble) this.drawClipped(g, "or_bramble", cx - 8, top);
       return;
     }
     if (t.special) {
@@ -948,6 +1017,7 @@ export class OrchardScene implements Scene {
     if (!moving) g.ellipse(cx, y + CELL - 4, 6 * sx, 2, "0", 0.18);
     const flash = a?.flash !== undefined && a.t < a.flash;
     g.sprite(name, cx, y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+    if (t.bramble) g.sprite("or_bramble", cx, y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
     if (t.special === "row" || t.special === "col") {
       // The bee buzzes along the line it will clear.
       const w = Math.sin(this.time * 1.4 + i);
@@ -966,9 +1036,8 @@ export class OrchardScene implements Scene {
   }
 
   /** Corner brackets that breathe in and out (selected tile, focused basket). */
-  private drawSelection(g: Gfx, x: number, y: number, w: number, h: number): void {
+  private drawSelection(g: Gfx, x: number, y: number, w: number, h: number, k: PaletteKey = "3"): void {
     const o = Math.sin(this.time * 3.5) > 0 ? 0 : 1;
-    const k: PaletteKey = "3";
     for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w - 1, y, -1, 1], [x, y + h - 1, 1, -1], [x + w - 1, y + h - 1, -1, -1]] as const) {
       const px = cx + dx * o;
       const py = cy + dy * o;
@@ -995,7 +1064,11 @@ export class OrchardScene implements Scene {
     const tw = this.bx + COLS * CELL - tx;
     const sel = this.selected !== null ? this.os.tiles[this.selected] : null;
     let lines: string[];
-    if (sel) {
+    if (sel?.stone) {
+      lines = ["STONE", ...wrapText(`MATCH NEXT TO IT OR SEND A BEE OVER. ${sel.stone > 1 ? "TWO HITS" : "ONE MORE HIT"} TO BREAK.`, tw)];
+    } else if (sel?.bramble) {
+      lines = ["BRAMBLE", ...wrapText("STUCK FAST. LINE IT UP OR SEND A BEE TO CUT IT FREE.", tw)];
+    } else if (sel) {
       const what = sel.special === "sun" ? ["SUNBEAM", ...wrapText("SWAP WITH ANY NEIGHBOUR TO CLEAR ALL OF ITS KIND", tw)]
         : [KIND_DEFS[sel.kind].name, KIND_DEFS[sel.kind].resource === "fruit" ? "FRUIT" : "HERB",
           ...(sel.special ? wrapText(`BEE: CLEARS ITS ${sel.special === "row" ? "ROW" : "COLUMN"}`, tw) : [])];

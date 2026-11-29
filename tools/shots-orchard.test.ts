@@ -26,7 +26,7 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
     const { SceneManager } = await import("../src/engine/scene");
     const { Toasts } = await import("../src/engine/ui");
     const { TownScene } = await import("../src/town/scene");
-    const { KINDS, COLS, idx, newOrchard, findMove } = await import("../src/trades/orchard/logic");
+    const { KINDS, COLS, idx, newOrchard, newBoard, findMove, sprout } = await import("../src/trades/orchard/logic");
     const { OrchardScene } = await import("../src/trades/orchard/scene");
 
     const H = Number(process.env.SHOT_H ?? 380);
@@ -86,11 +86,11 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
     // Tile sheet: every kind and special on board tiles, zoomed.
     {
       const c = new FakeCanvas();
-      c.width = 8 * 24 + 2;
+      c.width = 11 * 24 + 2;
       c.height = 2 * 24 + 2;
       const g = new Gfx(c.getContext() as never, c.width, c.height);
       g.clear("b");
-      const tiles = [...KINDS.map((k) => `or_${k}`), "or_sun", "or_sun_2"];
+      const tiles = [...KINDS.map((k) => `or_${k}`), "or_sun", "or_sun_2", "or_stone", "or_stone_cracked", "or_mint"];
       tiles.forEach((name, k) => {
         for (let r = 0; r < 2; r++) {
           const x = 1 + k * 24, y = 1 + r * 24;
@@ -98,6 +98,7 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
           g.ellipse(x + 11, y + 18, 6, 2, "0", 0.18);
           g.sprite(name, x + 11, y + 10, { center: true });
           if (r === 1 && k < KINDS.length) g.sprite("or_bee", x + 13, y + 2);
+          if (r === 1 && k === tiles.length - 1) g.sprite("or_bramble", x + 11, y + 10, { center: true });
         }
       });
       save("orchard_tiles", c, 6);
@@ -145,6 +146,41 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       // An invalid swap slides back.
       s.render();
       save("orchard_after", s.canvas);
+    }
+
+    // Late game: brambles and stones on the board, then a move.
+    {
+      const s = setup();
+      const st = newOrchard(13);
+      st.delivered = 14;
+      st.tiles = newBoard(st);
+      sprout(st);
+      s.game.state.trades.orchard = st;
+      s.open();
+      s.step(1.2);
+      s.render();
+      save("orchard_obstacles", s.canvas);
+      const mv = findMove(st.tiles)!;
+      swipe(s, mv[0], mv[1]);
+      strip("orchard_obstacles_move", s, 6, 0.1, { y: 60, h: 220 });
+    }
+
+    // A delivery that brings in the first brambles.
+    {
+      const s = setup();
+      const st = newOrchard(5);
+      st.delivered = 3;
+      s.game.state.trades.orchard = st;
+      const mv = findMove(st.tiles)!;
+      const kind = st.tiles[mv[0]]!.kind;
+      st.baskets[0] = { id: 50, patron: "Hazel", wants: [{ kind, n: 3, have: 0 }], reward: { fruit: 4 } };
+      st.baskets[1]!.wants.forEach((w) => { if (w.kind === kind) w.kind = KINDS[(KINDS.indexOf(kind) + 1) % 4]!; });
+      st.baskets[2]!.wants.forEach((w) => { if (w.kind === kind) w.kind = KINDS[(KINDS.indexOf(kind) + 1) % 4]!; });
+      s.open();
+      s.step(1.2);
+      swipe(s, mv[0], mv[1]);
+      s.step(0.8);
+      strip("orchard_sprout", s, 6, 0.12, { y: 60, h: 220 });
     }
 
     // Basket delivery: a nearly full basket gets its last tiles.

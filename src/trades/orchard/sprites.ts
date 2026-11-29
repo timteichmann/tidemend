@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Orchard produce and special-tile sprites. Space or "." = transparent; keys
+ * Orchard produce, special-tile and obstacle sprites. Space or "." = transparent; keys
  * from engine/palette.ts. Style (see docs/art-style.md): 16x16 tiles, ink
  * ("0") outline, light from the top left, three tones per material, resting
  * on the bottom rows so a ground shadow fits underneath.
@@ -169,4 +169,60 @@ defineSprite("or_bee", [
   "0aagaghahh0",
   ".0hhahhah0.",
   "..0000000..",
+]);
+
+// ---- Obstacles: a bramble drawn over the produce it wraps, and a stone (whole and cracked) ----
+defineSprite("or_bramble", [
+  ".....000......00",
+  "0...0ppp00..00pp",
+  "p000pooopp00ppoo",
+  "opppo000ooppoo00",
+  "0ooo0..i00oo00..",
+  ".000......00i...",
+  "..i.............",
+  "................",
+  "................",
+  "....i...........",
+  "..000....i.000i.",
+  ".0ppp00..00ppp0.",
+  "0pooopp00ppooop0",
+  "po000ooppoo000op",
+  "o0...00oo00...0o",
+  "0......00......0",
+]);
+defineSprite("or_stone", [
+  "................",
+  "................",
+  "................",
+  "......00000.....",
+  "....007777800...",
+  "...07777788880..",
+  "..0777778888880.",
+  "..0777888888890.",
+  ".07788888888890.",
+  ".07888788888990.",
+  ".08888888899990.",
+  ".08888888999990.",
+  "..0888899999990.",
+  "..0999999999990.",
+  "...00999999900..",
+  ".....0000000....",
+]);
+defineSprite("or_stone_cracked", [
+  "................",
+  "................",
+  "................",
+  "......00000.....",
+  "....0077090.....",
+  "...0777709890...",
+  "..0777709888880.",
+  "..0777809888890.",
+  ".07788090988890.",
+  ".07880988098990.",
+  ".08888888099990.",
+  ".08888888909990.",
+  "..0888899999990.",
+  "..0999999999990.",
+  "...00999999900..",
+  ".....0000000....",
 ]);

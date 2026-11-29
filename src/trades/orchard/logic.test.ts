@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, fillOrder, findGroups, findMove, findRuns, idx, kindsInPlay, makeBasket, newBoard,
-  newOrchard, parseOrchard, reshuffle, specialFor, spriteFor, trySwap, type Kind, type OrchardState, type Tile,
+  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, fillOrder, findGroups, findMove, findRuns, fixed, idx, kindsInPlay, makeBasket, newBoard,
+  newOrchard, obstaclesFor, parseOrchard, reshuffle, specialFor, spriteFor, sprout, trySwap, type Kind, type OrchardState, type Tile,
 } from "./logic";
 import "./sprites";
 
@@ -25,8 +25,11 @@ function setup(over: Record<string, string> = {}): OrchardState {
   s.tiles = base();
   for (const [at, v] of Object.entries(over)) {
     const [x, y] = at.split(",").map(Number) as [number, number];
+    // "a:row" is a special, "a:bramble" a brambled apple, "x" a stone and "x:1" a cracked one.
     const [letter, special] = v.split(":");
-    s.tiles[idx(x, y)] = { kind: LETTER[letter!]!, ...(special ? { special: special as Tile["special"] } : {}) };
+    if (letter === "x") s.tiles[idx(x, y)] = { kind: "apple", stone: special ? Number(special) : 2 };
+    else if (special === "bramble") s.tiles[idx(x, y)] = { kind: LETTER[letter!]!, bramble: true };
+    else s.tiles[idx(x, y)] = { kind: LETTER[letter!]!, ...(special ? { special: special as Tile["special"] } : {}) };
   }
   expect(findRuns(s.tiles)).toEqual([]);
   return s;
@@ -200,6 +203,106 @@ describe("orchard specials", () => {
   });
 });
 
+describe("orchard obstacles", () => {
+  it("brambled tiles and stones can't be swapped", () => {
+    const s = setup({ "1,6": "a:bramble", "2,7": "a", "3,3": "x" });
+    expect(trySwap(s, idx(1, 6), idx(1, 7))).toBeNull();
+    expect(trySwap(s, idx(3, 3), idx(4, 3))).toBeNull();
+    expect(trySwap(s, idx(3, 3), idx(3, 4))).toBeNull();
+    // (2,7) is plain, so moving it up into the row still works.
+    expect(findMove(s.tiles)).not.toBeNull();
+  });
+
+  it("a line through a bramble cuts it free; the tile stays and isn't collected", () => {
+    const s = setup({ "0,6": "a:bramble", "1,6": "a", "2,7": "a" });
+    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "apple", n: 10, have: 0 }], reward: { fruit: 4 } };
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    const first = r.steps[0]!;
+    expect(first.cleared.map((c) => c.i).sort((a, b) => a - b)).toEqual([idx(1, 6), idx(2, 6)]);
+    expect(first.cut).toEqual([{ i: idx(0, 6), tile: { kind: "apple" } }]);
+    expect(s.baskets[0]!.wants[0]!.have).toBe(2);
+    // It stays put while its neighbours fall.
+    expect(first.falls.some((f) => f.i === idx(0, 6) || f.from === 6 && f.i % COLS === 0)).toBe(false);
+  });
+
+  it("no special lands on a brambled tile", () => {
+    // Row 6: a a u a with the first apple brambled; swapping an apple in at (2,6) makes four.
+    const s = setup({ "0,6": "a:bramble", "1,6": "a", "3,6": "a", "2,7": "a" });
+    const r = trySwap(s, idx(2, 7), idx(2, 6))!;
+    expect(r.steps[0]!.created).toEqual([{ i: idx(2, 6), tile: { kind: "apple", special: "row" } }]);
+  });
+
+  it("matches beside a stone crack then break it, and produce falls past it", () => {
+    // Row 6: a a [a] after the swap; stone above (1,6).
+    const s = setup({ "1,6": "a", "2,7": "a", "1,5": "x" });
+    const above = s.tiles[idx(1, 4)]!;
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    const first = r.steps[0]!;
+    expect(first.chipped).toEqual([{ i: idx(1, 5), tile: { kind: "apple", stone: 1 } }]);
+    expect(s.tiles[idx(1, 5)]).toEqual({ kind: "apple", stone: 1 });
+    // The tile above the stone slipped past it into the gap below.
+    expect(first.falls).toContainEqual({ i: idx(1, 6), from: 4, tile: above });
+
+    const c = setup({ "1,6": "a", "2,7": "a", "1,5": "x:1" });
+    const rc = trySwap(c, idx(2, 6), idx(2, 7))!;
+    expect(rc.steps[0]!.chipped).toEqual([{ i: idx(1, 5), tile: null }]);
+    expect(c.tiles.some((t) => t.stone)).toBe(false);
+  });
+
+  it("a bee cuts brambles and chips stones on its line", () => {
+    const s = setup({ "0,6": "a:row", "1,6": "a", "2,7": "a", "4,6": "m:bramble", "5,6": "x" });
+    const r = trySwap(s, idx(2, 7), idx(2, 6))!;
+    const first = r.steps[0]!;
+    expect(first.cut.map((c) => c.i)).toEqual([idx(4, 6)]);
+    expect(first.chipped.map((c) => c.i)).toEqual([idx(5, 6)]);
+    expect(first.cleared.map((c) => c.i)).not.toContain(idx(4, 6));
+  });
+
+  it("grows obstacles with baskets delivered and tops them up on delivery", () => {
+    expect(obstaclesFor(0)).toEqual({ brambles: 0, stones: 0 });
+    expect(obstaclesFor(14).brambles).toBeGreaterThan(obstaclesFor(4).brambles);
+    for (let seed = 1; seed < 30; seed++) {
+      const s = newOrchard(seed);
+      expect(s.tiles.some(fixed)).toBe(false);
+      s.delivered = 14;
+      const cells = sprout(s);
+      const want = obstaclesFor(14);
+      expect(s.tiles.filter((t) => t.bramble)).toHaveLength(want.brambles);
+      expect(s.tiles.filter((t) => t.stone)).toHaveLength(want.stones);
+      expect(cells).toHaveLength(want.brambles + want.stones);
+      expect(findMove(s.tiles)).not.toBeNull();
+      expect(sprout(s)).toEqual([]);
+    }
+  });
+
+  it("keeps obstacles in place when reshuffling", () => {
+    const s = setup({ "0,0": "x", "3,4": "u:bramble" });
+    expect(findMove(s.tiles)).toBeNull();
+    const perm = reshuffle(s);
+    expect(perm[idx(0, 0)]).toBe(idx(0, 0));
+    expect(perm[idx(3, 4)]).toBe(idx(3, 4));
+    expect(s.tiles[idx(0, 0)]!.stone).toBe(2);
+    expect(s.tiles[idx(3, 4)]!.bramble).toBe(true);
+    expect(findMove(s.tiles)).not.toBeNull();
+  });
+
+  it("settles and never gets stuck over long play with obstacles", () => {
+    for (let seed = 1; seed < 12; seed++) {
+      const s = newOrchard(seed);
+      s.delivered = 14;
+      s.tiles = newBoard(s);
+      sprout(s);
+      for (let m = 0; m < 60; m++) {
+        const mv = findMove(s.tiles)!;
+        expect(trySwap(s, mv[0], mv[1])).not.toBeNull();
+        expect(findRuns(s.tiles)).toEqual([]);
+        expect(findMove(s.tiles)).not.toBeNull();
+        expect(s.tiles.every((t) => !!t && !(t.bramble && t.special))).toBe(true);
+      }
+    }
+  });
+});
+
 describe("orchard baskets", () => {
   it("cleared tiles fill baskets, and a full basket is delivered and replaced", () => {
     const s = setup({ "1,6": "a", "2,7": "a" });
@@ -300,8 +403,12 @@ describe("orchard saves", () => {
       { id: 3, patron: "Z", wants: [{ kind: "mint", n: 5, have: 50 }], reward: { fruit: 3, gold: 9 } }, "junk"];
     fix.delivered = -4;
     fix.focus = 7;
+    fix.tiles[1] = { kind: "pear", bramble: true };
+    fix.tiles[2] = { kind: "plum", stone: 1 };
+    fix.tiles[3] = { kind: "plum", stone: 9, bramble: "yes" };
     const p = parseOrchard(fix)!;
     expect(p.focus).toBe(0);
+    expect(p.tiles.slice(1, 4)).toEqual([{ kind: "pear", bramble: true }, { kind: "plum", stone: 1 }, { kind: "plum" }]);
     expect(p.tiles[0]).toEqual({ kind: "apple" });
     expect(p.baskets).toHaveLength(BASKET_SLOTS);
     expect(p.baskets.every((b) => b.wants.every((w) => w.have < w.n))).toBe(true);

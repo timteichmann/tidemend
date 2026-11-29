@@ -12,6 +12,11 @@
  * tiles fill them (the basket the player tapped first), and full baskets are
  * delivered for fruit and herbs. No moves limit, no timers: if no move is
  * left the board is reshuffled.
+ *
+ * As more baskets go out, obstacles grow in: a bramble wraps a tile so it
+ * can't be swapped or fall until a line through it (or a bee or sunbeam) cuts
+ * it free; a stone fills a cell, never matches, and cracks then breaks from
+ * matches next to it or a bee flying over. Falling produce slips past both.
  */
 import { addBundle } from "../../core/economy";
 import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
@@ -37,8 +42,13 @@ export const KIND_DEFS: Record<Kind, { name: string; resource: "fruit" | "herbs"
 export type Special = "row" | "col" | "sun";
 
 export interface Tile {
+  /** For a stone the kind means nothing (it never matches). */
   kind: Kind;
   special?: Special;
+  /** Wrapped in brambles: stays put until cut free. Only on plain produce. */
+  bramble?: true;
+  /** A stone instead of produce, with this many hits left (2 whole, 1 cracked). */
+  stone?: number;
 }
 
 export const PATRONS = ["Hazel", "Fern", "Basil", "Juniper", "Rowan", "Ivy", "Clem", "Otto", "Maple", "Sorrel"] as const;
@@ -80,6 +90,10 @@ export interface Step {
   effects: Effect[];
   /** Specials made by this round's matches. */
   created: { i: number; tile: Tile }[];
+  /** Brambles cut: the tile stays where it is, unwrapped. */
+  cut: { i: number; tile: Tile }[];
+  /** Stones hit: now cracked, or null once broken (then something falls in). */
+  chipped: { i: number; tile: Tile | null }[];
   /** Tiles that moved down or dropped in; `from` is the source row (negative = above the board). */
   falls: { i: number; from: number; tile: Tile }[];
 }
@@ -93,6 +107,8 @@ export interface Delivery {
 export interface MoveResult {
   steps: Step[];
   deliveries: Delivery[];
+  /** Cells where brambles grew or stones were set after a delivery. */
+  sprouted: number[];
   /** Set if the board had to be reshuffled: `shuffle[newIndex] = oldIndex`. */
   shuffle: number[] | null;
 }
@@ -101,8 +117,12 @@ export const idx = (x: number, y: number) => y * COLS + x;
 export const xy = (i: number) => ({ x: i % COLS, y: Math.floor(i / COLS) });
 
 export function spriteFor(t: Tile): string {
+  if (t.stone) return t.stone > 1 ? "or_stone" : "or_stone_cracked";
   return t.special === "sun" ? "or_sun" : `or_${t.kind}`;
 }
+
+/** Brambled tiles and stones stay put: they can't be swapped and don't fall. */
+export const fixed = (t: Tile | null | undefined): boolean => !!t && (!!t.bramble || !!t.stone);
 
 export function adjacent(a: number, b: number): boolean {
   const p = xy(a);
@@ -110,7 +130,7 @@ export function adjacent(a: number, b: number): boolean {
   return Math.abs(p.x - q.x) + Math.abs(p.y - q.y) === 1;
 }
 
-const matchable = (t: Tile | null | undefined): t is Tile => !!t && t.special !== "sun";
+const matchable = (t: Tile | null | undefined): t is Tile => !!t && t.special !== "sun" && !t.stone;
 
 // ---- Matching ----
 
@@ -162,8 +182,11 @@ export function findGroups(tiles: readonly (Tile | null)[]): Group[] {
   return groups;
 }
 
-/** The special a group leaves behind, if any, and where. `prefer` are the swapped cells. */
-export function specialFor(g: Group, prefer: readonly number[] = []): { i: number; special: Special } | null {
+/**
+ * The special a group leaves behind, if any, and where. `prefer` are the
+ * swapped cells; `avoid` rules out cells (brambled tiles stay, so no special fits there).
+ */
+export function specialFor(g: Group, prefer: readonly number[] = [], avoid: (i: number) => boolean = () => false): { i: number; special: Special } | null {
   const long = g.runs.find((r) => r.cells.length >= 5);
   const hasH = g.runs.some((r) => r.dir === "h");
   const hasV = g.runs.some((r) => r.dir === "v");
@@ -183,9 +206,10 @@ export function specialFor(g: Group, prefer: readonly number[] = []): { i: numbe
     special = four.dir === "h" ? "row" : "col";
     pool = four.cells;
   }
-  const preferred = prefer.find((c) => g.cells.includes(c));
-  const i = preferred ?? pool[Math.floor((pool.length - 1) / 2)] ?? g.cells[0]!;
-  return { i, special };
+  const preferred = prefer.find((c) => g.cells.includes(c) && !avoid(c));
+  const choices = pool.filter((c) => !avoid(c));
+  const i = preferred ?? choices[Math.floor((choices.length - 1) / 2)] ?? g.cells.find((c) => !avoid(c));
+  return i === undefined ? null : { i, special };
 }
 
 // ---- Board setup and moves ----
@@ -241,7 +265,7 @@ export function findMove(tiles: readonly Tile[]): [number, number] | null {
   for (let i = 0; i < t.length; i++) {
     const { x, y } = xy(i);
     for (const j of [x < COLS - 1 ? i + 1 : -1, y < ROWS - 1 ? i + COLS : -1]) {
-      if (j < 0) continue;
+      if (j < 0 || fixed(t[i]) || fixed(t[j])) continue;
       if (t[i]!.special === "sun" || t[j]!.special === "sun") return [i, j];
       if (t[i]!.kind === t[j]!.kind) continue;
       [t[i], t[j]] = [t[j]!, t[i]!];
@@ -256,6 +280,7 @@ export function findMove(tiles: readonly Tile[]): [number, number] | null {
 export function newOrchard(seed: number): OrchardState {
   const s: OrchardState = { tiles: [], baskets: [], nextBasketId: 1, delivered: 0, focus: 0, rngState: seed };
   s.tiles = newBoard(s);
+  sprout(s);
   while (s.baskets.length < BASKET_SLOTS) s.baskets.push(makeBasket(s));
   return s;
 }
@@ -279,15 +304,25 @@ function commonKind(tiles: readonly (Tile | null)[], skip: Set<number>): Kind {
 
 /**
  * Clears `seeds` and everything the specials among them set off. Specials in
- * `fired` have already gone off (a swapped sunbeam). Returns removed cells.
+ * `fired` have already gone off (a swapped sunbeam). Brambles hit are cut
+ * (into `cut`) and stones hit are chipped (into `chip`) instead of cleared.
+ * Returns removed cells.
  */
-function blast(tiles: (Tile | null)[], seeds: number[], fired: Set<number>, effects: Effect[]): Map<number, Tile> {
+function blast(tiles: (Tile | null)[], seeds: number[], fired: Set<number>, effects: Effect[], cut: Set<number>, chip: Set<number>): Map<number, Tile> {
   const cleared = new Map<number, Tile>();
   const queue = [...seeds];
   while (queue.length) {
     const i = queue.shift()!;
     const t = tiles[i];
     if (!t || cleared.has(i)) continue;
+    if (t.bramble) {
+      cut.add(i);
+      continue;
+    }
+    if (t.stone) {
+      chip.add(i);
+      continue;
+    }
     cleared.set(i, t);
     if (fired.has(i) || !t.special) continue;
     fired.add(i);
@@ -308,29 +343,39 @@ function blast(tiles: (Tile | null)[], seeds: number[], fired: Set<number>, effe
   return cleared;
 }
 
-/** Let tiles fall and fill the gaps from the top. */
+/** Let tiles fall and fill the gaps from the top. Falling tiles slip past brambled tiles and stones. */
 function gravity(s: OrchardState, tiles: (Tile | null)[]): Step["falls"] {
   const falls: Step["falls"] = [];
   for (let x = 0; x < COLS; x++) {
-    let write = ROWS - 1;
+    // Cells open to falling tiles, and the tiles that can move, both bottom first.
+    const slots: number[] = [];
+    const movers: { y: number; t: Tile }[] = [];
     for (let y = ROWS - 1; y >= 0; y--) {
       const t = tiles[idx(x, y)];
-      if (!t) continue;
-      if (write !== y) {
-        tiles[idx(x, write)] = t;
-        tiles[idx(x, y)] = null;
-        falls.push({ i: idx(x, write), from: y, tile: t });
+      if (fixed(t)) continue;
+      slots.push(y);
+      if (t) movers.push({ y, t });
+    }
+    slots.forEach((y, k) => {
+      const m = movers[k];
+      if (m) {
+        if (m.y === y) return;
+        tiles[idx(x, y)] = m.t;
+        falls.push({ i: idx(x, y), from: m.y, tile: m.t });
+      } else {
+        const t: Tile = { kind: randomKind(s) };
+        tiles[idx(x, y)] = t;
+        falls.push({ i: idx(x, y), from: -(k - movers.length + 1), tile: t });
       }
-      write--;
-    }
-    for (let y = write, n = 1; y >= 0; y--, n++) {
-      const t: Tile = { kind: randomKind(s) };
-      tiles[idx(x, y)] = t;
-      falls.push({ i: idx(x, y), from: -n, tile: t });
-    }
+    });
   }
   return falls;
 }
+
+const neighbours = (i: number): number[] => {
+  const { x, y } = xy(i);
+  return [x > 0 ? i - 1 : -1, x < COLS - 1 ? i + 1 : -1, y > 0 ? i - COLS : -1, y < ROWS - 1 ? i + COLS : -1].filter((j) => j >= 0);
+};
 
 /** Basket slots in the order they are filled: the focused one first, then left to right. */
 export function fillOrder(s: OrchardState): number[] {
@@ -365,17 +410,32 @@ function resolve(s: OrchardState, seeds: number[], fired: Set<number>, prefer: n
     if (!groups.length && !seeds.length) break;
     const created: Step["created"] = [];
     const all = [...seeds];
+    const cutSet = new Set<number>();
+    const chipSet = new Set<number>();
     for (const g of groups) {
       all.push(...g.cells);
-      const sp = specialFor(g, prefer);
+      const sp = specialFor(g, prefer, (c) => !!tiles[c]?.bramble);
       if (sp) created.push({ i: sp.i, tile: { kind: g.kind, special: sp.special } });
+      // A match knocks on the stones beside it.
+      for (const c of g.cells) for (const n of neighbours(c)) if (tiles[n]?.stone) chipSet.add(n);
     }
     const effects: Effect[] = round === 0 ? [...firstEffects] : [];
-    const removed = blast(tiles, all, fired, effects);
+    const removed = blast(tiles, all, fired, effects, cutSet, chipSet);
     for (const i of removed.keys()) tiles[i] = null;
+    const cut = [...cutSet].map((i) => {
+      const tile: Tile = { kind: tiles[i]!.kind };
+      tiles[i] = tile;
+      return { i, tile };
+    });
+    const chipped = [...chipSet].map((i) => {
+      const left = tiles[i]!.stone! - 1;
+      const tile: Tile | null = left > 0 ? { kind: tiles[i]!.kind, stone: left } : null;
+      tiles[i] = tile;
+      return { i, tile };
+    });
     for (const c of created) tiles[c.i] = c.tile;
     const cleared = [...removed].map(([i, tile]) => ({ i, tile, basket: tile.special === "sun" ? -1 : collect(s, tile.kind) }));
-    steps.push({ cleared, effects, created, falls: gravity(s, tiles) });
+    steps.push({ cleared, effects, created, cut, chipped, falls: gravity(s, tiles) });
     seeds = [];
     prefer = [];
     fired = new Set();
@@ -388,7 +448,8 @@ function resolve(s: OrchardState, seeds: number[], fired: Set<number>, prefer: n
     deliveries.push({ slot, basket: b, reward: b.reward });
     s.baskets[slot] = makeBasket(s);
   });
-  return { steps, deliveries, shuffle: findMove(s.tiles) ? null : reshuffle(s) };
+  const sprouted = deliveries.length ? sprout(s) : [];
+  return { steps, deliveries, sprouted, shuffle: findMove(s.tiles) ? null : reshuffle(s) };
 }
 
 /**
@@ -400,6 +461,7 @@ export function trySwap(s: OrchardState, a: number, b: number): MoveResult | nul
   const t = s.tiles;
   const ta = t[a]!;
   const tb = t[b]!;
+  if (fixed(ta) || fixed(tb)) return null;
   [t[a], t[b]] = [tb, ta];
   if (ta.special === "sun" || tb.special === "sun") {
     // Sunbeam: clears every tile of the other tile's kind (or everything, for two suns).
@@ -419,24 +481,71 @@ export function trySwap(s: OrchardState, a: number, b: number): MoveResult | nul
   return resolve(s, [], new Set(), [b, a]);
 }
 
-/** Shuffle until the board has no lines but a move. Returns `perm[newIndex] = oldIndex`. */
+/**
+ * Shuffle until the board has no lines but a move. Brambled tiles and stones
+ * stay where they are. Returns `perm[newIndex] = oldIndex`.
+ */
 export function reshuffle(s: OrchardState): number[] {
   const old = [...s.tiles];
+  const free = old.flatMap((t, i) => (fixed(t) ? [] : [i]));
   for (let attempt = 0; attempt < 200; attempt++) {
     const perm = old.map((_, i) => i);
-    for (let i = perm.length - 1; i > 0; i--) {
-      const j = randInt(s, 0, i);
-      [perm[i], perm[j]] = [perm[j]!, perm[i]!];
+    const mixed = [...free];
+    for (let k = mixed.length - 1; k > 0; k--) {
+      const j = randInt(s, 0, k);
+      [mixed[k], mixed[j]] = [mixed[j]!, mixed[k]!];
     }
+    free.forEach((i, k) => (perm[i] = mixed[k]!));
     const tiles = perm.map((p) => old[p]!);
     if (findRuns(tiles).length === 0 && findMove(tiles)) {
       s.tiles = tiles;
       return perm;
     }
   }
-  // Hopeless mix (very unlikely): start over with fresh produce.
-  s.tiles = newBoard(s);
+  // Hopeless mix (very unlikely): fresh produce around the same obstacles, or without them if even that is stuck.
+  const fresh = newBoard(s);
+  const kept = fresh.map((t, i) => (old[i]!.stone ? old[i]! : old[i]!.bramble ? { ...t, bramble: true as const } : t));
+  s.tiles = findMove(kept) ? kept : fresh;
   return old.map((_, i) => i);
+}
+
+// ---- Obstacles ----
+
+/** Brambles and stones the board keeps topped up to, by baskets delivered. */
+export function obstaclesFor(delivered: number): { brambles: number; stones: number } {
+  if (delivered < 4) return { brambles: 0, stones: 0 };
+  if (delivered < 5) return { brambles: 2, stones: 0 };
+  if (delivered < 7) return { brambles: 3, stones: 0 };
+  if (delivered < 10) return { brambles: 4, stones: 2 };
+  if (delivered < 14) return { brambles: 5, stones: 3 };
+  return { brambles: 6, stones: 4 };
+}
+
+/**
+ * Grow brambles over plain produce and set stones in place of it until the
+ * board has as many as `obstaclesFor` asks, never taking away the last move.
+ * Returns the cells that changed.
+ */
+export function sprout(s: OrchardState): number[] {
+  const want = obstaclesFor(s.delivered);
+  let brambles = want.brambles - s.tiles.filter((t) => t.bramble).length;
+  let stones = want.stones - s.tiles.filter((t) => t.stone).length;
+  const out: number[] = [];
+  for (let tries = 0; tries < 60 && (brambles > 0 || stones > 0); tries++) {
+    const i = randInt(s, 0, s.tiles.length - 1);
+    const t = s.tiles[i]!;
+    if (t.special || fixed(t)) continue;
+    const stone = stones > 0 && (brambles <= 0 || nextRandom(s) < 0.5);
+    s.tiles[i] = stone ? { kind: t.kind, stone: 2 } : { kind: t.kind, bramble: true };
+    if (!findMove(s.tiles)) {
+      s.tiles[i] = t;
+      continue;
+    }
+    out.push(i);
+    if (stone) stones--;
+    else brambles--;
+  }
+  return out;
 }
 
 // ---- Baskets ----
@@ -498,8 +607,9 @@ function parseTile(v: unknown): Tile | null {
   if (typeof v !== "object" || v === null) return null;
   const t = v as Record<string, unknown>;
   if (!isKind(t.kind)) return null;
+  if (t.stone === 1 || t.stone === 2) return { kind: t.kind, stone: t.stone };
   if (t.special === "row" || t.special === "col" || t.special === "sun") return { kind: t.kind, special: t.special };
-  return { kind: t.kind };
+  return t.bramble === true ? { kind: t.kind, bramble: true } : { kind: t.kind };
 }
 
 function parseReward(v: object): Bundle {
