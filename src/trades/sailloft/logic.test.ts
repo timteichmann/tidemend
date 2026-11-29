@@ -116,6 +116,23 @@ describe("sail loft motifs", () => {
     expect(new Set(MOTIFS.map((m) => m.id)).size).toBe(MOTIFS.length);
     expect(MOTIFS.length).toBeGreaterThanOrEqual(20);
   });
+
+  it("are all different puzzles, mirrored too, and give at least 450 of them", () => {
+    // Only the stitched squares make the puzzle, so pictures are told apart by shape alone.
+    const shape = (rows: readonly string[]) => rows.map((r) => r.replace(/[^.]/g, "#")).join("/");
+    const seen = new Map<string, string>();
+    for (const m of MOTIFS) {
+      const own = shape(m.rows);
+      expect(seen.get(own), `${m.id} has the same shape`).toBeUndefined();
+      seen.set(own, m.id);
+      if (m.mirror === false) continue;
+      const mirrored = shape(flipRows(m.rows));
+      // A symmetric picture is its own mirror image; any other may not match an earlier one.
+      if (mirrored !== own) expect(seen.get(mirrored), `${m.id} mirrored has the same shape`).toBeUndefined();
+      seen.set(mirrored, m.id);
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(450);
+  });
 });
 
 describe("sail loft strokes", () => {
