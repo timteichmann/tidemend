@@ -22,7 +22,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
-import { Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -106,6 +106,7 @@ export class HarborScene implements Scene {
   private hs: HarborState;
   private ui = new ButtonGroup();
   private time = 0;
+  private calm = new CalmClock();
   /** Top-left of cell (0, 0). */
   private bx = Math.floor((180 - BOARD) / 2);
   private by = 100;
@@ -395,7 +396,9 @@ export class HarborScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    const calmStep = this.calm.tick(dt);
+    this.time = this.calm.t;
     this.cardT += dt;
     this.arriveT += dt;
     this.shake = Math.max(0, this.shake - dt);
@@ -448,7 +451,7 @@ export class HarborScene implements Scene {
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
     for (const gl of this.gulls) {
-      gl.x += gl.v * dt;
+      gl.x += gl.v * calmStep;
       if (gl.x > this.game.display.w + 10) {
         gl.x = -10;
         gl.y = rand(this.seaTop + 4, Math.max(this.seaTop + 6, this.by - 16));
