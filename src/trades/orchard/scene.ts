@@ -20,7 +20,7 @@ import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wind, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
+import { freshSeed, hash2 } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
@@ -707,9 +707,32 @@ export class OrchardScene implements Scene {
 
   private drawBackdrop(g: Gfx): void {
     // Soft mown stripes (cached), then swaying tufts of grass.
-    this.backLayer.draw(g, "", (lg) => {
+    // Soft mown stripes, dappled shade from the trees overhead, clover, and the board's shadow (cached).
+    const bw = COLS * CELL;
+    const bh = ROWS * CELL;
+    this.backLayer.draw(g, `${this.bx},${this.by}`, (lg) => {
       lg.clear("n");
       for (let y = 18; y < lg.h; y += 24) lg.rectA(0, y, lg.w, 12, "o", 0.25);
+      for (let n = 0; n < 140; n++) {
+        const x = hash2(n, 1) % lg.w;
+        const y = 18 + (hash2(n, 2) % (lg.h - 18));
+        if (n % 4 === 0) {
+          // A clover leaf, lit on top.
+          lg.pixel(x, y, "p");
+          lg.pixel(x - 1, y + 1, "o");
+          lg.pixel(x + 1, y + 1, "o");
+        } else {
+          lg.pixel(x, y, "o");
+          lg.pixel(x + 1, y - 1, "o");
+        }
+      }
+      // Leaf shade along the edges, cast by the orchard's trees just off screen.
+      for (const [cx, cy, r] of [[-6, 40, 26], [lg.w + 4, 70, 30], [-10, lg.h - 60, 34], [lg.w + 8, lg.h - 20, 28]] as const) {
+        lg.ellipse(cx, cy, r, r * 0.7, "1", 0.22);
+      }
+      // The board's shadow falls down and to the right.
+      lg.rectA(this.bx - 1, this.by + bh + 4, bw + 8, 3, "0", 0.28);
+      lg.rectA(this.bx + bw + 4, this.by - 1, 3, bh + 5, "0", 0.28);
     });
     for (const t of this.tufts) {
       const s = sway(this.time, t.x, 1);
