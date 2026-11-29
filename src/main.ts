@@ -9,6 +9,7 @@ import { Display } from "./engine/display";
 import { audio } from "./engine/audio";
 import { Gfx } from "./engine/gfx";
 import { attachInput } from "./engine/input";
+import { PerfHud } from "./engine/perfhud";
 import { FrameRecorder } from "./engine/recorder";
 import { SceneManager } from "./engine/scene";
 import { keepScreenOn } from "./engine/wakelock";
@@ -49,8 +50,13 @@ async function boot(): Promise<void> {
   document.addEventListener("visibilitychange", () => recorder.invalidate());
   canvas.addEventListener("contextrestored", () => recorder.invalidate());
 
+  // ?perf in the URL shows frame timings over the game (see engine/perfhud.ts).
+  const hud = PerfHud.fromUrl();
+
   let last = performance.now();
   const frame = (now: number) => {
+    hud?.frameStart(now);
+    const workStart = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     scenes.update(dt);
@@ -60,7 +66,8 @@ async function boot(): Promise<void> {
     scenes.draw(g);
     game.menu.draw(g);
     toasts.draw(g);
-    recorder.end(display.ctx);
+    const drew = recorder.end(display.ctx);
+    hud?.frameEnd(drew, workStart);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
