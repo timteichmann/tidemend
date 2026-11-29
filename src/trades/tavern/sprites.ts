@@ -7,7 +7,6 @@
  * Style (see docs/art-style.md): ink ("0") outline, light from the top left,
  * three tones per material.
  */
-import { glyphBits, GLYPH_H, GLYPH_W } from "../../engine/font";
 import type { PaletteKey } from "../../engine/palette";
 import { defineSprite, defineSpriteFromGrid, parseSprite, type SpriteDef } from "../../engine/sprites";
 import { DECK, rankOf, suitOf, type Card } from "./logic";
@@ -18,10 +17,8 @@ export const CH = 24;
 
 export interface Suit {
   name: string;
-  /** Colour of the rank numeral. */
+  /** Colour of the rank numeral, the only sign of the suit on a covered card. */
   ink: PaletteKey;
-  /** 5x5 corner pip, drawn in the card's top strip so it shows on covered cards. */
-  pip: readonly string[];
   /** 9x9 emblem in the middle of the card. */
   emblem: readonly string[];
 }
@@ -31,13 +28,6 @@ export const SUITS: readonly Suit[] = [
   {
     name: "Shells",
     ink: "i",
-    pip: [
-      ".kik.",
-      "kikij",
-      "kikij",
-      ".kij.",
-      ".jjj.",
-    ],
     emblem: [
       "..00000..",
       ".0k6kik0.",
@@ -52,13 +42,6 @@ export const SUITS: readonly Suit[] = [
   {
     name: "Anchors",
     ink: "1",
-    pip: [
-      "..2..",
-      ".222.",
-      "..2..",
-      "2.2.2",
-      ".222.",
-    ],
     emblem: [
       "...000...",
       "...0v0...",
@@ -74,13 +57,6 @@ export const SUITS: readonly Suit[] = [
   {
     name: "Fish",
     ink: "3",
-    pip: [
-      ".....",
-      ".33.3",
-      "34433",
-      ".33.3",
-      ".....",
-    ],
     emblem: [
       "..0000..00",
       ".055440030",
@@ -93,13 +69,6 @@ export const SUITS: readonly Suit[] = [
   {
     name: "Lanterns",
     ink: "h",
-    pip: [
-      "..a..",
-      ".aaa.",
-      ".fgh.",
-      ".ggh.",
-      ".aaa.",
-    ],
     emblem: [
       "...000...",
       "..0fgh0..",
@@ -115,6 +84,31 @@ export const SUITS: readonly Suit[] = [
 ];
 
 export const RANK_LABELS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"] as const;
+
+/**
+ * Bold card numerals, nine pixels tall with two-pixel strokes. Only the rank
+ * matters in play, so it fills the top strip that stays visible on covered
+ * cards; the suit shows in its colour.
+ */
+const NUMERALS: Record<string, readonly string[]> = {
+  A: [".####.", "##..##", "##..##", "##..##", "######", "##..##", "##..##", "##..##", "##..##"],
+  "2": [".####.", "##..##", "....##", "....##", "...##.", "..##..", ".##...", "##....", "######"],
+  "3": [".####.", "##..##", "....##", "....##", "..###.", "....##", "....##", "##..##", ".####."],
+  "4": ["##..##", "##..##", "##..##", "##..##", "######", "....##", "....##", "....##", "....##"],
+  "5": ["######", "##....", "##....", "#####.", "....##", "....##", "....##", "##..##", ".####."],
+  "6": [".####.", "##..##", "##....", "##....", "#####.", "##..##", "##..##", "##..##", ".####."],
+  "7": ["######", "....##", "....##", "...##.", "...##.", "..##..", "..##..", "..##..", "..##.."],
+  "8": [".####.", "##..##", "##..##", "##..##", ".####.", "##..##", "##..##", "##..##", ".####."],
+  "9": [".####.", "##..##", "##..##", "##..##", ".#####", "....##", "....##", "##..##", ".####."],
+  "1": [".##.", "###.", ".##.", ".##.", ".##.", ".##.", ".##.", ".##.", "####"],
+  "0": [".####.", "##..##", "##..##", "##..##", "##..##", "##..##", "##..##", "##..##", ".####."],
+  J: ["..####", "....##", "....##", "....##", "....##", "....##", "##..##", "##..##", ".####."],
+  Q: [".####.", "##..##", "##..##", "##..##", "##..##", "##..##", "##.##.", ".####.", "....##"],
+  K: ["##..##", "##..##", "##.##.", "####..", "###...", "####..", "##.##.", "##..##", "##..##"],
+};
+const NUMERAL_H = 9;
+/** First row below the numeral strip, where the suit emblem goes. */
+const BODY = 3 + NUMERAL_H;
 
 /** The blank card: "0" ink, "6" paper, "s" the shaded right and bottom edge. */
 const BLANK = [
@@ -135,13 +129,15 @@ function stamp(grid: Grid, def: SpriteDef, x0: number, y0: number, only?: Palett
   }
 }
 
-function stampText(grid: Grid, s: string, x0: number, y0: number, c: PaletteKey): void {
-  [...s].forEach((ch, i) => {
-    const bits = glyphBits(ch);
-    for (let p = 0; p < GLYPH_W * GLYPH_H; p++) {
-      if (bits[p] === "1") grid[(y0 + Math.floor(p / GLYPH_W)) * CW + x0 + i * 4 + (p % GLYPH_W)] = c;
-    }
-  });
+/** Stamps a rank in the bold numerals, centred on the paper (columns 1 to CW - 3). */
+function stampRank(grid: Grid, label: string, y0: number, c: PaletteKey): void {
+  const glyphs = [...label].map((ch) => NUMERALS[ch]!);
+  const w = glyphs.reduce((n, g) => n + g[0]!.length, glyphs.length - 1);
+  let x0 = 1 + Math.floor((CW - 3 - w) / 2);
+  for (const g of glyphs) {
+    g.forEach((row, y) => [...row].forEach((ch, x) => ch === "#" && (grid[(y0 + y) * CW + x0 + x] = c)));
+    x0 += g[0]!.length + 1;
+  }
 }
 
 export const cardSprite = (c: Card): string => `tv_card_${c}`;
@@ -149,21 +145,19 @@ export const cardSprite = (c: Card): string => `tv_card_${c}`;
 function buildCards(): void {
   const blank = parseSprite("tv_blank", BLANK);
   SUITS.forEach((suit, si) => {
-    const pip = defineSprite(`tv_pip_${si}`, suit.pip);
     const emblem = defineSprite(`tv_emblem_${si}`, suit.emblem);
     for (let rank = 1; rank <= 13; rank++) {
       const grid: Grid = [...blank.px];
       const label = RANK_LABELS[rank - 1]!;
-      // Numeral and pip live in the top strip, the part a covering card leaves visible.
-      stampText(grid, label, 2, 2, suit.ink);
-      stamp(grid, pip, 10, 2);
+      // The numeral fills the top strip, the part a covering card leaves visible.
+      stampRank(grid, label, 2, suit.ink);
       if (rank > 10) {
         // Court cards sit in a lamplit frame, so they stand out from the numbers.
-        for (let y = 8; y <= CH - 4; y++) {
-          for (let x = 2; x <= CW - 4; x++) grid[y * CW + x] = y === 8 || y === CH - 4 || x === 2 || x === CW - 4 ? "g" : "f";
+        for (let y = BODY - 1; y <= CH - 3; y++) {
+          for (let x = 2; x <= CW - 4; x++) grid[y * CW + x] = y === BODY - 1 || y === CH - 3 || x === 2 || x === CW - 4 ? "g" : "f";
         }
       }
-      stamp(grid, emblem, Math.floor((CW - 1 - emblem.w) / 2), 9 + Math.floor((CH - 12 - emblem.h) / 2));
+      stamp(grid, emblem, Math.floor((CW - 1 - emblem.w) / 2), BODY + Math.floor((CH - 3 - BODY - emblem.h) / 2));
       defineSpriteFromGrid(cardSprite(si * 13 + rank - 1), CW, CH, grid);
     }
   });
