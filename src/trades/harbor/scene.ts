@@ -22,6 +22,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
@@ -119,6 +120,9 @@ export class HarborScene implements Scene {
 
   // ---- visual-only state ----
   private fx = new Particles();
+  /** Fish, dolphins, gulls, hares and crabs, when the bay is tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private downAt: Point | null = null;
   /** Shown position of every boat, in cells; glides after the real one. */
   private shown: number[] = [];
   /** Per boat: time since it landed (squash), since it was tapped (nudge), since it arrived. */
@@ -258,7 +262,9 @@ export class HarborScene implements Scene {
   // ---- input ----
 
   pointerDown(p: Point): void {
+    this.downAt = null;
     if (this.ui.down(p)) return;
+    this.downAt = p;
     if (this.busy()) return;
     const i = this.boatAt(p);
     if (i === null) return;
@@ -287,6 +293,7 @@ export class HarborScene implements Scene {
     if (this.ui.up(p)) return;
     const d = this.drag;
     this.drag = null;
+    if (!d && isTap(this.downAt, p)) return this.tapBackdrop(p);
     if (!d || this.busy()) return;
     const i = d.boat;
     this.shown[i] = d.from + d.off / CELL;
@@ -302,6 +309,23 @@ export class HarborScene implements Scene {
     audio.sfx("slide");
     if (isSolved(this.hs.pos)) this.solved();
     this.persist();
+  }
+
+  /** The open bay, the far shore or the quay; not the basin. */
+  private tapBackdrop(p: Point): void {
+    const { h } = this.game.display;
+    if (p.y < this.seaTop || p.y > h - 22) return;
+    const wall = this.by - WALL;
+    if (p.y >= wall - 1 && p.y < this.by + BOARD + 2) return;
+    if (p.y >= this.by + BOARD + 2) return this.critters.play("crab", p.x, p.y);
+    const shore = this.shoreY();
+    if (shore !== null && p.y < shore + 3) {
+      if (p.y < shore - 14) return this.critters.play("gull", p.x, p.y);
+      return this.critters.play("hare", p.x, Math.min(p.y, shore - 1));
+    }
+    const water = (shore ?? this.seaTop);
+    if (p.y < water + 4) return;
+    this.critters.play(wall - water > 50 && p.y < wall - 10 ? "dolphin" : "fish", p.x, p.y);
   }
 
   pointerCancel(): void {
@@ -449,6 +473,7 @@ export class HarborScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
     for (const gl of this.gulls) {
       gl.x += gl.v * calmStep;
       if (gl.x > this.game.display.w + 10) {
@@ -509,6 +534,7 @@ export class HarborScene implements Scene {
     this.drawBasin(g);
     this.drawWalls(g);
     this.drawQuay(g);
+    this.critters.draw(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
     if (sh) g.ctx.restore();
