@@ -8,6 +8,7 @@
  *
  *   npm run audiolive
  *   npm run audiolive -- --secs 30 --theme harbor
+ *   npm run audiolive -- --sfx win        # plus that sound effect twice a second
  */
 import { createServer } from "vite";
 import { Browser } from "./browser.ts";
@@ -18,6 +19,7 @@ const arg = (name: string, def: string) => {
 };
 const SECS = Number(arg("secs", "20"));
 const THEME = arg("theme", "");
+const SFX = arg("sfx", "");
 
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "warn", clearScreen: false });
 await server.listen();
@@ -38,6 +40,7 @@ try {
   await page.tap(90, Math.floor(h / 2) + 58);
   await page.wait(1000);
   if (THEME) await page.eval(`import("/src/engine/audio.ts").then(({ audio }) => audio.setTheme(${JSON.stringify(THEME)}))`);
+  if (SFX) await page.eval(`import("/src/engine/audio.ts").then(({ audio }) => setInterval(() => audio.sfx(${JSON.stringify(SFX)}), 500))`);
   await page.wait(1500);
   const caps: number[] = [];
   for (let i = 0; i < SECS * 4; i++) {
@@ -47,7 +50,7 @@ try {
   }
   caps.sort((a, b) => a - b);
   const q = (p: number) => caps[Math.floor(p * (caps.length - 1))]!.toFixed(1);
-  console.log(`${THEME || "town"}: render capacity over ${SECS} s: median ${q(0.5)}%, p90 ${q(0.9)}%, max ${q(1)}%`);
+  console.log(`${THEME || "town"}${SFX ? ` + ${SFX}` : ""}: render capacity over ${SECS} s: median ${q(0.5)}%, p90 ${q(0.9)}%, max ${q(1)}%`);
   for (const e of page.errors()) console.log(`[${e.type}] ${e.text}`);
 } finally {
   await browser.close();
