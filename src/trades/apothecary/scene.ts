@@ -548,6 +548,8 @@ export class ApothecaryScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
+    // A wisp of candle smoke now and then (the candle sits on the lower working shelf).
+    if (chance(dt * 1.8)) this.fx.add({ x: 10, y: this.shelfTop + ROW_H + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9" });
     this.time += dt;
     this.enterT += dt;
     this.cardT += dt;
@@ -888,8 +890,6 @@ export class ApothecaryScene implements Scene {
       g.rect(hx - 1 + sw, sy + 9, 3, 2, "0");
       g.pixel(hx + sw, sy + 9, dark);
     }
-    // A wisp of candle smoke now and then.
-    if (chance(0.03)) this.fx.add({ x: 10, y: lowY - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9" });
   }
 
   /** Shelf rows to draw, relative to the first working shelf (0 and 1 are the working ones). */
