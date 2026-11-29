@@ -40,6 +40,8 @@ const STEP_Y = 22;
 const THICK = 3;
 const LAYER = 3;
 const SLOT = 22;
+/** Width of the UNDO / SHUFFLE row. */
+const BUTTON_ROW = 153;
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 
 interface Floater {
@@ -208,10 +210,13 @@ export class MarketScene implements Scene {
     this.fitHeap();
     this.ui.clear();
     topBar.addButtons(this.ui, this.game);
-    this.undoBtn = this.ui.add(new Button(this.trayX, btnY, 54, 14, "UNDO", () => this.doUndo(), {
+    // The buttons keep a wider row than the short tray so they don't crowd each other.
+    const row = Math.max(TRAY_SLOTS * SLOT - 1, BUTTON_ROW);
+    const rowX = Math.floor((w - row) / 2);
+    this.undoBtn = this.ui.add(new Button(rowX, btnY, 54, 14, "UNDO", () => this.doUndo(), {
       icon: (g, x, y) => g.sprite("mk_icon_undo", x, y),
     }));
-    this.shuffleBtn = this.ui.add(new Button(this.trayX + TRAY_SLOTS * SLOT - 1 - 64, btnY, 64, 14, "SHUFFLE", () => this.doShuffle(), {
+    this.shuffleBtn = this.ui.add(new Button(rowX + row - 64, btnY, 64, 14, "SHUFFLE", () => this.doShuffle(), {
       icon: (g, x, y) => g.sprite("mk_icon_shuffle", x, y),
     }));
     this.lostUi.clear();

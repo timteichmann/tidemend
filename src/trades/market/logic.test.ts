@@ -127,16 +127,16 @@ describe("market", () => {
     const tiles: [number, number, number, number][] = [];
     for (let k = 0; k < 9; k++) tiles.push([(k % 5) * 2, Math.floor(k / 5) * 2, 0, k % 7]);
     const s = handmade(tiles);
-    for (let k = 0; k < 6; k++) expect(take(s, k)!.lost).toBe(false);
-    const r = take(s, 6)!;
+    for (let k = 0; k < TRAY_SLOTS - 1; k++) expect(take(s, k)!.lost).toBe(false);
+    const r = take(s, TRAY_SLOTS - 1)!;
     expect(r.lost).toBe(true);
     expect(s.lost).toBe(true);
     expect(s.tray).toHaveLength(TRAY_SLOTS);
     expect(take(s, 7)).toBeNull();
     expect(shuffle(s)).toBeNull();
-    expect(undo(s)).toBe(6);
+    expect(undo(s)).toBe(TRAY_SLOTS - 1);
     expect(s.lost).toBe(false);
-    take(s, 6);
+    take(s, TRAY_SLOTS - 1);
     restart(s);
     expect(s.tray).toEqual([]);
     expect(s.lost).toBe(false);
@@ -206,12 +206,12 @@ describe("market", () => {
       s.stocked = seed % 30;
       const order = startRound(s);
       const reward = s.reward;
-      let peak = 0;
       for (const i of order.slice(0, -1)) {
-        expect(take(s, i)?.lost).toBe(false);
-        peak = Math.max(peak, s.tray.length);
+        const r = take(s, i)!;
+        expect(r.lost).toBe(false);
+        // Even before a clear, the tile found room in the tray.
+        expect(r.slot).toBeLessThan(TRAY_SLOTS);
       }
-      expect(peak).toBeLessThanOrEqual(5);
       expect(take(s, order[order.length - 1]!)!.won).toEqual(reward);
     }
   });
@@ -245,8 +245,9 @@ describe("market", () => {
     const tiles: [number, number, number, number][] = [];
     for (let k = 0; k < 18; k++) tiles.push([(k % 6) * 2, Math.floor(k / 6) * 2, 0, k % 6]);
     const s = handmade(tiles);
-    for (let k = 0; k < 6; k++) take(s, k);
-    expect(s.tray).toHaveLength(6);
+    // A tray one short of full, all singles: completing any of them needs two more slots.
+    for (let k = 0; k < TRAY_SLOTS - 1; k++) take(s, k);
+    expect(s.tray).toHaveLength(TRAY_SLOTS - 1);
     expect(shuffle(s)).toBeNull();
     undo(s);
     expect(shuffle(s)).not.toBeNull();

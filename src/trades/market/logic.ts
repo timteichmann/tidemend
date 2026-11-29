@@ -8,7 +8,7 @@
  * tile is free when no tile in a higher layer overlaps it and it is not
  * wedged between neighbours on both its left and right in the same layer
  * (one open side is enough). Tapping a free tile
- * moves it into a tray of seven slots, next to identical tiles. Three
+ * moves it into a tray of five slots, next to identical tiles. Three
  * identical tiles in the tray clear. Clearing the whole heap fills the order;
  * filling the tray without a triple loses the round, which can simply be
  * tried again from the same layout.
@@ -17,7 +17,8 @@
  * shape, then simulates a removal order in which each step takes a currently
  * free tile, and hands out kinds in triples along that order (at most two
  * triples interleaved). That order is a solution that never holds more than
- * five tiles in the tray.
+ * five tiles in the tray, so it fits the tray exactly: the fifth tile always
+ * completes a triple.
  *
  * Helpers are unlimited and free:
  *  - UNDO puts the last tile placed since the latest clear back on the heap.
@@ -37,7 +38,7 @@ import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 export const GW = 16;
 export const GH = 14;
 export const MAX_Z = 4;
-export const TRAY_SLOTS = 7;
+export const TRAY_SLOTS = 5;
 export const MIN_TILES = 24;
 export const MAX_TILES = 60;
 
