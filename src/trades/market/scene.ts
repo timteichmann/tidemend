@@ -420,6 +420,11 @@ export class MarketScene implements Scene {
   }
 
   private doUndo(): void {
+    if (this.ms.undosLeft <= 0) {
+      this.game.toasts.show("NO UNDOS LEFT THIS ORDER");
+      audio.sfx("invalid");
+      return;
+    }
     const i = undo(this.ms);
     if (i === null) {
       this.game.toasts.show(this.ms.tray.length ? "CAN'T UNDO PAST A CLEARED SET" : "NOTHING TO UNDO");
@@ -450,9 +455,14 @@ export class MarketScene implements Scene {
 
   private doShuffle(): void {
     if (this.ms.lost) return;
+    if (this.ms.shufflesLeft <= 0) {
+      this.game.toasts.show("NO SHUFFLES LEFT THIS ORDER");
+      audio.sfx("invalid");
+      return;
+    }
     const old = this.ms.tiles.map((t) => t.kind);
     if (!shuffle(this.ms)) {
-      this.game.toasts.show("TRAY TOO FULL - TRY UNDO");
+      this.game.toasts.show(this.ms.undosLeft > 0 ? "TRAY TOO FULL - TRY UNDO" : "TRAY TOO FULL TO SHUFFLE");
       audio.sfx("invalid");
       return;
     }
@@ -605,8 +615,10 @@ export class MarketScene implements Scene {
     this.fx.update(dt, this.time);
     this.critters.update(dt);
     this.ambient(dt, free);
-    this.undoBtn.enabled = this.ms.undo.length > 0;
-    this.shuffleBtn.enabled = !this.ms.lost && this.ms.tiles.some((t) => t.at === "heap");
+    this.undoBtn.enabled = this.ms.undo.length > 0 && this.ms.undosLeft > 0;
+    this.shuffleBtn.enabled = !this.ms.lost && this.ms.shufflesLeft > 0 && this.ms.tiles.some((t) => t.at === "heap");
+    this.undoBtn.label = `UNDO ${this.ms.undosLeft}`;
+    this.shuffleBtn.label = `SHUFFLE ${this.ms.shufflesLeft}`;
 
   }
 
@@ -925,7 +937,7 @@ export class MarketScene implements Scene {
   private drawLost(g: Gfx): void {
     const k = easeOutBack(clamp01((this.lostT - 0.25) / 0.35));
     const w = 120;
-    const h = 62;
+    const h = this.ms.undosLeft > 0 ? 62 : 52;
     const x = Math.round((g.w - w) / 2);
     const y = Math.round((this.areaTop + this.areaBottom) / 2 - h / 2 - (1 - k) * 24);
     g.rectA(0, this.cardY + 32, g.w, this.trayY - this.cardY - 34, "0", 0.35 * clamp01((this.lostT - 0.25) / 0.2));
@@ -934,7 +946,7 @@ export class MarketScene implements Scene {
     g.text("THE TRAY IS FULL", g.w / 2, y + 6, "a", { align: "center" });
     g.text("NO HARM DONE -", g.w / 2, y + 17, "c", { align: "center" });
     g.text("SAME HEAP, FRESH START", g.w / 2, y + 24, "c", { align: "center" });
-    g.text("OR UNDO A TILE", g.w / 2, y + 52, "8", { align: "center" });
+    if (this.ms.undosLeft > 0) g.text("OR UNDO A TILE", g.w / 2, y + 52, "8", { align: "center" });
     const b = this.lostUi.buttons[0]!;
     b.y = y + 33;
   }

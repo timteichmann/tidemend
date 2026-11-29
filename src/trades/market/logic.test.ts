@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  GH, GOODS, GW, MAX_TILES, MIN_TILES, TRAY_SLOTS, freeTiles, goodsFor, heapCount, insertIndex, isFree, makeLayout,
+  GH, GOODS, GW, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, freeTiles, goodsFor, heapCount, insertIndex, isFree, makeLayout,
   newMarket, overlaps, parseMarket, restart, shuffle, startRound, take, undo, type MarketState, type Tile,
 } from "./logic";
 import { goodSprite } from "./sprites";
@@ -162,6 +162,37 @@ describe("market", () => {
     expect(s.tray).toEqual([4]);
   });
 
+  it("limits undos and shuffles per order and refills them on try again and the next order", () => {
+    const tiles: [number, number, number, number][] = [];
+    for (let k = 0; k < 18; k++) tiles.push([(k % 6) * 2, Math.floor(k / 6) * 2, 0, k % 6]);
+    const s = handmade(tiles);
+    expect(s.undosLeft).toBe(UNDOS);
+    expect(s.shufflesLeft).toBe(SHUFFLES);
+    // A failed undo costs nothing.
+    expect(undo(s)).toBeNull();
+    expect(s.undosLeft).toBe(UNDOS);
+    for (let k = 0; k < UNDOS; k++) {
+      take(s, 0);
+      expect(undo(s)).toBe(0);
+    }
+    expect(s.undosLeft).toBe(0);
+    take(s, 0);
+    expect(undo(s)).toBeNull();
+    expect(s.tiles[0]!.at).toBe("tray");
+    for (let k = 0; k < SHUFFLES; k++) expect(shuffle(s)).not.toBeNull();
+    expect(s.shufflesLeft).toBe(0);
+    expect(shuffle(s)).toBeNull();
+
+    restart(s);
+    expect(s.undosLeft).toBe(UNDOS);
+    expect(s.shufflesLeft).toBe(SHUFFLES);
+    s.undosLeft = 0;
+    s.shufflesLeft = 0;
+    startRound(s);
+    expect(s.undosLeft).toBe(UNDOS);
+    expect(s.shufflesLeft).toBe(SHUFFLES);
+  });
+
   it("deals heaps with tile counts in whole triples that grow quickly", () => {
     const sizes: number[] = [];
     const s = newMarket(5);
@@ -289,6 +320,16 @@ describe("market", () => {
     const tray = clone(s);
     tray.tray = [tray.tray[0]!, tray.tray[0]!];
     expect(parseMarket(tray)!.tray).toEqual([]);
+
+    const spent = clone(s);
+    spent.undosLeft = 1;
+    spent.shufflesLeft = 0;
+    expect(parseMarket(spent)).toEqual(spent);
+    // Saves from before the limits get a full set; nonsense counts too.
+    const old = clone(s) as unknown as Record<string, unknown>;
+    delete old.undosLeft;
+    old.shufflesLeft = 99;
+    expect(parseMarket(old)).toMatchObject({ undosLeft: UNDOS, shufflesLeft: SHUFFLES, tray: s.tray });
 
     const lost = clone(s);
     lost.undo = [12345, ...lost.tray];

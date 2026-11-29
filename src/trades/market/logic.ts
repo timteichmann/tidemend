@@ -20,7 +20,8 @@
  * five tiles in the tray, so it fits the tray exactly: the fifth tile always
  * completes a triple.
  *
- * Helpers are unlimited and free:
+ * Helpers are limited per order (UNDOS and SHUFFLES); a new order and "try
+ * again" refill them:
  *  - UNDO puts the last tile placed since the latest clear back on the heap.
  *  - SHUFFLE re-deals the kinds of the tiles still on the heap and keeps the
  *    round solvable *including the tiles already in the tray*: the new deal
@@ -39,6 +40,9 @@ export const GW = 16;
 export const GH = 14;
 export const MAX_Z = 4;
 export const TRAY_SLOTS = 5;
+/** Undos and shuffles per order. */
+export const UNDOS = 3;
+export const SHUFFLES = 1;
 export const MIN_TILES = 24;
 export const MAX_TILES = 60;
 
@@ -90,6 +94,8 @@ export interface MarketState extends RngState {
   /** Tiles placed since the latest clear, most recent last. */
   undo: number[];
   lost: boolean;
+  undosLeft: number;
+  shufflesLeft: number;
 }
 
 export interface Spot {
@@ -345,6 +351,8 @@ export function startRound(s: MarketState): number[] {
   s.tray = [];
   s.undo = [];
   s.lost = false;
+  s.undosLeft = UNDOS;
+  s.shufflesLeft = SHUFFLES;
   s.roundId++;
   const last = s.patron;
   const others = PATRONS.filter((p) => p !== last);
@@ -357,6 +365,7 @@ export function startRound(s: MarketState): number[] {
 export function newMarket(seed: number): MarketState {
   const s: MarketState = {
     rngState: seed, stocked: 0, roundId: 0, patron: "", occasion: "", reward: {}, tiles: [], startKinds: [], tray: [], undo: [], lost: false,
+    undosLeft: UNDOS, shufflesLeft: SHUFFLES,
   };
   startRound(s);
   return s;
@@ -408,10 +417,12 @@ export function take(s: MarketState, i: number): TakeResult | null {
   return { tile: i, slot, cleared, won: null, lost: s.lost };
 }
 
-/** Put the last placed tile back on the heap. Returns its index, or null if there is nothing to undo. */
+/** Put the last placed tile back on the heap. Returns its index, or null if there is nothing to undo or no undos left. */
 export function undo(s: MarketState): number | null {
+  if (s.undosLeft <= 0) return null;
   const i = s.undo.pop();
   if (i === undefined) return null;
+  s.undosLeft--;
   s.tray = s.tray.filter((id) => id !== i);
   s.tiles[i]!.at = "heap";
   s.lost = false;
@@ -427,15 +438,17 @@ export function restart(s: MarketState): void {
   s.tray = [];
   s.undo = [];
   s.lost = false;
+  s.undosLeft = UNDOS;
+  s.shufflesLeft = SHUFFLES;
 }
 
 /**
  * Re-deal the kinds of the heap tiles so the round stays solvable with the
  * current tray. Returns the solution order used (heap tile indices), or null
- * when the tray is too full for any deal to work.
+ * when no shuffles are left or the tray is too full for any deal to work.
  */
 export function shuffle(s: MarketState): number[] | null {
-  if (s.lost) return null;
+  if (s.lost || s.shufflesLeft <= 0) return null;
   const heap = s.tiles.flatMap((t, i) => (t.at === "heap" ? [i] : []));
   if (heap.length === 0) return null;
   const inTray = new Map<number, number>();
@@ -463,6 +476,7 @@ export function shuffle(s: MarketState): number[] | null {
   const order = removalOrder(s, spots).map((k) => heap[k]!);
   order.forEach((i, k) => (s.tiles[i]!.kind = seq[k]!));
   s.undo = [];
+  s.shufflesLeft--;
   return order;
 }
 
@@ -531,6 +545,8 @@ export function parseMarket(raw: unknown): MarketState | null {
     tray: [],
     undo: [],
     lost: false,
+    undosLeft: isInt(r.undosLeft, 0, UNDOS) ? r.undosLeft : UNDOS,
+    shufflesLeft: isInt(r.shufflesLeft, 0, SHUFFLES) ? r.shufflesLeft : SHUFFLES,
   };
   const tiles = Array.isArray(r.tiles) ? r.tiles.map(parseTile) : [];
   const ok = tiles.length > 0 && tiles.every((t) => t !== null) && tiles.length <= 2 * MAX_TILES &&
