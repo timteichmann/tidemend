@@ -28,11 +28,12 @@ play a game you don't enjoy.
 
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and
-finally the cove's old ship) that each need a bit of every resource. You pay in
-as little or as much as you like, and every finished work changes the map and
-brings a small lasting perk. After that, the cove holds festivals that grow
-grander each time. If a trade isn't for you, the board's exchange swaps
-resources at a price.
+finally the cove's old ship) that each need thousands of every resource: the
+long game, built over many sessions. You pay in as little or as much as you
+like, and every finished work changes the map and brings a small lasting perk.
+After that, the cove holds festivals that grow grander each time. If a trade
+isn't for you, the board's exchange swaps resources at a price: 10 for 1 at
+first, getting better with every finished work, down to 2 for 1.
 
 ## Repository layout
 
