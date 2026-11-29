@@ -16,7 +16,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
-import { Particles, sway, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand } from "../../engine/fx";
+import { CalmClock, Particles, sway, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -296,6 +296,7 @@ export class ApothecaryScene implements Scene {
   private ap: ApothecaryState;
   private ui = new ButtonGroup();
   private time = 0;
+  private calm = new CalmClock();
   private selected: number | null = null;
   private downBottle: number | null = null;
   private shelfTop = 0;
@@ -595,8 +596,10 @@ export class ApothecaryScene implements Scene {
 
   update(dt: number): void {
     // A wisp of candle smoke now and then (the candle sits on the lower working shelf).
-    if (chance(dt * 0.8)) this.fx.add({ x: 10, y: this.shelfTop + ROW_H + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9" });
-    this.time += dt;
+    if (chance(dt * 0.8)) this.fx.add({ x: 10, y: this.shelfTop + ROW_H + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9", calm: true });
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    const calmStep = this.calm.tick(dt);
+    this.time = this.calm.t;
     this.enterT += dt;
     this.cardT += dt;
     this.shake = Math.max(0, this.shake - dt);
@@ -660,8 +663,10 @@ export class ApothecaryScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
-    this.updateBubbles(dt, n);
-    if (chance(dt * 4)) this.flame = Math.floor(rand(0, 4));
+    if (calmStep > 0) {
+      this.updateBubbles(calmStep, n);
+      if (chance(calmStep * 4)) this.flame = Math.floor(rand(0, 4));
+    }
   }
 
   /** Slow bubbles drifting up through the liquids. */
