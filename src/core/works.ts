@@ -8,8 +8,12 @@
  * work changes the map and grants a small perk. After the ladder, the cove
  * holds festivals with rising costs, so resources never pile up uselessly.
  *
+ * The works are the long game: each one takes many hours of play, and the
+ * festivals after them more still.
+ *
  * Players who skip a trade can still finish everything through the exchange,
- * which swaps resources at a loss (3 for 1, or 2 for 1 with the Breakwater).
+ * which swaps resources at a steep loss at first (10 for 1). Every finished
+ * work brings more boats and better prices, down to 2 for 1.
  *
  * Everything here is plain logic on the saved state; the town draws it.
  */
@@ -24,17 +28,23 @@ export interface WorkDef {
   blurb: string;
   /** What the perk does, shown before and after. */
   perk: string;
+  /** How many of a resource buy one of another at the exchange once this work stands. */
+  swap: number;
   cost: Wallet;
 }
 
-const cost = (c: Wallet): Wallet => c;
+/** Costs are written in hundreds: the works are meant to take a long while. */
+const COST_SCALE = 100;
+const cost = (c: Wallet): Wallet =>
+  Object.fromEntries(RESOURCE_IDS.map((id) => [id, c[id] * COST_SCALE])) as Wallet;
 
 export const WORKS: WorkDef[] = [
   {
     id: "breakwater",
     name: "Breakwater",
     blurb: "A stone arm against the swell, so trading boats dare to call again.",
-    perk: "The exchange gives 1 for 2 instead of 1 for 3.",
+    perk: "Trading boats call again, with far better prices.",
+    swap: 6,
     cost: cost({ timber: 6, iron: 8, cloth: 3, fruit: 3, herbs: 3, tincture: 3, goods: 5, fish: 5 }),
   },
   {
@@ -42,6 +52,7 @@ export const WORKS: WorkDef[] = [
     name: "Lamplit Lanes",
     blurb: "Lanterns along the paths, so folks can work and stroll after dusk.",
     perk: "Every payout brings 1 more of its main resource.",
+    swap: 5,
     cost: cost({ timber: 6, iron: 10, cloth: 4, fruit: 4, herbs: 4, tincture: 8, goods: 6, fish: 4 }),
   },
   {
@@ -49,6 +60,7 @@ export const WORKS: WorkDef[] = [
     name: "Wishing Fountain",
     blurb: "A fountain on the upper path. Neighbours toss in what they can spare.",
     perk: "Every 5th payout brings 2 of your scarcest resource.",
+    swap: 4,
     cost: cost({ timber: 6, iron: 8, cloth: 5, fruit: 6, herbs: 8, tincture: 6, goods: 10, fish: 5 }),
   },
   {
@@ -56,25 +68,29 @@ export const WORKS: WorkDef[] = [
     name: "Hill Windmill",
     blurb: "Sails on the hill to grind grain and pump water for the whole cove.",
     perk: "Every payout brings 1 of another resource, each in turn.",
+    swap: 3,
     cost: cost({ timber: 14, iron: 8, cloth: 12, fruit: 8, herbs: 6, tincture: 6, goods: 8, fish: 6 }),
   },
   {
     id: "ship",
     name: "The Tidemend",
     blurb: "The cove's old trading ship, rebuilt plank by plank.",
-    perk: "Once a day the ship brings a crate: 3 of everything.",
+    perk: "Once a day the ship brings a crate: 30 of everything.",
+    swap: 2,
     cost: cost({ timber: 18, iron: 12, cloth: 16, fruit: 8, herbs: 8, tincture: 8, goods: 10, fish: 12 }),
   },
 ];
 
+/** The exchange rate before any work stands. */
+export const FIRST_SWAP = 10;
 /** Restored buildings (beyond the Workshop) needed before the works open. */
 export const UNLOCK_AFTER = 3;
 /** Payouts between two gifts from the fountain. */
 export const FOUNTAIN_EVERY = 5;
-export const CARGO_EACH = 3;
+export const CARGO_EACH = 30;
 
 export function festivalCost(n: number): Wallet {
-  const each = 8 + 3 * n;
+  const each = (8 + 3 * n) * COST_SCALE;
   return Object.fromEntries(RESOURCE_IDS.map((id) => [id, each])) as Wallet;
 }
 
@@ -189,9 +205,9 @@ export function hasWork(w: WorksState, id: string): boolean {
 
 // ---- the exchange ----
 
-/** How many of a resource buy one of another. */
+/** How many of a resource buy one of another: better with every finished work. */
 export function exchangeRate(w: WorksState): number {
-  return hasWork(w, "breakwater") ? 2 : 3;
+  return WORKS.slice(0, w.done).reduce((r, d) => Math.min(r, d.swap), FIRST_SWAP);
 }
 
 /** Swap `exchangeRate` of `from` for one `to`, `times` times. Returns how many were bought. */

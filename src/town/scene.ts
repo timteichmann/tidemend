@@ -11,7 +11,7 @@ import { RESOURCE_IDS, RESOURCES } from "../core/resources";
 import { cargoReady, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
-import { wrapText } from "../engine/font";
+import { shortCount, wrapText } from "../engine/font";
 import { CalmClock, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { Scene } from "../engine/scene";
@@ -410,7 +410,7 @@ export class TownScene implements Scene {
     let x = 3;
     for (const id of RESOURCE_IDS) {
       g.sprite(RESOURCES[id].icon, x, 14);
-      g.text(String(this.game.state.resources[id]), x + 9, 15, "6");
+      g.text(shortCount(this.game.state.resources[id]), x + 9, 15, "6");
       x += step;
     }
   }

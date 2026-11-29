@@ -15,7 +15,7 @@ import { Gfx } from "./engine/gfx";
 import { SceneManager } from "./engine/scene";
 import { Toasts } from "./engine/ui";
 import { RESOURCE_IDS } from "./core/resources";
-import { WORKS } from "./core/works";
+import { CARGO_EACH, WORKS } from "./core/works";
 import { TownFrame } from "./town/layout";
 import { BOARD_SHEET_H } from "./town/board";
 import { TownScene } from "./town/scene";
@@ -168,11 +168,11 @@ describe("smoke", () => {
       expect(st.works.seenLetter).toBe(true);
       expect(town().modal.kind).toBe("board");
 
-      // Exchange: 3 timber (first GIVE icon) for 1 fish (preselected GET).
-      st.resources.timber = 7;
+      // Exchange: 10 timber (first GIVE icon) for 1 fish (preselected GET).
+      st.resources.timber = 35;
       tap(70, sheetY + 9); // EXCHANGE tab
-      tap(112, sheetY + 136 + 6); // SWAP X5
-      expect(st.resources).toMatchObject({ timber: 1, fish: 2 });
+      tap(90, sheetY + 136 + 6); // X10
+      expect(st.resources).toMatchObject({ timber: 5, fish: 3 });
 
       // Pay the breakwater in two goes; it is built when the last bit is in.
       for (const id of RESOURCE_IDS) st.resources[id] = 4;
@@ -180,7 +180,7 @@ describe("smoke", () => {
       tap(90, sheetY + 140 + 6); // GIVE ALL
       expect(st.works.given.timber).toBe(4);
       expect(st.works.done).toBe(0);
-      for (const id of RESOURCE_IDS) st.resources[id] = 50;
+      for (const id of RESOURCE_IDS) st.resources[id] = 5000;
       tap(20, sheetY + 9); // (re-lays out the sheet for the new wallet)
       tap(90, sheetY + 140 + 6);
       expect(st.works.done).toBe(1);
@@ -199,9 +199,9 @@ describe("smoke", () => {
       st.works.done = WORKS.length;
       const before = st.resources.goods;
       tap(SHIP.x + 20, f.y(SHIP.y) + 20);
-      expect(st.resources.goods).toBe(before + 3);
+      expect(st.resources.goods).toBe(before + CARGO_EACH);
       tap(SHIP.x + 20, f.y(SHIP.y) + 20);
-      expect(st.resources.goods).toBe(before + 3);
+      expect(st.resources.goods).toBe(before + CARGO_EACH);
       frame(40);
     });
   }

@@ -42,6 +42,13 @@ export function textWidth(s: string): number {
   return s.length === 0 ? 0 : s.length * ADVANCE - 1;
 }
 
+/** A count in at most 3 characters, for tight spots: 999, 12K, 3M. */
+export function shortCount(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 1e6) return `${Math.floor(n / 1000)}K`;
+  return `${Math.min(999, Math.floor(n / 1e6))}M`;
+}
+
 /** Greedy word wrap for the fixed-width font. */
 export function wrapText(text: string, maxWidth: number): string[] {
   const maxChars = Math.max(1, Math.floor((maxWidth + 1) / ADVANCE));

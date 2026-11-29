@@ -13,7 +13,7 @@ import {
 } from "../core/works";
 import { audio } from "../engine/audio";
 import { LOGICAL_W, contentX } from "../engine/display";
-import { wrapText } from "../engine/font";
+import { shortCount, textWidth, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { Button, type ButtonGroup } from "../engine/ui";
 
@@ -121,8 +121,9 @@ export class BoardSheet {
       this.relayout();
     };
     const can = st.resources[this.from] >= rate;
-    ui.add(new Button(w / 2 - 44, y + 136, 42, 14, "SWAP", swap(1), { style: "primary", enabled: can }));
-    ui.add(new Button(w / 2 + 2, y + 136, 42, 14, "SWAP X5", swap(5), { enabled: can }));
+    ui.add(new Button(w / 2 - 66, y + 136, 42, 14, "SWAP", swap(1), { style: "primary", enabled: can }));
+    ui.add(new Button(w / 2 - 21, y + 136, 42, 14, "X10", swap(10), { enabled: can }));
+    ui.add(new Button(w / 2 + 24, y + 136, 42, 14, "X100", swap(100), { enabled: can }));
   }
 
   draw(g: Gfx): void {
@@ -143,7 +144,7 @@ export class BoardSheet {
     g.text(work ? `${w.done + 1}/${WORKS.length}` : "FESTIVALS", LOGICAL_W - 6, y + 22, "3", { align: "right" });
     const blurb = work ? work.blurb : "Lanterns, music and dancing on the lanes. Each festival is grander than the last.";
     wrapText(blurb, LOGICAL_W - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 31 + i * 7, "a"));
-    const perk = work ? `PERK: ${work.perk}` : `HELD SO FAR: ${w.festivals}`;
+    const perk = work ? `PERK: ${work.perk} EXCHANGE ${work.swap} FOR 1.` : `HELD SO FAR: ${w.festivals}`;
     wrapText(perk, LOGICAL_W - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 48 + i * 7, "n"));
     RESOURCE_IDS.forEach((id, i) => {
       const p = this.cellPos(i);
@@ -164,21 +165,22 @@ export class BoardSheet {
   private drawExchange(g: Gfx, y: number): void {
     const rate = exchangeRate(this.game.state.works);
     g.text(`TRADERS SWAP ${rate} FOR 1`, 6, y + 22, "b");
-    const hint = rate > 2 ? "A breakwater would bring more boats and better prices." : "The boats behind the breakwater trade fairly.";
+    const hint = rate > 2 ? "Every Cove Work brings more boats and better prices." : "The boats behind the breakwater trade fairly.";
     wrapText(hint, LOGICAL_W - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 30 + i * 7, "a"));
     g.text("GIVE", 6, y + 46, "3");
     g.text("GET", 6, y + 82, "3");
     const res = this.game.state.resources;
     RESOURCE_IDS.forEach((id, i) => {
-      g.text(String(Math.min(999, res[id])), 16 + i * 21, y + 71, "a", { align: "center" });
+      g.text(shortCount(res[id]), 16 + i * 21, y + 71, "a", { align: "center" });
     });
     // "3 [icon] > 1 [icon]", centred.
     const cy = y + 118;
-    const x = Math.round(LOGICAL_W / 2 - 17);
+    const rw = textWidth(String(rate)) + 1;
+    const x = Math.round(LOGICAL_W / 2 - (rw + 30) / 2);
     g.text(String(rate), x, cy, "a");
-    g.sprite(RESOURCES[this.from].icon, x + 5, cy - 1);
-    g.text(">", x + 16, cy, "b");
-    g.text("1", x + 23, cy, "a");
-    g.sprite(RESOURCES[this.to].icon, x + 28, cy - 1);
+    g.sprite(RESOURCES[this.from].icon, x + rw, cy - 1);
+    g.text(">", x + rw + 11, cy, "b");
+    g.text("1", x + rw + 18, cy, "a");
+    g.sprite(RESOURCES[this.to].icon, x + rw + 23, cy - 1);
   }
 }

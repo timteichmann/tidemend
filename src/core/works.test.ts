@@ -1,16 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { LOGICAL_W } from "../engine/display";
+import { wrapText } from "../engine/font";
 import { BUILDINGS } from "./buildings";
 import { RESOURCE_IDS, emptyWallet } from "./resources";
 import { newGameState, parseState } from "./state";
 import {
-  CARGO_EACH, FOUNTAIN_EVERY, UNLOCK_AFTER, WORKS, cargoReady, contribute, contributeAll, currentWork, exchange,
+  CARGO_EACH, FIRST_SWAP, FOUNTAIN_EVERY, UNLOCK_AFTER, WORKS, cargoReady, contribute, contributeAll, currentWork, exchange,
   exchangeRate, festivalCost, finishProject, isFunded, parseWorks, projectCost, stillNeeded, takeCargo, withPerks,
   worksUnlocked,
 } from "./works";
 
-function rich(n = 1000) {
+function rich(n = 1e5) {
   const s = newGameState();
   for (const id of RESOURCE_IDS) s.resources[id] = n;
   return s;
@@ -48,15 +50,15 @@ describe("cove works", () => {
     expect(contribute(s, "timber")).toBe(4);
     expect(s.resources.timber).toBe(0);
     expect(stillNeeded(s.works, "timber")).toBe(WORKS[0]!.cost.timber - 4);
-    s.resources.timber = 50;
+    s.resources.timber = 5000;
     contribute(s, "timber");
     expect(stillNeeded(s.works, "timber")).toBe(0);
-    expect(s.resources.timber).toBe(50 - (WORKS[0]!.cost.timber - 4));
+    expect(s.resources.timber).toBe(5000 - (WORKS[0]!.cost.timber - 4));
     expect(finishProject(s.works)).toBeNull();
   });
 
   it("walks the ladder, then holds festivals with rising costs", () => {
-    const s = rich(10000);
+    const s = rich(1e6);
     build(s, WORKS.length);
     expect(currentWork(s.works)).toBeNull();
     expect(projectCost(s.works)).toEqual(festivalCost(0));
@@ -67,15 +69,29 @@ describe("cove works", () => {
     expect(s.works.given).toEqual(emptyWallet());
   });
 
-  it("exchanges at a loss, better with the breakwater", () => {
+  it("exchanges at a steep loss, better with every work", () => {
     const s = newGameState();
-    s.resources.fish = 10;
+    expect(exchangeRate(s.works)).toBe(FIRST_SWAP);
+    s.resources.fish = 35;
     expect(exchange(s, "fish", "goods", 5)).toBe(3);
-    expect(s.resources).toMatchObject({ fish: 1, goods: 3 });
+    expect(s.resources).toMatchObject({ fish: 5, goods: 3 });
     expect(exchange(s, "goods", "goods")).toBe(0);
-    const r = rich();
-    build(r, 1);
-    expect(exchangeRate(r.works)).toBe(2);
+    const r = rich(1e6);
+    const rates = [exchangeRate(r.works)];
+    for (let k = 0; k < WORKS.length; k++) {
+      build(r, 1);
+      rates.push(exchangeRate(r.works));
+    }
+    expect(rates).toEqual([10, 6, 5, 4, 3, 2]);
+  });
+
+  it("the works take a long while: thousands of each resource", () => {
+    for (const w of WORKS) for (const id of RESOURCE_IDS) expect(w.cost[id], `${w.id} ${id}`).toBeGreaterThanOrEqual(300);
+    expect(festivalCost(0).timber).toBe(800);
+  });
+
+  it("each perk with its exchange rate fits the board's two lines", () => {
+    for (const w of WORKS) expect(wrapText(`PERK: ${w.perk} EXCHANGE ${w.swap} FOR 1.`, LOGICAL_W - 12).length, w.id).toBeLessThanOrEqual(2);
   });
 
   it("perks add to payouts once their work is finished", () => {
