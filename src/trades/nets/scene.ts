@@ -17,7 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
-import { Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -107,6 +107,7 @@ export class NetsScene implements Scene {
   private s: NetsState;
   private ui = new ButtonGroup();
   private time = 0;
+  private calm = new CalmClock();
   private stroke: Stroke | null = null;
   /** Pairs joined in what is shown, to notice new joins while dragging. */
   private joined = new Set<number>();
@@ -439,7 +440,9 @@ export class NetsScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    this.calm.tick(dt);
+    this.time = this.calm.t;
     this.enterT += dt;
     this.cardT += dt;
     this.shake = Math.max(0, this.shake - dt);
