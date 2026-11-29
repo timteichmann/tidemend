@@ -16,6 +16,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, sway, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
@@ -304,6 +305,9 @@ export class ApothecaryScene implements Scene {
 
   // ---- visual-only state ----
   private fx = new Particles();
+  /** A spider drops down the wall when it is tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private downAt: Point | null = null;
   private pourAnim: PourAnim | null = null;
   private lift: number[] = [];
   private shakes = new Map<number, number>();
@@ -422,7 +426,9 @@ export class ApothecaryScene implements Scene {
   // ---- input ----
 
   pointerDown(p: Point): void {
+    this.downAt = null;
     if (this.ui.down(p)) return;
+    this.downAt = p;
     this.downBottle = this.busy() ? null : this.bottleAt(p);
   }
 
@@ -434,6 +440,10 @@ export class ApothecaryScene implements Scene {
     if (this.ui.up(p)) return;
     const i = this.downBottle;
     this.downBottle = null;
+    // Bare wall below the order card (the card ends at y 58).
+    if (i === null && isTap(this.downAt, p) && p.y > 64 && p.y < this.game.display.h - 22 && this.bottleAt(p) === null) {
+      return this.critters.play("spider", p.x, p.y, { top: Math.max(59, p.y - 34) });
+    }
     if (i === null || this.busy()) return;
     const at = this.bottleAt(p);
     if (at === i) this.tapBottle(i);
@@ -661,6 +671,7 @@ export class ApothecaryScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
     if (calmStep > 0) {
       this.updateBubbles(calmStep, n);
       if (chance(calmStep * 4)) this.flame = Math.floor(rand(0, 4));
@@ -760,6 +771,7 @@ export class ApothecaryScene implements Scene {
     this.drawBackdrop(g);
     this.drawCard(g);
     this.drawShelves(g);
+    this.critters.draw(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
     if (sh) g.ctx.restore();
