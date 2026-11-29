@@ -82,6 +82,14 @@ export const BUILDINGS: BuildingDef[] = [
     unlocksTrade: "sailloft",
   },
   {
+    id: "croft",
+    name: "Wool Croft",
+    blurb: "Moths in the wool chest, and the knitting needles gone rusty.",
+    restoredText: "A fire, a rocking chair, and old knits unravelled for the loom.",
+    recipes: [{ timber: 7, goods: 4 }, { fish: 4, fruit: 4, herbs: 2 }],
+    unlocksTrade: "croft",
+  },
+  {
     id: "harbor",
     name: "Harbor Office",
     blurb: "The ledger is soaked through. Boats moor wherever they please.",

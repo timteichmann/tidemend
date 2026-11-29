@@ -18,6 +18,7 @@ import it whenever you like. No account needed.
 | Net Mender   | Connect the pairs   | Fish                           |
 | Bakery       | Packing             | Baked goods                    |
 | Sail Loft    | Nonogram            | Canvas                         |
+| Wool Croft   | Unravelling         | Canvas                         |
 | Harbor       | Sliding blocks      | Timber                         |
 | Tavern       | Solitaire           | Tinctures                      |
 | Lamp Room    | Light beams         | Ironwork                       |

@@ -3,6 +3,7 @@
 import type { TradeDef } from "./types";
 import { apothecary } from "./apothecary";
 import { bakery } from "./bakery";
+import { croft } from "./croft";
 import { harbor } from "./harbor";
 import { lighthouse } from "./lighthouse";
 import { market } from "./market";
@@ -20,6 +21,7 @@ export const TRADES: TradeDef[] = [
   nets,
   bakery,
   sailloft,
+  croft,
   harbor,
   tavern,
   lighthouse,

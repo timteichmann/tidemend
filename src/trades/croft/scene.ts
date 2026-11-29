@@ -1,0 +1,1109 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Wool Croft screen: the villager's order on top, the knitted picture in its
+ * frame, the winder's slots under it, and the basket of spools below that,
+ * with undo and start-again at the bottom.
+ *
+ * The rules live in logic.ts and change instantly; everything here only
+ * animates the result. Each tap turns into a timeline of events (the spool
+ * flies to its slot, then stitch after stitch is pulled, full spools leave)
+ * that drives the *shown* picture and winder, which lag behind the real ones
+ * until the animation catches up. A finished picture has already been paid
+ * and replaced in the rules, so the scene keeps the old one for its last
+ * stitches and the celebration.
+ */
+import { entries } from "../../core/economy";
+import type { Game } from "../../core/game";
+import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import { Critters, isTap } from "../../art/critters";
+import { audio } from "../../engine/audio";
+import { bake, type Baked } from "../../engine/bake";
+import { contentX, type Point } from "../../engine/display";
+import { textWidth } from "../../engine/font";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand } from "../../engine/fx";
+import { Gfx } from "../../engine/gfx";
+import { Layer } from "../../engine/layer";
+import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
+import { freshSeed } from "../../engine/rng";
+import type { Scene } from "../../engine/scene";
+import { Button, ButtonGroup } from "../../engine/ui";
+import {
+  UNDOS, VISIBLE, cannotTake, currentPlay, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
+  undo, type CroftState, type Play, type Puzzle, type Wound,
+} from "./logic";
+import { ballSprite } from "./sprites";
+import * as topBar from "../topbar";
+
+const TOP_RESOURCES: ResourceId[] = ["cloth"];
+const CARD_Y = 22;
+const CARD_H = 30;
+/** Space kept free at the bottom for the status line and buttons. */
+const BOTTOM = 38;
+/** Wooden frame around the picture. */
+const FRAME = 4;
+const MIN_CELL = 6;
+const MAX_CELL = 20;
+/** A spool: its size, and the pitch of spools stacked in a basket column. */
+const SPOOL_W = 14;
+const SPOOL_H = 20;
+const PITCH = 21;
+const COL_W = 26;
+const COL_GAP = 8;
+/** A winder slot. */
+const SLOT_W = 24;
+const SLOT_H = 28;
+const SLOT_GAP = 6;
+const BASKET_H = PITCH * VISIBLE + 9;
+/** Free height above the picture from which the croft window is shown. */
+const WINDOW_ROOM = 70;
+
+/** Seconds: a spool flying to the winder, one round of pulls, a column moving up, a yarn strand's flight. */
+const FLY = 0.2;
+const ROUND = 0.05;
+const SHIFT = 0.18;
+const STRAND = 0.28;
+const SLIDE_IN = 0.5;
+const SLIDE_OUT = 0.35;
+
+/** Yarn colours light enough to need ink numbers on them. */
+const LIGHT_YARN = new Set<string>(["6", "5", "7", "f", "e", "g", "k", "p", "q", "s", "v", "u", "d", "4", "h"]);
+
+export interface Geo {
+  n: number;
+  cell: number;
+  /** Top-left of the picture. */
+  px: number;
+  py: number;
+  size: number;
+  /** The wooden frame's outer box. */
+  fx: number;
+  fy: number;
+  fw: number;
+  fh: number;
+  /** Winder slots: left edges and top. */
+  slotX: number[];
+  slotY: number;
+  /** Basket columns: left edges and top (front spool's top). */
+  colX: number[];
+  colY: number;
+}
+
+type Ev =
+  | { at: number; kind: "pull"; slot: number; cell: number; round: number }
+  | { at: number; kind: "full"; slot: number };
+
+/** A spool flying from its column to its slot; it hovers above the slot until the spool before it has left. */
+interface Flight {
+  slot: number;
+  spool: Wound;
+  from: Point;
+  t0: number;
+}
+
+/** A strand of yarn flying from a stitch to its spool. */
+interface Strand {
+  from: Point;
+  slot: number;
+  c: PaletteKey;
+  t: number;
+}
+
+/** A full spool hopping off the winder to the finished basket. */
+interface Leaver {
+  from: Point;
+  spool: Wound;
+  t: number;
+}
+
+interface Floater {
+  text: string;
+  icon?: string;
+  x: number;
+  y: number;
+  t: number;
+}
+
+interface Flyer {
+  sprite: string;
+  from: Point;
+  to: Point;
+  t: number;
+  dur: number;
+  arc: number;
+  delay: number;
+  land?: () => void;
+}
+
+/** A finished picture on display. `t` counts from the last stitch being pulled. */
+interface Party {
+  puzzle: Puzzle;
+  reward: Bundle;
+  /** Seconds until the last stitch is shown pulled; the celebration starts then. */
+  wait: number;
+  t: number;
+  burst: boolean;
+  leaving: number | null;
+}
+
+export function loadCroft(game: Game): CroftState {
+  const s = parseCroft(game.state.trades.croft) ?? newCroft(freshSeed());
+  game.state.trades.croft = s;
+  return s;
+}
+
+/** Text colour that reads on yarn of colour `c`. */
+const inkOn = (c: PaletteKey): PaletteKey => (LIGHT_YARN.has(c) ? "0" : "6");
+
+const stitchCache = new Map<string, Baked>();
+
+/**
+ * One knitted stitch, `s` pixels square: two slanted legs of yarn leaning
+ * together into a V, with the dark of the gaps between them. The left leg
+ * catches the light.
+ */
+function paintStitch(g: Gfx, x: number, y: number, s: number, c: PaletteKey): void {
+  const hi = LIGHT[c];
+  const dark = DARK[c];
+  g.rect(x, y, s, s, dark);
+  const half = Math.floor(s / 2);
+  const lw = Math.max(2, Math.round(s * 0.34));
+  const lean = Math.max(0, half - lw);
+  for (let j = 0; j < s - 1; j++) {
+    const a = Math.round((j * lean) / Math.max(1, s - 2));
+    g.rect(x + a, y + j, lw, 1, c);
+    g.rect(x + s - a - lw, y + j, lw, 1, c);
+    if (s >= 8) g.pixel(x + a, y + j, hi);
+  }
+}
+
+function stitchImage(c: PaletteKey, s: number): Baked {
+  const key = `${c}|${s}`;
+  let img = stitchCache.get(key);
+  if (!img) {
+    img = bake(s, s, (ctx) => paintStitch(new Gfx(ctx, s, s), 0, 0, s, c));
+    stitchCache.set(key, img);
+  }
+  return img;
+}
+
+/**
+ * A wooden spool: flanges top and bottom, yarn of colour `c` round the core.
+ * `fill` 0..1 is how much is wound; an empty spool shows a first band of its
+ * colour so it can be told apart. `label` is printed on the yarn.
+ */
+export function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null): void {
+  const w = SPOOL_W;
+  const h = SPOOL_H;
+  // Flanges.
+  for (const fy of [y, y + h - 3]) {
+    g.rect(x, fy, w, 3, "0");
+    g.rect(x + 1, fy + 1, w - 2, 1, fy === y ? "e" : "d");
+  }
+  // The core between them.
+  const top = y + 3;
+  const ch = h - 6;
+  g.rect(x + 3, top, w - 6, ch, "0");
+  g.rect(x + 4, top, w - 8, ch, "d");
+  // Yarn: from a thin band to the full width as it fills.
+  const yw = 8 + Math.round(clamp01(fill) * 4);
+  const yx = x + Math.floor((w - yw) / 2);
+  g.rect(yx - 1, top, yw + 2, ch, "0");
+  g.rect(yx, top, yw, ch, c);
+  g.rect(yx, top, 1, ch, LIGHT[c]);
+  g.rect(yx + yw - 1, top, 1, ch, DARK[c]);
+  for (let r = top + 1; r < top + ch; r += 2) g.pixel(yx + 1 + ((r >> 1) % (yw - 2)), r, DARK[c]);
+  if (label !== null) g.text(label, x + w / 2, top + Math.floor((ch - 5) / 2), inkOn(c), { align: "center" });
+}
+
+export class CroftScene implements Scene {
+  private cs: CroftState;
+  /** The real play state of the current picture. */
+  private play: Play;
+  private ui = new ButtonGroup();
+  private stuckUi = new ButtonGroup();
+  private undoBtn: Button | null = null;
+  private stuckUndoBtn: Button | null = null;
+  /** Top of the stuck notice. */
+  private stuckY = 0;
+  private now = 0;
+  private calm = new CalmClock();
+  private time = 0;
+  private geoCache: { key: string; geo: Geo } | null = null;
+
+  // ---- shown state, lagging behind the rules ----
+  private view: { puzzle: Puzzle; grid: (PaletteKey | null)[]; slots: (Wound | null)[]; taken: number[] };
+  private queue: Ev[] = [];
+  /** When the timeline is free for the next tap's events. */
+  private cursor = 0;
+  private flights: Flight[] = [];
+  private strands: Strand[] = [];
+  private leavers: Leaver[] = [];
+  /** Per column: when its spools last moved up a place. */
+  private shifts: number[] = [];
+  /** Cells just pulled, for their little white flash: cell -> time. */
+  private pulled = new Map<number, number>();
+  private party: Party | null = null;
+
+  // ---- visual-only ----
+  private fx = new Particles();
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private downAt: Point | null = null;
+  private floaters: Floater[] = [];
+  private flyers: Flyer[] = [];
+  private pending = new Map<ResourceId, number>();
+  private bumps = new Map<ResourceId, number>();
+  private enterT = 10;
+  private cardT = 10;
+  private shake = 0;
+  /** A column tapped while it could not be taken, for a little shake: column, time. */
+  private refused: { col: number; t: number } | null = null;
+  private stuckShownAt: number | null = null;
+  private sheep: { x: number; ph: number; dir: 1 | -1 }[] = [];
+  private unsubscribe: (() => void) | null = null;
+
+  constructor(private game: Game) {
+    this.cs = loadCroft(game);
+    // A picture saved in its finished state is handed in right away.
+    if (isDone(currentPlay(this.cs))) {
+      const r = finishPuzzle(this.cs);
+      if (r) this.game.grant(r);
+      this.persist();
+    }
+    this.play = currentPlay(this.cs);
+    this.view = this.freshView();
+  }
+
+  /** The shown state set straight to the real one. */
+  private freshView(): CroftScene["view"] {
+    return {
+      puzzle: this.cs.puzzle,
+      grid: [...this.play.grid],
+      slots: this.play.slots.map((w) => (w ? { ...w } : null)),
+      taken: [...this.play.taken],
+    };
+  }
+
+  enter(): void {
+    this.layout();
+    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    this.enterT = 0;
+    this.cardT = 0;
+  }
+
+  exit(): void {
+    this.unsubscribe?.();
+  }
+
+  private persist(): void {
+    this.game.state.trades.croft = this.cs;
+    this.game.save();
+  }
+
+  private layout(): void {
+    const { w, h } = this.game.display;
+    this.geoCache = null;
+    this.ui.clear();
+    this.stuckUi.clear();
+    topBar.addButtons(this.ui, this.game);
+    const ox = contentX(w);
+    const by = h - 19;
+    const p = this.party;
+    if (p) {
+      if (p.t >= 0.8 && p.leaving === null) {
+        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "NEXT PICTURE", () => this.next(), { style: "primary" }));
+      }
+    } else {
+      this.undoBtn = this.ui.add(new Button(ox + 3, by, 62, 14, "", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+      this.ui.add(new Button(ox + 109, by, 68, 14, "START AGAIN", () => this.doRestart()));
+      // The stuck notice offers the same two ways out, right where the eye is.
+      const geo = this.geo();
+      this.stuckY = geo.fy + Math.round(geo.fh / 2) - 23;
+      this.stuckUndoBtn = this.stuckUi.add(new Button(Math.round(w / 2 - 62), this.stuckY + 27, 58, 14, "", () => this.doUndo()));
+      this.stuckUi.add(new Button(Math.round(w / 2 + 4), this.stuckY + 27, 58, 14, "START AGAIN", () => this.doRestart(), { style: "primary" }));
+    }
+    this.syncUndoLabel();
+    this.sheep = Array.from({ length: 3 }, (_, k) => ({ x: rand(0, 1), ph: rand(0, 10), dir: k % 2 ? 1 : -1 }));
+  }
+
+  private syncUndoLabel(): void {
+    if (this.stuckUndoBtn) {
+      this.stuckUndoBtn.label = `UNDO ${this.cs.undosLeft}`;
+      this.stuckUndoBtn.enabled = this.cs.undosLeft > 0;
+    }
+    if (!this.undoBtn) return;
+    this.undoBtn.label = `UNDO ${this.cs.undosLeft}`;
+    this.undoBtn.enabled = this.cs.undosLeft > 0 && this.cs.moves.length > 0;
+  }
+
+  private arrowIcon(g: Gfx, x: number, y: number): void {
+    const c = this.undoBtn?.enabled === false ? "8" : "a";
+    g.rect(x + 1, y + 2, 1, 3, c);
+    g.rect(x + 2, y + 1, 1, 5, c);
+    g.rect(x + 3, y + 3, 3, 1, c);
+    g.rect(x + 5, y + 4, 1, 2, c);
+  }
+
+  // ---- geometry ----
+
+  geo(): Geo {
+    const pz = this.view.puzzle;
+    const { w, h } = this.game.display;
+    const key = `${pz.rows.length}|${pz.columns.length}|${pz.slots}|${w}x${h}`;
+    if (this.geoCache?.key === key) return this.geoCache.geo;
+    const ox = contentX(w);
+    const n = pz.rows.length;
+    // Bottom up: buttons, the basket, the winder; the picture takes the rest.
+    const colY = h - BOTTOM - BASKET_H + 2;
+    const slotY = colY - 8 - SLOT_H;
+    const top = CARD_Y + CARD_H + 6;
+    const availH = slotY - 6 - top - FRAME * 2;
+    const availW = 180 - 8 - FRAME * 2;
+    const cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor(availW / n), Math.floor(availH / n)));
+    const size = n * cell;
+    const fw = size + FRAME * 2;
+    const fh = fw;
+    const fx = ox + Math.round((180 - fw) / 2);
+    // Tall screens get the croft window above the picture, so it moves down a little.
+    const free = Math.max(0, slotY - 6 - top - fh);
+    const fy = top + Math.round(free * (free > WINDOW_ROOM ? 0.75 : 0.5));
+    const slots = pz.slots;
+    const sw = slots * SLOT_W + (slots - 1) * SLOT_GAP;
+    const slotX = Array.from({ length: slots }, (_, k) => ox + Math.round((180 - sw) / 2) + k * (SLOT_W + SLOT_GAP));
+    const cols = pz.columns.length;
+    const cw = cols * COL_W + (cols - 1) * COL_GAP;
+    const colX = Array.from({ length: cols }, (_, k) => ox + Math.round((180 - cw) / 2) + k * (COL_W + COL_GAP));
+    const geo: Geo = { n, cell, px: fx + FRAME, py: fy + FRAME, size, fx, fy, fw, fh, slotX, slotY, colX, colY };
+    this.geoCache = { key, geo };
+    return geo;
+  }
+
+  /** Centre of stitch `i`. */
+  cellCenter(i: number, geo = this.geo()): Point {
+    return { x: geo.px + (i % geo.n) * geo.cell + Math.floor(geo.cell / 2), y: geo.py + Math.floor(i / geo.n) * geo.cell + Math.floor(geo.cell / 2) };
+  }
+
+  /** Top-left of the spool in winder slot `k`. */
+  private slotSpool(k: number, geo = this.geo()): Point {
+    return { x: geo.slotX[k]! + Math.floor((SLOT_W - SPOOL_W) / 2), y: geo.slotY + 2 };
+  }
+
+  /** Top-left of the spool `depth` places behind the front of column `col`. */
+  private colSpool(col: number, depth: number, geo = this.geo()): Point {
+    return { x: geo.colX[col]! + Math.floor((COL_W - SPOOL_W) / 2), y: geo.colY + depth * PITCH };
+  }
+
+  /** Centre of the front spool of a column, for tests. */
+  columnCenter(col: number): Point {
+    const p = this.colSpool(col, 0);
+    return { x: p.x + SPOOL_W / 2, y: p.y + SPOOL_H / 2 };
+  }
+
+  private columnAt(p: Point): number | null {
+    const geo = this.geo();
+    for (let k = 0; k < geo.colX.length; k++) {
+      const x = geo.colX[k]!;
+      if (p.x >= x - COL_GAP / 2 && p.x < x + COL_W + COL_GAP / 2 && p.y >= geo.colY - 4 && p.y < geo.colY + BASKET_H) return k;
+    }
+    return null;
+  }
+
+  private counterPos(id: ResourceId): Point {
+    return topBar.counterPos(this.game.display.w, this.counters(), id);
+  }
+
+  private counters(): topBar.Counter[] {
+    return TOP_RESOURCES.map((id) => ({ id, amount: this.game.state.resources[id] - (this.pending.get(id) ?? 0), bump: this.bumps.has(id) }));
+  }
+
+  // ---- input ----
+
+  /** The animation has caught up with the rules. */
+  private settled(): boolean {
+    return this.queue.length === 0 && this.flights.length === 0;
+  }
+
+  private stuckShown(): boolean {
+    return !this.party && this.settled() && isStuck(this.play);
+  }
+
+  /** The stuck notice is up and its buttons can be pressed. */
+  private stuckReady(): boolean {
+    return this.stuckShown() && this.stuckShownAt !== null && this.now - this.stuckShownAt >= 0.25;
+  }
+
+  pointerDown(p: Point): void {
+    this.downAt = null;
+    if (this.stuckReady() && this.stuckUi.down(p)) return;
+    if (this.ui.down(p)) return;
+    this.downAt = p;
+  }
+
+  pointerMove(p: Point): void {
+    this.ui.move(p);
+    this.stuckUi.move(p);
+  }
+
+  pointerUp(p: Point): void {
+    if (this.stuckReady() && this.stuckUi.up(p)) return;
+    if (this.ui.up(p)) return;
+    if (!isTap(this.downAt, p)) return;
+    if (this.party || this.enterT < SLIDE_IN) return;
+    const col = this.columnAt(p);
+    if (col !== null) return this.tapColumn(col);
+    this.tapBackdrop(p);
+  }
+
+  pointerCancel(): void {
+    this.ui.cancel();
+    this.stuckUi.cancel();
+  }
+
+  /** The bare croft wall or floorboards. */
+  private tapBackdrop(p: Point): void {
+    const geo = this.geo();
+    const { h } = this.game.display;
+    if (p.y < CARD_Y + CARD_H + 8 || p.y > h - 22) return;
+    if (p.x >= geo.fx - 3 && p.x < geo.fx + geo.fw + 3 && p.y >= geo.fy - 3 && p.y < geo.fy + geo.fh + 3) return;
+    if (p.y >= geo.slotY - 4) return;
+    this.critters.play("spider", p.x, p.y, { top: Math.max(CARD_Y + CARD_H + 8, p.y - 30) });
+  }
+
+  private tapColumn(col: number): void {
+    const why = cannotTake(this.cs.puzzle, this.play, col);
+    if (why) {
+      if (why === "full") this.game.toasts.show("THE WINDER IS FULL");
+      if (why !== "done") {
+        audio.sfx("invalid");
+        this.refused = { col, t: this.now };
+      }
+      return;
+    }
+    const geo = this.geo();
+    const from = this.colSpool(col, 0, geo);
+    const depth = this.play.taken[col]!;
+    const src = this.cs.puzzle.columns[col]![depth]!;
+    const spool: Wound = { c: src.c, n: src.n, got: 0, id: col * 100 + depth };
+    const r = tapColumn(this.cs, this.play, col)!;
+    audio.sfx("pick");
+    // The spool flies off now; its pulls follow once it has landed and the pulls before are shown.
+    this.flights.push({ slot: r.slot, spool, from, t0: this.now });
+    const t0 = Math.max(this.now + FLY, this.cursor);
+    let end = t0;
+    for (const st of r.steps) {
+      const at = t0 + st.round * ROUND;
+      if (st.full) this.queue.push({ at: at + ROUND * 0.6, kind: "full", slot: st.slot });
+      else this.queue.push({ at, kind: "pull", slot: st.slot, cell: st.cell, round: st.round });
+      end = Math.max(end, at + ROUND);
+    }
+    this.cursor = end;
+    this.view.taken[col]!++;
+    this.shifts[col] = this.now;
+    if (isDone(this.play)) this.finish(end - this.now);
+    this.syncUndoLabel();
+    this.persist();
+  }
+
+  private finish(wait: number): void {
+    const puzzle = this.cs.puzzle;
+    const reward = finishPuzzle(this.cs)!;
+    this.party = { puzzle, reward, wait, t: -wait, burst: false, leaving: null };
+    this.play = currentPlay(this.cs);
+    this.undoBtn = null;
+    this.layout();
+    // Pay now; the counters wait for the icons.
+    this.reward(reward, this.game.display.w - 30, CARD_Y + 12, wait + 0.4);
+  }
+
+  /** Move on from a finished picture: it slides away and the next one comes in. */
+  private next(): void {
+    const p = this.party;
+    if (!p || p.leaving !== null) return;
+    p.leaving = p.t;
+    this.layout();
+  }
+
+  /** Drop all pending animation and show the real state. */
+  private snap(): void {
+    this.queue = [];
+    this.flights = [];
+    this.strands = [];
+    this.cursor = this.now;
+    this.pulled.clear();
+    this.view = this.freshView();
+    this.stuckShownAt = null;
+  }
+
+  private doUndo(): void {
+    if (this.party) return;
+    if (this.cs.moves.length === 0) {
+      this.game.toasts.show("NOTHING TO UNDO");
+      audio.sfx("invalid");
+      return;
+    }
+    const play = undo(this.cs);
+    if (!play) {
+      this.game.toasts.show(`NO UNDOS LEFT - START AGAIN?`);
+      audio.sfx("invalid");
+      return;
+    }
+    this.play = play;
+    audio.sfx("undo");
+    this.snap();
+    this.syncUndoLabel();
+    this.persist();
+  }
+
+  private doRestart(): void {
+    if (this.party || this.cs.moves.length === 0) return;
+    this.play = restart(this.cs);
+    audio.sfx("slide");
+    this.snap();
+    // The picture is knitted back up: a quick ripple of sparkle over it.
+    const geo = this.geo();
+    for (let k = 0; k < 14; k++) {
+      const i = Math.floor(rand(0, geo.n * geo.n));
+      const c = this.cellCenter(i, geo);
+      this.fx.add({ x: c.x, y: c.y, vx: rand(-8, 8), vy: rand(-16, -6), life: 0.35, twinkle: true, color: pickOne(["6", "g"]) });
+    }
+    this.game.toasts.show(`FRESH START - ${UNDOS} UNDOS`);
+    this.syncUndoLabel();
+    this.persist();
+  }
+
+  // ---- effects ----
+
+  private reward(b: Bundle, x: number, y: number, delay = 0): void {
+    b = this.game.grant(b);
+    entries(b).forEach(([id, n], k) => {
+      const icon = RESOURCES[id].icon;
+      const shown = Math.min(n, 6);
+      const per = n / shown;
+      for (let m = 0; m < shown; m++) {
+        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
+        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
+        this.flyers.push({
+          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
+          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
+          land: () => {
+            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
+            this.bumps.set(id, 0.2);
+          },
+        });
+      }
+      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 22 + k * 9, t: -delay });
+    });
+  }
+
+  private celebrate(p: Party): void {
+    audio.sfx("win");
+    const geo = this.geo();
+    const colors = [...new Set(p.puzzle.rows.join(""))] as PaletteKey[];
+    // Fluff in the picture's own colours, from the empty frame.
+    for (let k = 0; k < 30; k++) {
+      this.fx.add({
+        x: geo.px + rand(0, geo.size), y: geo.py + rand(0, geo.size), vx: rand(-30, 30), vy: rand(-70, -20), g: 90,
+        drag: 0.3, life: rand(0.7, 1.2), color: pickOne(colors), size: 2,
+      });
+    }
+    this.shake = 0.06;
+  }
+
+  /** Spools that have arrived by `t` settle in their slots, once those are free. */
+  private land(t: number): void {
+    this.flights = this.flights.filter((f) => {
+      if (f.t0 + FLY > t || this.view.slots[f.slot]) return true;
+      this.view.slots[f.slot] = { ...f.spool };
+      audio.sfx("drop");
+      return false;
+    });
+  }
+
+  /** Run the timeline's events that are due. */
+  private runEvents(): void {
+    const geo = this.geo();
+    let ticked = -1;
+    while (this.queue.length > 0 && this.queue[0]!.at <= this.now) {
+      const ev = this.queue.shift()!;
+      this.land(ev.at);
+      if (ev.kind === "pull") {
+        const c = this.view.grid[ev.cell];
+        this.view.grid[ev.cell] = null;
+        const sp = this.view.slots[ev.slot];
+        if (sp && sp.got < sp.n) sp.got++;
+        this.pulled.set(ev.cell, this.now);
+        if (c) this.strands.push({ from: this.cellCenter(ev.cell, geo), slot: ev.slot, c, t: 0 });
+        // One soft tick per round, climbing as a spool keeps pulling.
+        if (ev.round !== ticked) {
+          ticked = ev.round;
+          audio.sfx("tick", Math.min(6, Math.floor(ev.round / 2)));
+        }
+      } else {
+        const sp = this.view.slots[ev.slot];
+        this.view.slots[ev.slot] = null;
+        if (sp) {
+          sp.got = sp.n;
+          this.leavers.push({ from: this.slotSpool(ev.slot, geo), spool: sp, t: 0 });
+          audio.sfx("match", 3);
+        }
+      }
+    }
+    this.land(this.now);
+  }
+
+  // ---- frame ----
+
+  update(dt: number): void {
+    this.calm.tick(dt);
+    this.time = this.calm.t;
+    this.now += dt;
+    this.enterT += dt;
+    this.cardT += dt;
+    this.shake = Math.max(0, this.shake - dt);
+    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
+    for (const [k, v] of this.pulled) if (this.now - v > 0.2) this.pulled.delete(k);
+    this.runEvents();
+
+    for (const s of this.strands) s.t += dt / STRAND;
+    this.strands = this.strands.filter((s) => s.t < 1);
+    for (const l of this.leavers) l.t += dt;
+    this.leavers = this.leavers.filter((l) => l.t < 0.6);
+
+    if (this.stuckShown()) {
+      if (this.stuckShownAt === null) {
+        this.stuckShownAt = this.now;
+        audio.sfx("invalid");
+      }
+    } else this.stuckShownAt = null;
+
+    const p = this.party;
+    if (p) {
+      const before = p.t;
+      p.t += dt;
+      if (!p.burst && p.t >= 0) {
+        p.burst = true;
+        this.celebrate(p);
+      }
+      if (before < 0.8 && p.t >= 0.8) this.layout();
+      if (p.leaving !== null && p.t >= p.leaving + SLIDE_OUT) {
+        // The next picture slides in.
+        this.party = null;
+        this.play = currentPlay(this.cs);
+        this.snap();
+        this.leavers = [];
+        this.shifts = [];
+        this.enterT = 0;
+        this.cardT = 0;
+        this.layout();
+      }
+    }
+
+    for (const f of this.floaters) f.t += dt;
+    this.floaters = this.floaters.filter((f) => f.t < 1.2);
+    const landed: Flyer[] = [];
+    for (const f of this.flyers) {
+      if (f.delay > 0) f.delay -= dt;
+      else f.t += dt / f.dur;
+      if (f.t >= 1) landed.push(f);
+    }
+    this.flyers = this.flyers.filter((f) => f.t < 1);
+    for (const f of landed) f.land?.();
+    // Fluff drifting off the picture while yarn is being pulled.
+    if (this.strands.length > 0 && chance(dt * 6)) {
+      const s = pickOne(this.strands);
+      this.fx.add({ x: s.from.x, y: s.from.y, vx: rand(-6, 6), vy: rand(-10, -4), drag: 0.2, life: rand(0.4, 0.7), color: LIGHT[s.c] });
+    }
+    this.fx.update(dt, this.time);
+    this.critters.update(dt);
+  }
+
+  // ---- drawing ----
+
+  draw(g: Gfx): void {
+    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
+    if (sh) {
+      g.ctx.save();
+      g.ctx.translate(sh, 0);
+    }
+    this.drawBackdrop(g);
+    this.drawCard(g);
+    this.critters.draw(g);
+    const off = this.boardOffset();
+    if (off) {
+      g.ctx.save();
+      g.ctx.translate(off, 0);
+    }
+    this.drawPicture(g);
+    this.drawWinder(g);
+    this.drawBasket(g);
+    this.drawMoving(g);
+    if (off) g.ctx.restore();
+    this.fx.draw(g);
+    for (const f of this.flyers) this.drawFlyer(g, f);
+    if (sh) g.ctx.restore();
+    topBar.draw(g, "WOOL CROFT", "k", this.counters());
+    this.drawInfo(g);
+    if (this.stuckShown()) this.drawStuck(g);
+    for (const f of this.floaters) {
+      if (f.t < 0) continue;
+      const k = easeOutQuad(clamp01(f.t / 1.2));
+      const y = Math.round(f.y - k * 14);
+      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
+      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
+      g.text(f.text, f.x, y, "f", { shadow: "0" });
+    }
+    this.ui.draw(g);
+  }
+
+  /** Horizontal offset of the board for sliding in and out. */
+  private boardOffset(): number {
+    const p = this.party;
+    if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * 200);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 200);
+    return 0;
+  }
+
+  private drawFlyer(g: Gfx, f: Flyer): void {
+    if (f.delay > 0) return;
+    const t = clamp01(f.t);
+    const x = lerp(f.from.x, f.to.x, easeInOut(t));
+    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
+    g.sprite(f.sprite, x, y, { center: true });
+  }
+
+  /** Limewashed walls under a beam, and floorboards; painted once. */
+  private backLayer = new Layer();
+
+  private drawBackdrop(g: Gfx): void {
+    this.backLayer.draw(g, "", (lg) => this.paintCroft(lg));
+    this.drawWindow(g);
+    this.drawProps(g);
+  }
+
+  private paintCroft(g: Gfx): void {
+    g.clear("s");
+    // Rough limewash: faint blotches, and stones showing through near the floor.
+    for (let k = 0; k < 90; k++) {
+      const x = (k * 53) % g.w;
+      const y = 20 + ((k * 97) % Math.max(1, g.h - 40));
+      g.rect(x, y, 2 + (k % 3), 1, k % 4 === 0 ? "r" : "6");
+    }
+    // A ceiling beam under the top bar.
+    g.rect(0, 18, g.w, 4, "b");
+    g.rect(0, 18, g.w, 1, "c");
+    g.rect(0, 22, g.w, 1, "a");
+    // Floorboards under the basket.
+    const fy = g.h - BOTTOM - 4;
+    g.rect(0, fy, g.w, g.h - fy, "c");
+    g.rect(0, fy, g.w, 1, "0");
+    g.rect(0, fy + 1, g.w, 1, "d");
+    for (let y = fy + 8; y < g.h; y += 7) g.rect(0, y, g.w, 1, "b");
+    for (let k = 0; k * 29 < g.w + 40; k++) g.rect((k * 41) % (g.w + 10), fy + 2 + ((k * 7) % 3) * 7, 1, 6, "b");
+    // Warm light from the hearth, off to one side.
+    for (let r = 0; r < 4; r++) g.ellipse(0, fy - 10, 70 - r * 14, 50 - r * 10, "g", 0.05);
+  }
+
+  /** The croft window, looking out on the headland and its sheep, where tall screens leave room. */
+  private drawWindow(g: Gfx): void {
+    const geo = this.geo();
+    const top = CARD_Y + CARD_H + 14;
+    const room = geo.fy - 10 - top;
+    if (room < 40) return;
+    const h = Math.min(70, room);
+    const w = Math.min(110, Math.round(h * 1.5));
+    const x = Math.round((g.w - w) / 2);
+    const y = top + Math.round((room - h) / 2);
+    // Deep stone reveal and a wooden frame.
+    g.rect(x - 4, y - 4, w + 8, h + 8, "7");
+    g.rect(x - 4, y - 4, w + 8, 1, "6");
+    g.rect(x - 1, y - 1, w + 2, h + 2, "0");
+    // Sky, a far sea line and the grassy headland.
+    const ground = y + Math.round(h * 0.55);
+    g.rect(x, y, w, ground - y, "5");
+    g.rect(x, y, w, Math.round(h * 0.2), "4");
+    g.rect(x, ground - 5, w, 3, "3");
+    for (let i = 0; i < w; i++) {
+      const hill = ground - 2 + Math.round(Math.sin((i + 7) / 13) * 2);
+      g.rect(x + i, hill, 1, y + h - hill, "o");
+      if ((i * 7) % 11 === 0) g.pixel(x + i, hill, "p");
+    }
+    // Sheep grazing, wandering slowly.
+    for (const s of this.sheep) {
+      const span = w - 10;
+      const pos = (s.x + this.time * 0.004 * s.dir + 10) % 1;
+      const sx = x + 3 + Math.round(pos * span);
+      const sy = ground + 4 + Math.round(((s.ph * 13) % 1) * (h * 0.45 - 10));
+      const bob = Math.sin(this.time * 0.7 + s.ph) > 0.6 ? 1 : 0;
+      g.rect(sx, sy, 5, 3, "6");
+      g.rect(sx, sy + 2, 5, 1, "7");
+      g.rect(s.dir > 0 ? sx + 5 : sx - 1, sy + bob, 1, 2, "0");
+      g.pixel(sx + 1, sy + 3, "0");
+      g.pixel(sx + 3, sy + 3, "0");
+    }
+    // A cloud.
+    const cx = x + Math.round(((this.time * 1.2) % (w + 30)) - 20);
+    for (const [ox, oy, cw] of [[0, 2, 14], [3, 0, 7], [8, 1, 5]] as const) {
+      const l = Math.max(x, cx + ox);
+      const r = Math.min(x + w, cx + ox + cw);
+      if (r > l) g.rect(l, y + 5 + oy, r - l, 3 - (oy > 0 ? 1 : 0), "6");
+    }
+    // Mullion, transom and the sill.
+    g.rect(x + Math.floor(w / 2), y, 2, h, "b");
+    g.rect(x, y + Math.floor(h / 2) - 6, w, 2, "b");
+    g.rect(x - 6, y + h + 3, w + 12, 3, "0");
+    g.rect(x - 5, y + h + 3, w + 10, 1, "e");
+    g.rect(x - 5, y + h + 4, w + 10, 1, "d");
+  }
+
+  /** A stool beside the basket, where the screen is wide enough. */
+  private drawProps(g: Gfx): void {
+    const geo = this.geo();
+    const fy = g.h - BOTTOM - 4;
+    const left = geo.colX[0]! - 6;
+    if (left >= 22) {
+      g.ellipse(left - 10, fy + 1, 8, 1.5, "0", 0.25);
+      g.sprite("cr_stool", left - 18, fy - 8);
+    }
+  }
+
+  private drawCard(g: Gfx): void {
+    const p = this.party;
+    const x = 4;
+    const w = g.w - 8;
+    const h = CARD_H;
+    let y = CARD_Y;
+    const pz = this.view.puzzle;
+    const thanks = !!p && p.t >= 0;
+    if (p && thanks) {
+      y -= p.t < 0.3 ? Math.round(Math.sin((p.t / 0.3) * Math.PI) * 3) : 0;
+      if (p.leaving !== null) y -= Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * 70);
+    } else if (this.cardT < 0.5) {
+      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
+    }
+    g.rectA(x + 2, y + h + 1, w - 4, 2, "0", 0.35);
+    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+    if (thanks) {
+      g.text(`${pz.patron}:`, x + 8, y + 7, "n");
+      g.text("GOOD AS NEW YARN, THANK YOU!", x + 8, y + 16, "n");
+      return;
+    }
+    g.sprite("cr_sign", x + 3, y + 7);
+    const tx = x + 22;
+    g.text(`${pz.patron}'S OLD`, tx, y + 5, "a");
+    g.text(pz.garment, tx, y + 13, "c");
+    g.text(`WITH ${pz.name.toUpperCase()}`, tx, y + 21, "c");
+    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
+    const items = entries(pz.reward);
+    items.forEach(([id, amount], k) => {
+      const ry = y + (items.length === 1 ? 11 : 6 + k * 10);
+      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
+      g.text(String(amount), x + w - 18, ry + 1, "a");
+    });
+  }
+
+  private drawPicture(g: Gfx): void {
+    const geo = this.geo();
+    const { fx, fy, fw, fh, px, py, n, cell, size } = geo;
+    // The frame: dark oak with pegged corners.
+    g.rectA(fx + 2, fy + fh, fw - 2, 3, "0", 0.3);
+    g.rect(fx, fy, fw, fh, "0");
+    g.rect(fx + 1, fy + 1, fw - 2, fh - 2, "c");
+    g.rect(fx + 1, fy + 1, fw - 2, 1, "d");
+    g.rect(fx + 1, fy + 1, 1, fh - 2, "d");
+    g.rect(fx + 1, fy + fh - 2, fw - 2, 1, "b");
+    g.rect(fx + fw - 2, fy + 1, 1, fh - 2, "b");
+    for (const [cx, cy] of [[fx + 1, fy + 1], [fx + fw - 3, fy + 1], [fx + 1, fy + fh - 3], [fx + fw - 3, fy + fh - 3]] as const) g.rect(cx, cy, 2, 2, "a");
+    // Behind the knitting: the dark of the empty frame, with a faint weave.
+    g.rect(px - 1, py - 1, size + 2, size + 2, "0");
+    g.rect(px, py, size, size, "a");
+    for (let k = 2; k < size; k += 4) g.rect(px, py + k, size, 1, "b");
+    const grid = this.view.grid;
+    for (let i = 0; i < n * n; i++) {
+      const c = grid[i];
+      const x = px + (i % n) * cell;
+      const y = py + Math.floor(i / n) * cell;
+      if (!c) {
+        // A white flash where a stitch was just pulled.
+        const at = this.pulled.get(i);
+        if (at !== undefined && this.now - at < 0.08) g.rect(x, y, cell, cell, "6");
+        continue;
+      }
+      if (Layer.enabled) g.ctx.drawImage(stitchImage(c, cell), x, y);
+      else paintStitch(g, x, y, cell, c);
+    }
+    const p = this.party;
+    if (p && p.t >= 0) {
+      this.drawHarvest(g, geo, p);
+      this.drawBanner(g, geo, p);
+    }
+  }
+
+  /** The yarn the picture was made of, one ball per colour, popping into the empty frame one after another. */
+  private drawHarvest(g: Gfx, geo: Geo, p: Party): void {
+    const counts = new Map<string, number>();
+    for (const ch of p.puzzle.rows.join("")) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+    const balls = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c as PaletteKey);
+    const per = Math.min(balls.length, 4);
+    const gap = 22;
+    const cx = geo.px + geo.size / 2;
+    const top = geo.py + Math.round(geo.size / 2) + 16;
+    balls.forEach((c, k) => {
+      const t = p.t - 0.2 - k * 0.12;
+      if (t <= 0) return;
+      const row = Math.floor(k / per);
+      const inRow = Math.min(per, balls.length - row * per);
+      const x = Math.round(cx - ((inRow - 1) * gap) / 2 + (k % per) * gap);
+      const y = top + row * 20;
+      const s = easeOutBack(clamp01(t / 0.3));
+      g.ellipse(x + 1, y + 9, 7, 1.5, "0", 0.3);
+      g.sprite(ballSprite(c), x, y, { center: true, sx: s, sy: s });
+    });
+  }
+
+  /** After the last stitch, the picture's name on a ribbon across the empty frame. */
+  private drawBanner(g: Gfx, geo: Geo, p: Party): void {
+    const k = clamp01(p.t / 0.35);
+    const text = `${p.puzzle.name.toUpperCase()}, UNRAVELLED!`;
+    const short = textWidth(text) + 12 > g.w - 8 ? "ALL UNRAVELLED!" : text;
+    const w = textWidth(short) + 12;
+    const x = Math.round(Math.max(4, Math.min(g.w - 4 - w, geo.px + geo.size / 2 - w / 2)));
+    const y = geo.py + Math.round(geo.size / 2) - 6 - Math.round((1 - easeOutBack(k)) * 6);
+    g.rect(x - 3, y + 3, 5, 8, "0");
+    g.rect(x - 2, y + 4, 3, 6, "j");
+    g.rect(x + w - 2, y + 3, 5, 8, "0");
+    g.rect(x + w - 1, y + 4, 3, 6, "j");
+    g.panel(x, y, w, 12, "i", "0", "k");
+    g.text(short, x + w / 2, y + 4, "6", { align: "center", shadow: "j" });
+  }
+
+  /** The winder: a wooden rail with a peg per slot. */
+  private drawWinder(g: Gfx): void {
+    const geo = this.geo();
+    const { slotX, slotY } = geo;
+    const x0 = slotX[0]! - 5;
+    const x1 = slotX[slotX.length - 1]! + SLOT_W + 5;
+    g.rectA(x0 + 2, slotY + SLOT_H + 1, x1 - x0, 2, "0", 0.25);
+    g.panel(x0, slotY - 3, x1 - x0, SLOT_H + 4, "c", "0", "d");
+    slotX.forEach((sx, k) => {
+      // A recess with a peg; the spool sits on the peg.
+      g.rect(sx, slotY, SLOT_W, SLOT_H - 2, "b");
+      g.rect(sx, slotY, SLOT_W, 1, "a");
+      const pegX = sx + Math.floor(SLOT_W / 2) - 1;
+      g.rect(pegX, slotY + 6, 2, SLOT_H - 10, "a");
+      const sp = this.view.slots[k];
+      if (!sp) return;
+      const pos = this.slotSpool(k, geo);
+      // A full-ish spool wobbles as it turns.
+      const turning = this.strands.some((s) => s.slot === k);
+      const dy = turning && Math.floor(this.now * 20) % 2 === 0 ? -1 : 0;
+      drawSpool(g, pos.x, pos.y + dy, sp.c, sp.got / sp.n, String(sp.n - sp.got));
+    });
+  }
+
+  private drawBasket(g: Gfx): void {
+    const geo = this.geo();
+    const pz = this.view.puzzle;
+    // The basket: a long wicker tray behind the columns.
+    const x0 = geo.colX[0]! - 6;
+    const x1 = geo.colX[geo.colX.length - 1]! + COL_W + 6;
+    const y0 = geo.colY - 4;
+    g.rectA(x0 + 2, y0 + BASKET_H + 1, x1 - x0, 2, "0", 0.25);
+    g.rect(x0, y0, x1 - x0, BASKET_H, "0");
+    g.rect(x0 + 1, y0 + 1, x1 - x0 - 2, BASKET_H - 2, "b");
+    for (let y = y0 + 2; y < y0 + BASKET_H - 2; y += 3) {
+      for (let x = x0 + 1 + ((y >> 1) % 2) * 2; x < x1 - 2; x += 4) g.rect(x, y, 2, 1, "c");
+    }
+    pz.columns.forEach((col, k) => {
+      const taken = this.view.taken[k]!;
+      const left = col.length - taken;
+      // A shaken column when tapped in vain.
+      const rf = this.refused;
+      const dx = rf && rf.col === k && this.now - rf.t < 0.3 ? Math.round(Math.sin((this.now - rf.t) * 50) * 1.5) : 0;
+      // Spools behind move up a place after one is taken.
+      const since = this.now - (this.shifts[k] ?? -10);
+      const lift = since < SHIFT ? Math.round((1 - easeOutQuad(since / SHIFT)) * PITCH) : 0;
+      const cx = geo.colX[k]!;
+      g.rect(cx + 1, geo.colY - 2, COL_W - 2, BASKET_H - 5, "a");
+      for (let d = Math.min(VISIBLE, left) - 1; d >= 0; d--) {
+        const sp = col[taken + d]!;
+        const pos = this.colSpool(k, d, geo);
+        // The spool coming into view from the back pops in once there is room.
+        if (pos.y + lift + SPOOL_H > geo.colY + PITCH * VISIBLE - 1) continue;
+        drawSpool(g, pos.x + dx, pos.y + lift, sp.c, 0, String(sp.n));
+        // Spools behind the front one are in shadow.
+        if (d > 0) g.rectA(pos.x + dx, pos.y + lift, SPOOL_W, SPOOL_H, "0", 0.18 * d);
+      }
+      // More hidden at the back.
+      const hidden = left - VISIBLE;
+      if (hidden > 0) g.text(`+${hidden}`, cx + COL_W / 2, geo.colY + PITCH * VISIBLE - 1, "e", { align: "center" });
+    });
+  }
+
+  /** Spools in flight, yarn strands, and full spools leaving. */
+  private drawMoving(g: Gfx): void {
+    const geo = this.geo();
+    for (const f of this.flights) {
+      const t = clamp01((this.now - f.t0) / FLY);
+      const to = this.slotSpool(f.slot, geo);
+      // Waiting for the slot: hover just above it.
+      if (t >= 1 && this.view.slots[f.slot]) to.y -= 6;
+      const x = lerp(f.from.x, to.x, easeInOut(t));
+      const y = lerp(f.from.y, to.y, easeInOut(t)) - Math.sin(t * Math.PI) * 8;
+      drawSpool(g, Math.round(x), Math.round(y), f.spool.c, 0, String(f.spool.n));
+    }
+    for (const s of this.strands) {
+      const to = this.slotSpool(s.slot, geo);
+      const tx = to.x + SPOOL_W / 2;
+      const ty = to.y + SPOOL_H / 2;
+      const t = easeInQuad(clamp01(s.t));
+      // A short wiggly length of yarn.
+      for (let k = 0; k < 3; k++) {
+        const tt = Math.max(0, t - k * 0.06);
+        const x = lerp(s.from.x, tx, tt) + Math.sin(tt * 9 + k) * 2;
+        const y = lerp(s.from.y, ty, tt) - Math.sin(tt * Math.PI) * 10;
+        g.rect(Math.round(x), Math.round(y), 2, 1, k === 0 ? LIGHT[s.c] : s.c);
+      }
+    }
+    for (const l of this.leavers) {
+      // A hop up and off to the right, shrinking into a ball of yarn.
+      const t = clamp01(l.t / 0.6);
+      const x = l.from.x + Math.round(easeInQuad(t) * 50);
+      const y = l.from.y - Math.round(Math.sin(t * Math.PI) * 14);
+      if (t < 0.5) drawSpool(g, x, y, l.spool.c, 1, null);
+      else {
+        const r = 4;
+        g.ellipse(x + 7, y + 10, r, r, "0");
+        g.ellipse(x + 7, y + 10, r - 1, r - 1, l.spool.c);
+        g.pixel(x + 5, y + 8, LIGHT[l.spool.c]);
+      }
+    }
+  }
+
+  private drawStuck(g: Gfx): void {
+    const t = this.now - (this.stuckShownAt ?? this.now);
+    // A short pause first, so the last spool is seen landing.
+    if (t < 0.25) return;
+    const w = 136;
+    const h = 46;
+    const x = Math.round((g.w - w) / 2);
+    const y = this.stuckY;
+    g.rectA(0, 0, g.w, g.h, "0", 0.25 * clamp01((t - 0.25) / 0.3));
+    g.rectA(x + 2, y + h, w - 2, 3, "0", 0.35);
+    g.panel(x, y, w, h, "f", "a");
+    g.text("THE WINDER IS FULL", x + w / 2, y + 6, "a", { align: "center" });
+    g.text("AND NOTHING ON IT CAN WIND", x + w / 2, y + 15, "c", { align: "center" });
+    this.stuckUi.draw(g);
+  }
+
+  private drawInfo(g: Gfx): void {
+    const y = g.h - 32;
+    const p = this.party;
+    let text: string;
+    if (p) text = p.t >= 0 ? "READY FOR THE LOOM!" : "";
+    else if (this.cs.solved === 0 && this.cs.moves.length === 0) text = "TAP A SPOOL TO WIND ITS COLOUR";
+    else if (this.cs.solved < 2 && this.play.slots.some((s) => s && s.got < s.n) && this.settled()) text = "SPOOLS WAIT TILL THEIR COLOUR IS FREE";
+    else if (this.cs.solved < 3 && this.cs.moves.length < 3) text = "YARN COMES OFF FROM THE EDGE IN";
+    else text = `PICTURE ${this.cs.solved + 1}`;
+    g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+  }
+}

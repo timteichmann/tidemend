@@ -51,6 +51,7 @@ export const THEMES: Record<string, Theme> = {
   nets: { id: "nets", tonic: A, mode: AEOLIAN, bpm: 64, beatsPerBar: 4, progression: [0, 5, 2, 6], lead: "harp", chords: "pad", accompaniment: "block", bass: true, ambience: "waves", ambienceLevel: 0.5 },
   bakery: { id: "bakery", tonic: Bb, mode: MAJOR, bpm: 74, beatsPerBar: 4, progression: [0, 5, 1, 4], lead: "keys", chords: "marimba", accompaniment: "arp", bass: true, ambience: "hearth", ambienceLevel: 0.5 },
   sailloft: { id: "sailloft", tonic: Eb, mode: MAJOR, bpm: 68, beatsPerBar: 4, progression: [0, 3, 0, 4], lead: "harp", chords: "harp", accompaniment: "arp", bass: false, ambience: "wind", ambienceLevel: 0.4 },
+  croft: { id: "croft", tonic: A, mode: MAJOR, bpm: 72, beatsPerBar: 3, progression: [0, 4, 5, 3], lead: "harp", chords: "keys", accompaniment: "waltz", bass: true, ambience: "hearth", ambienceLevel: 0.35 },
   harbor: { id: "harbor", tonic: D, mode: MIXOLYDIAN, bpm: 70, beatsPerBar: 4, progression: [0, 6, 3, 0], lead: "pluck", chords: "pad", accompaniment: "block", bass: true, ambience: "waves", ambienceLevel: 0.7 },
   tavern: { id: "tavern", tonic: G, mode: MAJOR, bpm: 96, beatsPerBar: 3, progression: [0, 3, 4, 0, 5, 1, 4, 0], lead: "pluck", chords: "pluck", accompaniment: "waltz", bass: true, ambience: "hearth", ambienceLevel: 0.6 },
   lighthouse: { id: "lighthouse", tonic: A, mode: LYDIAN, bpm: 58, beatsPerBar: 4, progression: [0, 1, 5, 0], lead: "bell", chords: "pad", accompaniment: "block", bass: false, ambience: "waves", ambienceLevel: 0.35 },
