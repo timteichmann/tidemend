@@ -501,26 +501,27 @@ export class WorkshopScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
-    this.ambient();
+    this.ambient(dt);
   }
 
   /** Little bits of life: sparkles on finished items, hints when idle. */
-  private ambient(): void {
+  private ambient(dt: number): void {
+    // Rates per second, so a fast screen doesn't sparkle more.
     this.ws.cells.forEach((c, i) => {
-      if (c?.kind === "item" && c.level === MAX_LEVEL && !this.hidden.has(i) && chance(0.02)) {
+      if (c?.kind === "item" && c.level === MAX_LEVEL && !this.hidden.has(i) && chance(dt * 0.5)) {
         const p = this.cellPos(i);
         this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(["6", "g"]) });
       }
     });
     // Dust motes drift up from the sheets now and then.
     this.ws.dust.forEach((d, i) => {
-      if (!d || !chance(0.003)) return;
+      if (!d || !chance(dt * 0.06)) return;
       const p = this.cellPos(i);
       this.fx.add({ x: p.x + rand(2, CELL - 2), y: p.y + rand(2, CELL - 6), vx: rand(-3, 3), vy: rand(-8, -4), life: rand(1, 1.8), color: "7", twinkle: true });
     });
     if (this.idle > HINT_AFTER && !this.dragging) {
       const pair = findMergePair(this.ws);
-      if (pair && Math.floor(this.idle * 10) % 40 === 0 && !this.anims.has(pair[0])) {
+      if (pair && Math.floor(this.idle * 10) % 60 === 0 && !this.anims.has(pair[0])) {
         for (const i of pair) this.squash(i, 0.8, 0.08);
       }
     }
@@ -624,7 +625,7 @@ export class WorkshopScene implements Scene {
     if (!order) return;
     const ready = !thanks && (anim !== undefined || findOrderItems(this.ws, order) !== null);
     const pressed = this.downOrder === slot && !this.dragging;
-    const bob = ready ? Math.round(Math.sin(this.time * 5 + slot) * 1) : 0;
+    const bob = ready ? Math.round(Math.sin(this.time * 2.2 + slot) * 1) : 0;
     const off = (pressed ? 1 : 0) + dy + bob;
     const y = r.y + off;
     if (dy === 0) g.rectA(r.x + 2, r.y + r.h + 1, r.w - 4, 2, "0", 0.35);
@@ -633,7 +634,7 @@ export class WorkshopScene implements Scene {
     if (thanks) {
       g.text("THANK", r.x + r.w / 2, y + 17, "n", { align: "center" });
       g.text("YOU!", r.x + r.w / 2, y + 24, "n", { align: "center" });
-      g.sprite("ui_heart", r.x + r.w / 2, y + 38 + Math.round(Math.sin(this.time * 12)), { center: true });
+      g.sprite("ui_heart", r.x + r.w / 2, y + 38 + Math.round(Math.sin(this.time * 5)), { center: true });
       return;
     }
     this.drawWants(g, order, r.x, y + 10, r.w);
@@ -648,7 +649,8 @@ export class WorkshopScene implements Scene {
     if (ready) {
       g.panel(r.x + 10, y + 39, r.w - 20, 10, "g", "a", "f");
       // A glint sweeps across the button.
-      const sweep = ((this.time * 40) % 70) - 10;
+      // Slowly, with a pause between sweeps.
+      const sweep = ((this.time * 25) % 110) - 10;
       if (sweep > 0 && sweep < r.w - 22) g.rect(r.x + 11 + sweep, y + 40, 2, 8, "f");
       g.text("GIVE", r.x + r.w / 2, y + 41, "a", { align: "center" });
     } else {
@@ -732,17 +734,17 @@ export class WorkshopScene implements Scene {
       if (a && a.t < 0) continue;
       if (!a && c.kind === "item") {
         // Idle breathing: a slow, one-pixel rise, every item on its own beat.
-        if (Math.sin(this.time * 1.25 + this.phases[i]!) > 0.88) sy = 1.06;
+        if (Math.sin(this.time * 0.9 + this.phases[i]!) > 0.94) sy = 1.06;
       }
       const shadowW = c.kind === "gen" ? 8 : 6;
       g.ellipse(cx, p.y + CELL - 4, shadowW * sx, 2, "0", 0.18);
       const flash = a?.flash !== undefined && a.t < a.flash;
       if (c.kind === "gen") {
         // Generators hop now and then to invite a tap.
-        const hop = Math.sin(this.time * 1.7 + i) > 0.985 ? -1 : 0;
+        const hop = Math.sin(this.time * 1.1 + i) > 0.99 ? -1 : 0;
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1 + hop, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       } else {
-        if (c.level === MAX_LEVEL) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 3 + i) * 0.1);
+        if (c.level === MAX_LEVEL) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 1.8 + i) * 0.1);
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       }
     }
@@ -787,7 +789,7 @@ export class WorkshopScene implements Scene {
 
   private drawSelection(g: Gfx, x: number, y: number): void {
     // Corner brackets that breathe in and out.
-    const o = Math.sin(this.time * 6) > 0 ? 0 : 1;
+    const o = Math.sin(this.time * 3.5) > 0 ? 0 : 1;
     const k: PaletteKey = "3";
     for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + CELL - 1, y, -1, 1], [x, y + CELL - 1, 1, -1], [x + CELL - 1, y + CELL - 1, -1, -1]] as const) {
       const px = cx + dx * o;
