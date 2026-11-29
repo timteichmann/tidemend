@@ -25,6 +25,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { getSprite, spriteImage } from "../../engine/sprites";
+import { Layer } from "../../engine/layer";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
   BASKET_SLOTS, COLS, KIND_DEFS, ROWS, adjacent, findMove, newOrchard, parseOrchard, spriteFor, trySwap, xy,
@@ -160,6 +161,9 @@ export class OrchardScene implements Scene {
   private idle = 0;
   private phases: number[] = Array.from({ length: COLS * ROWS }, () => rand(0, Math.PI * 2));
   private tufts: { x: number; y: number; c: PaletteKey; h: number }[] = [];
+  /** Static parts, painted once (see engine/layer.ts). */
+  private backLayer = new Layer();
+  private boardLayer = new Layer();
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
@@ -702,15 +706,21 @@ export class OrchardScene implements Scene {
   }
 
   private drawBackdrop(g: Gfx): void {
-    g.clear("n");
-    // Soft mown stripes and swaying tufts of grass.
-    for (let y = 18; y < g.h; y += 24) g.rectA(0, y, g.w, 12, "o", 0.25);
+    // Soft mown stripes (cached), then swaying tufts of grass.
+    this.backLayer.draw(g, "", (lg) => {
+      lg.clear("n");
+      for (let y = 18; y < lg.h; y += 24) lg.rectA(0, y, lg.w, 12, "o", 0.25);
+    });
     for (const t of this.tufts) {
       const s = sway(this.time, t.x, 1);
       if (t.c === "o" || t.c === "p") {
-        g.pixel(t.x, t.y, t.c);
-        g.pixel(t.x + (t.h > 2 ? s : 0), t.y - 1, t.c);
-        if (t.h > 2) g.pixel(t.x + s, t.y - 2, t.c);
+        if (t.h <= 2) g.rect(t.x, t.y - 1, 1, 2, t.c);
+        else if (s === 0) g.rect(t.x, t.y - 2, 1, 3, t.c);
+        else {
+          // Upright, a tuft is one line; leaning, its top is a second one.
+          g.pixel(t.x, t.y, t.c);
+          g.rect(t.x + s, t.y - 2, 1, 2, t.c);
+        }
       } else {
         g.pixel(t.x + s, t.y - 1, t.c);
         g.pixel(t.x, t.y, "o");
@@ -804,18 +814,21 @@ export class OrchardScene implements Scene {
   private drawBoard(g: Gfx): void {
     const bw = COLS * CELL;
     const bh = ROWS * CELL;
+    // The drop shadow is drawn live (translucent pixels stay exact that way); frame and tiles are cached.
     g.rectA(this.bx - 2, this.by - 1, bw + 6, bh + 6, "0", 0.35);
-    g.rect(this.bx - 4, this.by - 4, bw + 8, bh + 8, "0");
-    g.rect(this.bx - 3, this.by - 3, bw + 6, bh + 6, "c");
-    g.rect(this.bx - 3, this.by - 3, bw + 6, 1, "d");
-    g.rect(this.bx - 1, this.by - 1, bw + 2, bh + 2, "a");
-    for (let i = 0; i < COLS * ROWS; i++) {
-      const p = this.cellPos(i);
-      const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
-      g.rect(p.x, p.y, CELL, CELL, light ? "f" : "e");
-      g.rect(p.x, p.y, CELL, 1, light ? "6" : "f");
-      g.rect(p.x, p.y + CELL - 1, CELL, 1, light ? "e" : "d");
-    }
+    this.boardLayer.draw(g, `${this.bx},${this.by}`, (lg) => {
+      lg.rect(this.bx - 4, this.by - 4, bw + 8, bh + 8, "0");
+      lg.rect(this.bx - 3, this.by - 3, bw + 6, bh + 6, "c");
+      lg.rect(this.bx - 3, this.by - 3, bw + 6, 1, "d");
+      lg.rect(this.bx - 1, this.by - 1, bw + 2, bh + 2, "a");
+      for (let i = 0; i < COLS * ROWS; i++) {
+        const p = this.cellPos(i);
+        const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
+        lg.rect(p.x, p.y, CELL, CELL, light ? "f" : "e");
+        lg.rect(p.x, p.y, CELL, 1, light ? "6" : "f");
+        lg.rect(p.x, p.y + CELL - 1, CELL, 1, light ? "e" : "d");
+      }
+    });
     if (this.selected !== null) {
       const p = this.cellPos(this.selected);
       this.drawSelection(g, p.x, p.y);
