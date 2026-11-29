@@ -51,8 +51,8 @@ export const MOTIFS: readonly Motif[] = [
     "..i..",
     ".iij.",
     "iiijj",
-    ".ddc.",
-    ".d.c.",
+    ".dcd.",
+    ".dcd.",
   ] },
 
   // ---- 6x6 ----
