@@ -1,8 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { S5 } from "./pictures/s5";
+import { S6 } from "./pictures/s6";
+import { S7 } from "./pictures/s7";
+import { S8 } from "./pictures/s8";
+import { S9 } from "./pictures/s9";
+import { S10 } from "./pictures/s10";
+
 /**
- * Hand-drawn sail emblems. Each row is a string of palette keys, one per
- * square, with "." for plain canvas. The stitched squares are the puzzle;
+ * Hand-drawn sail emblems: the first set below, the rest in pictures/ by
+ * size. Each row is a string of palette keys, one per square, with "." for
+ * plain canvas. The stitched squares are the puzzle;
  * the colours are only shown once the sail is finished.
  *
  * Every motif must be uniquely solvable by line logic (logic.test.ts checks
@@ -17,7 +25,7 @@ export interface Motif {
   mirror?: boolean;
 }
 
-export const MOTIFS: readonly Motif[] = [
+export const CLASSIC: readonly Motif[] = [
   // ---- 5x5 ----
   { id: "heart", name: "a heart", rows: [
     ".i.i.",
@@ -271,3 +279,5 @@ export const MOTIFS: readonly Motif[] = [
     "....oo....",
   ], mirror: false },
 ];
+
+export const MOTIFS: readonly Motif[] = [...CLASSIC, ...S5, ...S6, ...S7, ...S8, ...S9, ...S10];
