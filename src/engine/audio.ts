@@ -416,7 +416,9 @@ export class AudioEngine {
       // Slow swells of low rumble, plus a little hiss of foam on top.
       const body = ctx.createGain();
       body.gain.value = 0.5;
-      loop(this.brownBuf).connect(filter("lowpass", 420)).connect(body).connect(out);
+      // The brown noise reaches down to a few hertz. Nothing hears that, but it drives small
+      // speakers to their limits (heard as crackle) and pumps the compressor: cut it.
+      loop(this.brownBuf).connect(filter("highpass", 60)).connect(filter("lowpass", 420)).connect(body).connect(out);
       lfo(0.09, 0.35, body.gain);
       const foam = ctx.createGain();
       foam.gain.value = 0.05;
