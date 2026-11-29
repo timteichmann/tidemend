@@ -1017,9 +1017,10 @@ export class SailloftScene implements Scene {
     const cells = this.viewCells();
     const p = this.party;
     const cs = cell - 1;
-    // Grid lines: thin, with a darker line every five squares so counting is easy.
+    // Grid lines: thin, with a darker line every five squares so counting is easy. Only on boards
+    // that split evenly into fives: on a 6x6 to 9x9 it would just set off a lone short strip.
     g.rect(gx, gy, size, size, "r");
-    for (let k = 5; k < n; k += 5) {
+    for (let k = 5; k < n && n % 5 === 0; k += 5) {
       g.rect(gx + k * cell, gy, 1, size, "c");
       g.rect(gx, gy + k * cell, size, 1, "c");
     }
