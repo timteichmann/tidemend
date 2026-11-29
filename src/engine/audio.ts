@@ -46,9 +46,8 @@ const MUSIC_SEND = 0.55;
 const REVERB_LEVEL = 0.5;
 const AMBIENCE_LEVEL = 0.32;
 const SFX_LEVEL = 0.7;
-/** Cutoffs (Hz) that keep sub-bass off small speakers; see build and makeNoise. */
+/** Cutoff (Hz) of the high-pass under the whole mix; see build. */
 const MASTER_HIGHPASS = 40;
-const BROWN_HIGHPASS = 100;
 /** The Qs of the two second-order sections of a fourth-order Butterworth filter. */
 const BUTTERWORTH4_Q = [0.5412, 1.3066];
 
@@ -145,10 +144,9 @@ export class AudioEngine {
     warm.frequency.value = 7000;
     comp.connect(warm).connect(ctx.destination);
 
-    // A safety net under everything: sound below the lowest note (MIDI 36, 65 Hz) can't be heard on
-    // small speakers, only drives them to their limits (heard as crackle) and pumps the compressor.
-    // The keys' 1:1 FM, for one, puts a sideband at 0 Hz. Fourth-order Butterworth: flat (-0.1 dB)
-    // at 65 Hz, -24 dB at 20 Hz.
+    // A safety net under everything: nothing musical lies below the lowest note (MIDI 36, 65 Hz),
+    // but the keys' 1:1 FM puts a sideband at 0 Hz (a DC offset), which would pump the compressor.
+    // Fourth-order Butterworth: flat (-0.1 dB) at 65 Hz, -24 dB at 20 Hz.
     const master = ctx.createGain();
     master.gain.value = 0.9;
     let into: AudioNode = master;
@@ -954,18 +952,11 @@ function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number,
  * extra tail is crossfaded into the start, so the last sample flows into
  * the first one exactly as neighbouring samples do (a jump there clicks,
  * which matters most for smooth, slow brown noise).
- *
- * Brown noise is steeply high-passed below BROWN_HIGHPASS: left alone it
- * reaches down to a few hertz, which small speakers can't play and crackle
- * on. Filtering here, once, costs the audio thread nothing.
  */
 export function makeNoise(ctx: BaseAudioContext, seconds: number, brown: boolean): AudioBuffer {
-  const rate = ctx.sampleRate;
-  const len = Math.floor(rate * seconds);
-  const fade = Math.floor(rate * 0.05);
-  // Brown noise starts a little early, so the filters have settled by the first kept sample.
-  const pre = brown ? Math.floor(rate * 0.25) : 0;
-  const raw = new Float32Array(pre + len + fade);
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const fade = Math.floor(ctx.sampleRate * 0.05);
+  const raw = new Float32Array(len + fade);
   let last = 0;
   for (let i = 0; i < raw.length; i++) {
     const w = Math.random() * 2 - 1;
@@ -974,40 +965,15 @@ export function makeNoise(ctx: BaseAudioContext, seconds: number, brown: boolean
       raw[i] = last * 3.5;
     } else raw[i] = w * 0.5;
   }
-  if (brown) {
-    for (const q of BUTTERWORTH4_Q) highpass(raw, rate, BROWN_HIGHPASS, q);
-  }
-  const buf = ctx.createBuffer(1, len, rate);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const d = buf.getChannelData(0);
-  d.set(raw.subarray(pre, pre + len));
+  d.set(raw.subarray(0, len));
   // Equal-power: the two halves are unrelated noise, so this keeps the loudness even.
   for (let i = 0; i < fade; i++) {
     const k = (i / fade) * (Math.PI / 2);
-    d[i] = raw[pre + i]! * Math.sin(k) + raw[pre + len + i]! * Math.cos(k);
+    d[i] = raw[i]! * Math.sin(k) + raw[len + i]! * Math.cos(k);
   }
   return buf;
-}
-
-/** Second-order high-pass (RBJ cookbook), in place. */
-function highpass(x: Float32Array, rate: number, freq: number, q: number): void {
-  const w = (2 * Math.PI * freq) / rate;
-  const alpha = Math.sin(w) / (2 * q);
-  const cos = Math.cos(w);
-  const a0 = 1 + alpha;
-  const b0 = (1 + cos) / 2 / a0;
-  const b1 = -(1 + cos) / a0;
-  const a1 = (-2 * cos) / a0;
-  const a2 = (1 - alpha) / a0;
-  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  for (let i = 0; i < x.length; i++) {
-    const x0 = x[i]!;
-    const y0 = b0 * x0 + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
-    x2 = x1;
-    x1 = x0;
-    y2 = y1;
-    y1 = y0;
-    x[i] = y0;
-  }
 }
 
 function makeCrackle(ctx: AudioContext, seconds: number): AudioBuffer {

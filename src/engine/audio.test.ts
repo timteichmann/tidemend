@@ -268,24 +268,6 @@ describe("audio engine", () => {
     });
   });
 
-  it("keeps brown noise off sub-bass, which small speakers crackle on", () => {
-    const ctx = new FakeContext() as unknown as BaseAudioContext;
-    /** Power at one frequency (Goertzel), summed over a few buffers so the noise averages out. */
-    const power = (bufs: Float32Array[], f: number) => {
-      let sum = 0;
-      const c = 2 * Math.cos((2 * Math.PI * f) / ctx.sampleRate);
-      for (const d of bufs) {
-        let s1 = 0, s2 = 0;
-        for (let i = 0; i < d.length; i++) [s1, s2] = [d[i]! + c * s1 - s2, s1];
-        sum += s1 * s1 + s2 * s2 - c * s1 * s2;
-      }
-      return sum;
-    };
-    const bufs = Array.from({ length: 10 }, () => makeNoise(ctx, 2, true).getChannelData(0));
-    // Brown noise falls with frequency, so without the high-pass 20 Hz would be far louder than 300 Hz.
-    expect(10 * Math.log10(power(bufs, 20) / power(bufs, 300))).toBeLessThan(-20);
-  });
-
   it("loops noise seamlessly: the wrap is no bigger a step than any inside the buffer", () => {
     for (let k = 0; k < 10; k++) {
       const d = makeNoise(new FakeContext() as unknown as BaseAudioContext, 1, true).getChannelData(0);
