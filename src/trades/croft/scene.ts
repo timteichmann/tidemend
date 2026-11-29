@@ -60,7 +60,7 @@ const WINDOW_ROOM = 70;
 
 /** Seconds: a spool flying to the winder, one round of pulls, a column moving up, a yarn strand's flight. */
 const FLY = 0.2;
-const ROUND = 0.05;
+const ROUND = 0.25;
 const SHIFT = 0.18;
 const STRAND = 0.28;
 const SLIDE_IN = 0.5;
