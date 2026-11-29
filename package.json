@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "shots": "SHOTS=1 vitest run tools/"
+    "shots": "SHOTS=1 vitest run tools/",
+    "browse": "node tools/browse.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

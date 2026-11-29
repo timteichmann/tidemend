@@ -51,7 +51,12 @@ npm run dev        # local dev server
 npm test           # unit tests and a headless smoke test
 npm run build      # typecheck and production build into dist/
 npm run shots      # render screenshots into shots/ to review art
+npm run browse     # play the start in headless Chromium: screenshots, audio levels, errors
 ```
+
+`npm run browse` needs Node 22+ and a `chromium` binary (or set `CHROMIUM` to
+its path). It drives the browser through the DevTools Protocol with Node
+built-ins only, so it adds no dependencies.
 
 The game has no runtime dependencies: the engine (low-res canvas with integer
 scaling, pixel font, sprites, input, scenes), game logic, art and storage are
