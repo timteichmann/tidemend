@@ -14,7 +14,11 @@ import type { Display } from "./engine/display";
 import { Gfx } from "./engine/gfx";
 import { SceneManager } from "./engine/scene";
 import { Toasts } from "./engine/ui";
+import { RESOURCE_IDS } from "./core/resources";
+import { WORKS } from "./core/works";
+import { BOARD_SHEET_H } from "./town/board";
 import { TownScene } from "./town/scene";
+import { SHIP } from "./town/works";
 import { TRADES, getTrade } from "./trades/registry";
 import { COLS, ROWS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
 import { WorkshopScene } from "./trades/workshop/scene";
@@ -143,6 +147,60 @@ describe("smoke", () => {
       frame(2);
       expect(game.menu.isOpen).toBe(false);
       expect(scenes.current).toBeInstanceOf(TownScene);
+    });
+  }
+
+  for (const h of [320, 480]) {
+    it(`unlocks Cove Works, swaps at the exchange, builds a work and takes the ship's crate (h=${h})`, () => {
+      const { game, scenes, frame, tap } = setup(h);
+      const st = game.state;
+      st.seenIntro = true;
+      st.restored.push("boardwalk", "orchard", "apothecary");
+      game.goTown();
+      frame(3);
+      const oy = Math.floor((h - 320) / 3);
+      const sheetY = h - BOARD_SHEET_H;
+      const town = () => scenes.current as unknown as { modal: { kind: string } };
+      expect(town().modal.kind).toBe("letter");
+      tap(90, h / 2 + 58); // TO THE BOARD
+      expect(st.works.seenLetter).toBe(true);
+      expect(town().modal.kind).toBe("board");
+
+      // Exchange: 3 timber (first GIVE icon) for 1 fish (preselected GET).
+      st.resources.timber = 7;
+      tap(70, sheetY + 9); // EXCHANGE tab
+      tap(112, sheetY + 136 + 6); // SWAP X5
+      expect(st.resources).toMatchObject({ timber: 1, fish: 2 });
+
+      // Pay the breakwater in two goes; it is built when the last bit is in.
+      for (const id of RESOURCE_IDS) st.resources[id] = 4;
+      tap(20, sheetY + 9); // WORKS tab
+      tap(90, sheetY + 140 + 6); // GIVE ALL
+      expect(st.works.given.timber).toBe(4);
+      expect(st.works.done).toBe(0);
+      for (const id of RESOURCE_IDS) st.resources[id] = 50;
+      tap(20, sheetY + 9); // (re-lays out the sheet for the new wallet)
+      tap(90, sheetY + 140 + 6);
+      expect(st.works.done).toBe(1);
+      expect(town().modal.kind).toBe("none");
+      frame(20);
+      expect(town().modal.kind).toBe("finished");
+      tap(90, h / 2 + 40); // LOVELY
+      expect(town().modal.kind).toBe("none");
+
+      // Tapping the board opens it again; the ship is not there yet.
+      tap(116, 112 + oy);
+      expect(town().modal.kind).toBe("board");
+      tap(90, 30); // tapping the map above the sheet closes it
+      expect(town().modal.kind).toBe("none");
+
+      st.works.done = WORKS.length;
+      const before = st.resources.goods;
+      tap(SHIP.x + 20, SHIP.y + oy + 20);
+      expect(st.resources.goods).toBe(before + 3);
+      tap(SHIP.x + 20, SHIP.y + oy + 20);
+      expect(st.resources.goods).toBe(before + 3);
+      frame(40);
     });
   }
 

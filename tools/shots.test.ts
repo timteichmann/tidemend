@@ -82,6 +82,36 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       strip("town_restored", r, 3, 0.7);
     }
 
+    // Cove Works: the letter, the board's two tabs, and the town with every work and three festivals.
+    {
+      const { WORKS } = await import("../src/core/works");
+      const s = setup();
+      s.game.state.restored = BUILDINGS.slice(0, 4).map((b) => b.id);
+      s.game.state.resources = { timber: 12, iron: 3, cloth: 7, fruit: 20, herbs: 0, tincture: 2, goods: 5, fish: 9 };
+      s.game.state.works.given = { ...s.game.state.works.given, timber: 4, iron: 8, fish: 2 };
+      s.game.goTown();
+      s.step(1);
+      s.render();
+      save("works_letter", s.canvas);
+      const town = s.scenes.current as unknown as { setModal(m: unknown): void; board: { tab: string } };
+      s.game.state.works.seenLetter = true;
+      town.setModal({ kind: "board" });
+      s.render();
+      save("works_board", s.canvas);
+      town.board.tab = "exchange";
+      town.setModal({ kind: "board" });
+      s.render();
+      save("works_exchange", s.canvas);
+      const r = setup();
+      r.game.state.restored = BUILDINGS.map((b) => b.id);
+      r.game.state.works.done = WORKS.length;
+      r.game.state.works.festivals = 3;
+      r.game.state.works.seenLetter = true;
+      r.game.goTown();
+      r.step(1);
+      strip("town_works", r, 3, 0.7);
+    }
+
     // Workshop: a fresh dusty board, then a busier one.
     {
       const s = setup();

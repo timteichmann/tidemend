@@ -32,6 +32,7 @@ describe("cached layers", async () => {
   const scenes = [
     { name: "town (derelict)", open: "town", restored: false },
     { name: "town (restored)", open: "town", restored: true },
+    { name: "town (cove works)", open: "town", restored: true, works: true },
     ...TRADES.map((t) => ({ name: t.id, open: t.id, restored: false })),
   ];
 
@@ -43,6 +44,8 @@ describe("cached layers", async () => {
         const state = newGameState();
         state.seenIntro = true;
         if (sc.restored) state.restored = BUILDINGS.map((b) => b.id);
+        state.works.seenLetter = true;
+        if ("works" in sc) Object.assign(state.works, { done: 5, festivals: 3 });
         const game = new Game(state, display as never, manager, new Toasts(), new SaveManager(new MemoryStore(), 0),
           (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene?.(g) ?? null);
         if (sc.open === "town") game.goTown();

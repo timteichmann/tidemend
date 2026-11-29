@@ -8,27 +8,39 @@ import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
 import { canAfford, entries, spend } from "../core/economy";
 import type { Game } from "../core/game";
 import { RESOURCE_IDS, RESOURCES } from "../core/resources";
+import { cargoReady, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
 import { wrapText } from "../engine/font";
-import { CalmClock } from "../engine/fx";
+import { CalmClock, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { Scene } from "../engine/scene";
+import { Layer } from "../engine/layer";
 import { Button, ButtonGroup } from "../engine/ui";
 import { menuButton } from "../menu/menu";
 import { getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, registerTownArt, type Placement } from "./layout";
+import { BoardSheet } from "./board";
 import { Scenery } from "./scenery";
+import { BOARD, SHIP, WorksArt, workSpot } from "./works";
 
 type Modal =
   | { kind: "none" }
   | { kind: "intro" }
-  | { kind: "building"; id: string };
+  | { kind: "building"; id: string }
+  | { kind: "board" }
+  | { kind: "letter" }
+  | { kind: "finished"; f: Finished };
 
 const INTRO =
   "Welcome to " + TOWN_NAME + "! Our old trades have gone quiet, but the cove still has a kind heart. " +
   "Start at the Workshop: fill the neighbours' requests, then spend what you earn to mend the town, one building at a time. " +
   "There is no rush. - Auntie Marrow, harbor keeper";
+
+const LETTER =
+  "The cove is waking up! The neighbours have pinned bigger plans to the notice board by the Workshop. " +
+  "Each one needs a bit of everything, so bring what you can, a little at a time. " +
+  "Short of something? Traders at the board swap goods, at a price. - Auntie Marrow";
 
 export class TownScene implements Scene {
   private ui = new ButtonGroup();
@@ -42,15 +54,25 @@ export class TownScene implements Scene {
   /** Brief brightening of the screen when a building is restored. */
   private flash = 0;
   private unsubscribe: (() => void)[] = [];
+  private works = new WorksArt();
+  /** The works' still parts (breakwater, lamp posts, fountain basin). */
+  private worksLayer = new Layer();
+  private board: BoardSheet;
+  /** Seconds until a queued modal (the works letter, a finished work) shows. */
+  private queued: { modal: Modal; t: number } | null = null;
+  /** Seconds of festival fireworks left. */
+  private fireworks = 0;
 
   constructor(private game: Game) {
     registerTownArt();
     const { w, h } = game.display;
     this.scenery = new Scenery(w, h, Math.floor((h - 320) / 3));
+    this.board = new BoardSheet(game, () => this.layout(), () => this.setModal({ kind: "none" }), (f) => this.finish(f));
   }
 
   enter(): void {
     if (!this.game.state.seenIntro) this.modal = { kind: "intro" };
+    else if (this.lettersDue()) this.modal = { kind: "letter" };
     this.layout();
     this.unsubscribe = [this.game.display.onResize(() => this.layout())];
   }
@@ -72,6 +94,21 @@ export class TownScene implements Scene {
     const done = restorable.filter((b) => this.isRestored(b.id)).length;
     const life = done / restorable.length;
     return life >= 0.6 ? 2 : life >= 0.2 ? 1 : 0;
+  }
+
+  private lettersDue(): boolean {
+    return worksUnlocked(this.game.state) && !this.game.state.works.seenLetter;
+  }
+
+  private worksOpen(): boolean {
+    return worksUnlocked(this.game.state);
+  }
+
+  /** The board wants attention: unread news, or the current project can be paid off now. */
+  private boardCalls(): boolean {
+    const st = this.game.state;
+    if (!st.works.seenLetter) return true;
+    return RESOURCE_IDS.every((id) => st.resources[id] >= stillNeeded(st.works, id));
   }
 
   private affordable(b: BuildingDef): boolean {
@@ -101,6 +138,17 @@ export class TownScene implements Scene {
       }, { style: "primary" }));
     } else if (m.kind === "building") {
       this.layoutBuilding(getBuilding(m.id));
+    } else if (m.kind === "board") {
+      this.board.layout(this.ui);
+    } else if (m.kind === "letter") {
+      this.ui.add(new Button(w / 2 - 34, h / 2 + 52, 68, 13, "TO THE BOARD", () => {
+        this.game.state.works.seenLetter = true;
+        this.game.save();
+        this.board.tab = "works";
+        this.setModal({ kind: "board" });
+      }, { style: "primary" }));
+    } else if (m.kind === "finished") {
+      this.ui.add(new Button(w / 2 - 20, h / 2 + 34, 40, 13, "LOVELY", () => this.setModal({ kind: "none" }), { style: "primary" }));
     }
   }
 
@@ -138,6 +186,39 @@ export class TownScene implements Scene {
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
     if (trade) this.game.toasts.show(trade.createScene ? `NEW TRADE: ${trade.name}` : `${trade.name}: COMING IN AN UPDATE`);
     this.setModal({ kind: "building", id: b.id });
+    if (this.lettersDue()) this.queued = { modal: { kind: "letter" }, t: 2 };
+  }
+
+  /** A Cove Work or festival was just paid off. */
+  private finish(f: Finished): void {
+    this.setModal({ kind: "none" });
+    audio.sfx("restore");
+    this.flash = 0.25;
+    const fx = this.scenery.fx;
+    if (f.kind === "work") {
+      this.game.toasts.show(`${f.work.name} BUILT!`);
+      const p = workSpot(f.work.id);
+      fx.burst(p.x, p.y + this.oy, 28, 70, { g: 90, drag: 0.15, life: 1.4, size: 2 }, ["g", "k", "5", "p", "6", "h"]);
+      fx.burst(p.x, p.y + this.oy, 14, 40, { life: 0.9, twinkle: true, drag: 0.1 }, ["6", "f"]);
+    } else {
+      this.game.toasts.show(`COVE FESTIVAL ${f.n}!`);
+      this.fireworks = 5;
+    }
+    this.queued = { modal: { kind: "finished", f }, t: 1.6 };
+  }
+
+  private unloadCargo(): void {
+    const got = takeCargo(this.game.state, today());
+    if (!got) {
+      this.game.toasts.show("NEXT CRATE TOMORROW");
+      return;
+    }
+    this.game.save();
+    audio.sfx("reward");
+    this.game.toasts.show("THE TIDEMEND BROUGHT A CRATE!");
+    const x = SHIP.x + 21;
+    const y = SHIP.y + this.oy - 4;
+    this.scenery.fx.burst(x, y, 22, 60, { g: 90, drag: 0.15, life: 1.2, size: 2 }, ["g", "d", "6", "f"]);
   }
 
   private celebrate(id: string): void {
@@ -153,6 +234,16 @@ export class TownScene implements Scene {
 
   // ---- input ----
 
+  private onBoard(p: Point): boolean {
+    const y = BOARD.y + this.oy;
+    return this.worksOpen() && p.x >= BOARD.x - 2 && p.x < BOARD.x + BOARD.w + 2 && p.y >= y - 4 && p.y < y + BOARD.h + 2;
+  }
+
+  private onShip(p: Point): boolean {
+    const y = SHIP.y + this.oy;
+    return hasWork(this.game.state.works, "ship") && p.x >= SHIP.x && p.x < SHIP.x + SHIP.w && p.y >= y - 10 && p.y < y + SHIP.h;
+  }
+
   private placementAt(p: Point): Placement | null {
     for (let i = PLACEMENTS.length - 1; i >= 0; i--) {
       const pl = PLACEMENTS[i]!;
@@ -164,7 +255,10 @@ export class TownScene implements Scene {
 
   pointerDown(p: Point): void {
     if (this.ui.down(p)) return;
-    this.downOn = this.modal.kind === "none" ? this.placementAt(p)?.id ?? null : null;
+    this.downOn = this.modal.kind !== "none" ? null
+      : this.onBoard(p) ? "@board"
+      : this.onShip(p) ? "@ship"
+      : this.placementAt(p)?.id ?? null;
   }
 
   pointerMove(p: Point): void {
@@ -174,11 +268,17 @@ export class TownScene implements Scene {
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
     const m = this.modal;
-    if (m.kind === "building" && p.y < this.sheetY()) {
+    if ((m.kind === "building" && p.y < this.sheetY()) || (m.kind === "board" && p.y < this.board.top())) {
       this.setModal({ kind: "none" });
       return;
     }
     if (m.kind !== "none") return;
+    if (this.downOn === "@board" && this.onBoard(p)) {
+      this.board.tab = "works";
+      if (this.lettersDue()) return this.setModal({ kind: "letter" });
+      return this.setModal({ kind: "board" });
+    }
+    if (this.downOn === "@ship" && this.onShip(p)) return this.unloadCargo();
     const pl = this.placementAt(p);
     if (!pl || pl.id !== this.downOn) return;
     const b = getBuilding(pl.id);
@@ -195,17 +295,37 @@ export class TownScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.calm.tick(dt);
+    const calmStep = this.calm.tick(dt);
     this.time = this.calm.t;
     this.flash = Math.max(0, this.flash - dt);
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
+    if (calmStep > 0) this.works.step(calmStep, this.time);
+    if (this.queued && (this.queued.t -= dt) <= 0) {
+      const busy = this.modal.kind !== "none" && this.modal.kind !== "building";
+      if (!busy) this.setModal(this.queued.modal);
+      if (!busy) this.queued = null;
+    }
+    if (this.fireworks > 0) {
+      this.fireworks -= dt;
+      if (chance(dt * 3)) {
+        const x = rand(20, this.game.display.w - 20);
+        const y = rand(20, 70) + this.oy;
+        const k = pickOne<["g", "k", "5"] | ["q", "l", "6"] | ["h", "f", "p"]>([["g", "k", "5"], ["q", "l", "6"], ["h", "f", "p"]]);
+        this.scenery.fx.burst(x, y, 24, 50, { g: 30, drag: 0.4, life: 1.2, twinkle: true }, [...k, "6"]);
+        audio.sfx("ping", Math.floor(rand(0, 5)));
+      }
+    }
   }
 
   draw(g: Gfx): void {
     const stage = this.stage();
     this.scenery.drawBack(g, stage);
+    const w = this.game.state.works;
+    this.worksLayer.draw(g, `${this.oy}:${w.done}`, (lg) => this.works.paintStatic(lg, this.oy, w));
+    this.works.drawBack(g, this.oy, this.time, w, cargoReady(w, today()));
     this.drawBuildings(g);
     this.scenery.drawFront(g, (id) => this.isRestored(id));
+    this.works.drawFront(g, this.oy, this.time, w);
     this.scenery.drawVignette(g);
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
     this.drawHeader(g);
@@ -213,7 +333,23 @@ export class TownScene implements Scene {
     this.ui.draw(g);
   }
 
+  private drawBoard(g: Gfx): void {
+    if (!this.worksOpen()) return;
+    const y = BOARD.y + this.oy;
+    g.rectA(BOARD.x + 3, y + BOARD.h, BOARD.w - 2, 1, "0", 0.25);
+    g.rectA(BOARD.x + BOARD.w, y + 2, 1, 8, "0", 0.2);
+    g.sprite("cw_board", BOARD.x, y);
+    if (this.boardCalls()) {
+      const bob = Math.round(Math.sin(this.time * 1.6));
+      const bx = BOARD.x + BOARD.w / 2;
+      g.rectA(bx - 2, y - 2 + bob, 8, 1, "0", 0.25);
+      g.panel(bx - 4, y - 12 + bob, 9, 10, "g", "a", "f");
+      g.text("!", bx - 1, y - 10 + bob, "a");
+    }
+  }
+
   private drawBuildings(g: Gfx): void {
+    this.drawBoard(g);
     // Shadows first, so none falls across a neighbour's wall.
     for (const p of PLACEMENTS) {
       const y = p.y + this.oy;
@@ -267,13 +403,26 @@ export class TownScene implements Scene {
     const m = this.modal;
     if (m.kind === "none") return;
     if (m.kind === "building") return this.drawBuildingSheet(g, getBuilding(m.id));
+    if (m.kind === "board") return this.board.draw(g);
     g.dim(0.5);
-    if (m.kind === "intro") {
-      const lines = wrapText(INTRO, 132);
+    if (m.kind === "intro" || m.kind === "letter") {
+      const lines = wrapText(m.kind === "intro" ? INTRO : LETTER, 132);
       const ph = lines.length * 7 + 46;
       const py = Math.floor(g.h / 2 - ph / 2 + 10);
       g.panel(16, py, 148, ph, "f", "a");
       g.text("A LETTER FOR YOU", g.w / 2, py + 6, "b", { align: "center" });
+      lines.forEach((l, i) => g.text(l, 24, py + 17 + i * 7, "a"));
+    } else if (m.kind === "finished") {
+      const f = m.f;
+      const title = f.kind === "work" ? `${f.work.name} BUILT!` : `COVE FESTIVAL ${f.n}!`;
+      const body = f.kind === "work"
+        ? `PERK: ${f.work.perk}`
+        : "The whole cove danced on the lanes until late. The next festival will be grander still.";
+      const lines = wrapText(body, 132);
+      const ph = lines.length * 7 + 40;
+      const py = Math.floor(g.h / 2 + 46 - ph);
+      g.panel(16, py, 148, ph, "f", "a");
+      g.text(title, g.w / 2, py + 6, "b", { align: "center" });
       lines.forEach((l, i) => g.text(l, 24, py + 17 + i * 7, "a"));
     }
   }

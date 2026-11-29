@@ -1,0 +1,315 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * How the Cove Works show on the town map: the notice board, the breakwater,
+ * lamps along the lanes, the fountain, the windmill on the hill, the ship in
+ * the bay, and bunting for every festival held. Positions are in the 180x320
+ * base frame; `oy` shifts them down on tall screens like the rest of the town.
+ */
+import { hasWork, type WorksState } from "../core/works";
+import { sway, wind } from "../engine/fx";
+import type { Gfx } from "../engine/gfx";
+import type { PaletteKey } from "../engine/palette";
+import { hash2 as hash } from "../engine/rng";
+import { defineSprite, defineSpriteFromGrid } from "../engine/sprites";
+import { Grid } from "./buildingArt";
+import { SHORE_Y } from "./scenery";
+
+export const BOARD = { x: 110, y: 106, w: 12, h: 14 };
+export const SHIP = { x: 98, y: SHORE_Y + 30, w: 42, h: 34 };
+const FOUNTAIN = { x: 130, y: 97 };
+const MILL = { x: 127, y: 50 };
+
+/** Lamp posts as [x, ground y]: the upper lane, the lower lane, the pier. */
+const LAMPS: [number, number][] = [
+  [56, 106], [112, 106], [144, 106],
+  [53, 171], [124, 171],
+  [60, 234], [124, 234],
+];
+/** Bunting runs between lamps, by index; each festival adds the next run. */
+const BUNTING: [number, number][][] = [
+  [[0, 1], [1, 2]],
+  [[5, 6]],
+  [[3, 4]],
+];
+const FLAG_COLORS: PaletteKey[][] = [
+  ["i", "g", "4", "6"],
+  ["k", "q", "l", "6"],
+  ["h", "5", "p", "f"],
+];
+
+/** Where to celebrate a finished work, in the base frame. */
+export function workSpot(id: string): { x: number; y: number } {
+  switch (id) {
+    case "breakwater": return { x: 24, y: SHORE_Y + 14 };
+    case "lamps": return { x: 90, y: 104 };
+    case "fountain": return { x: FOUNTAIN.x, y: FOUNTAIN.y - 8 };
+    case "windmill": return { x: MILL.x, y: MILL.y - 12 };
+    default: return { x: SHIP.x + SHIP.w / 2, y: SHIP.y + 16 };
+  }
+}
+
+defineSprite("cw_board", [
+  ".0000000000.",
+  "0dddddddddd0",
+  "0bbbbbbbbbb0",
+  ".0000000000.",
+  ".0ci66cfic0.",
+  ".0c677cffc0.",
+  ".0c666cddc0.",
+  ".0c676cffc0.",
+  ".0cccccccc0.",
+  ".0000000000.",
+  "..0b0..0b0..",
+  "..0b0..0b0..",
+  "..0a0..0a0..",
+  "..000..000..",
+]);
+
+/** The ship: a two-masted trader with square sails, lit from the top left. */
+function shipGrid(): Grid {
+  const g = new Grid(SHIP.w, SHIP.h);
+  const top = 25;
+  // Hull: a raised stern on the left, curving in towards the keel.
+  for (let y = top; y < SHIP.h; y++) {
+    const j = y - top;
+    const x0 = 2 + Math.floor(j * j / 10);
+    const x1 = SHIP.w - 5 - Math.floor(j * j / 6);
+    g.rect(x0, y, x1 - x0, 1, j === 0 ? "d" : j < 3 ? "c" : j === 3 ? "g" : j < 6 ? "b" : "a");
+  }
+  g.rect(1, top - 3, 8, 3, "c");
+  g.rect(1, top - 3, 8, 1, "d");
+  g.rect(3, top - 2, 2, 1, "g");
+  // Portholes.
+  for (let x = 12; x < 32; x += 6) g.set(x, top + 2, "a");
+  // Masts and the bowsprit.
+  for (const mx of [15, 27]) g.rect(mx, 2, 1, top - 2, "a");
+  for (let i = 0; i < 7; i++) g.set(SHIP.w - 6 + i, top - 1 - Math.floor(i / 2), "b");
+  // Sails: a big one low, a smaller one above, bellied out a pixel.
+  const sail = (cx: number, y: number, w: number, h: number) => {
+    const x = cx - Math.floor(w / 2);
+    g.rect(x, y, w, h, "s");
+    g.rect(x, y, 1, h, "6");
+    g.rect(x + 1, y, w - 2, 1, "6");
+    g.rect(x, y + h - 1, w, 1, "r");
+    g.rect(x + w - 1, y + 1, 1, h - 1, "r");
+    g.rect(cx, y, 1, h, "r");
+  };
+  sail(15, 12, 13, 9);
+  sail(15, 4, 9, 7);
+  sail(27, 13, 11, 8);
+  sail(27, 6, 7, 6);
+  // Pennants.
+  g.rect(16, 1, 3, 1, "i");
+  g.set(19, 1, "j");
+  g.rect(28, 4, 2, 1, "i");
+  // Ink outline around everything.
+  const out = new Grid(SHIP.w, SHIP.h);
+  for (let y = 0; y < SHIP.h; y++) {
+    for (let x = 0; x < SHIP.w; x++) {
+      const k = g.get(x, y);
+      if (k !== null) out.set(x, y, k);
+      else if (g.get(x - 1, y) || g.get(x + 1, y) || g.get(x, y - 1) || g.get(x, y + 1)) out.set(x, y, "0");
+    }
+  }
+  return out;
+}
+
+let registered = false;
+
+export function registerWorksArt(): void {
+  if (registered) return;
+  registered = true;
+  defineSpriteFromGrid("cw_ship", SHIP.w, SHIP.h, shipGrid().px);
+}
+
+export class WorksArt {
+  private mill = 0;
+
+  constructor() {
+    registerWorksArt();
+  }
+
+  /** Advance by one calm step. */
+  step(dt: number, t: number): void {
+    this.mill += dt * (0.5 + wind(t) * 1.5);
+  }
+
+  /** The still parts, painted into the town's land layer. */
+  paintStatic(g: Gfx, oy: number, w: WorksState): void {
+    if (hasWork(w, "breakwater")) this.paintBreakwater(g, oy);
+    if (hasWork(w, "fountain")) this.paintFountain(g, oy);
+  }
+
+  private paintBreakwater(g: Gfx, oy: number): void {
+    const y0 = SHORE_Y + oy;
+    // A run of boulders from the beach out into the bay, ending in a little light.
+    for (let i = 0; i <= 11; i++) {
+      const x = 2 + i * 4;
+      const y = y0 + 3 + Math.round(i * 1.1);
+      const r = 3 + (hash(i, 5) % 2);
+      g.ellipse(x + 1, y + 3, r + 2, 2, "5");
+    }
+    for (let i = 0; i <= 11; i++) {
+      const x = 2 + i * 4;
+      const y = y0 + 3 + Math.round(i * 1.1);
+      const r = 3 + (hash(i, 5) % 2);
+      g.ellipse(x, y + 1, r + 1, r, "0");
+      g.ellipse(x, y + 1, r, r - 1, "9");
+      g.ellipse(x - 1, y, r - 1, r - 2, "8");
+      g.pixel(x - r + 2, y - r + 3, "7");
+    }
+    const bx = 48;
+    const by = y0 + 15;
+    g.rect(bx - 1, by - 8, 3, 9, "0");
+    g.rect(bx, by - 7, 1, 8, "6");
+    g.pixel(bx, by - 4, "i");
+  }
+
+  private paintFountain(g: Gfx, oy: number): void {
+    const { x } = FOUNTAIN;
+    const y = FOUNTAIN.y + oy;
+    // Basin: a stone rim around the water.
+    g.ellipse(x, y - 2, 10, 4, "0");
+    g.ellipse(x, y - 2, 9, 3, "8");
+    g.ellipse(x, y - 3, 7, 2, "4");
+    g.ellipse(x - 1, y - 3, 4, 1, "5");
+    g.rect(x - 9, y - 2, 18, 2, "9");
+    g.rect(x - 9, y - 2, 1, 1, "8");
+    // Column and top bowl.
+    g.rect(x - 2, y - 12, 4, 9, "0");
+    g.rect(x - 1, y - 12, 2, 9, "8");
+    g.pixel(x - 1, y - 11, "7");
+    g.ellipse(x, y - 13, 5, 2, "0");
+    g.ellipse(x, y - 13, 4, 1, "7");
+  }
+
+  /** Moving parts behind the buildings: windmill sails, lamp glow, fountain water, the ship. */
+  drawBack(g: Gfx, oy: number, t: number, w: WorksState, cargo: boolean): void {
+    if (hasWork(w, "windmill")) this.drawMill(g, oy);
+    if (hasWork(w, "fountain")) {
+      const x = FOUNTAIN.x;
+      const y = FOUNTAIN.y + oy;
+      // (Translucent, so outside the layer; see engine/layer.ts.)
+      g.ellipse(x + 4, y + 3, 10, 2, "0", 0.25);
+      const f = Math.floor(t * 4);
+      g.rect(x, y - 17, 1, 4, "5");
+      g.pixel(x, y - 18, "6");
+      for (const s of [-1, 1]) {
+        g.pixel(x + s * 2, y - 16, "5");
+        g.pixel(x + s * 3, y - 15 + (f % 2), "5");
+        g.pixel(x + s * 5, y - 7 + ((f + (s > 0 ? 1 : 0)) % 2), "5");
+        g.pixel(x + s * 5, y - 5, "6");
+      }
+    }
+    if (hasWork(w, "breakwater")) {
+      if (Math.floor(t * 0.8) % 2 === 0) g.pixel(48, SHORE_Y + oy + 11, "g");
+    }
+    if (hasWork(w, "ship")) this.drawShip(g, oy, t, cargo);
+  }
+
+  /** Lamps, their glow and bunting, over the buildings (the pier's lamps stand on its deck). */
+  drawFront(g: Gfx, oy: number, t: number, w: WorksState): void {
+    if (!hasWork(w, "lamps")) return;
+    for (const [x, ly] of LAMPS) {
+      const y = ly + oy;
+      g.rectA(x + 1, y - 1, 3, 1, "0", 0.25);
+      g.rect(x - 1, y - 1, 3, 1, "0");
+      g.rect(x, y - 9, 1, 9, "t");
+      g.rect(x - 1, y - 9, 1, 8, "0");
+      g.rect(x + 1, y - 9, 1, 8, "0");
+      // The lantern: an iron cap over a glass box.
+      g.rect(x - 2, y - 13, 5, 5, "0");
+      g.rect(x - 1, y - 12, 3, 3, "g");
+      g.pixel(x - 1, y - 12, "f");
+      g.rect(x - 1, y - 14, 3, 1, "0");
+    }
+    LAMPS.forEach(([x, y], i) => {
+      const flick = (Math.floor(t * 4) + i) % 5 === 0 ? 0.08 : 0.14;
+      g.ellipse(x, y - 11 + oy, 5, 5, "g", flick);
+    });
+    for (let f = 0; f < Math.min(w.festivals, BUNTING.length); f++) {
+      for (const [a, b] of BUNTING[f]!) this.drawBunting(g, oy, t, LAMPS[a]!, LAMPS[b]!, FLAG_COLORS[f]!);
+    }
+  }
+
+  private drawBunting(g: Gfx, oy: number, t: number, a: [number, number], b: [number, number], colors: PaletteKey[]): void {
+    const x0 = a[0] + 2;
+    const x1 = b[0] - 2;
+    const ya = a[1] - 12 + oy;
+    const yb = b[1] - 12 + oy;
+    const sag = Math.min(6, Math.round((x1 - x0) / 10));
+    const yAt = (x: number) => {
+      const u = (x - x0) / (x1 - x0);
+      return Math.round(ya + (yb - ya) * u + sag * 4 * u * (1 - u));
+    };
+    for (let x = x0; x <= x1; x++) g.pixel(x, yAt(x), "a");
+    let n = 0;
+    for (let x = x0 + 3; x < x1 - 2; x += 5, n++) {
+      const k = colors[n % colors.length]!;
+      const y = yAt(x) + 1;
+      const s = sway(t, x, 1);
+      g.rect(x - 1, y, 3, 1, k);
+      g.rect(x - 1 + Math.max(0, s), y + 1, 2, 1, k);
+      g.pixel(x + s, y + 2, k);
+    }
+  }
+
+  private drawMill(g: Gfx, oy: number): void {
+    const { x } = MILL;
+    const y = MILL.y + oy;
+    // Tower: white-washed, tapering, shaded on the right.
+    for (let j = 0; j < 13; j++) {
+      const half = 3 + Math.floor(j / 5);
+      const yy = y - 13 + j;
+      g.rect(x - half - 1, yy, half * 2 + 3, 1, "0");
+      g.rect(x - half, yy, half * 2 + 1, 1, "6");
+      g.rect(x + half - 1, yy, 2, 1, "7");
+    }
+    g.rect(x - 1, y - 4, 3, 4, "a");
+    g.pixel(x, y - 9, "a");
+    // Cap.
+    g.rect(x - 4, y - 16, 9, 3, "0");
+    g.rect(x - 3, y - 16, 7, 2, "i");
+    g.rect(x - 3, y - 16, 3, 1, "k");
+    g.rect(x - 2, y - 17, 5, 1, "0");
+    // Sails, turned by the wind.
+    const cx = x;
+    const cy = y - 14;
+    const a0 = this.mill;
+    for (let k = 0; k < 4; k++) {
+      const a = a0 + (k * Math.PI) / 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      for (let r = 2; r <= 10; r++) {
+        g.pixel(Math.round(cx + c * r), Math.round(cy + s * r), "a");
+        if (r >= 4) {
+          g.pixel(Math.round(cx + c * r - s * 1.5), Math.round(cy + s * r + c * 1.5), r % 3 ? "s" : "r");
+          g.pixel(Math.round(cx + c * r - s * 2.5), Math.round(cy + s * r + c * 2.5), "6");
+        }
+      }
+    }
+    g.rect(cx - 1, cy - 1, 2, 2, "0");
+  }
+
+  private drawShip(g: Gfx, oy: number, t: number, cargo: boolean): void {
+    const bob = Math.round(Math.sin(t * 0.9));
+    const x = SHIP.x;
+    const y = SHIP.y + oy;
+    const water = y + 30;
+    g.ellipse(x + SHIP.w / 2 + 3, water + 3, SHIP.w / 2, 3, "0", 0.22);
+    g.sprite("cw_ship", x, y + bob);
+    // Foam where the hull meets the water.
+    for (let i = 0; i < 6; i++) {
+      const fx = x + 6 + i * 5 + ((Math.floor(t * 2) + i) % 2);
+      g.pixel(fx, water + 1, "5");
+    }
+    if (cargo) {
+      const sy = y - 12 + Math.round(Math.sin(t * 1.6));
+      const sx = x + 21;
+      g.rectA(sx - 4, sy + 12, 8, 1, "0", 0.25);
+      g.panel(sx - 5, sy, 11, 10, "g", "a", "f");
+      g.text("!", sx - 1, sy + 2, "a");
+    }
+  }
+}

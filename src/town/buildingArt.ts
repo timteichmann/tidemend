@@ -12,7 +12,7 @@ import { defineSpriteFromGrid } from "../engine/sprites";
 
 type K = PaletteKey | null;
 
-class Grid {
+export class Grid {
   px: K[];
   constructor(
     readonly w: number,
