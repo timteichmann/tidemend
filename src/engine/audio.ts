@@ -17,7 +17,9 @@ import { Composer, getTheme, pentatonic, type Ambience, type NoteEvent, type The
 export type SfxName =
   | "tap" | "pick" | "drop" | "slide" | "invalid" | "undo"
   | "match" | "merge" | "tick" | "card" | "pour" | "ping"
-  | "reward" | "win" | "restore";
+  | "reward" | "win" | "restore"
+  // Critters answering a tap on the scenery (art/critters.ts).
+  | "splash" | "hop" | "flutter" | "scuttle" | "squeak";
 
 export interface AudioSettings {
   music: boolean;
@@ -375,6 +377,7 @@ const PRERENDER: SfxName[] = ["restore", "win", "reward", "tap"];
 const SFX_MAX_SECONDS: Record<SfxName, number> = {
   tap: 0.5, pick: 0.6, drop: 0.6, slide: 0.6, invalid: 0.6, undo: 0.7, match: 3, merge: 3, tick: 0.5,
   card: 0.5, pour: 1, ping: 4.5, reward: 3.5, win: 6.5, restore: 8,
+  splash: 1, hop: 0.5, flutter: 0.6, scuttle: 0.5, squeak: 0.5,
 };
 
 /** A copy of `buf` without its silent tail (the envelopes fade towards zero long before the oscillators stop). */
@@ -455,6 +458,26 @@ function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, 
     case "win":
       [0, 1, 2, 3, 4, 5, 7].forEach((i, k) => s.bell(t + k * 0.08, f(ladder(i + 5)), 0.085, 1.4));
       for (const i of [0, 2, 3]) playVoice(ctx, "harp", t + 0.6, f(ladder(i, 4)), 1.5, 0.5, out);
+      break;
+    case "splash":
+      // A soft wash of water and a couple of droplets falling back.
+      s.noise(t, noiseBuf, { type: "bandpass", freq: 1400, to: 380, decay: 0.22, gain: 0.13, q: 0.8, attack: 0.01 });
+      s.tone(t + 0.1, 520 * vary(), { to: 980, glide: 0.04, decay: 0.05, gain: 0.05 });
+      s.tone(t + 0.19, 640 * vary(), { to: 1150, glide: 0.04, decay: 0.04, gain: 0.035 });
+      break;
+    case "hop":
+      s.tone(t, f(ladder(level, 4)) * vary(), { to: f(ladder(level + 3, 4)), glide: 0.07, decay: 0.08, gain: 0.08, type: "triangle" });
+      break;
+    case "flutter":
+      // Wingbeats: short soft puffs of air.
+      for (let i = 0; i < 5; i++) s.noise(t + i * 0.045, noiseBuf, { type: "bandpass", freq: 1500 + i * 120, q: 1.6, decay: 0.03, gain: 0.07 - i * 0.008, attack: 0.008 });
+      break;
+    case "scuttle":
+      for (let i = 0; i < 5; i++) s.noise(t + i * 0.032 + Math.random() * 0.01, noiseBuf, { type: "highpass", freq: 3000, decay: 0.012, gain: 0.06 });
+      break;
+    case "squeak":
+      s.tone(t, 2300 * vary(), { to: 3000, glide: 0.04, decay: 0.05, gain: 0.035 });
+      s.tone(t + 0.08, 2500 * vary(), { to: 3200, glide: 0.04, decay: 0.04, gain: 0.03 });
       break;
     case "restore":
       for (const i of [0, 2, 3, 5]) playVoice(ctx, "pad", t, f(ladder(i, 4)), 2.2, 0.55, out);

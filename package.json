@@ -14,6 +14,7 @@
     "shots": "SHOTS=1 vitest run tools/",
     "browse": "node tools/browse.ts",
     "fit": "node tools/fit.ts",
+    "taps": "node tools/taps.ts",
     "perf": "node tools/perf.ts",
     "bench": "node tools/bench.ts",
     "audiobench": "node tools/audiobench.ts",

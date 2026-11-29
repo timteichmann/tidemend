@@ -23,6 +23,8 @@ export interface SpriteOpts {
   sy?: number;
   flipX?: boolean;
   alpha?: number;
+  /** Only draw the rows above this y, e.g. for something rising out of water. */
+  clipY?: number;
 }
 
 const atlases = new Map<PaletteKey, HTMLCanvasElement>();
@@ -118,14 +120,24 @@ export class Gfx {
     const img = spriteImage(name, o.variant);
     const ctx = this.ctx;
     if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
+    // Rows kept above clipY (source rows scale with the stretch).
+    const rows = o.clipY === undefined ? h : Math.min(h, Math.round(o.clipY) - dy);
+    if (rows <= 0) {
+      if (o.alpha !== undefined) ctx.globalAlpha = 1;
+      return;
+    }
+    const srcH = rows === h ? def.h : Math.max(1, Math.round((rows * def.h) / h));
     if (o.flipX) {
       ctx.save();
       ctx.scale(-1, 1);
       dx = -dx - w;
-      ctx.drawImage(img, dx, dy, w, h);
+      if (rows === h) ctx.drawImage(img, dx, dy, w, h);
+      else ctx.drawImage(img, 0, 0, def.w, srcH, dx, dy, w, rows);
       ctx.restore();
-    } else {
+    } else if (rows === h) {
       ctx.drawImage(img, dx, dy, w, h);
+    } else {
+      ctx.drawImage(img, 0, 0, def.w, srcH, dx, dy, w, rows);
     }
     if (o.alpha !== undefined) ctx.globalAlpha = 1;
   }
