@@ -15,7 +15,7 @@ import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
-import type { Point } from "../../engine/display";
+import { contentX, type Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wind, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -221,7 +221,7 @@ export class OrchardScene implements Scene {
   }
 
   private cardRect(slot: number) {
-    return { x: 4 + slot * 58, y: 19, w: 56, h: 52 };
+    return { x: contentX(this.game.display.w) + 4 + slot * 58, y: 19, w: 56, h: 52 };
   }
 
   /** The basket a card currently shows (the old one while it is being delivered). */

@@ -170,6 +170,7 @@ export class HarborScene implements Scene {
     const sea = 22 + Math.max(0, Math.floor((spare - 22) * 0.6));
     this.seaTop = top;
     this.by = top + sea + WALL;
+    this.bx = Math.floor((w - BOARD) / 2);
     this.ui.clear();
     topBar.addButtons(this.ui, this.game);
     const by = h - 19;

@@ -911,8 +911,11 @@ export class ApothecaryScene implements Scene {
     // Herbs drying on a string under the card.
     const sy = 66;
     g.rect(0, sy, g.w, 1, "a");
-    for (let k = 0; k < 5; k++) {
-      const hx = 20 + k * 35;
+    // Five bunches 35 px apart on the 180 px design; more on wider screens, centred.
+    const bunches = Math.floor((g.w - 40) / 35) + 1;
+    const x0 = Math.round((g.w - (bunches - 1) * 35) / 2);
+    for (let k = 0; k < bunches; k++) {
+      const hx = x0 + k * 35;
       const sw = sway(this.time * 0.6, hx * 3, 1);
       const [hi, base, dark] = (k % 2 ? ["q", "p", "o"] : ["p", "o", "n"]) as [PaletteKey, PaletteKey, PaletteKey];
       g.rect(hx, sy + 1, 1, 2, "c");

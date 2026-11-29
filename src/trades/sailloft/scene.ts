@@ -16,7 +16,7 @@ import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
-import type { Point } from "../../engine/display";
+import { contentX, type Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
@@ -227,11 +227,12 @@ export class SailloftScene implements Scene {
         this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "NEXT SAIL", () => this.next(), { style: "primary" }));
       }
     } else {
-      this.ui.add(new Button(3, by, 38, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
-      const tb = this.ui.add(new Button(44, by, 54, 14, "", () => this.toggleMode()));
+      const ox = contentX(w);
+      this.ui.add(new Button(ox + 3, by, 38, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+      const tb = this.ui.add(new Button(ox + 44, by, 54, 14, "", () => this.toggleMode()));
       tb.icon = (g) => this.drawToggle(g, tb);
-      this.ui.add(new Button(101, by, 38, 14, "CLEAR", () => this.doClear()));
-      this.ui.add(new Button(142, by, 35, 14, "HINT", () => this.doHint(), { style: "primary" }));
+      this.ui.add(new Button(ox + 101, by, 38, 14, "CLEAR", () => this.doClear()));
+      this.ui.add(new Button(ox + 142, by, 35, 14, "HINT", () => this.doHint(), { style: "primary" }));
     }
     this.flags = Array.from({ length: Math.ceil(w / 12) }, (_, k) => ({ ph: rand(0, 10), c: k % 4 }));
     this.dust = Array.from({ length: 9 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
