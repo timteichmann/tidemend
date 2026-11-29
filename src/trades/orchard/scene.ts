@@ -17,6 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wind, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
@@ -145,6 +146,8 @@ export class OrchardScene implements Scene {
   private timers: { at: number; fn: () => void }[] = [];
   private pops: Pop[] = [];
   private fx = new Particles();
+  /** Hares and butterflies in the meadow, when it is tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
   private flyers: Flyer[] = [];
   private floaters: Floater[] = [];
   private anims = new Map<number, CellAnim>();
@@ -209,6 +212,16 @@ export class OrchardScene implements Scene {
     const y = Math.floor((p.y - this.by) / CELL);
     if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return null;
     return y * COLS + x;
+  }
+
+  /** Open grass: not the board, the cards, the legend or the top bar. */
+  private onMeadow(p: Point): boolean {
+    const m = 5;
+    const bw = COLS * CELL;
+    if (p.y < 22 || p.y < this.cardRect(0).y + this.cardRect(0).h + 2) return false;
+    if (p.x >= this.bx - m && p.x < this.bx + bw + m && p.y >= this.by - m && p.y < this.by + ROWS * CELL + m) return false;
+    const y0 = this.by + ROWS * CELL + 7;
+    return !(p.x >= this.bx - 2 && p.x < this.bx + 66 && p.y >= y0 - 2 && p.y < y0 + 42);
   }
 
   private cellPos(i: number): Point {
@@ -284,6 +297,9 @@ export class OrchardScene implements Scene {
     if (this.ui.up(p)) return;
     const i = this.downCell;
     if (!this.swiped && i !== null && this.cellAt(p) === i) this.tapCell(i);
+    else if (i === null && isTap(this.downAt, p) && this.onMeadow(p)) {
+      this.critters.play(chance(0.25) ? "butterfly" : "hare", p.x, p.y);
+    }
     this.pointerCancel();
   }
 
@@ -641,6 +657,7 @@ export class OrchardScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
     this.ambient(dt);
   }
 
@@ -678,6 +695,7 @@ export class OrchardScene implements Scene {
     for (let i = 0; i < BASKET_SLOTS; i++) this.drawCard(g, i);
     this.drawBoard(g);
     this.drawBottom(g);
+    this.critters.draw(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
     if (sh || sv) g.ctx.restore();
