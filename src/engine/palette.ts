@@ -92,3 +92,18 @@ export const DERELICT: Record<PaletteKey, PaletteKey> = (() => {
   }
   return out;
 })();
+
+/**
+ * One step lighter / darker within the palette, for each colour: the ramps that
+ * procedural art uses for highlights and shade (light comes from the top left).
+ */
+export const LIGHT: Record<PaletteKey, PaletteKey> = {
+  "0": "1", "1": "2", "2": "3", "3": "4", "4": "5", "5": "6", "6": "6", "7": "6", "8": "7", "9": "8",
+  a: "b", b: "c", c: "d", d: "e", e: "f", f: "6", g: "f", h: "g", i: "k", j: "i", k: "f", l: "k", m: "l",
+  n: "o", o: "p", p: "q", q: "f", r: "s", s: "6", t: "u", u: "v", v: "6",
+};
+export const DARK: Record<PaletteKey, PaletteKey> = {
+  "0": "0", "1": "0", "2": "1", "3": "2", "4": "3", "5": "4", "6": "7", "7": "8", "8": "9", "9": "1",
+  a: "0", b: "a", c: "b", d: "c", e: "d", f: "e", g: "h", h: "i", i: "j", j: "a", k: "i", l: "m", m: "1",
+  n: "1", o: "n", p: "o", q: "p", r: "8", s: "r", t: "2", u: "t", v: "u",
+};
