@@ -111,7 +111,7 @@ export class Scenery {
     private oy: number,
   ) {
     const clouds = ["cloud_1", "cloud_2", "cloud_3"];
-    for (let n = 0; n < 4; n++) this.clouds.push({ x: rand(-20, w), y: rand(18, 44), sprite: pickOne(clouds), speed: rand(2, 5) });
+    for (let n = 0; n < 4; n++) this.clouds.push({ x: rand(-20, w), y: rand(18, 44), sprite: pickOne(clouds), speed: rand(1.5, 3.5) });
     const inField = (): [number, number] => {
       const f = pickOne(FIELDS);
       return [Math.round(rand(f[0], f[2])), Math.round(rand(f[1], f[3]))];
@@ -149,27 +149,27 @@ export class Scenery {
       }
     }
     // Gulls come and go.
-    if (this.gulls.length < 3 && chance(dt * (stage >= 1 ? 0.25 : 0.06))) {
+    if (this.gulls.length < 3 && chance(dt * (stage >= 1 ? 0.12 : 0.04))) {
       const left = chance(0.5);
       this.gulls.push({ x: left ? -8 : this.w + 8, y: rand(20, 60), vx: (left ? 1 : -1) * rand(12, 20), t: rand(0, 1) });
     }
     for (const g of this.gulls) {
       g.t += dt;
       g.x += g.vx * dt;
-      g.y += Math.sin(g.t * 2) * 3 * dt;
+      g.y += Math.sin(g.t * 1.2) * 2 * dt;
     }
     this.gulls = this.gulls.filter((g) => g.x > -12 && g.x < this.w + 12);
     // Sea glints twinkle in and out.
-    if (chance(dt * 6)) this.glints.push({ x: rand(0, this.w), y: rand(SHORE_Y + 6, this.h - 4) + this.oy, t: 0 });
+    if (chance(dt * 2.5)) this.glints.push({ x: rand(0, this.w), y: rand(SHORE_Y + 6, this.h - 4) + this.oy, t: 0 });
     for (const gl of this.glints) gl.t += dt;
-    this.glints = this.glints.filter((gl) => gl.t < 0.8);
-    if (stage >= 1) this.sailX += dt * 3;
+    this.glints = this.glints.filter((gl) => gl.t < 1.2);
+    if (stage >= 1) this.sailX += dt * 2;
     if (this.sailX > this.w + 30) this.sailX = -30;
 
     // Chimney smoke from restored houses.
     this.smokeT -= dt;
     if (this.smokeT <= 0) {
-      this.smokeT = 0.22;
+      this.smokeT = 0.4;
       for (const p of PLACEMENTS) {
         const cx = CHIMNEYS[p.id];
         if (cx === undefined || !restored(p.id)) continue;
@@ -179,7 +179,7 @@ export class Scenery {
     // Leaves in the derelict town, butterflies in the lively one.
     this.leafT -= dt;
     if (this.leafT <= 0) {
-      this.leafT = stage >= 2 ? rand(0.8, 1.6) : rand(0.3, 0.8);
+      this.leafT = stage >= 2 ? rand(1.6, 3.2) : rand(0.9, 1.8);
       if (stage < 2) {
         this.fx.add({ x: -3, y: rand(60, SHORE_Y) + this.oy, vx: rand(10, 20), vy: rand(-3, 3), g: 4, windy: 30, life: 12, color: pickOne<PaletteKey>(["h", "c", "d"]) });
       } else {
@@ -199,7 +199,7 @@ export class Scenery {
     const shore = SHORE_Y + oy;
     this.skyLayer.draw(g, `${oy}`, (lg) => this.paintSky(lg));
     for (const c of this.clouds) g.sprite(c.sprite, c.x, c.y + oy);
-    for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 4) % 2 ? "gull_1" : "gull_2", gl.x, gl.y + oy, { flipX: gl.vx < 0 });
+    for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 2.5) % 2 ? "gull_1" : "gull_2", gl.x, gl.y + oy, { flipX: gl.vx < 0 });
     this.landLayer.draw(g, `${oy}`, (lg) => this.paintLand(lg, shore));
     // Grass tufts and flowers, swaying with the wind.
     // Before anything is mended, the tufts are tall dry weeds instead.
@@ -308,22 +308,22 @@ export class Scenery {
     // (The still water is part of the land layer.)
     const deep = shore + 70;
     // Foam that washes in and out.
-    const wash = Math.round(Math.sin(t * 1.3) * 1.5);
+    const wash = Math.round(Math.sin(t * 0.8) * 1.5);
     for (let x = 0; x < g.w; x++) {
-      const y = shore + wash + Math.round(Math.sin(x / 7 + t * 2) * 0.8);
+      const y = shore + wash + Math.round(Math.sin(x / 7 + t) * 0.8);
       g.pixel(x, y, "6");
-      if ((x + Math.floor(t * 4)) % 5 === 0) g.pixel(x, y + 1, "5");
+      if ((x + Math.floor(t * 2)) % 5 === 0) g.pixel(x, y + 1, "5");
     }
     // Wave crests drifting with the wind.
     for (let n = 0; n < 28; n++) {
       const y = shore + 7 + ((n * 23) % Math.max(10, g.h - shore - 10));
-      const x = ((n * 41 + t * (3 + (n % 3)) * (0.5 + wind(t))) % (g.w + 10)) - 5;
+      const x = ((n * 41 + t * (2 + (n % 3)) * (0.4 + wind(t))) % (g.w + 10)) - 5;
       g.rect(x, y, 3 + (n % 3), 1, y > deep ? "3" : "4");
     }
-    for (const gl of this.glints) if (Math.floor(gl.t * 10) % 3 !== 2) g.pixel(gl.x, gl.y, "6");
+    for (const gl of this.glints) if (Math.floor(gl.t * 4) % 3 !== 2) g.pixel(gl.x, gl.y, "6");
     // A little sailboat far out once the town wakes.
     if (stage >= 1) {
-      const by = shore + 30 + Math.round(Math.sin(t * 1.5));
+      const by = shore + 30 + Math.round(Math.sin(t * 0.8));
       g.sprite("ws_cloth_6", this.sailX, by);
     }
   }
@@ -353,7 +353,7 @@ export class Scenery {
       // A soft beam sweeping across the bay.
       const lx = lh.x + lh.art.w / 2;
       const ly = lh.y + this.oy + 9;
-      const reach = Math.cos(this.time * 0.9) * 90;
+      const reach = Math.cos(this.time * 0.6) * 90;
       const dir = Math.sign(reach);
       for (let i = 4; i < Math.abs(reach); i++) {
         const half = 1 + Math.floor(i / 14);

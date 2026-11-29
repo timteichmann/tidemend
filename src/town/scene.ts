@@ -296,7 +296,8 @@ export class TownScene implements Scene {
       if (p.id !== "boardwalk") g.ellipse(p.x + p.art.w / 2 + 2, y + p.art.h, p.art.w / 2 + 2, 3, "0", 0.22);
       g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y);
       const b = getBuilding(p.id);
-      const bob = Math.round(Math.sin(this.time * 4) * 1.5);
+      // Signs bob slowly, a pixel at most.
+      const bob = Math.round(Math.sin(this.time * 1.6));
       const bx = p.x + p.art.w / 2;
       if (p.id === "boardwalk" && restored) {
         g.sprite("ws_wood_6", p.x + p.art.w + 4, y + 2 + bob, { center: false });
