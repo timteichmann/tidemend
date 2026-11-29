@@ -683,8 +683,8 @@ export class SailloftScene implements Scene {
     // Motes of dust drift through the light.
     for (const d of this.dust) {
       const x = Math.round(d.x + Math.sin(this.time * 0.4 + d.ph) * 6);
-      const y = Math.round(d.y - ((this.time * 2 + d.ph * 10) % 30));
-      if (Math.sin(this.time * 1.3 + d.ph) > 0.2) g.pixel(x, y, "d");
+      const y = Math.round(d.y - ((this.time * 1.2 + d.ph * 10) % 30));
+      if (Math.sin(this.time * 0.8 + d.ph) > 0.2) g.pixel(x, y, "d");
     }
     this.drawWindow(g);
     this.drawBunting(g);
@@ -738,12 +738,12 @@ export class SailloftScene implements Scene {
     g.rect(x, horizon, w, 1, "5");
     // Glints on the water, shifting slowly.
     for (let k = 0; k < 9; k++) {
-      const gx = x + ((k * 23 + Math.floor(this.time * 3) * (k % 2 ? 1 : -1)) % w + w) % w;
+      const gx = x + ((k * 23 + Math.floor(this.time * 1.5) * (k % 2 ? 1 : -1)) % w + w) % w;
       const gy = horizon + 3 + ((k * 7) % Math.max(1, y + h - horizon - 4));
-      if (Math.sin(this.time * 2 + k) > -0.2) g.rect(Math.min(gx, x + w - 3), gy, 3, 1, "4");
+      if (Math.sin(this.time * 1.2 + k) > -0.2) g.rect(Math.min(gx, x + w - 3), gy, 3, 1, "4");
     }
     // A cloud drifting with the wind.
-    const cx = x + Math.round(((this.time * 2) % (w + 30)) - 20);
+    const cx = x + Math.round(((this.time * 1.2) % (w + 30)) - 20);
     for (const [ox, oy, cw] of [[0, 2, 14], [3, 0, 7], [8, 1, 5]] as const) {
       const l = Math.max(x, cx + ox);
       const r = Math.min(x + w, cx + ox + cw);
@@ -751,7 +751,7 @@ export class SailloftScene implements Scene {
     }
     // A little boat bobbing on the horizon, its sail leaning in the gusts.
     const bx = x + Math.round(w * 0.68);
-    const bob = Math.round(Math.sin(this.time * 1.5) * 0.6);
+    const bob = Math.round(Math.sin(this.time * 0.9) * 0.6);
     const lean = sway(this.time, bx, 1);
     g.rect(bx - 3, horizon - 1 + bob, 8, 2, "a");
     g.rect(bx - 2, horizon + 1 + bob, 6, 1, "a");
@@ -760,8 +760,8 @@ export class SailloftScene implements Scene {
     // A gull gliding across.
     const gt = (this.time * 0.07) % 1;
     const gxp = x + Math.round(gt * (w + 12)) - 6;
-    const gyp = y + 18 + Math.round(Math.sin(this.time * 0.9) * 3);
-    const flap = Math.sin(this.time * 6) > 0 ? 1 : 0;
+    const gyp = y + 18 + Math.round(Math.sin(this.time * 0.6) * 3);
+    const flap = Math.sin(this.time * 3.5) > 0 ? 1 : 0;
     for (const [ox, oy] of [[-2, -flap], [-1, 0], [0, 1], [1, 0], [2, -flap]] as const) {
       const px = gxp + ox;
       if (px >= x && px < x + w) g.pixel(px, gyp + oy, "6");
@@ -860,7 +860,7 @@ export class SailloftScene implements Scene {
     if (thanks) {
       g.text(`${puzzle.patron}:`, x + 8, y + 7, "n");
       g.text("JUST WHAT I WANTED!", x + 8, y + 16, "n");
-      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 8)), { center: true });
+      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     // The sailor's order on the left, the payment on the right.
