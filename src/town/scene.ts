@@ -15,6 +15,7 @@ import { newGameState } from "../core/state";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
 import { wrapText } from "../engine/font";
+import { CalmClock } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClick } from "../engine/fullscreen";
 import type { Scene } from "../engine/scene";
@@ -40,6 +41,8 @@ export class TownScene implements Scene {
   private ui = new ButtonGroup();
   private modal: Modal = { kind: "none" };
   private time = 0;
+  /** Background animation (the bobbing signs) steps on the calm clock, see engine/fx.ts. */
+  private calm = new CalmClock();
   private oy = 0;
   private scenery: Scenery;
   private downOn: string | null = null;
@@ -273,7 +276,8 @@ export class TownScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    this.calm.tick(dt);
+    this.time = this.calm.t;
     this.flash = Math.max(0, this.flash - dt);
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
   }

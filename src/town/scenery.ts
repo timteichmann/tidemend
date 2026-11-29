@@ -9,7 +9,7 @@
  * and dead leaves blowing about; restored, it has flowers, butterflies and boats.
  * Placement of decoration is random per visit, from fixed candidate areas.
  */
-import { Particles, chance, pickOne, rand, sway, wind } from "../engine/fx";
+import { CalmClock, Particles, chance, pickOne, rand, sway, wind } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import { Layer } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
@@ -100,6 +100,7 @@ export class Scenery {
   private glints: { x: number; y: number; t: number }[] = [];
   private sailX = rand(-30, 180);
   private smokeT = 0;
+  private calm = new CalmClock();
   private leafT = 0;
   /** Static parts, painted once (see engine/layer.ts). */
   private skyLayer = new Layer();
@@ -138,7 +139,15 @@ export class Scenery {
   // ---- update ----
 
   update(dt: number, stage: number, restored: (id: string) => boolean): void {
-    this.time += dt;
+    // All of the scenery moves on the calm clock (see engine/fx.ts); only celebration bursts use every frame.
+    const step = this.calm.tick(dt);
+    this.time = this.calm.t;
+    if (step > 0) this.drift(step, stage, restored);
+    this.fx.update(dt, this.time);
+  }
+
+  /** Clouds, gulls, glints, the sailboat, smoke and leaves, advanced by one calm step `dt`. */
+  private drift(dt: number, stage: number, restored: (id: string) => boolean): void {
     const w = wind(this.time);
     for (const c of this.clouds) {
       c.x += c.speed * (0.4 + w) * dt;
@@ -173,7 +182,7 @@ export class Scenery {
       for (const p of PLACEMENTS) {
         const cx = CHIMNEYS[p.id];
         if (cx === undefined || !restored(p.id)) continue;
-        this.fx.add({ x: p.x + cx + rand(-1, 1), y: p.y + this.oy - 1, vy: rand(-9, -6), vx: rand(-1, 1), windy: 14, life: rand(1.6, 2.4), color: "6", fade: "7", size: 2 });
+        this.fx.add({ x: p.x + cx + rand(-1, 1), y: p.y + this.oy - 1, vy: rand(-9, -6), vx: rand(-1, 1), windy: 14, life: rand(1.6, 2.4), color: "6", fade: "7", size: 2, calm: true });
       }
     }
     // Leaves in the derelict town, butterflies in the lively one.
@@ -181,13 +190,12 @@ export class Scenery {
     if (this.leafT <= 0) {
       this.leafT = stage >= 2 ? rand(1.6, 3.2) : rand(0.9, 1.8);
       if (stage < 2) {
-        this.fx.add({ x: -3, y: rand(60, SHORE_Y) + this.oy, vx: rand(10, 20), vy: rand(-3, 3), g: 4, windy: 30, life: 12, color: pickOne<PaletteKey>(["h", "c", "d"]) });
+        this.fx.add({ x: -3, y: rand(60, SHORE_Y) + this.oy, vx: rand(10, 20), vy: rand(-3, 3), g: 4, windy: 30, life: 12, color: pickOne<PaletteKey>(["h", "c", "d"]), calm: true });
       } else {
         const f = pickOne(this.flowers);
-        this.fx.add({ x: f.x, y: f.y + this.oy - 2, vx: rand(-6, 6), vy: rand(-8, -3), windy: 4, life: rand(3, 5), sprite: undefined, color: pickOne<PaletteKey>(["6", "k", "q"]), twinkle: true });
+        this.fx.add({ x: f.x, y: f.y + this.oy - 2, vx: rand(-6, 6), vy: rand(-8, -3), windy: 4, life: rand(3, 5), sprite: undefined, color: pickOne<PaletteKey>(["6", "k", "q"]), twinkle: true, calm: true });
       }
     }
-    this.fx.update(dt, this.time);
   }
 
   // ---- drawing ----

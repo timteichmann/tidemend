@@ -60,6 +60,33 @@ export function sway(t: number, phase: number, max = 1): number {
   return Math.round(Math.max(-max, Math.min(max, v * max)));
 }
 
+// ---- calm clock ----
+
+/**
+ * Background animation (swaying, drifting, flickering, ambient particles)
+ * steps at this rate rather than every frame, like animating on twos. It
+ * looks the same in pixel art, and idle frames then repeat exactly, so the
+ * frame recorder can skip drawing them (see recorder.ts). Responses to the
+ * player keep the full frame rate.
+ */
+export const CALM_HZ = 15;
+
+/** A clock that advances in steps of 1 / CALM_HZ seconds. */
+export class CalmClock {
+  private raw = 0;
+  /** Current time, in whole steps. */
+  t = 0;
+
+  /** Advance by `dt`; returns how far `t` moved (0 on most frames). */
+  tick(dt: number): number {
+    this.raw += dt;
+    const t = Math.floor(this.raw * CALM_HZ) / CALM_HZ;
+    const step = t - this.t;
+    this.t = t;
+    return step;
+  }
+}
+
 // ---- particles ----
 
 export interface Particle {
@@ -84,10 +111,13 @@ export interface Particle {
   windy?: number;
   /** Twinkles on and off. */
   twinkle?: boolean;
+  /** Background particle: moves on the calm clock (see CALM_HZ), not every frame. */
+  calm?: boolean;
 }
 
 export class Particles {
   list: Particle[] = [];
+  private clock = new CalmClock();
 
   add(p: Partial<Particle> & { x: number; y: number }): Particle {
     const full: Particle = { vx: 0, vy: 0, g: 0, drag: 1, t: 0, life: 1, size: 1, ...p };
@@ -106,14 +136,17 @@ export class Particles {
 
   update(dt: number, time = 0): void {
     const w = wind(time);
+    const step = this.clock.tick(dt);
     for (const p of this.list) {
-      p.t += dt;
-      const d = p.drag ** dt;
+      const pdt = p.calm ? step : dt;
+      if (pdt === 0) continue;
+      p.t += pdt;
+      const d = p.drag ** pdt;
       p.vx *= d;
       p.vy *= d;
-      p.vy += p.g * dt;
-      p.x += (p.vx + (p.windy ?? 0) * w) * dt;
-      p.y += p.vy * dt;
+      p.vy += p.g * pdt;
+      p.x += (p.vx + (p.windy ?? 0) * w) * pdt;
+      p.y += p.vy * pdt;
     }
     this.list = this.list.filter((p) => p.t < p.life);
   }
