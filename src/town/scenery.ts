@@ -18,6 +18,8 @@ import { PLACEMENTS } from "./layout";
 
 /** Base map frame (180x320); `oy` shifts it down on tall screens. */
 export const SHORE_Y = 226;
+/** Where the headland's rocky face starts, below the orchard. */
+const CLIFF_TOP = 172;
 
 interface Cloud {
   x: number;
@@ -49,6 +51,7 @@ const FIELDS: [number, number, number, number][] = [
   [50, 106, 58, 160],
   [112, 106, 124, 120],
   [2, 107, 46, 128],
+  [144, 104, 176, 118],
 ];
 /** Fixed spots for shade trees, chosen to frame the buildings. */
 const TREES: Tree[] = [
@@ -250,8 +253,9 @@ export class Scenery {
     }
     // Soft light-and-shade patches in the grass.
     for (let n = 0; n < 30; n++) {
-      const x = (n * 47) % 136;
+      const x = (n * 47) % 176;
       const y = 108 + ((n * 29) % 104) + oy;
+      if (x >= 137 && y >= CLIFF_TOP + oy - 2) continue;
       const k = n % 2 ? "p" : "n";
       // Small dithered clumps.
       g.pixel(x, y, k);
@@ -265,7 +269,7 @@ export class Scenery {
       g.rect(x, y, w, h, "e");
       g.rect(x, y + h, w, 1, "d");
     };
-    path(0, 100 + oy, 140, 5);
+    path(0, 100 + oy, g.w, 5);
     path(0, 165 + oy, 140, 5);
     g.rect(84, 100 + oy, 6, shore - 100 - oy, "e");
     g.rect(89, 105 + oy, 1, shore - 105 - oy, "d");
@@ -299,16 +303,22 @@ export class Scenery {
     g.ellipse(27, 21 + oy, 3, 3, "6");
   }
 
+  /**
+   * The headland on the right: grass on top (the lighthouse and the orchard
+   * stand on it), with a short rocky face dropping to the beach below the
+   * lower path.
+   */
   private drawCliff(g: Gfx, shore: number): void {
     const oy = this.oy;
-    g.rect(140, 96 + oy, 40, shore - 96 - oy, "8");
-    g.rect(140, 96 + oy, 1, shore - 96 - oy, "9");
-    for (let y = 100; y < SHORE_Y; y += 7) {
+    const top = CLIFF_TOP + oy;
+    g.rect(140, top, g.w - 140, shore - top, "8");
+    g.rect(140, top, 1, shore - top, "9");
+    for (let y = CLIFF_TOP + 4; y < SHORE_Y - 10; y += 7) {
       g.rect(140 + ((y * 7) % 11), y + oy, 9, 1, "9");
       g.rect(150 + ((y * 5) % 13), y + 3 + oy, 6, 1, "7");
     }
     // Grass lip on top.
-    for (let x = 140; x < g.w; x++) g.rect(x, 95 + oy, 1, 2 + ((x * 7) % 3 === 0 ? 1 : 0), "o");
+    for (let x = 140; x < g.w; x++) g.rect(x, top - 1, 1, 2 + ((x * 7) % 3 === 0 ? 1 : 0), "o");
   }
 
   private drawSea(g: Gfx, shore: number, stage: number): void {
