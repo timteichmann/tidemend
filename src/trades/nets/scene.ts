@@ -15,11 +15,11 @@ import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
-import type { Point } from "../../engine/display";
+import { MAX_H, type Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
-import type { PaletteKey } from "../../engine/palette";
+import { PALETTE, type PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
@@ -823,17 +823,14 @@ export class NetsScene implements Scene {
         const x0 = Math.min(a.x, b.x);
         const y0 = Math.min(a.y, b.y);
         const len = horiz ? Math.abs(a.x - b.x) : Math.abs(a.y - b.y);
-        for (let s = 0; s <= len; s++) {
-          // Across the twine: lit edge, body, shaded edge, with strands winding round every third pixel.
-          const along = s + (horiz ? x0 : y0);
-          for (let j = -half; j <= half; j++) {
-            let c: PaletteKey = j === -half ? l.hi : j === half ? l.shadow : l.base;
-            if (j > -half && j < half && (along + j) % 3 === 0) c = l.shadow;
-            if (j === -half && along % 3 === 1) c = "6";
-            if (Math.abs(glint - k) <= 1) c = "6";
-            if (horiz) g.pixel(x0 + s, a.y + j, c);
-            else g.pixel(a.x + j, y0 + s, c);
-          }
+        const across = half * 2 + 1;
+        if (Math.abs(glint - k) <= 1) {
+          if (horiz) g.rect(x0, a.y - half, len + 1, across, "6");
+          else g.rect(a.x - half, y0, across, len + 1, "6");
+        } else if (horiz) {
+          g.ctx.drawImage(twineStrip(i, half, true), x0, 0, len + 1, across, x0, a.y - half, len + 1, across);
+        } else {
+          g.ctx.drawImage(twineStrip(i, half, false), 0, y0, across, len + 1, a.x - half, y0, across, len + 1);
         }
       }
     });
@@ -892,4 +889,38 @@ export class NetsScene implements Scene {
     else text = `NET ${this.s.mended + 1}   MENDED ${pct}%`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
+}
+
+/** Longest stretch of twine a strip covers: any coordinate on the screen. */
+const STRIP_SPAN = MAX_H + 4;
+const strips = new Map<string, HTMLCanvasElement>();
+
+/**
+ * A strip of twine in look `look`, `half * 2 + 1` pixels across and running
+ * the full screen along, painted once: lit edge, body, shaded edge, with
+ * strands winding round every third pixel. The pattern follows the screen
+ * coordinate, so a segment is just the part of the strip under it.
+ */
+function twineStrip(look: number, half: number, horiz: boolean): HTMLCanvasElement {
+  const key = `${look}:${half}:${horiz ? "h" : "v"}`;
+  let c = strips.get(key);
+  if (c) return c;
+  const l = LOOKS[look]!;
+  const across = half * 2 + 1;
+  c = document.createElement("canvas");
+  c.width = horiz ? STRIP_SPAN : across;
+  c.height = horiz ? across : STRIP_SPAN;
+  const ctx = c.getContext("2d")!;
+  for (let along = 0; along < STRIP_SPAN; along++) {
+    for (let j = -half; j <= half; j++) {
+      let col: PaletteKey = j === -half ? l.hi : j === half ? l.shadow : l.base;
+      if (j > -half && j < half && (along + j) % 3 === 0) col = l.shadow;
+      if (j === -half && along % 3 === 1) col = "6";
+      ctx.fillStyle = PALETTE[col];
+      if (horiz) ctx.fillRect(along, j + half, 1, 1);
+      else ctx.fillRect(j + half, along, 1, 1);
+    }
+  }
+  strips.set(key, c);
+  return c;
 }
