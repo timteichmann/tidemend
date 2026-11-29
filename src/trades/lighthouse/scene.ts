@@ -479,7 +479,7 @@ export class LighthouseScene implements Scene {
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
     // Sparks drift off the beam now and then.
-    if (chance(dt * 6)) this.beamSpark(v);
+    if (chance(dt * 2.5)) this.beamSpark(v);
   }
 
   private beamSpark(v: View): void {
@@ -551,22 +551,22 @@ export class LighthouseScene implements Scene {
     for (let y = CARD_Y + CARD_H + 4; y < g.h - 22; y += 9) {
       // Long low swells, drifting with the wind. Every row is the same pattern (a swell every 23 px), shifted.
       const row = Math.floor(y / 9);
-      const start = ((row * 37) % 23) - 23 + Math.round((this.time * 3 + row * 5) % 23);
+      const start = ((row * 37) % 23) - 23 + Math.round((this.time * 1.8 + row * 5) % 23);
       if (Layer.enabled) g.ctx.drawImage(this.swells(g.w), start, y - 1);
       else paintSwells(g, start, y - 1, g.w + 46);
     }
     for (const s of this.glints) {
-      const on = Math.sin(this.time * 1.7 + s.ph * 3);
+      const on = Math.sin(this.time * 1 + s.ph * 3);
       if (on > 0.6) g.pixel(Math.round(s.x + sway(this.time, s.x, 1)), Math.round(s.y), on > 0.9 ? "5" : "3");
     }
     // A path of moonlight across the open water, broken up by the swell.
     const mx = g.w - 34;
     for (let y = CARD_Y + CARD_H + 8, k = 0; y < g.h - 30; y += 4, k++) {
-      const len = 2 + ((k * 5) % 4) + Math.round(Math.sin(this.time * 1.4 + k) * 1.5);
+      const len = 2 + ((k * 5) % 4) + Math.round(Math.sin(this.time * 0.8 + k) * 1.5);
       if (len <= 1) continue;
-      const x = Math.round(mx + Math.sin(k * 1.9 + this.time * 0.8) * 4 - len / 2);
+      const x = Math.round(mx + Math.sin(k * 1.9 + this.time * 0.5) * 4 - len / 2);
       g.rect(x, y, len, 1, k % 3 === 0 ? "4" : "3");
-      if (Math.sin(this.time * 2.3 + k * 2.7) > 0.85) g.pixel(x + Math.floor(len / 2), y, "5");
+      if (Math.sin(this.time * 1.3 + k * 2.7) > 0.9) g.pixel(x + Math.floor(len / 2), y, "5");
     }
     this.drawBeach(g);
     if (this.jetty) this.drawJetty(g, this.jetty.x, this.jetty.top);
@@ -619,10 +619,10 @@ export class LighthouseScene implements Scene {
   private drawBeach(g: Gfx): void {
     this.sandLayer.draw(g, "", (lg) => this.paintSand(lg));
     // Foam rides up the sand and slides back.
-    const lap = Math.round(Math.sin(this.time * 0.9) * 1.5);
+    const lap = Math.round(Math.sin(this.time * 0.6) * 1.5);
     for (let x = 0; x < g.w; x++) {
       const foam = this.beachEdge(x, g.h) + lap;
-      if ((x + Math.floor(this.time * 4)) % 9 < 6) {
+      if ((x + Math.floor(this.time * 2)) % 9 < 6) {
         g.pixel(x, foam, "6");
         g.pixel(x, foam + 1, "5");
       } else g.rect(x, foam, 1, 2, "5");
@@ -686,11 +686,11 @@ export class LighthouseScene implements Scene {
     if (thanks) {
       g.text(`${p!.vessel}:`, x + 8, y + 8, "n");
       g.text("HOME SAFE, THANK YOU!", x + 8, y + 17, "n");
-      g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 8)), { center: true });
+      g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     // The boat's call on the left, the payment on the right.
-    const bob = Math.round(Math.sin(this.time * 2.2) * 0.6);
+    const bob = Math.round(Math.sin(this.time * 1.3) * 0.6);
     g.sprite(boat, x + 3, y + 9 + bob);
     const tx = x + 22;
     g.text(puzzle.vessel, tx, y + 5, "a");
@@ -742,9 +742,9 @@ export class LighthouseScene implements Scene {
       const r = Math.floor(i / cols);
       if ((r + (i % cols)) % 2 === 0) g.rectA(c.x, c.y, cs, cs, "3", 0.18);
       const ph = (i * 53) % 17;
-      const rx = c.x + 3 + ((ph + Math.floor(this.time * 2 + ph)) % (cs - 9));
+      const rx = c.x + 3 + ((ph + Math.floor(this.time * 1.2 + ph)) % (cs - 9));
       const ry = c.y + 4 + (ph % (cs - 8));
-      if (cells[i] === "." && Math.sin(this.time * 1.3 + ph) > -0.3) {
+      if (cells[i] === "." && Math.sin(this.time * 0.8 + ph) > -0.3) {
         g.rect(rx, ry, 4, 1, "3");
         g.rect(rx + 1, ry - 1, 2, 1, "3");
       }
@@ -801,7 +801,7 @@ export class LighthouseScene implements Scene {
     }
     // A glint where the beam strikes.
     if (v.tr.lit[i] && this.reachedCell(v, i)) {
-      const tw = Math.floor(this.time * 6 + i) % 4;
+      const tw = Math.floor(this.time * 3.5 + i) % 4;
       g.pixel(x, y, "6");
       if (tw !== 0) {
         g.pixel(x - 1, y, "f");
@@ -861,7 +861,7 @@ export class LighthouseScene implements Scene {
       const dy = Math.sign(s.y1 - s.y0);
       const start = s.d0 * this.cell;
       for (let t = 0; t <= s.len; t++) {
-        if (((start + t - this.time * 40) % step + step) % step < 2) g.pixel(s.x0 + dx * t, s.y0 + dy * t, "6");
+        if (((start + t - this.time * 20) % step + step) % step < 2) g.pixel(s.x0 + dx * t, s.y0 + dy * t, "6");
       }
     }
   }
@@ -870,7 +870,7 @@ export class LighthouseScene implements Scene {
     const c = this.center(i);
     const bottom = c.y + 5;
     // Foam breaks around the foot of the rock.
-    const f = Math.floor(this.time * 2 + i) % 2;
+    const f = Math.floor(this.time * 1.2 + i) % 2;
     g.ellipse(c.x, bottom, 9 + f, 2.5, "4", 0.6);
     g.ellipse(c.x, bottom, 7, 1.5, "5", 0.5);
     g.sprite("lh_rock", c.x - 8, bottom - 9);
