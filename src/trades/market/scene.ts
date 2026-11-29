@@ -16,9 +16,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import {
-  Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble,
-} from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -138,6 +136,7 @@ export class MarketScene implements Scene {
   private undoBtn!: Button;
   private shuffleBtn!: Button;
   private time = 0;
+  private calm = new CalmClock();
   private hx = 0;
   private hy = 0;
   private areaTop = 0;
@@ -521,7 +520,9 @@ export class MarketScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    this.calm.tick(dt);
+    this.time = this.calm.t;
     this.shake = Math.max(0, this.shake - dt);
     if (this.card) {
       this.card.t += dt;
@@ -612,7 +613,7 @@ export class MarketScene implements Scene {
     }
     // Per second, so a fast screen doesn't sparkle more.
     if (this.trayGlow > 0.4 && chance(dt * 1.2 * this.trayGlow)) {
-      this.fx.add({ x: this.trayX + rand(0, TRAY_SLOTS * SLOT), y: this.trayY + 1, vy: -10, life: 0.5, twinkle: true, color: "g" });
+      this.fx.add({ x: this.trayX + rand(0, TRAY_SLOTS * SLOT), y: this.trayY + 1, vy: -10, life: 0.5, twinkle: true, color: "g", calm: true });
     }
   }
 
