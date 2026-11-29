@@ -30,7 +30,7 @@ describe("composer", () => {
         for (const n of notes) {
           expect(n.beat).toBeGreaterThan(-0.05);
           expect(n.beat).toBeLessThan(theme.beatsPerBar);
-          expect(n.midi).toBeGreaterThanOrEqual(36);
+          expect(n.midi).toBeGreaterThanOrEqual(48);
           expect(n.midi).toBeLessThanOrEqual(86);
           expect(n.vel).toBeGreaterThan(0);
           expect(n.vel).toBeLessThanOrEqual(0.7);
