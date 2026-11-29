@@ -17,7 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
-import { Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -108,6 +108,7 @@ export class TavernScene implements Scene {
   private tv: TavernState;
   private ui = new ButtonGroup();
   private time = 0;
+  private calm = new CalmClock();
   private down: number | "stock" | null = null;
   private deckY = 0;
   private feltTop = 0;
@@ -517,7 +518,9 @@ export class TavernScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    const calmStep = this.calm.tick(dt);
+    this.time = this.calm.t;
     this.cardT += dt;
     this.noteT += dt;
     this.stockHop += dt;
@@ -566,7 +569,7 @@ export class TavernScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
-    if (chance(dt * 4)) this.flame = Math.floor(rand(0, 4));
+    if (calmStep > 0 && chance(calmStep * 4)) this.flame = Math.floor(rand(0, 4));
   }
 
   // ---- drawing ----
