@@ -13,6 +13,7 @@
  * on the first tap. Everything is a no-op until then (and in tests).
  */
 import { Composer, getTheme, pentatonic, type Ambience, type NoteEvent, type Theme, type Voice } from "./composer";
+import { experiments } from "./experiments";
 import { normalizationScale, soundEnd } from "./reverb";
 import type { ReverbDone, ReverbInit, ReverbJob } from "./reverbWorker";
 
@@ -114,7 +115,7 @@ export class AudioEngine {
       return;
     }
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
+    if (!Ctor || experiments.noaudio) return;
     let ctx: AudioContext;
     try {
       // "balanced" gets a larger output buffer than "interactive": a little more delay on taps, but the

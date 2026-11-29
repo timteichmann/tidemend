@@ -65,6 +65,7 @@ export class Display {
     const ctx = canvas.getContext("2d", { alpha: experiments.alpha });
     if (!ctx) throw new Error("Canvas 2D not supported");
     this.ctx = ctx;
+    if (experiments.blur) canvas.style.imageRendering = "auto";
     this.resize();
     window.addEventListener("resize", () => this.resize());
     window.visualViewport?.addEventListener("resize", () => this.resize());

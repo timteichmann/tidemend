@@ -20,6 +20,8 @@ export class PerfHud {
   private drawn = 0;
   private skipped = 0;
   private inputDelays: number[] = [];
+  /** How late a 20 ms timer fired (ms): long values mean the main thread was busy between frames. */
+  private late: number[] = [];
   private lastFrame = 0;
   private lastReport = 0;
 
@@ -35,6 +37,14 @@ export class PerfHud {
     document.body.appendChild(this.el);
     // How long a tap waited between the touch and the game handling it (busy main thread shows here).
     window.addEventListener("pointerdown", (e) => this.inputDelays.push(performance.now() - e.timeStamp), { capture: true, passive: true });
+    const probe = () => {
+      const due = performance.now() + 20;
+      setTimeout(() => {
+        this.late.push(Math.max(0, performance.now() - due));
+        probe();
+      }, 20);
+    };
+    probe();
   }
 
   /** Call at the start of each animation frame, with its timestamp. */
@@ -71,6 +81,7 @@ export class PerfHud {
       `gap   med ${f(pct(this.gaps, 0.5))} p90 ${f(pct(this.gaps, 0.9))} max ${f(pct(this.gaps, 1))}`,
       `work  avg ${f(avg(this.work))} p90 ${f(pct(this.work, 0.9))} max ${f(pct(this.work, 1))}`,
       `drawn ${this.drawn} skipped ${this.skipped}`,
+      `busy  timer late avg ${f(avg(this.late))} max ${f(pct(this.late, 1))}`,
     ];
     if (this.inputDelays.length) lines.push(`tap delay last ${f(this.inputDelays[this.inputDelays.length - 1]!)} max ${f(Math.max(...this.inputDelays))}`);
     const c = document.getElementById("game") as HTMLCanvasElement | null;
@@ -80,6 +91,7 @@ export class PerfHud {
     this.el.textContent = lines.join("\n");
     this.gaps = [];
     this.work = [];
+    this.late = [];
     this.drawn = this.skipped = 0;
     if (this.inputDelays.length > 20) this.inputDelays = this.inputDelays.slice(-20);
   }
