@@ -12,7 +12,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "shots": "SHOTS=1 vitest run tools/",
-    "browse": "node tools/browse.ts"
+    "browse": "node tools/browse.ts",
+    "perf": "node tools/perf.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
