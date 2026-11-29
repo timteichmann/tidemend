@@ -13,6 +13,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -308,6 +309,7 @@ export class TavernScene implements Scene {
     if (!play(this.tv, i)) {
       // A soft "no", with the reason underneath.
       this.shakes.set(i, 0);
+      audio.sfx("invalid");
       if (!isUncovered(l, before, i)) this.say("CLEAR THE CARDS ON TOP FIRST");
       else {
         this.say(`NEEDS ${neighbours(rankOf(topOf(before))).join(" OR ")}`);
@@ -316,6 +318,8 @@ export class TavernScene implements Scene {
     }
     const card = this.tv.deal.table[i]!;
     this.flights.push({ card, from: this.home(i), to: this.pilePos(), t: 0, dur: FLY, delay: 0, arc: 10, flip: 0, dest: { kind: "pile" } });
+    // Each card in a run chimes a step higher.
+    audio.sfx("match", Math.min(6, this.chain() - 1));
     this.note = "";
     const b = board(this.tv);
     if (isCleared(b)) this.cleared(b);
@@ -329,8 +333,10 @@ export class TavernScene implements Scene {
     const left = this.tv.deal.stock.length - board(this.tv).drawn;
     if (!draw(this.tv)) {
       this.stockHop = 0;
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("card");
     const b = board(this.tv);
     this.flights.push({ card: topOf(b), from: this.stockPos(left), to: this.pilePos(), t: 0, dur: FLY + 0.04, delay: 0, arc: 8, flip: 1, dest: { kind: "pile" } });
     this.note = "";
@@ -383,8 +389,10 @@ export class TavernScene implements Scene {
     const m = undo(this.tv);
     if (m === null) {
       this.game.toasts.show("NOTHING TO UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("undo");
     const card = topOf(before);
     const after = board(this.tv);
     if (m === DRAW) {
@@ -417,8 +425,10 @@ export class TavernScene implements Scene {
     const m = hint(this.tv);
     if (m === null) {
       this.game.toasts.show("NO CLEAR FROM HERE - TRY UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("ping", 2);
     this.hintMove = m;
   }
 
@@ -430,7 +440,10 @@ export class TavernScene implements Scene {
     this.flights = [];
     this.note = "";
     this.layout();
-    if (entries(r).length) this.reward(r, p.x + p.w / 2, p.y + 20, 0);
+    if (entries(r).length) {
+      audio.sfx("reward");
+      this.reward(r, p.x + p.w / 2, p.y + 20, 0);
+    }
     this.cardT = 0;
     this.dealIn(0.2);
     this.persist();
@@ -441,6 +454,7 @@ export class TavernScene implements Scene {
     const s = this.tv;
     const b = board(s);
     const from = this.stockPos(s.deal.stock.length);
+    audio.sfx("card");
     s.deal.table.forEach((card, i) => {
       if (b.removed[i]) return;
       this.flights.push({ card, from, to: this.home(i, s.deal), t: 0, dur: 0.22, delay: delay + i * 0.03, arc: 6, flip: 1, dest: { kind: "slot", i } });
@@ -489,6 +503,7 @@ export class TavernScene implements Scene {
   }
 
   private celebrate(): void {
+    audio.sfx("win");
     const w = this.game.display.w;
     const pp = this.pilePos();
     this.fx.burst(pp.x + CW / 2, pp.y + 8, 14, 50, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
