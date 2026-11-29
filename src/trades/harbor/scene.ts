@@ -27,6 +27,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
+import { Layer } from "../../engine/layer";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
   EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, restart, slide,
@@ -779,7 +780,33 @@ export class HarborScene implements Scene {
   }
 
   /** Stone breakwaters round the basin, with the harbor lights on the pier heads. */
+  /** Stone walls and the quay with its paving, painted once (see engine/layer.ts). */
+  private wallLayer = new Layer();
+  private quayLayer = new Layer();
+
   private drawWalls(g: Gfx): void {
+    this.wallLayer.draw(g, `${this.bx},${this.by}`, (lg) => this.paintWalls(lg));
+    const { bx, by } = this;
+    const top = by - WALL;
+    const mouthL = bx + EXIT_COL * CELL;
+    const mouthR = mouthL + CELL;
+    // Inner edges throw a shadow onto the basin water.
+    g.rectA(bx - 1, by, 2, BOARD, "0", 0.3);
+    g.rectA(bx - 1, by, BOARD + 2, 2, "0", 0.3);
+    // Pier-head lights: red to port, green to starboard, softly glowing.
+    const pulse = Math.sin(this.time * 2.2) > -0.3;
+    for (const [x, c, glow] of [[mouthL - 5, "i", "k"], [mouthR + 1, "o", "p"]] as const) {
+      const y = top - 5;
+      if (pulse) g.ellipse(x + 2, y + 2, 5, 4, glow, 0.25);
+      g.rect(x, y, 5, 6, "0");
+      g.rect(x + 1, y + 1, 3, 3, pulse ? glow : c);
+      g.pixel(x + 1, y + 1, "6");
+      g.rect(x + 1, y + 4, 3, 1, "t");
+    }
+  }
+
+  /** Breakwater blocks around the basin. */
+  private paintWalls(g: Gfx): void {
     const { bx, by } = this;
     const top = by - WALL;
     const bottom = by + BOARD;
@@ -804,47 +831,18 @@ export class HarborScene implements Scene {
     for (const [x0, x1] of [[0, mouthL - 1], [mouthR + 1, g.w]] as const) {
       for (let x = x0; x < x1; x += 12) block(x, top, Math.min(12, x1 - x), WALL);
     }
-    // Inner edges throw a shadow onto the basin water.
-    g.rectA(bx - 1, by, 2, BOARD, "0", 0.3);
-    g.rectA(bx - 1, by, BOARD + 2, 2, "0", 0.3);
-    // Pier-head lights: red to port, green to starboard, softly glowing.
-    const pulse = Math.sin(this.time * 2.2) > -0.3;
-    for (const [x, c, glow] of [[mouthL - 5, "i", "k"], [mouthR + 1, "o", "p"]] as const) {
-      const y = top - 5;
-      if (pulse) g.ellipse(x + 2, y + 2, 5, 4, glow, 0.25);
-      g.rect(x, y, 5, 6, "0");
-      g.rect(x + 1, y + 1, 3, 3, pulse ? glow : c);
-      g.pixel(x + 1, y + 1, "6");
-      g.rect(x + 1, y + 4, 3, 1, "t");
-    }
   }
 
   /** The quay below the basin, and on tall screens the timber yard behind it. */
   private drawQuay(g: Gfx): void {
     const y = this.by + BOARD;
-    g.rect(0, y, g.w, 1, "0");
-    g.rect(0, y + 1, g.w, QUAY - 1, "d");
-    for (let x = 4; x < g.w; x += 9) g.rect(x, y + 1, 1, QUAY - 1, "c");
-    g.rect(0, y + 1, g.w, 1, "e");
-    g.rect(0, y + QUAY - 1, g.w, 1, "c");
-    g.rect(0, y + QUAY, g.w, 1, "b");
+    this.quayLayer.draw(g, `${this.by}`, (lg) => this.paintQuay(lg));
     for (const x of [24, 66, 112, 152]) {
       g.ellipse(x + 3, y + 8, 3, 1, "0", 0.25);
       g.sprite("hb_bollard", x, y + 3);
     }
-    // Sandy paving down to the bottom bar, with the odd flagstone.
     const land = y + QUAY + 1;
     const end = this.game.display.h - 36;
-    g.rect(0, land, g.w, Math.max(0, end - land), "e");
-    for (let yy = land + 3, row = 0; yy < end - 3; yy += 7, row++) {
-      for (let x = ((row * 13) % 17) - 6; x < g.w; x += 17 + (row % 3) * 4) {
-        g.rect(x, yy, 9, 4, "d");
-        g.rect(x, yy, 9, 1, "f");
-        g.rect(x, yy + 3, 9, 1, "c");
-      }
-    }
-    g.rect(0, Math.max(land, end), g.w, g.h, "b");
-    g.rect(0, Math.max(land, end), g.w, 1, "a");
     const room = end - land;
     if (room < 18) return;
     // The yard: timber stacked by the quay, crates and barrels, a lamp.
@@ -877,6 +875,30 @@ export class HarborScene implements Scene {
       prop("hb_barrel", 129, row2 - 3, 8, 8);
       prop("hb_stack", 146, row2, 7, 15);
     }
+  }
+
+  /** Quay boards, then sandy paving with the odd flagstone down to the bottom bar (bollards and props go on top). */
+  private paintQuay(g: Gfx): void {
+    const y = this.by + BOARD;
+    g.rect(0, y, g.w, 1, "0");
+    g.rect(0, y + 1, g.w, QUAY - 1, "d");
+    for (let x = 4; x < g.w; x += 9) g.rect(x, y + 1, 1, QUAY - 1, "c");
+    g.rect(0, y + 1, g.w, 1, "e");
+    g.rect(0, y + QUAY - 1, g.w, 1, "c");
+    g.rect(0, y + QUAY, g.w, 1, "b");
+    // Sandy paving down to the bottom bar, with the odd flagstone.
+    const land = y + QUAY + 1;
+    const end = this.game.display.h - 36;
+    g.rect(0, land, g.w, Math.max(0, end - land), "e");
+    for (let yy = land + 3, row = 0; yy < end - 3; yy += 7, row++) {
+      for (let x = ((row * 13) % 17) - 6; x < g.w; x += 17 + (row % 3) * 4) {
+        g.rect(x, yy, 9, 4, "d");
+        g.rect(x, yy, 9, 1, "f");
+        g.rect(x, yy + 3, 9, 1, "c");
+      }
+    }
+    g.rect(0, Math.max(land, end), g.w, g.h, "b");
+    g.rect(0, Math.max(land, end), g.w, 1, "a");
   }
 
   private drawTopBar(g: Gfx): void {
