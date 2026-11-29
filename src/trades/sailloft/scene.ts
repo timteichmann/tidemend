@@ -18,7 +18,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
-import { Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -169,6 +169,7 @@ export class SailloftScene implements Scene {
   private sl: SailloftState;
   private ui = new ButtonGroup();
   private time = 0;
+  private calm = new CalmClock();
   private mode: typeof FILL | typeof CROSS = FILL;
   private stroke: Stroke | null = null;
   private geoCache: { rows: readonly string[]; h: number; geo: Geo } | null = null;
@@ -580,7 +581,9 @@ export class SailloftScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    this.calm.tick(dt);
+    this.time = this.calm.t;
     this.enterT += dt;
     this.cardT += dt;
     this.hintT += dt;
