@@ -28,6 +28,8 @@ const RENDER = `async (setup, secs) => {
   const a = new AudioEngine();
   a.settings = { music: setup.music !== false, sounds: true };
   a.ctx = ctx;
+  // The game renders its big sounds in the background; here that would compete with the measurement.
+  a.prerender = () => {};
   a.build(ctx);
   if (setup.noReverb) a.reverb.disconnect();
   a.themeId = setup.theme;
@@ -57,18 +59,27 @@ const RENDER = `async (setup, secs) => {
   }
   schedule();
   // Sound effect bursts: once every 2 s from 1 s on.
+  if (setup.sfx && setup.cached) {
+    // Fill the cache first, as the game does in the background (see AudioEngine.queueRender).
+    for (let k = 0; k < 3; k++) {
+      a.queueRender(setup.sfx, 0);
+      while (a.renderQueue.length) await new Promise((r) => setTimeout(r, 5));
+    }
+  }
   if (setup.sfx) {
-    for (let t = setup.burst ? 0.05 : 1; t < secs - 1 || (setup.burst && t < 0.1); t += 2) {
+    for (let t = 1; t < secs - 1; t += 2) {
       Object.defineProperty(ctx, "currentTime", { get: () => t, configurable: true });
       a.lastSfx.clear();
       a.sfx(setup.sfx);
       delete ctx.currentTime;
     }
   }
-  if (!setup.music) a.musicBus.gain.value = 0;
+  if (setup.music === false) a.musicBus.gain.value = 0;
   const t0 = performance.now();
   await ctx.startRendering();
   const ms = performance.now() - t0;
+  // So the cached runs don't keep rendering in the background.
+  a.renderQueue.length = 0;
   return { ms, speed: (secs * 1000) / ms };
 }`;
 
@@ -79,8 +90,8 @@ interface Setup {
   sfx?: string;
   noReverb?: boolean;
   music?: boolean;
-  /** One sound effect right at the start of a short render: the load at its peak. */
-  burst?: boolean;
+  /** Sound effects from rendered buffers rather than live synthesis. */
+  cached?: boolean;
 }
 
 const SETUPS: Setup[] = [
@@ -91,12 +102,12 @@ const SETUPS: Setup[] = [
   { label: "orchard (arp, wind)", theme: "orchard" },
   { label: "town -> harbor crossfade", theme: "town", switchTo: "harbor" },
   { label: "harbor + win every 2 s", theme: "harbor", sfx: "win" },
+  { label: "harbor + win every 2 s, cached", theme: "harbor", sfx: "win", cached: true },
   { label: "town + restore every 2 s", theme: "town", sfx: "restore" },
-  { label: "harbor, 1.5 s: win at start", theme: "harbor", sfx: "win", burst: true },
-  { label: "town, 1.5 s: restore at start", theme: "town", sfx: "restore", burst: true },
-  { label: "town, 1.5 s: nothing extra", theme: "town", burst: true },
-  { label: "harbor, reverb disconnected", theme: "harbor", noReverb: true },
+  { label: "town + restore every 2 s, cached", theme: "town", sfx: "restore", cached: true },
+  { label: "town, music muted", theme: "town", music: false },
   { label: "town, reverb disconnected", theme: "town", noReverb: true },
+  { label: "harbor, reverb disconnected", theme: "harbor", noReverb: true },
 ];
 
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "warn", clearScreen: false });
@@ -111,7 +122,7 @@ try {
   await page.eval(`(${RENDER})({ theme: "town" }, 4)`);
   for (const s of SETUPS) {
     const runs: number[] = [];
-    for (let k = 0; k < 5; k++) runs.push((await page.eval<{ speed: number }>(`(${RENDER})(${JSON.stringify(s)}, ${s.burst ? 1.5 : SECS})`)).speed);
+    for (let k = 0; k < 5; k++) runs.push((await page.eval<{ speed: number }>(`(${RENDER})(${JSON.stringify(s)}, ${SECS})`)).speed);
     runs.sort((a, b) => a - b);
     console.log(`${s.label.padEnd(32)} ${runs[2]!.toFixed(0).padStart(4)}x real time`);
   }
