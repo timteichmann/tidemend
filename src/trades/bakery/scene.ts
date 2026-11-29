@@ -17,9 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
-import {
-  Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble,
-} from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -157,6 +155,7 @@ export class BakeryScene implements Scene {
   private bk: BakeryState;
   private ui = new ButtonGroup();
   private time = 0;
+  private calm = new CalmClock();
   private lay!: Layout;
   private down: { i: number | null; at: Point } | null = null;
   private drag: Drag | null = null;
@@ -582,7 +581,9 @@ export class BakeryScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    this.calm.tick(dt);
+    this.time = this.calm.t;
     this.enterT += dt;
     this.cardT += dt;
     this.shake = Math.max(0, this.shake - dt);
