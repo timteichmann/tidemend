@@ -13,6 +13,7 @@ import { CalmClock, Particles, chance, pickOne, rand, sway, wind } from "../engi
 import type { Gfx } from "../engine/gfx";
 import { Layer } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
+import { hash2 as hash } from "../engine/rng";
 import { defineSprite } from "../engine/sprites";
 import { PLACEMENTS } from "./layout";
 
@@ -95,13 +96,6 @@ defineSprite("gull_2", [
 /** The water colour at row y: shallows above the deep line. */
 function y_k(y: number, deep: number): PaletteKey {
   return y < deep ? "3" : "2";
-}
-
-/** A fixed pseudo-random number for a pair of integers, so painted texture never changes. */
-function hash(a: number, b: number): number {
-  let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return (h ^ (h >>> 16)) >>> 0;
 }
 
 export class Scenery {

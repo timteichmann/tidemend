@@ -28,3 +28,10 @@ export function pick<T>(s: RngState, arr: readonly T[]): T {
 export function freshSeed(): number {
   return (Math.random() * 0xffffffff) | 0;
 }
+
+/** A fixed pseudo-random number for a pair of integers, so painted texture never changes between frames. */
+export function hash2(a: number, b: number): number {
+  let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
