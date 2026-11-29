@@ -9,8 +9,9 @@
  * four leaves a bee that clears its row or column when it goes; a line of five
  * or an L/T shape leaves a sunbeam that, swapped with a neighbour, clears every
  * tile of that kind. Townsfolk hang up baskets asking for produce; cleared
- * tiles fill them, and full baskets are delivered for fruit and herbs. No
- * moves limit, no timers: if no move is left the board is reshuffled.
+ * tiles fill them (the basket the player tapped first), and full baskets are
+ * delivered for fruit and herbs. No moves limit, no timers: if no move is
+ * left the board is reshuffled.
  */
 import { addBundle } from "../../core/economy";
 import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
@@ -63,6 +64,8 @@ export interface OrchardState extends RngState {
   baskets: Basket[];
   nextBasketId: number;
   delivered: number;
+  /** The basket slot the player picked: cleared produce fills it first. */
+  focus: number;
 }
 
 /** What a special did when it went off. */
@@ -251,7 +254,7 @@ export function findMove(tiles: readonly Tile[]): [number, number] | null {
 }
 
 export function newOrchard(seed: number): OrchardState {
-  const s: OrchardState = { tiles: [], baskets: [], nextBasketId: 1, delivered: 0, rngState: seed };
+  const s: OrchardState = { tiles: [], baskets: [], nextBasketId: 1, delivered: 0, focus: 0, rngState: seed };
   s.tiles = newBoard(s);
   while (s.baskets.length < BASKET_SLOTS) s.baskets.push(makeBasket(s));
   return s;
@@ -329,9 +332,17 @@ function gravity(s: OrchardState, tiles: (Tile | null)[]): Step["falls"] {
   return falls;
 }
 
-/** Credit a cleared tile to the first basket still wanting its kind. */
+/** Basket slots in the order they are filled: the focused one first, then left to right. */
+export function fillOrder(s: OrchardState): number[] {
+  const order = s.baskets.map((_, slot) => slot);
+  const f = order.indexOf(s.focus);
+  if (f > 0) order.unshift(...order.splice(f, 1));
+  return order;
+}
+
+/** Credit a cleared tile to the first basket (focused one first) still wanting its kind. */
 function collect(s: OrchardState, kind: Kind): number {
-  for (let slot = 0; slot < s.baskets.length; slot++) {
+  for (const slot of fillOrder(s)) {
     const w = s.baskets[slot]!.wants.find((w) => w.kind === kind && w.have < w.n);
     if (w) {
       w.have++;
@@ -528,6 +539,7 @@ export function parseOrchard(raw: unknown): OrchardState | null {
     baskets: [],
     nextBasketId: typeof r.nextBasketId === "number" && Number.isFinite(r.nextBasketId) ? r.nextBasketId : 1,
     delivered: typeof r.delivered === "number" && Number.isFinite(r.delivered) && r.delivered >= 0 ? Math.floor(r.delivered) : 0,
+    focus: typeof r.focus === "number" && r.focus >= 0 && r.focus < BASKET_SLOTS ? Math.floor(r.focus) : 0,
     rngState: typeof r.rngState === "number" ? r.rngState | 0 : 1,
   };
   for (const b of r.baskets.slice(0, BASKET_SLOTS)) {

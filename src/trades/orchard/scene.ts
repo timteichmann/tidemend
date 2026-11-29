@@ -297,6 +297,7 @@ export class OrchardScene implements Scene {
     if (this.ui.up(p)) return;
     const i = this.downCell;
     if (!this.swiped && i !== null && this.cellAt(p) === i) this.tapCell(i);
+    else if (i === null && isTap(this.downAt, p) && this.cardAt(p) !== null) this.focusCard(this.cardAt(p)!);
     else if (i === null && isTap(this.downAt, p) && this.onMeadow(p)) {
       this.critters.play(chance(0.25) ? "butterfly" : "hare", p.x, p.y);
     }
@@ -321,6 +322,23 @@ export class OrchardScene implements Scene {
       this.squash(i, 0.3, 0.08);
       audio.sfx("tick");
     }
+  }
+
+  private cardAt(p: Point): number | null {
+    for (let slot = 0; slot < BASKET_SLOTS; slot++) {
+      const r = this.cardRect(slot);
+      if (p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return slot;
+    }
+    return null;
+  }
+
+  /** Cleared produce fills this basket first. */
+  private focusCard(slot: number): void {
+    if (this.os.focus === slot) return;
+    this.os.focus = slot;
+    this.cardBump.set(slot, 0.12);
+    audio.sfx("tick");
+    this.persist();
   }
 
   // ---- playing a move ----
@@ -795,6 +813,7 @@ export class OrchardScene implements Scene {
     const bump = this.cardBump.has(slot) ? -1 : 0;
     const y = r.y + dy + bump;
     if (dy === 0) g.rectA(r.x + 2, r.y + r.h + 1, r.w - 4, 2, "0", 0.35);
+    if (slot === this.os.focus && !thanks) this.drawSelection(g, r.x - 2, y - 1, r.w + 4, r.h + 3);
     const total = basket.wants.reduce((a, w) => a + w.n, 0);
     const have = basket.wants.reduce((a, w) => a + Math.max(0, this.shownHave(slot, w.kind, w.have)), 0);
     const full = have >= total;
@@ -860,7 +879,7 @@ export class OrchardScene implements Scene {
     });
     if (this.selected !== null) {
       const p = this.cellPos(this.selected);
-      this.drawSelection(g, p.x, p.y);
+      this.drawSelection(g, p.x, p.y, CELL, CELL);
     }
 
     const hint = this.idle > HINT_AFTER && !this.busy ? findMove(this.os.tiles) : null;
@@ -946,10 +965,11 @@ export class OrchardScene implements Scene {
     g.ctx.drawImage(spriteImage(name), 0, cut, def.w, def.h - cut, Math.round(x), Math.round(y) + cut, def.w, def.h - cut);
   }
 
-  private drawSelection(g: Gfx, x: number, y: number): void {
+  /** Corner brackets that breathe in and out (selected tile, focused basket). */
+  private drawSelection(g: Gfx, x: number, y: number, w: number, h: number): void {
     const o = Math.sin(this.time * 3.5) > 0 ? 0 : 1;
     const k: PaletteKey = "3";
-    for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + CELL - 1, y, -1, 1], [x, y + CELL - 1, 1, -1], [x + CELL - 1, y + CELL - 1, -1, -1]] as const) {
+    for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w - 1, y, -1, 1], [x, y + h - 1, 1, -1], [x + w - 1, y + h - 1, -1, -1]] as const) {
       const px = cx + dx * o;
       const py = cy + dy * o;
       g.rect(dx > 0 ? px : px - 3, py, 4, 1, k);
@@ -981,7 +1001,7 @@ export class OrchardScene implements Scene {
           ...(sel.special ? wrapText(`BEE: CLEARS ITS ${sel.special === "row" ? "ROW" : "COLUMN"}`, tw) : [])];
       lines = what;
     } else {
-      lines = [...wrapText("SWAP NEIGHBOURS TO LINE UP 3 OR MORE.", tw), "", `BASKETS: ${this.os.delivered}`];
+      lines = [...wrapText("SWAP NEIGHBOURS TO LINE UP 3 OR MORE.", tw), ...wrapText("TAP A BASKET TO FILL IT FIRST.", tw), `BASKETS: ${this.os.delivered}`];
     }
     lines.slice(0, 5).forEach((l, k) => g.text(l, tx, y0 + 1 + k * 7, k === 0 && sel ? "g" : "f", { shadow: "0" }));
   }

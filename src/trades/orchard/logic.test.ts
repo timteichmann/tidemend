@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, findGroups, findMove, findRuns, idx, kindsInPlay, makeBasket, newBoard,
+  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, fillOrder, findGroups, findMove, findRuns, idx, kindsInPlay, makeBasket, newBoard,
   newOrchard, parseOrchard, reshuffle, specialFor, spriteFor, trySwap, type Kind, type OrchardState, type Tile,
 } from "./logic";
 import "./sprites";
@@ -223,6 +223,17 @@ describe("orchard baskets", () => {
     expect(r.steps[0]!.cleared.filter((c) => c.tile.kind === "apple").map((c) => c.basket)).toEqual([0, 1, 1]);
   });
 
+  it("fills the focused basket first, then the others left to right", () => {
+    const s = setup({ "1,6": "a", "2,7": "a" });
+    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "apple", n: 10, have: 0 }], reward: { fruit: 4 } };
+    s.baskets[1] = { id: 98, patron: "Ivy", wants: [{ kind: "mint", n: 10, have: 0 }], reward: { fruit: 5 } };
+    s.baskets[2] = { id: 97, patron: "Otto", wants: [{ kind: "apple", n: 2, have: 0 }], reward: { fruit: 5 } };
+    s.focus = 2;
+    expect(fillOrder(s)).toEqual([2, 0, 1]);
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    expect(r.steps[0]!.cleared.filter((c) => c.tile.kind === "apple").map((c) => c.basket)).toEqual([2, 2, 0]);
+  });
+
   it("starts with four kinds and brings in the rest over the first baskets", () => {
     const s = newOrchard(3);
     expect(new Set(s.tiles.map((t) => t.kind)).size).toBe(4);
@@ -288,7 +299,9 @@ describe("orchard saves", () => {
     fix.baskets = [{ id: 1, patron: "X", wants: [{ kind: "nope", n: 3 }], reward: {} }, { id: 2, patron: "Y", wants: [{ kind: "mint", n: 1e9 }], reward: {} },
       { id: 3, patron: "Z", wants: [{ kind: "mint", n: 5, have: 50 }], reward: { fruit: 3, gold: 9 } }, "junk"];
     fix.delivered = -4;
+    fix.focus = 7;
     const p = parseOrchard(fix)!;
+    expect(p.focus).toBe(0);
     expect(p.tiles[0]).toEqual({ kind: "apple" });
     expect(p.baskets).toHaveLength(BASKET_SLOTS);
     expect(p.baskets.every((b) => b.wants.every((w) => w.have < w.n))).toBe(true);
