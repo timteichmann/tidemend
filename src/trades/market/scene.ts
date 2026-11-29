@@ -606,11 +606,12 @@ export class MarketScene implements Scene {
   private ambient(dt: number, free: Set<number>): void {
     this.glintT -= dt;
     if (this.glintT <= 0) {
-      this.glintT = rand(1.6, 3.2);
+      this.glintT = rand(3, 6);
       const cands = [...free].filter((i) => this.visible(i) && !this.shine.has(i));
       if (cands.length) this.shine.set(pickOne(cands), { t: 0, a: 0.55 });
     }
-    if (this.trayGlow > 0.4 && chance(0.04 * this.trayGlow)) {
+    // Per second, so a fast screen doesn't sparkle more.
+    if (this.trayGlow > 0.4 && chance(dt * 1.2 * this.trayGlow)) {
       this.fx.add({ x: this.trayX + rand(0, TRAY_SLOTS * SLOT), y: this.trayY + 1, vy: -10, life: 0.5, twinkle: true, color: "g" });
     }
   }
@@ -751,7 +752,7 @@ export class MarketScene implements Scene {
     g.rectA(x + 2, y + h, w - 2, 3, "0", 0.3);
     g.panel(x, y, w, h, "c", "0", "d");
     if (this.trayGlow > 0.02) {
-      const pulse = 0.5 + Math.sin(this.time * 4) * 0.5;
+      const pulse = 0.5 + Math.sin(this.time * 2.5) * 0.5;
       const a = this.trayGlow * (0.25 + pulse * 0.2);
       g.rectA(x + 1, y + 1, w - 2, h - 2, "g", a);
       g.rectA(x - 1, y - 1, w + 2, 1, "g", a * 1.4);
@@ -882,7 +883,7 @@ export class MarketScene implements Scene {
     if (thanks) {
       g.text("THANK YOU!", r.x + 6, y + 12, "n");
       g.text("JUST IN TIME.", r.x + 6, y + 20, "n");
-      g.sprite("ui_heart", r.x + r.w - 16, y + 13 + Math.round(Math.sin(this.time * 6)), { center: true });
+      g.sprite("ui_heart", r.x + r.w - 16, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     g.text("STOCK MY STALL FOR", r.x + 6, y + 12, "8");
