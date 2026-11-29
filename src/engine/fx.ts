@@ -37,22 +37,26 @@ export function pickOne<T>(arr: readonly T[]): T {
 // ---- wind ----
 
 /**
- * Wind strength at time `t` (seconds): a steady breeze from the west with
- * irregular gusts. Roughly 0.2 at rest, up to about 1 in a gust.
+ * Wind strength at time `t` (seconds): a soft breeze from the west with slow,
+ * mild gusts. Roughly 0.2 at rest, up to about 0.8 in a gust.
  */
 export function wind(t: number): number {
-  const slow = Math.sin(t * 0.31) * 0.5 + Math.sin(t * 0.83 + 1.3) * 0.3 + Math.sin(t * 0.17 + 4) * 0.2;
+  const slow = Math.sin(t * 0.19) * 0.5 + Math.sin(t * 0.5 + 1.3) * 0.3 + Math.sin(t * 0.11 + 4) * 0.2;
   const gust = Math.max(0, slow) ** 2;
-  return 0.25 + gust * 0.75;
+  return 0.2 + gust * 0.6;
 }
 
 /**
  * Horizontal sway in whole pixels for something rooted at `phase` (use the x
  * position, so neighbours move together like a wave passing through).
+ * Calm on purpose: at rest things stand still; when a gust comes through
+ * they lean and rock slowly, so the scene isn't constantly twitching.
  */
 export function sway(t: number, phase: number, max = 1): number {
   const w = wind(t - phase * 0.01);
-  const v = Math.sin(t * (2 + w * 3) + phase * 0.35) * 0.5 + w;
+  // A steady slow rock (a fixed rate: a rate that followed the wind would make the phase race as time grows),
+  // and the gusts decide how far things lean.
+  const v = Math.sin(t * 1.2 + phase * 0.35) * 0.45 + (w - 0.2) * 2.8;
   return Math.round(Math.max(-max, Math.min(max, v * max)));
 }
 
