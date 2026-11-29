@@ -48,14 +48,45 @@ function glyphAtlas(c: PaletteKey): HTMLCanvasElement {
 const glyphIndex = new Map(GLYPH_ORDER.map((ch, i) => [ch, i]));
 
 export class Gfx {
+  /** How far drawing is shifted right, inside `content` (see display.contentX). */
+  ox = 0;
+
   constructor(
     public ctx: CanvasRenderingContext2D,
+    /** Screen size in logical pixels. */
     public w: number,
     public h: number,
   ) {}
 
+  /** The screen's left edge in the current coordinates (negative inside `content`). */
+  get left(): number {
+    return -this.ox;
+  }
+
+  /** The screen's right edge in the current coordinates. */
+  get right(): number {
+    return this.w - this.ox;
+  }
+
+  /**
+   * Draw with x shifted right by `ox`, so a scene designed 180 px wide can be
+   * centred on a wider screen; backgrounds still reach the edges from `left` to `right`.
+   */
+  content(ox: number, fn: () => void): void {
+    if (!ox) return fn();
+    this.ctx.save();
+    this.ctx.translate(ox, 0);
+    this.ox += ox;
+    try {
+      fn();
+    } finally {
+      this.ox -= ox;
+      this.ctx.restore();
+    }
+  }
+
   clear(c: PaletteKey): void {
-    this.rect(0, 0, this.w, this.h, c);
+    this.rect(this.left, 0, this.w, this.h, c);
   }
 
   rect(x: number, y: number, w: number, h: number, c: PaletteKey): void {

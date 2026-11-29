@@ -25,7 +25,7 @@ export class Layer {
       paint(g);
       return;
     }
-    const full = `${g.w}x${g.h}:${key}`;
+    const full = `${g.w}x${g.h}+${g.ox}:${key}`;
     if (!this.canvas || full !== this.key) {
       // A fresh canvas rather than repainting the old one: the frame recorder compares images
       // by identity, so a changed layer must be a different image (see recorder.ts).
@@ -34,11 +34,17 @@ export class Layer {
       c.height = g.h;
       const ctx = c.getContext("2d")!;
       ctx.imageSmoothingEnabled = false;
-      paint(new Gfx(ctx, g.w, g.h));
+      const lg = new Gfx(ctx, g.w, g.h);
+      // The layer covers the whole screen; inside Gfx.content it paints with the same shift.
+      if (g.ox) {
+        ctx.translate(g.ox, 0);
+        lg.ox = g.ox;
+      }
+      paint(lg);
       this.canvas = c;
       this.key = full;
     }
-    g.ctx.drawImage(this.canvas, 0, 0);
+    g.ctx.drawImage(this.canvas, -g.ox, 0);
   }
 
   /** Forget the cached pixels (e.g. when something the key doesn't cover changed). */

@@ -1,31 +1,50 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Owns the canvas. The game renders at a low logical resolution (180 px wide,
- * at least 320 px tall, portrait) and the canvas is scaled up by a whole number
- * of device pixels, so pixel art never gets blurry or uneven. The logical
- * height grows to fill tall screens; scenes spread out to use it.
+ * Owns the canvas. The game renders at a low logical resolution (portrait,
+ * designed for 180 x 320) and the canvas is scaled up by a whole number of
+ * device pixels, so pixel art never gets blurry or uneven. The logical size
+ * then grows to fill the screen: wider (up to MAX_W) so there are no bars at
+ * the sides, and taller (up to MAX_H). Scenes centre their 180 px wide
+ * content (see contentX) and spread out to use the height.
  */
 export const LOGICAL_W = 180;
 export const MIN_H = 320;
+/**
+ * Covers portrait phones and tablets: with whole-number scales a phone ends
+ * up at most a scale step wider than 180 (e.g. 1170 / 6 = 195), an iPad at
+ * ~234. Wider screens (landscape, desktop) keep bars beside the game.
+ */
+export const MAX_W = 240;
 /** Only a safety limit; any real portrait screen stays well below it. */
 export const MAX_H = 640;
 
 export interface Fit {
   /** Device pixels per logical pixel. */
   scale: number;
+  /** Logical width. */
+  w: number;
   /** Logical height. */
   h: number;
 }
 
-/** Largest whole-number scale that fits the viewport (in device pixels), and the height that fills it. */
+/** Largest whole-number scale that fits the viewport (in device pixels), and the size that fills it. */
 export function fitViewport(vw: number, vh: number): Fit {
   // Round first: fractional DPRs make e.g. 1080 come out as 1079.99.
   vw = Math.round(vw);
   vh = Math.round(vh);
   const scale = Math.max(1, Math.floor(Math.min(vw / LOGICAL_W, vh / MIN_H)));
+  const w = Math.max(LOGICAL_W, Math.min(MAX_W, Math.floor(vw / scale)));
   const h = Math.max(MIN_H, Math.min(MAX_H, Math.floor(vh / scale)));
-  return { scale, h };
+  return { scale, w, h };
+}
+
+/**
+ * Left edge of a scene's 180 px wide design area on a screen `w` wide.
+ * Scenes draw backgrounds across the whole width and their content from here.
+ */
+export function contentX(w: number): number {
+  return Math.floor((w - LOGICAL_W) / 2);
 }
 
 export interface Point {
@@ -61,9 +80,9 @@ export class Display {
     const dpr = window.devicePixelRatio || 1;
     const vw = (window.visualViewport?.width ?? window.innerWidth) * dpr;
     const vh = (window.visualViewport?.height ?? window.innerHeight) * dpr;
-    const { scale: s, h } = fitViewport(vw, vh);
+    const { scale: s, w, h } = fitViewport(vw, vh);
     this.scale = s;
-    this.w = LOGICAL_W;
+    this.w = w;
     this.h = h;
     this.canvas.width = this.w;
     this.canvas.height = this.h;
