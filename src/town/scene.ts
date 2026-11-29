@@ -206,6 +206,7 @@ export class TownScene implements Scene {
     this.scenery.drawBack(g, stage);
     this.drawBuildings(g);
     this.scenery.drawFront(g, (id) => this.isRestored(id));
+    this.scenery.drawVignette(g);
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
     this.drawHeader(g);
     this.drawModal(g);
@@ -213,10 +214,21 @@ export class TownScene implements Scene {
   }
 
   private drawBuildings(g: Gfx): void {
+    // Shadows first, so none falls across a neighbour's wall.
+    for (const p of PLACEMENTS) {
+      const y = p.y + this.oy;
+      const name = this.isRestored(p.id) ? `bld_${p.id}` : `bld_${p.id}_ruin`;
+      if (p.id === "boardwalk") {
+        // The pier shades the water under its deck.
+        g.sprite(name, p.x + 1, y + 4, { variant: "shadow", alpha: 0.3 });
+        continue;
+      }
+      g.sprite(`${name}_shadow`, p.x, y, { alpha: 0.3 });
+      g.rectA(p.x + 1, y + p.art.h, p.art.w - 1, 1, "0", 0.2);
+    }
     for (const p of PLACEMENTS) {
       const y = p.y + this.oy;
       const restored = this.isRestored(p.id);
-      if (p.id !== "boardwalk") g.ellipse(p.x + p.art.w / 2 + 2, y + p.art.h, p.art.w / 2 + 2, 3, "0", 0.22);
       g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y);
       const b = getBuilding(p.id);
       // Signs bob slowly, a pixel at most.
@@ -226,9 +238,11 @@ export class TownScene implements Scene {
         g.sprite("ws_wood_6", p.x + p.art.w + 4, y + 2 + bob, { center: false });
       }
       if (this.affordable(b)) {
+        g.rectA(bx - 2, y - 2 + bob, 8, 1, "0", 0.25);
         g.panel(bx - 4, y - 12 + bob, 9, 10, "g", "a", "f");
         g.text("!", bx - 1, y - 10 + bob, "a");
       } else if (restored && b.unlocksTrade && getTrade(b.unlocksTrade)?.createScene) {
+        g.rectA(bx - 4, y - 2 + bob, 12, 1, "0", 0.25);
         g.panel(bx - 6, y - 14 + bob, 13, 12, "f", "a");
         g.sprite(getTrade(b.unlocksTrade)!.icon, bx, y - 8 + bob, { center: true, scale: 1 });
       }
@@ -237,7 +251,9 @@ export class TownScene implements Scene {
 
   private drawHeader(g: Gfx): void {
     g.rect(0, 0, g.w, 24, "1");
+    g.rect(0, 23, g.w, 1, "2");
     g.rect(0, 24, g.w, 1, "0");
+    g.rectA(0, 25, g.w, 2, "0", 0.18);
     g.text(TOWN_NAME, 4, 4, "g");
     let x = 3;
     for (const id of RESOURCE_IDS) {

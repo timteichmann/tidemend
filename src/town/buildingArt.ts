@@ -6,7 +6,7 @@
  * derelict version keeps its colours but is visibly worn down: holes in the
  * roof, boarded windows, missing boards, ivy and weeds. Restoring mends it.
  */
-import type { PaletteKey } from "../engine/palette";
+import { DARK, LIGHT, type PaletteKey } from "../engine/palette";
 import { nextRandom, type RngState } from "../engine/rng";
 import { defineSpriteFromGrid } from "../engine/sprites";
 
@@ -55,33 +55,63 @@ function rnd(rng: RngState, n: number): number {
   return Math.floor(nextRandom(rng) * n);
 }
 
-function window(g: Grid, x: number, y: number, lit: boolean, ruined: boolean, boarded = false) {
-  g.box(x, y, 6, 6, ruined ? "a" : lit ? "g" : "5", "0");
-  if (ruined && boarded) {
+/** Darken one step (palette ramp) wherever `ok` accepts the colour. */
+function shadeAt(g: Grid, x: number, y: number, ok: (k: PaletteKey) => boolean) {
+  const k = g.get(x, y);
+  if (k && ok(k)) g.set(x, y, DARK[k]);
+}
+
+/**
+ * A 7x7 window. Restored ones glow from inside, with shutters and a sill with
+ * a flower box; derelict ones are broken or boarded up.
+ */
+function window(g: Grid, x: number, y: number, o: { ruined: boolean; boarded?: boolean; shutters?: PaletteKey; sill?: boolean }) {
+  g.box(x, y, 7, 7, o.ruined ? "a" : "g", "0");
+  if (o.ruined && o.boarded) {
     // Two planks nailed across.
-    for (let i = 0; i < 6; i++) {
-      g.set(x + i, y + 1 + Math.floor(i / 3), "d");
-      g.set(x + i, y + 2 + Math.floor(i / 3), "c");
+    for (let i = 0; i < 7; i++) {
+      g.set(x + i, y + 1 + Math.floor(i / 4), "d");
+      g.set(x + i, y + 2 + Math.floor(i / 4), "c");
     }
-    for (let i = 0; i < 6; i++) g.set(x + i, y + 4 - Math.floor(i / 3), i % 5 === 0 ? "a" : "d");
-  } else if (ruined) {
+    for (let i = 0; i < 7; i++) g.set(x + i, y + 5 - Math.floor(i / 4), i % 6 === 0 ? "a" : "d");
+  } else if (o.ruined) {
     // Broken pane: shards left in the corners, a splintered frame.
     g.set(x + 1, y + 1, "5");
     g.set(x + 2, y + 1, "4");
     g.set(x + 1, y + 2, "4");
-    g.set(x + 4, y + 4, "4");
+    g.set(x + 5, y + 5, "4");
+    g.set(x + 4, y + 4, "b");
+    g.set(x + 4, y + 5, "b");
     g.set(x + 3, y + 3, "b");
-    g.set(x + 3, y + 4, "b");
   } else {
-    g.rect(x + 3, y + 1, 1, 4, "0");
-    g.rect(x + 1, y + 3, 4, 1, "0");
-    if (lit) g.set(x + 1, y + 1, "f");
-    // Flower box.
-    g.rect(x - 1, y + 6, 8, 2, "b");
-    g.set(x, y + 5, "o");
-    g.set(x + 2, y + 5, "k");
-    g.set(x + 4, y + 5, "o");
-    g.set(x + 5, y + 5, "g");
+    // Warm light inside; the deep frame shades the top of the glass.
+    g.rect(x + 1, y + 1, 5, 1, "h");
+    g.rect(x + 1, y + 5, 5, 1, "f");
+    g.rect(x + 3, y + 1, 1, 5, "0");
+    g.rect(x + 1, y + 3, 5, 1, "0");
+    g.set(x + 1, y + 2, "f");
+    g.set(x + 4, y + 2, "f");
+  }
+  if (o.shutters && !o.ruined) {
+    const s = o.shutters;
+    for (let j = 0; j < 7; j++) {
+      g.set(x - 1, y + j, j % 2 ? s : LIGHT[s]);
+      g.set(x + 7, y + j, j % 2 ? DARK[s] : s);
+    }
+  }
+  if (o.sill) {
+    g.rect(x - 1, y + 7, 9, 1, o.ruined ? "8" : "6");
+    g.set(x + 7, y + 7, o.ruined ? "9" : "7");
+    if (!o.ruined) {
+      // Flower box under the sill, flowers poking over it.
+      g.rect(x, y + 8, 7, 2, "b");
+      g.rect(x, y + 8, 6, 1, "c");
+      g.set(x, y + 7, "o");
+      g.set(x + 1, y + 7, "k");
+      g.set(x + 3, y + 7, "p");
+      g.set(x + 4, y + 7, "g");
+      g.set(x + 6, y + 7, "o");
+    }
   }
 }
 
@@ -119,56 +149,117 @@ function boardUp(g: Grid, x: number, y: number, w: number, h: number) {
 function house(a: Extract<BuildingArt, { style: "house" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
   const cx = a.w / 2;
-  // Walls with horizontal boards.
+  const L = 3;
+  const R = a.w - 4;
+  const top = a.roofH;
+  const foot = a.h - 3;
+  const isWall = (k: PaletteKey) => k === a.wall || k === a.wallDark;
+  // Walls of lap siding: a shadow line under every board.
   g.box(2, a.roofH - 1, a.w - 4, a.h - a.roofH + 1, a.wall, "0");
-  for (let y = a.roofH + 2; y < a.h - 1; y += 3) g.rect(3, y, a.w - 6, 1, a.wallDark);
-  // Shade: under the eaves and down the right-hand wall (light comes from the top left).
-  g.rect(3, a.roofH, a.w - 6, 1, a.wallDark);
-  g.rect(a.w - 5, a.roofH, 2, a.h - a.roofH - 1, a.wallDark);
-  // Stone footing.
-  g.rect(3, a.h - 3, a.w - 6, 2, "8");
-  for (let x = 4; x < a.w - 4; x += 4) g.set(x, a.h - 3, "9");
-  // Chimney.
+  for (let y = top + 2; y < foot; y += 3) g.rect(L, y, R - L + 1, 1, a.wallDark);
+  // Shade (light from the top left): under the eaves, down the right-hand side and
+  // along the ground, with a dithered edge. Collected first so nothing darkens twice.
+  const mask = new Set<number>();
+  const m = (x: number, y: number) => mask.add(y * a.w + x);
+  for (let x = L; x <= R; x++) {
+    m(x, top);
+    m(x, top + 1);
+    m(x, foot - 1);
+  }
+  for (let y = top; y < foot; y++) {
+    m(R, y);
+    m(R - 1, y);
+    m(R - 2, y);
+  }
+  for (const i of mask) shadeAt(g, i % a.w, Math.floor(i / a.w), isWall);
+  // Painted corner boards.
+  for (let y = top; y < foot; y++) {
+    g.set(L, y, y < top + 2 ? "7" : "6");
+    g.set(R, y, y < top + 2 ? "8" : "7");
+  }
+  // Stone footing, lit on top.
+  g.rect(L, foot, R - L + 1, 1, "7");
+  g.rect(L, foot + 1, R - L + 1, 1, "8");
+  for (let x = L + 2; x < R; x += 4) g.set(x, foot + 1, "9");
+  g.rect(R - 1, foot, 2, 2, "9");
+  g.set(R - 1, foot, "8");
+  // Brick chimney with a stone cap.
   if (a.chimney) {
-    g.box(a.w - 12, 0, 5, 8, "i", "0");
+    const x = a.w - 12;
+    g.box(x, 1, 5, 9, "i", "0");
+    g.rect(x + 1, 5, 3, 1, "j");
+    g.rect(x + 1, 2, 1, 7, "h");
+    g.rect(x + 3, 2, 1, 7, "j");
+    g.rect(x - 1, 0, 7, 2, "0");
+    g.rect(x, 0, 5, 1, "8");
+    g.set(x, 0, "7");
     if (ruined) {
       // Toppled top: a ragged stump.
-      g.rect(a.w - 12, 0, 5, 3, null);
-      g.set(a.w - 12, 3, "0");
-      g.set(a.w - 11, 3, "0");
-      g.set(a.w - 9, 3, "0");
-      g.set(a.w - 10, 3, "i");
-      g.set(a.w - 8, 3, null);
+      g.rect(x - 1, 0, 7, 4, null);
+      for (let i = 0; i < 5; i++) g.set(x + i, 3 + (i % 2), "0");
+      g.set(x + 1, 4, "h");
+      g.set(x + 3, 4, "i");
     }
   }
-  // Gable roof with tile rows.
+  // Roof: courses of shingles catching the light on top, a shadow line under each,
+  // staggered joints, a lit left edge and the right-hand side turning away into shade.
   for (let r = 0; r < a.roofH; r++) {
     const hw = Math.round(((r + 1) * (a.w / 2)) / a.roofH);
     const x0 = Math.floor(cx - hw);
     const x1 = Math.ceil(cx + hw) - 1;
+    const course = Math.floor(r / 3);
+    const shadeFrom = Math.round(cx + hw * 0.4);
+    const litTo = Math.round(cx - hw * 0.1);
     for (let x = x0; x <= x1; x++) {
-      const edge = x === x0 || x === x1 || r === a.roofH - 1;
-      g.set(x, r, edge ? "0" : r % 3 === 2 || (x + r) % 7 === 0 ? a.roofDark : a.roof);
+      if (x === x0 || x === x1 || r === a.roofH - 1) {
+        g.set(x, r, "0");
+        continue;
+      }
+      let k: PaletteKey =
+        r % 3 === 2 ? a.roofDark
+        : r % 3 === 0 && x < litTo ? LIGHT[a.roof]
+        : r % 3 === 1 && (x + course * 3) % 6 === 0 ? a.roofDark
+        : a.roof;
+      if (x === x0 + 1) k = LIGHT[a.roof];
+      if (x >= shadeFrom) k = DARK[k];
+      g.set(x, r, k);
     }
   }
   // Windows either side of the door.
   const doorW = 7;
   const doorX = Math.floor(cx - doorW / 2);
-  const wy = a.roofH + 3;
-  const slots = a.windows;
-  for (let n = 0; n < slots; n++) {
+  const dy = a.h - 11;
+  const wy = top + 3;
+  for (let n = 0; n < a.windows; n++) {
     const left = n % 2 === 0;
     const k = Math.floor(n / 2);
-    const x = left ? doorX - 9 - k * 9 : doorX + doorW + 3 + k * 9;
-    window(g, x, wy, !ruined, ruined, ruined && (n + rnd(rng, 2)) % 2 === 0);
+    const x = left ? doorX - 10 - k * 10 : doorX + doorW + 3 + k * 10;
+    window(g, x, wy, { ruined, boarded: ruined && (n + rnd(rng, 2)) % 2 === 0, shutters: a.roof, sill: true });
+    // The sill and flower box shade the wall below them.
+    for (let i = -1; i < 8; i++) shadeAt(g, x + i, wy + (ruined ? 8 : 10), isWall);
   }
-  // Door.
-  g.box(doorX, a.h - 11, doorW, 11, ruined ? "a" : "b", "0");
+  // Door under a little canopy, on a stone step.
+  g.box(doorX, dy, doorW, 11, ruined ? "a" : "b", "0");
   if (ruined) {
-    boardUp(g, doorX + 1, a.h - 10, doorW - 2, 9);
+    boardUp(g, doorX + 1, dy + 1, doorW - 2, 9);
   } else {
-    g.set(doorX + doorW - 2, a.h - 6, "g");
-    g.rect(doorX + 1, a.h - 13, doorW - 2, 1, "g"); // lamp over door
+    g.rect(doorX + 1, dy + 1, doorW - 2, 1, "a");
+    g.rect(doorX + 1, dy + 2, 1, 8, "c");
+    g.rect(doorX + 3, dy + 4, 1, 6, "a");
+    g.rect(doorX + 2, dy + 2, 3, 2, "g");
+    g.set(doorX + 2, dy + 2, "f");
+    g.set(doorX + doorW - 2, dy + 6, "g");
+    g.rect(doorX - 1, a.h - 2, doorW + 2, 1, "7");
+    g.rect(doorX - 1, dy - 3, doorW + 2, 1, "0");
+    g.rect(doorX - 1, dy - 2, doorW + 2, 1, a.roof);
+    g.rect(doorX - 1, dy - 2, 3, 1, LIGHT[a.roof]);
+    g.set(doorX - 1, dy - 2, "0");
+    g.set(doorX + doorW, dy - 2, "0");
+    g.rect(doorX - 1, dy - 1, doorW + 2, 1, "0");
+    // A lamp beside the door.
+    g.set(doorX - 2, dy + 1, "0");
+    g.set(doorX - 2, dy + 2, "g");
+    g.set(doorX - 2, dy + 3, "h");
   }
   if (ruined) ruinHouse(g, a, rng);
   return g;
@@ -176,7 +267,12 @@ function house(a: Extract<BuildingArt, { style: "house" }>, ruined: boolean, rng
 
 function ruinHouse(g: Grid, a: Extract<BuildingArt, { style: "house" }>, rng: RngState) {
   const cx = a.w / 2;
-  const isWall = (x: number, y: number) => g.get(x, y) === a.wall || g.get(x, y) === a.wallDark;
+  const wallKeys = new Set<PaletteKey | null>([a.wall, a.wallDark, DARK[a.wallDark]]);
+  const isWall = (x: number, y: number) => wallKeys.has(g.get(x, y));
+  // The white trim has gone grey and patchy.
+  for (let y = a.roofH; y < a.h - 3; y++) {
+    for (const x of [3, a.w - 4]) if (g.get(x, y) === "6" || g.get(x, y) === "7") g.set(x, y, nextRandom(rng) < 0.4 ? a.wallDark : "8");
+  }
   // Missing wall boards: dark gaps showing the empty inside.
   for (let n = 0; n < 4; n++) {
     const len = 3 + rnd(rng, 4);
@@ -270,32 +366,70 @@ function ruinHouse(g: Grid, a: Extract<BuildingArt, { style: "house" }>, rng: Rn
   g.set(a.w - 1, a.h - 1, "9");
 }
 
+/** Shading across a round body: 0 at the lit left edge, 1 at the right. Dithered between tones. */
+function roundTone(rel: number, x: number, y: number, ramp: [PaletteKey, PaletteKey, PaletteKey, PaletteKey]): PaletteKey {
+  const d = (x + y) % 2 === 0 ? 0.04 : -0.04;
+  const t = rel + d;
+  return t < 0.22 ? ramp[0] : t < 0.62 ? ramp[1] : t < 0.84 ? ramp[2] : ramp[3];
+}
+
 function tower(a: Extract<BuildingArt, { style: "tower" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
   const cx = Math.floor(a.w / 2);
-  // Cap.
-  for (let r = 0; r < 5; r++) g.rect(cx - 1 - r, r, 2 + r * 2, 1, r === 4 ? "0" : "i");
-  g.set(cx - 1, 0, "0");
-  g.set(cx, 0, "0");
-  // Lamp room.
+  const RED: [PaletteKey, PaletteKey, PaletteKey, PaletteKey] = ["k", "i", "j", "a"];
+  const WHITE: [PaletteKey, PaletteKey, PaletteKey, PaletteKey] = ["6", "6", "7", "8"];
+  // Domed red cap, lit on the left.
+  for (let r = 0; r < 5; r++) {
+    const x0 = cx - 1 - r;
+    const x1 = cx + r;
+    for (let x = x0; x <= x1; x++) {
+      const edge = x === x0 || x === x1 || r === 0 || r === 4;
+      g.set(x, r, edge ? "0" : roundTone((x - x0) / (x1 - x0), x, r, RED));
+    }
+  }
+  // Lamp room: glass in an iron frame, glowing when lit.
   g.box(cx - 5, 5, 10, 8, ruined ? "9" : "g", "t");
-  g.rect(cx - 1, 6, 2, 6, ruined ? "8" : "f");
-  // Gallery.
+  if (!ruined) {
+    g.rect(cx - 4, 6, 8, 1, "h");
+    g.rect(cx - 1, 7, 2, 4, "6");
+    g.set(cx - 2, 8, "f");
+    g.set(cx + 1, 8, "f");
+    g.rect(cx - 4, 11, 8, 1, "h");
+    g.rect(cx + 3, 6, 1, 6, "h");
+  }
+  g.rect(cx - 3, 6, 1, 6, "t");
+  g.rect(cx + 2, 6, 1, 6, "t");
+  g.rect(cx - 5, 5, 1, 8, "u");
+  // Gallery: a lit iron walkway with its shadow on the tower below.
   g.rect(0, 13, a.w, 2, "0");
-  g.rect(1, 13, a.w - 2, 1, "a");
-  // Tapering striped body.
+  g.rect(1, 13, a.w - 2, 1, "t");
+  g.rect(1, 13, 5, 1, "u");
+  // Tapering, striped round body.
   const top = 15;
   for (let y = top; y < a.h; y++) {
     const t = (y - top) / (a.h - top);
     const hw = Math.round(5 + t * 3);
-    const band = Math.floor((y - top) / 6) % 2 === 0 ? "6" : "i";
-    g.rect(cx - hw, y, hw * 2, 1, band);
+    const ramp = Math.floor((y - top) / 6) % 2 === 0 ? WHITE : RED;
+    for (let x = cx - hw + 1; x < cx + hw - 1; x++) {
+      let k = roundTone((x - (cx - hw)) / (hw * 2 - 1), x, y, ramp);
+      if (y === top || (y === top + 1 && x % 2 === 0)) k = DARK[k];
+      g.set(x, y, k);
+    }
     g.set(cx - hw, y, "0");
     g.set(cx + hw - 1, y, "0");
   }
-  g.rect(cx - 8, a.h - 1, 16, 1, "0");
-  g.box(cx - 2, a.h - 9, 5, 9, ruined ? "a" : "b", "0");
-  window(g, cx - 3, 26, !ruined, ruined);
+  window(g, cx - 3, 26, { ruined });
+  // Door on a stone base.
+  g.box(cx - 2, a.h - 11, 5, 8, ruined ? "a" : "b", "0");
+  if (!ruined) {
+    g.rect(cx - 1, a.h - 10, 3, 1, "a");
+    g.rect(cx - 1, a.h - 9, 1, 5, "c");
+    g.set(cx + 1, a.h - 7, "g");
+  }
+  g.box(1, a.h - 4, a.w - 2, 4, "8", "0");
+  g.rect(2, a.h - 3, a.w - 4, 1, "7");
+  g.rect(a.w - 6, a.h - 3, 4, 2, "9");
+  for (let x = 4; x < a.w - 4; x += 5) g.set(x, a.h - 2, "9");
   if (ruined) {
     // Shattered lamp glass, a dented cap and a broken gallery rail.
     g.rect(cx - 4, 6, 8, 6, "a");
@@ -323,7 +457,7 @@ function tower(a: Extract<BuildingArt, { style: "tower" }>, ruined: boolean, rng
         if (nextRandom(rng) < 0.4) x += nextRandom(rng) < 0.5 ? -1 : 1;
       }
     }
-    boardUp(g, cx - 1, a.h - 8, 3, 7);
+    boardUp(g, cx - 1, a.h - 10, 3, 6);
     ivy(g, cx - 6, a.h - 2, 18, rng);
     weeds(g, 0, a.w, rng, 6);
   }
@@ -332,20 +466,34 @@ function tower(a: Extract<BuildingArt, { style: "tower" }>, ruined: boolean, rng
 
 function stall(a: Extract<BuildingArt, { style: "stall" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
-  // Posts; the derelict stall has lost one and its awning sags.
-  g.rect(3, 6, 2, a.h - 6, "b");
-  if (ruined) g.rect(a.w - 5, a.h - 14, 2, 14, "b");
-  else g.rect(a.w - 5, 6, 2, a.h - 6, "b");
-  // Counter.
-  g.box(1, a.h - 11, a.w - 2, 11, "c", "0");
-  for (let y = a.h - 8; y < a.h - 1; y += 3) g.rect(2, y, a.w - 4, 1, "b");
-  // Striped awning with scalloped hem.
+  const counterY = a.h - 11;
+  // A shady back wall of dark planks under the awning.
+  g.rect(3, 8, a.w - 6, counterY - 8, "a");
+  for (let x = 6; x < a.w - 4; x += 5) g.rect(x, 8, 1, counterY - 8, "0");
+  if (ruined) for (let n = 0; n < 4; n++) g.rect(4 + rnd(rng, a.w - 10), 10 + rnd(rng, 6), 2 + rnd(rng, 3), 2, null);
+  // Posts, lit on the left; the derelict stall has lost one and its awning sags.
+  const post = (x: number, y: number) => {
+    g.rect(x, y, 2, a.h - y, "b");
+    g.rect(x, y, 1, a.h - y, "c");
+  };
+  post(3, 6);
+  if (ruined) post(a.w - 5, a.h - 14);
+  else post(a.w - 5, 6);
+  // Counter: a lit top, planked front, shade on the right.
+  g.box(1, counterY, a.w - 2, 11, "c", "0");
+  g.rect(2, counterY + 1, a.w - 4, 1, "d");
+  g.rect(2, counterY + 1, 6, 1, "e");
+  for (let y = counterY + 3; y < a.h - 1; y += 3) g.rect(2, y, a.w - 4, 1, "b");
+  for (let y = counterY + 2; y < a.h - 1; y++) for (let x = a.w - 5; x < a.w - 1; x++) if (x > a.w - 4 || (x + y) % 2) shadeAt(g, x, y, (k) => k === "c" || k === "b");
+  // Striped awning with a scalloped hem; the hem curls under, into shade.
   for (let x = 0; x < a.w; x++) {
     const stripe = Math.floor(x / 4) % 2 === 0 ? a.awning : "6";
     let len = 8 + (x % 4 === 1 || x % 4 === 2 ? 1 : 0);
     if (ruined && nextRandom(rng) < 0.3) len -= 2 + Math.floor(nextRandom(rng) * 4);
     const sag = ruined ? Math.max(0, Math.round(((x - a.w / 2) * 6) / a.w)) : 0;
     g.rect(x, 1 + sag, 1, len, stripe);
+    g.set(x, 1 + sag, LIGHT[stripe]);
+    g.rect(x, sag + len - 1, 1, 2, DARK[stripe]);
     g.set(x, sag, "0");
     g.set(x, 1 + sag + len, "0");
   }
@@ -358,13 +506,24 @@ function stall(a: Extract<BuildingArt, { style: "stall" }>, ruined: boolean, rng
     g.set(a.w - 7, a.h - 12, "d");
     weeds(g, 0, a.w, rng, 8);
   } else {
-    // Goods on the counter.
-    g.box(6, a.h - 16, 7, 5, "d", "0");
-    g.box(14, a.h - 15, 5, 4, "e", "0");
-    g.rect(22, a.h - 13, 2, 2, "i");
-    g.rect(25, a.h - 13, 2, 2, "h");
-    g.rect(24, a.h - 15, 2, 2, "i");
+    // Goods on the counter: crates, apples, oranges and a jar, each with a glint.
+    const crate = (x: number, y: number, w: number, h: number, k: PaletteKey) => {
+      g.box(x, y, w, h, k, "0");
+      g.rect(x + 1, y + 1, w - 2, 1, LIGHT[k]);
+      g.rect(x + w - 2, y + 2, 1, h - 3, DARK[k]);
+    };
+    crate(6, a.h - 16, 7, 5, "d");
+    crate(14, a.h - 15, 5, 4, "e");
+    const fruit = (x: number, y: number, k: PaletteKey) => {
+      g.rect(x, y, 2, 2, k);
+      g.set(x, y, LIGHT[k]);
+      g.set(x + 1, y + 1, DARK[k]);
+    };
+    fruit(22, a.h - 13, "i");
+    fruit(25, a.h - 13, "h");
+    fruit(24, a.h - 15, "i");
     g.box(29, a.h - 17, 5, 6, "l", "0");
+    g.rect(30, a.h - 16, 1, 4, "k");
     g.set(31, a.h - 18, "a");
   }
   return g;
@@ -372,6 +531,8 @@ function stall(a: Extract<BuildingArt, { style: "stall" }>, ruined: boolean, rng
 
 function tree(g: Grid, cx: number, cy: number, r: number, fruit: boolean, rng: RngState, bare = false) {
   g.rect(cx - 1, cy, 3, r + 6, "b");
+  g.rect(cx - 1, cy, 1, r + 6, "c");
+  g.rect(cx + 1, cy, 1, r + 6, "a");
   if (bare) {
     // Neglected: bare forked branches with a few leaves left.
     for (const dir of [-1, 1]) {
@@ -385,15 +546,25 @@ function tree(g: Grid, cx: number, cy: number, r: number, fruit: boolean, rng: R
     g.rect(cx, cy - r, 1, r, "b");
     return;
   }
+  // A round crown: dark rim, lit upper left, shade lower right, dithered between.
   for (let y = -r; y <= r; y++) {
     for (let x = -r; x <= r; x++) {
       const d = x * x + y * y;
       if (d > r * r) continue;
-      const k: PaletteKey = d > (r - 1) * (r - 1) ? "n" : y < -r / 3 && x < 0 ? "p" : "o";
+      const lit = (-x - y) / (r * 1.4) + ((x + y) % 2 ? 0.08 : -0.08);
+      const k: PaletteKey = d > (r - 1) * (r - 1) ? "n" : lit > 0.45 ? "p" : lit < -0.35 ? "n" : "o";
       g.set(cx + x, cy + y, k);
     }
   }
-  if (fruit) for (let n = 0; n < 6; n++) g.set(cx - r + 2 + Math.floor(nextRandom(rng) * (r * 2 - 3)), cy - r + 2 + Math.floor(nextRandom(rng) * (r * 2 - 3)), "i");
+  g.set(cx - Math.floor(r / 2), cy - Math.floor(r / 2), "q");
+  if (fruit) {
+    for (let n = 0; n < 6; n++) {
+      const x = cx - r + 2 + Math.floor(nextRandom(rng) * (r * 2 - 3));
+      const y = cy - r + 2 + Math.floor(nextRandom(rng) * (r * 2 - 3));
+      g.set(x, y, "i");
+      g.set(x, y - 1, "h");
+    }
+  }
 }
 
 function gate(a: Extract<BuildingArt, { style: "gate" }>, ruined: boolean, rng: RngState): Grid {
@@ -401,23 +572,29 @@ function gate(a: Extract<BuildingArt, { style: "gate" }>, ruined: boolean, rng: 
   tree(g, 9, 9, 8, !ruined, rng, ruined);
   tree(g, a.w - 10, 8, 7, !ruined, rng, ruined);
   tree(g, Math.floor(a.w / 2), 5, 5, !ruined, rng);
-  // Fence.
+  // Fence: lit pickets with shaded right edges.
   for (let x = 0; x < a.w; x += 3) {
     if (ruined && nextRandom(rng) < 0.35) {
       g.rect(x, a.h - 4, 2, 4, "d");
       continue;
     }
-    g.rect(x, a.h - 9, 2, 9, "d");
-    g.set(x, a.h - 10, "e");
+    g.rect(x, a.h - 9, 1, 9, "e");
+    g.rect(x + 1, a.h - 9, 1, 9, "c");
+    g.set(x, a.h - 10, "f");
   }
   g.rect(0, a.h - 7, a.w, 1, "c");
+  g.rect(0, a.h - 6, a.w, 1, "b");
   g.rect(0, a.h - 3, a.w, 1, "c");
+  g.rect(0, a.h - 2, a.w, 1, "b");
   // Arch.
   const l = Math.floor(a.w / 2) - 7;
   const r = Math.floor(a.w / 2) + 6;
   g.box(l, 10, 3, a.h - 10, "b", "0");
   g.box(r, 10, 3, a.h - 10, "b", "0");
+  g.rect(l + 1, 13, 1, a.h - 14, "c");
+  g.rect(r + 1, 13, 1, a.h - 14, "a");
   g.box(l - 2, 9, r - l + 7, 4, "c", "0");
+  g.rect(l - 1, 10, r - l + 5, 1, "d");
   g.rect(l + 3, 13, r - l - 3, a.h - 13, null);
   if (ruined) {
     // Brambles across the gate.
@@ -438,22 +615,48 @@ function gate(a: Extract<BuildingArt, { style: "gate" }>, ruined: boolean, rng: 
 
 function pier(a: Extract<BuildingArt, { style: "pier" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
+  // Posts, lit on the left, darker where they stand in the water.
   for (let x = 2; x < a.w; x += 9) {
     const lean = ruined && nextRandom(rng) < 0.4 ? 1 : 0;
-    for (let y = 4; y < a.h; y++) g.rect(x + (y > 8 ? lean : 0), y, 2, 1, "b");
+    for (let y = 5; y < a.h; y++) {
+      const px = x + (y > 8 ? lean : 0);
+      g.set(px, y, y > 9 ? "b" : "c");
+      g.set(px + 1, y, y > 9 ? "a" : "b");
+    }
   }
+  // Deck planks: a lit front edge and a dark underside.
   for (let x = 0; x < a.w; x++) {
     const seg = Math.floor(x / 5);
     if (ruined && seg % 3 !== 0 && (seg * 7) % 5 < 2) continue;
     const k: PaletteKey = x % 5 === 4 ? "b" : seg % 2 === 0 ? "d" : "c";
-    g.rect(x, 1, 1, 3, k);
-    g.set(x, 0, "a");
+    g.set(x, 0, "0");
+    g.set(x, 1, x % 5 === 4 ? "c" : "e");
+    g.rect(x, 2, 1, 2, k);
     g.set(x, 4, "a");
+    g.set(x, 5, "0");
   }
   return g;
 }
 
-/** Generate and register "bld_<id>" (restored) and "bld_<id>_ruin" sprites. */
+/**
+ * The shadow a building casts on the ground: its silhouette laid down towards the
+ * back right, away from the top-left light. Drawn translucent under the building.
+ */
+function castShadow(g: Grid): Grid {
+  const lean = 0.5;
+  const squash = 0.3;
+  const out = new Grid(g.w + Math.ceil(g.h * lean), g.h);
+  for (let y = 0; y < g.h; y++) {
+    const up = g.h - 1 - y;
+    for (let x = 0; x < g.w; x++) {
+      if (g.get(x, y) === null) continue;
+      out.set(x + Math.round(up * lean), g.h - 1 - Math.round(up * squash), "0");
+    }
+  }
+  return out;
+}
+
+/** Generate and register "bld_<id>" (restored) and "bld_<id>_ruin" sprites, each with a "_shadow". */
 export function registerBuildingArt(id: string, art: BuildingArt): void {
   for (const ruined of [false, true]) {
     const rng = seedOf(id);
@@ -463,6 +666,9 @@ export function registerBuildingArt(id: string, art: BuildingArt): void {
       : art.style === "stall" ? stall(art, ruined, rng)
       : art.style === "gate" ? gate(art, ruined, rng)
       : pier(art, ruined, rng);
-    defineSpriteFromGrid(ruined ? `bld_${id}_ruin` : `bld_${id}`, g.w, g.h, g.px);
+    const name = ruined ? `bld_${id}_ruin` : `bld_${id}`;
+    defineSpriteFromGrid(name, g.w, g.h, g.px);
+    const sh = castShadow(g);
+    defineSpriteFromGrid(`${name}_shadow`, sh.w, sh.h, sh.px);
   }
 }
