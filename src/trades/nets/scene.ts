@@ -22,6 +22,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
+import { Layer } from "../../engine/layer";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
   applyStroke, beginStroke, commitStroke, covered, extendStroke, finishNet, isJoined, isSolved, newNets, parseNets,
@@ -519,7 +520,15 @@ export class NetsScene implements Scene {
   }
 
   /** Boardwalk planks running across, with staggered joints and nail heads. */
+  /** Planks, painted once (see engine/layer.ts). */
+  private backLayer = new Layer();
+
   private drawBackdrop(g: Gfx): void {
+    this.backLayer.draw(g, "", (lg) => this.paintPlanks(lg));
+    this.drawProps(g);
+  }
+
+  private paintPlanks(g: Gfx): void {
     g.clear("c");
     const PL = 9;
     for (let y = 18, row = 0; y < g.h; y += PL, row++) {
@@ -539,7 +548,6 @@ export class NetsScene implements Scene {
         g.pixel(jx + 3, y + 3, "9");
       }
     }
-    this.drawProps(g);
   }
 
   /** Rope, a basket of the day's catch and mooring posts, where tall screens leave room around the net. */
@@ -745,11 +753,16 @@ export class NetsScene implements Scene {
       const gapB = Math.min(len - 3, gapA + Math.floor(len * (0.35 + hash(id, seed + 2) * 0.2)));
       // Old weathered cord where torn, fresh hemp where mended.
       const c: PaletteKey = mended ? "e" : "c";
-      for (let k = 1; k < len; k++) {
-        if (torn && k > gapA && k < gapB) continue;
-        if (horiz) g.pixel(x + k, y, c);
-        else g.pixel(x, y + k, c);
-      }
+      // Straight runs as single rects: 1..len-1, or 1..gapA and gapB..len-1 around a tear.
+      const run = (from: number, to: number) => {
+        if (to < from) return;
+        if (horiz) g.rect(x + from, y, to - from + 1, 1, c);
+        else g.rect(x, y + from, 1, to - from + 1, c);
+      };
+      if (torn && gapB > gapA + 1) {
+        run(1, gapA);
+        run(gapB, len - 1);
+      } else run(1, len - 1);
       if (!torn) return;
       // Loose ends droop into the hole and stir in the wind.
       const s = sway(this.time, x + y * 0.7, 1);
