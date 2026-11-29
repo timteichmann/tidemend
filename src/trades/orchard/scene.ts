@@ -17,9 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
-import {
-  Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wind, wobble,
-} from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wind, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -132,6 +130,7 @@ export class OrchardScene implements Scene {
   private os: OrchardState;
   private ui = new ButtonGroup();
   private time = 0;
+  private calm = new CalmClock();
   private bx = 0;
   private by = 0;
 
@@ -566,7 +565,9 @@ export class OrchardScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    this.calm.tick(dt);
+    this.time = this.calm.t;
     this.idle += dt;
     this.shake = Math.max(0, this.shake - dt);
 
@@ -651,14 +652,14 @@ export class OrchardScene implements Scene {
       // Per second, so a fast screen doesn't sparkle more.
       if (!v?.tile.special || v.t < v.delay + v.dur || !chance(dt * (v.tile.special === "sun" ? 1.2 : 0.6))) return;
       const p = this.cellPos(i);
-      this.fx.add({ x: p.x + rand(2, CELL - 2), y: p.y + rand(2, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(["6", "g"]) });
+      this.fx.add({ x: p.x + rand(2, CELL - 2), y: p.y + rand(2, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(["6", "g"]), calm: true });
     });
     if (chance(dt * (0.15 + wind(this.time) * 0.3))) {
       const { h } = this.game.display;
       const petal = chance(0.35);
       this.fx.add({
         x: -2, y: rand(20, h - 10), vx: rand(10, 18), vy: rand(-2, 3), g: 1.5, windy: 22, life: 14,
-        color: petal ? pickOne<PaletteKey>(["k", "6"]) : pickOne<PaletteKey>(["p", "o", "q"]), size: petal ? 1 : 2,
+        color: petal ? pickOne<PaletteKey>(["k", "6"]) : pickOne<PaletteKey>(["p", "o", "q"]), size: petal ? 1 : 2, calm: true,
       });
     }
   }
