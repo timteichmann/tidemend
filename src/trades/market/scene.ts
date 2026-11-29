@@ -19,7 +19,8 @@ import type { Point } from "../../engine/display";
 import {
   Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble,
 } from "../../engine/fx";
-import type { Gfx } from "../../engine/gfx";
+import { Gfx } from "../../engine/gfx";
+import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
@@ -89,6 +90,45 @@ export function loadMarket(game: Game): MarketState {
   const s = parseMarket(game.state.trades.market) ?? newMarket(freshSeed());
   game.state.trades.market = s;
   return s;
+}
+
+/** A tile's opaque body: the stacked edge, the face with its bevel, and the good on it. */
+function paintTileBody(g: Gfx, X: number, Y: number, w: number, h: number, T: number, kind: number, side: boolean, face: boolean, white: boolean): void {
+  if (side) {
+    for (let k = 0; k <= T; k++) g.rect(X + k, Y + k, w, h, "0");
+    for (let k = 1; k < T; k++) g.rect(X + k + 1, Y + k + 1, w - 2, h - 2, "d");
+    g.rect(X + T, Y + h - 1, w - 1, 1, "c");
+    g.rect(X + w - 1, Y + T, 1, h - 1, "c");
+  }
+  if (!face) return;
+  g.rect(X, Y, w, h, "0");
+  g.rect(X + 1, Y + 1, w - 2, h - 2, white ? "6" : "f");
+  if (!white) {
+    g.rect(X + 1, Y + 1, w - 2, 1, "6");
+    g.rect(X + 1, Y + 1, 1, h - 2, "6");
+    g.rect(X + 2, Y + h - 2, w - 3, 1, "e");
+    g.rect(X + w - 2, Y + 2, 1, h - 3, "e");
+  }
+  if (w > 6) g.sprite(goodSprite(kind), X + w / 2, Y + h / 2, { center: true, sx: w / FW, sy: h / FH, variant: white ? "white" : "normal" });
+}
+
+/** Tile bodies, cached per look (see drawTile). Squash animations pass through many sizes; keep it small. */
+const tileCache = new Map<string, HTMLCanvasElement>();
+
+function tileImage(kind: number, w: number, h: number, T: number, side: boolean, face: boolean, white: boolean): HTMLCanvasElement {
+  const key = `${kind}|${w}|${h}|${T}|${side}|${face}|${white}`;
+  let img = tileCache.get(key);
+  if (!img) {
+    if (tileCache.size >= 96) tileCache.clear();
+    img = document.createElement("canvas");
+    img.width = w + T + 1;
+    img.height = h + T + 1;
+    const ctx = img.getContext("2d")!;
+    ctx.imageSmoothingEnabled = false;
+    paintTileBody(new Gfx(ctx, img.width, img.height), 0, 0, w, h, T, kind, side, face, white);
+    tileCache.set(key, img);
+  }
+  return img;
 }
 
 export class MarketScene implements Scene {
@@ -620,22 +660,13 @@ export class MarketScene implements Scene {
     const X = Math.round(x + (FW - w) / 2);
     const Y = Math.round(y + FH - h);
     const T = o.thick ?? THICK;
-    if (o.side !== false) {
-      for (let k = 0; k <= T; k++) g.rect(X + k, Y + k, w, h, "0");
-      for (let k = 1; k < T; k++) g.rect(X + k + 1, Y + k + 1, w - 2, h - 2, "d");
-      g.rect(X + T, Y + h - 1, w - 1, 1, "c");
-      g.rect(X + w - 1, Y + T, 1, h - 1, "c");
-    }
-    if (o.face === false) return;
-    g.rect(X, Y, w, h, "0");
-    g.rect(X + 1, Y + 1, w - 2, h - 2, o.white ? "6" : "f");
-    if (!o.white) {
-      g.rect(X + 1, Y + 1, w - 2, 1, "6");
-      g.rect(X + 1, Y + 1, 1, h - 2, "6");
-      g.rect(X + 2, Y + h - 2, w - 3, 1, "e");
-      g.rect(X + w - 2, Y + 2, 1, h - 3, "e");
-    }
-    if (w > 6) g.sprite(goodSprite(kind), X + w / 2, Y + h / 2, { center: true, sx: w / FW, sy: h / FH, variant: o.white ? "white" : "normal" });
+    const side = o.side !== false;
+    const face = o.face !== false;
+    if (Layer.enabled) {
+      // The opaque body (edge, face, bevel, good) looks the same for every tile of a kind and size: cached.
+      g.ctx.drawImage(tileImage(kind, w, h, T, side, face, !!o.white), X, Y);
+    } else paintTileBody(g, X, Y, w, h, T, kind, side, face, !!o.white);
+    if (!face) return;
     if (o.shine && o.shine.t >= 0) {
       // A soft diagonal glint sweeping across the face.
       const pos = -6 + (o.shine.t / 0.5) * (w + 18);
