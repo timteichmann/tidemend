@@ -110,7 +110,7 @@ export class Menu implements PointerHandler {
 
   private aboutRect() {
     const h = this.aboutLines().length * 7 + 54;
-    return { x: 10, y: Math.floor(this.game.display.h / 2 - h / 2), w: 160, h };
+    return { x: Math.floor(this.game.display.w / 2) - 80, y: Math.floor(this.game.display.h / 2 - h / 2), w: 160, h };
   }
 
   // ---- actions ----
@@ -172,7 +172,7 @@ export class Menu implements PointerHandler {
       g.panel(r.x, r.y, r.w, r.h, "f", "a");
       g.text("MENU", g.w / 2, r.y + 5, "b", { align: "center" });
     } else if (this.page === "confirmReset") {
-      g.panel(14, g.h / 2 - 30, 152, 60, "f", "a");
+      g.panel(Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60, "f", "a");
       wrapText("START OVER? THIS ERASES YOUR WHOLE TOWN. EXPORT A SAVE FIRST IF YOU MAY WANT IT BACK.", 136).forEach((l, i) =>
         g.text(l, g.w / 2, g.h / 2 - 22 + i * 7, "a", { align: "center" }));
     } else if (this.page === "about") {

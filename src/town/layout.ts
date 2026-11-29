@@ -1,7 +1,45 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Where each building sits on the town map (180x320 base frame) and how it is drawn. */
+import { contentX } from "../engine/display";
 import { registerBuildingArt, type BuildingArt } from "./buildingArt";
+
+/** Base-frame rows from here down belong to the middle row of buildings (just below the upper lane). */
+const MIDDLE_ROW = 110;
+/** And from here down to the bottom row, the beach and the bay (just below the lower lane). */
+const BOTTOM_ROW = 175;
+
+/**
+ * Fits the 180x320 base frame to the screen. The design area is centred
+ * horizontally (`ox`). Extra height goes into the sky and the gaps between
+ * the rows of buildings, so the town fills tall screens; only what is left
+ * over widens the bay. Map base-frame rows with `y()`: everything moves with
+ * the row it stands in, and the grass, cliff and lanes stretch to match.
+ */
+export class TownFrame {
+  readonly ox: number;
+  readonly sky: number;
+  readonly upperGap: number;
+  readonly lowerGap: number;
+
+  constructor(readonly w: number, readonly h: number) {
+    const extra = Math.max(0, h - 320);
+    this.ox = contentX(w);
+    this.sky = Math.min(40, Math.round(extra * 0.3));
+    this.upperGap = Math.min(32, Math.round(extra * 0.25));
+    this.lowerGap = Math.min(32, Math.round(extra * 0.25));
+  }
+
+  /** Screen row of base-frame row `y`. */
+  y(y: number): number {
+    return y + this.sky + (y >= MIDDLE_ROW ? this.upperGap : 0) + (y >= BOTTOM_ROW ? this.lowerGap : 0);
+  }
+
+  /** Identifies the frame, for cached layers. */
+  get key(): string {
+    return `${this.w}x${this.h}`;
+  }
+}
 
 export interface Placement {
   id: string;

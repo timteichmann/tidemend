@@ -4,7 +4,7 @@
  * How the Cove Works show on the town map: the notice board, the breakwater,
  * lamps along the lanes, the fountain, the windmill on the hill, the ship in
  * the bay, and bunting for every festival held. Positions are in the 180x320
- * base frame; `oy` shifts them down on tall screens like the rest of the town.
+ * base frame; TownFrame fits them to the screen like the rest of the town.
  */
 import { hasWork, type WorksState } from "../core/works";
 import { sway, wind } from "../engine/fx";
@@ -13,6 +13,7 @@ import type { PaletteKey } from "../engine/palette";
 import { hash2 as hash } from "../engine/rng";
 import { defineSprite, defineSpriteFromGrid } from "../engine/sprites";
 import { Grid } from "./buildingArt";
+import type { TownFrame } from "./layout";
 import { SHORE_Y } from "./scenery";
 
 export const BOARD = { x: 110, y: 106, w: 12, h: 14 };
@@ -136,13 +137,13 @@ export class WorksArt {
   }
 
   /** The still parts, painted into the town's land layer. */
-  paintStatic(g: Gfx, oy: number, w: WorksState): void {
-    if (hasWork(w, "breakwater")) this.paintBreakwater(g, oy);
-    if (hasWork(w, "fountain")) this.paintFountain(g, oy);
+  paintStatic(g: Gfx, f: TownFrame, w: WorksState): void {
+    if (hasWork(w, "breakwater")) this.paintBreakwater(g, f);
+    if (hasWork(w, "fountain")) this.paintFountain(g, f);
   }
 
-  private paintBreakwater(g: Gfx, oy: number): void {
-    const y0 = SHORE_Y + oy;
+  private paintBreakwater(g: Gfx, f: TownFrame): void {
+    const y0 = f.y(SHORE_Y);
     // A run of boulders from the beach out into the bay, ending in a little light.
     for (let i = 0; i <= 11; i++) {
       const x = 2 + i * 4;
@@ -166,9 +167,9 @@ export class WorksArt {
     g.pixel(bx, by - 4, "i");
   }
 
-  private paintFountain(g: Gfx, oy: number): void {
+  private paintFountain(g: Gfx, f: TownFrame): void {
     const { x } = FOUNTAIN;
-    const y = FOUNTAIN.y + oy;
+    const y = f.y(FOUNTAIN.y);
     // Basin: a stone rim around the water.
     g.ellipse(x, y - 2, 10, 4, "0");
     g.ellipse(x, y - 2, 9, 3, "8");
@@ -185,34 +186,34 @@ export class WorksArt {
   }
 
   /** Moving parts behind the buildings: windmill sails, lamp glow, fountain water, the ship. */
-  drawBack(g: Gfx, oy: number, t: number, w: WorksState, cargo: boolean): void {
-    if (hasWork(w, "windmill")) this.drawMill(g, oy);
+  drawBack(g: Gfx, f: TownFrame, t: number, w: WorksState, cargo: boolean): void {
+    if (hasWork(w, "windmill")) this.drawMill(g, f);
     if (hasWork(w, "fountain")) {
       const x = FOUNTAIN.x;
-      const y = FOUNTAIN.y + oy;
+      const y = f.y(FOUNTAIN.y);
       // (Translucent, so outside the layer; see engine/layer.ts.)
       g.ellipse(x + 4, y + 3, 10, 2, "0", 0.25);
-      const f = Math.floor(t * 4);
+      const fr = Math.floor(t * 4);
       g.rect(x, y - 17, 1, 4, "5");
       g.pixel(x, y - 18, "6");
       for (const s of [-1, 1]) {
         g.pixel(x + s * 2, y - 16, "5");
-        g.pixel(x + s * 3, y - 15 + (f % 2), "5");
-        g.pixel(x + s * 5, y - 7 + ((f + (s > 0 ? 1 : 0)) % 2), "5");
+        g.pixel(x + s * 3, y - 15 + (fr % 2), "5");
+        g.pixel(x + s * 5, y - 7 + ((fr + (s > 0 ? 1 : 0)) % 2), "5");
         g.pixel(x + s * 5, y - 5, "6");
       }
     }
     if (hasWork(w, "breakwater")) {
-      if (Math.floor(t * 0.8) % 2 === 0) g.pixel(48, SHORE_Y + oy + 11, "g");
+      if (Math.floor(t * 0.8) % 2 === 0) g.pixel(48, f.y(SHORE_Y) + 11, "g");
     }
-    if (hasWork(w, "ship")) this.drawShip(g, oy, t, cargo);
+    if (hasWork(w, "ship")) this.drawShip(g, f, t, cargo);
   }
 
   /** Lamps, their glow and bunting, over the buildings (the pier's lamps stand on its deck). */
-  drawFront(g: Gfx, oy: number, t: number, w: WorksState): void {
+  drawFront(g: Gfx, f: TownFrame, t: number, w: WorksState): void {
     if (!hasWork(w, "lamps")) return;
     for (const [x, ly] of LAMPS) {
-      const y = ly + oy;
+      const y = f.y(ly);
       g.rectA(x + 1, y - 1, 3, 1, "0", 0.25);
       g.rect(x - 1, y - 1, 3, 1, "0");
       g.rect(x, y - 9, 1, 9, "t");
@@ -226,18 +227,18 @@ export class WorksArt {
     }
     LAMPS.forEach(([x, y], i) => {
       const flick = (Math.floor(t * 4) + i) % 5 === 0 ? 0.08 : 0.14;
-      g.ellipse(x, y - 11 + oy, 5, 5, "g", flick);
+      g.ellipse(x, f.y(y) - 11, 5, 5, "g", flick);
     });
-    for (let f = 0; f < Math.min(w.festivals, BUNTING.length); f++) {
-      for (const [a, b] of BUNTING[f]!) this.drawBunting(g, oy, t, LAMPS[a]!, LAMPS[b]!, FLAG_COLORS[f]!);
+    for (let n = 0; n < Math.min(w.festivals, BUNTING.length); n++) {
+      for (const [a, b] of BUNTING[n]!) this.drawBunting(g, f, t, LAMPS[a]!, LAMPS[b]!, FLAG_COLORS[n]!);
     }
   }
 
-  private drawBunting(g: Gfx, oy: number, t: number, a: [number, number], b: [number, number], colors: PaletteKey[]): void {
+  private drawBunting(g: Gfx, f: TownFrame, t: number, a: [number, number], b: [number, number], colors: PaletteKey[]): void {
     const x0 = a[0] + 2;
     const x1 = b[0] - 2;
-    const ya = a[1] - 12 + oy;
-    const yb = b[1] - 12 + oy;
+    const ya = f.y(a[1]) - 12;
+    const yb = f.y(b[1]) - 12;
     const sag = Math.min(6, Math.round((x1 - x0) / 10));
     const yAt = (x: number) => {
       const u = (x - x0) / (x1 - x0);
@@ -255,9 +256,9 @@ export class WorksArt {
     }
   }
 
-  private drawMill(g: Gfx, oy: number): void {
+  private drawMill(g: Gfx, f: TownFrame): void {
     const { x } = MILL;
-    const y = MILL.y + oy;
+    const y = f.y(MILL.y);
     // Tower: white-washed, tapering, shaded on the right.
     for (let j = 0; j < 13; j++) {
       const half = 3 + Math.floor(j / 5);
@@ -292,10 +293,10 @@ export class WorksArt {
     g.rect(cx - 1, cy - 1, 2, 2, "0");
   }
 
-  private drawShip(g: Gfx, oy: number, t: number, cargo: boolean): void {
+  private drawShip(g: Gfx, f: TownFrame, t: number, cargo: boolean): void {
     const bob = Math.round(Math.sin(t * 0.9));
     const x = SHIP.x;
-    const y = SHIP.y + oy;
+    const y = f.y(SHIP.y);
     const water = y + 30;
     g.ellipse(x + SHIP.w / 2 + 3, water + 3, SHIP.w / 2, 3, "0", 0.22);
     g.sprite("cw_ship", x, y + bob);

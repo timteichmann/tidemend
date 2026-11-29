@@ -19,7 +19,7 @@ import { Layer } from "../engine/layer";
 import { Button, ButtonGroup } from "../engine/ui";
 import { menuButton } from "../menu/menu";
 import { getTrade } from "../trades/registry";
-import { PLACEMENTS, TOWN_NAME, registerTownArt, type Placement } from "./layout";
+import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
 import { Scenery } from "./scenery";
 import { BOARD, SHIP, WorksArt, workSpot } from "./works";
@@ -48,7 +48,8 @@ export class TownScene implements Scene {
   private time = 0;
   /** Background animation (the bobbing signs) steps on the calm clock, see engine/fx.ts. */
   private calm = new CalmClock();
-  private oy = 0;
+  /** Fits the 180x320 map to the screen; map coordinates go through `f.y` and `f.ox`. */
+  private f: TownFrame;
   private scenery: Scenery;
   private downOn: string | null = null;
   /** Brief brightening of the screen when a building is restored. */
@@ -66,7 +67,8 @@ export class TownScene implements Scene {
   constructor(private game: Game) {
     registerTownArt();
     const { w, h } = game.display;
-    this.scenery = new Scenery(w, h, Math.floor((h - 320) / 3));
+    this.f = new TownFrame(w, h);
+    this.scenery = new Scenery(this.f);
     this.board = new BoardSheet(game, () => this.layout(), () => this.setModal({ kind: "none" }), (f) => this.finish(f));
   }
 
@@ -124,8 +126,10 @@ export class TownScene implements Scene {
 
   private layout(): void {
     const { w, h } = this.game.display;
-    this.oy = Math.floor((h - 320) / 3);
-    this.scenery.resize(w, h, this.oy);
+    if (w !== this.f.w || h !== this.f.h) {
+      this.f = new TownFrame(w, h);
+      this.scenery.resize(this.f);
+    }
     this.ui.clear();
     const m = this.modal;
     // The resource row fills the header's width, so the button is a little shorter than in the trades.
@@ -198,8 +202,8 @@ export class TownScene implements Scene {
     if (f.kind === "work") {
       this.game.toasts.show(`${f.work.name} BUILT!`);
       const p = workSpot(f.work.id);
-      fx.burst(p.x, p.y + this.oy, 28, 70, { g: 90, drag: 0.15, life: 1.4, size: 2 }, ["g", "k", "5", "p", "6", "h"]);
-      fx.burst(p.x, p.y + this.oy, 14, 40, { life: 0.9, twinkle: true, drag: 0.1 }, ["6", "f"]);
+      fx.burst(p.x, this.f.y(p.y), 28, 70, { g: 90, drag: 0.15, life: 1.4, size: 2 }, ["g", "k", "5", "p", "6", "h"]);
+      fx.burst(p.x, this.f.y(p.y), 14, 40, { life: 0.9, twinkle: true, drag: 0.1 }, ["6", "f"]);
     } else {
       this.game.toasts.show(`COVE FESTIVAL ${f.n}!`);
       this.fireworks = 5;
@@ -217,7 +221,7 @@ export class TownScene implements Scene {
     audio.sfx("reward");
     this.game.toasts.show("THE TIDEMEND BROUGHT A CRATE!");
     const x = SHIP.x + 21;
-    const y = SHIP.y + this.oy - 4;
+    const y = this.f.y(SHIP.y) - 4;
     this.scenery.fx.burst(x, y, 22, 60, { g: 90, drag: 0.15, life: 1.2, size: 2 }, ["g", "d", "6", "f"]);
   }
 
@@ -225,7 +229,7 @@ export class TownScene implements Scene {
     const p = PLACEMENTS.find((p) => p.id === id);
     if (!p) return;
     const cx = p.x + p.art.w / 2;
-    const cy = p.y + this.oy + p.art.h / 2;
+    const cy = this.f.y(p.y) + p.art.h / 2;
     const fx = this.scenery.fx;
     fx.burst(cx, cy, 28, 70, { g: 90, drag: 0.15, life: 1.4, size: 2 }, ["g", "k", "5", "p", "6", "h"]);
     fx.burst(cx, cy, 14, 40, { life: 0.9, twinkle: true, drag: 0.1 }, ["6", "f"]);
@@ -235,30 +239,36 @@ export class TownScene implements Scene {
   // ---- input ----
 
   private onBoard(p: Point): boolean {
-    const y = BOARD.y + this.oy;
+    const y = this.f.y(BOARD.y);
     return this.worksOpen() && p.x >= BOARD.x - 2 && p.x < BOARD.x + BOARD.w + 2 && p.y >= y - 4 && p.y < y + BOARD.h + 2;
   }
 
   private onShip(p: Point): boolean {
-    const y = SHIP.y + this.oy;
+    const y = this.f.y(SHIP.y);
     return hasWork(this.game.state.works, "ship") && p.x >= SHIP.x && p.x < SHIP.x + SHIP.w && p.y >= y - 10 && p.y < y + SHIP.h;
   }
 
   private placementAt(p: Point): Placement | null {
     for (let i = PLACEMENTS.length - 1; i >= 0; i--) {
       const pl = PLACEMENTS[i]!;
-      const y = pl.y + this.oy;
+      const y = this.f.y(pl.y);
       if (p.x >= pl.x - 2 && p.x < pl.x + pl.art.w + 2 && p.y >= y - 2 && p.y < y + pl.art.h + 2) return pl;
     }
     return null;
   }
 
+  /** A screen point in map coordinates. */
+  private onMap(p: Point): Point {
+    return { x: p.x - this.f.ox, y: p.y };
+  }
+
   pointerDown(p: Point): void {
     if (this.ui.down(p)) return;
+    const m = this.onMap(p);
     this.downOn = this.modal.kind !== "none" ? null
-      : this.onBoard(p) ? "@board"
-      : this.onShip(p) ? "@ship"
-      : this.placementAt(p)?.id ?? null;
+      : this.onBoard(m) ? "@board"
+      : this.onShip(m) ? "@ship"
+      : this.placementAt(m)?.id ?? null;
   }
 
   pointerMove(p: Point): void {
@@ -273,6 +283,7 @@ export class TownScene implements Scene {
       return;
     }
     if (m.kind !== "none") return;
+    p = this.onMap(p);
     if (this.downOn === "@board" && this.onBoard(p)) {
       this.board.tab = "works";
       if (this.lettersDue()) return this.setModal({ kind: "letter" });
@@ -308,8 +319,8 @@ export class TownScene implements Scene {
     if (this.fireworks > 0) {
       this.fireworks -= dt;
       if (chance(dt * 3)) {
-        const x = rand(20, this.game.display.w - 20);
-        const y = rand(20, 70) + this.oy;
+        const x = rand(20, this.f.w - 20) - this.f.ox;
+        const y = this.f.y(rand(20, 70));
         const k = pickOne<["g", "k", "5"] | ["q", "l", "6"] | ["h", "f", "p"]>([["g", "k", "5"], ["q", "l", "6"], ["h", "f", "p"]]);
         this.scenery.fx.burst(x, y, 24, 50, { g: 30, drag: 0.4, life: 1.2, twinkle: true }, [...k, "6"]);
         audio.sfx("ping", Math.floor(rand(0, 5)));
@@ -319,13 +330,16 @@ export class TownScene implements Scene {
 
   draw(g: Gfx): void {
     const stage = this.stage();
-    this.scenery.drawBack(g, stage);
+    const f = this.f;
     const w = this.game.state.works;
-    this.worksLayer.draw(g, `${this.oy}:${w.done}`, (lg) => this.works.paintStatic(lg, this.oy, w));
-    this.works.drawBack(g, this.oy, this.time, w, cargoReady(w, today()));
-    this.drawBuildings(g);
-    this.scenery.drawFront(g, (id) => this.isRestored(id));
-    this.works.drawFront(g, this.oy, this.time, w);
+    g.content(f.ox, () => {
+      this.scenery.drawBack(g, stage);
+      this.worksLayer.draw(g, `${f.key}:${w.done}`, (lg) => this.works.paintStatic(lg, f, w));
+      this.works.drawBack(g, f, this.time, w, cargoReady(w, today()));
+      this.drawBuildings(g);
+      this.scenery.drawFront(g, (id) => this.isRestored(id));
+      this.works.drawFront(g, f, this.time, w);
+    });
     this.scenery.drawVignette(g);
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
     this.drawHeader(g);
@@ -335,7 +349,7 @@ export class TownScene implements Scene {
 
   private drawBoard(g: Gfx): void {
     if (!this.worksOpen()) return;
-    const y = BOARD.y + this.oy;
+    const y = this.f.y(BOARD.y);
     g.rectA(BOARD.x + 3, y + BOARD.h, BOARD.w - 2, 1, "0", 0.25);
     g.rectA(BOARD.x + BOARD.w, y + 2, 1, 8, "0", 0.2);
     g.sprite("cw_board", BOARD.x, y);
@@ -352,7 +366,7 @@ export class TownScene implements Scene {
     this.drawBoard(g);
     // Shadows first, so none falls across a neighbour's wall.
     for (const p of PLACEMENTS) {
-      const y = p.y + this.oy;
+      const y = this.f.y(p.y);
       const name = this.isRestored(p.id) ? `bld_${p.id}` : `bld_${p.id}_ruin`;
       if (p.id === "boardwalk") {
         // The pier shades the water under its deck.
@@ -363,7 +377,7 @@ export class TownScene implements Scene {
       g.rectA(p.x + 1, y + p.art.h, p.art.w - 1, 1, "0", 0.2);
     }
     for (const p of PLACEMENTS) {
-      const y = p.y + this.oy;
+      const y = this.f.y(p.y);
       const restored = this.isRestored(p.id);
       g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y);
       const b = getBuilding(p.id);
@@ -391,11 +405,13 @@ export class TownScene implements Scene {
     g.rect(0, 24, g.w, 1, "0");
     g.rectA(0, 25, g.w, 2, "0", 0.18);
     g.text(TOWN_NAME, 4, 4, "g");
+    // Spread over the whole width: 22 px apart on the 180 px design.
+    const step = Math.floor((g.w - 4) / RESOURCE_IDS.length);
     let x = 3;
     for (const id of RESOURCE_IDS) {
       g.sprite(RESOURCES[id].icon, x, 14);
       g.text(String(this.game.state.resources[id]), x + 9, 15, "6");
-      x += 22;
+      x += step;
     }
   }
 
@@ -409,9 +425,10 @@ export class TownScene implements Scene {
       const lines = wrapText(m.kind === "intro" ? INTRO : LETTER, 132);
       const ph = lines.length * 7 + 46;
       const py = Math.floor(g.h / 2 - ph / 2 + 10);
-      g.panel(16, py, 148, ph, "f", "a");
+      const px = Math.floor(g.w / 2) - 74;
+      g.panel(px, py, 148, ph, "f", "a");
       g.text("A LETTER FOR YOU", g.w / 2, py + 6, "b", { align: "center" });
-      lines.forEach((l, i) => g.text(l, 24, py + 17 + i * 7, "a"));
+      lines.forEach((l, i) => g.text(l, px + 8, py + 17 + i * 7, "a"));
     } else if (m.kind === "finished") {
       const f = m.f;
       const title = f.kind === "work" ? `${f.work.name} BUILT!` : `COVE FESTIVAL ${f.n}!`;
@@ -421,9 +438,10 @@ export class TownScene implements Scene {
       const lines = wrapText(body, 132);
       const ph = lines.length * 7 + 40;
       const py = Math.floor(g.h / 2 + 46 - ph);
-      g.panel(16, py, 148, ph, "f", "a");
+      const px = Math.floor(g.w / 2) - 74;
+      g.panel(px, py, 148, ph, "f", "a");
       g.text(title, g.w / 2, py + 6, "b", { align: "center" });
-      lines.forEach((l, i) => g.text(l, 24, py + 17 + i * 7, "a"));
+      lines.forEach((l, i) => g.text(l, px + 8, py + 17 + i * 7, "a"));
     }
   }
 

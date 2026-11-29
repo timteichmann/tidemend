@@ -16,9 +16,10 @@ import { SceneManager } from "./engine/scene";
 import { Toasts } from "./engine/ui";
 import { RESOURCE_IDS } from "./core/resources";
 import { WORKS } from "./core/works";
+import { TownFrame } from "./town/layout";
 import { BOARD_SHEET_H } from "./town/board";
 import { TownScene } from "./town/scene";
-import { SHIP } from "./town/works";
+import { BOARD, SHIP } from "./town/works";
 import { TRADES, getTrade } from "./trades/registry";
 import { COLS, ROWS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
 import { WorkshopScene } from "./trades/workshop/scene";
@@ -86,7 +87,8 @@ describe("smoke", () => {
       tap(90, h / 2 + 58); // LET'S BEGIN
       expect(game.state.seenIntro).toBe(true);
 
-      tap(84, 140 + Math.floor((h - 320) / 3)); // Workshop building
+      const f = new TownFrame(180, h);
+      tap(84, f.y(140)); // Workshop building
       frame(5);
       expect(scenes.current).toBeInstanceOf(WorkshopScene);
 
@@ -128,7 +130,7 @@ describe("smoke", () => {
       frame(5);
       expect(scenes.current).toBeInstanceOf(TownScene);
 
-      tap(90, 232 + Math.floor((h - 320) / 3) + 6); // boardwalk
+      tap(90, f.y(232) + 6); // boardwalk
       const sheetY = h - 124;
       tap(180 - 42 + 18, sheetY + 50 + 6); // MEND (first recipe)
       expect(game.state.restored).toContain("boardwalk");
@@ -158,7 +160,7 @@ describe("smoke", () => {
       st.restored.push("boardwalk", "orchard", "apothecary");
       game.goTown();
       frame(3);
-      const oy = Math.floor((h - 320) / 3);
+      const f = new TownFrame(180, h);
       const sheetY = h - BOARD_SHEET_H;
       const town = () => scenes.current as unknown as { modal: { kind: string } };
       expect(town().modal.kind).toBe("letter");
@@ -189,16 +191,16 @@ describe("smoke", () => {
       expect(town().modal.kind).toBe("none");
 
       // Tapping the board opens it again; the ship is not there yet.
-      tap(116, 112 + oy);
+      tap(BOARD.x + 6, f.y(BOARD.y) + 6);
       expect(town().modal.kind).toBe("board");
       tap(90, 30); // tapping the map above the sheet closes it
       expect(town().modal.kind).toBe("none");
 
       st.works.done = WORKS.length;
       const before = st.resources.goods;
-      tap(SHIP.x + 20, SHIP.y + oy + 20);
+      tap(SHIP.x + 20, f.y(SHIP.y) + 20);
       expect(st.resources.goods).toBe(before + 3);
-      tap(SHIP.x + 20, SHIP.y + oy + 20);
+      tap(SHIP.x + 20, f.y(SHIP.y) + 20);
       expect(st.resources.goods).toBe(before + 3);
       frame(40);
     });
