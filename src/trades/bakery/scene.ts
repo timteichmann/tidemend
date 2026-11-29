@@ -17,6 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
@@ -163,6 +164,8 @@ export class BakeryScene implements Scene {
 
   // ---- visual-only state ----
   private fx = new Particles();
+  /** A spider on the tiles, a mouse on the table, when tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
   private glides = new Map<number, Glide>();
   private squash = new Map<number, number>();
   private shakes = new Map<number, number>();
@@ -362,6 +365,21 @@ export class BakeryScene implements Scene {
     if (this.busy()) return;
     if (d) this.drop(d);
     else if (dn && dn.i !== null && this.pieceAt(p) === dn.i) this.tapPiece(dn.i, p);
+    else if (dn && dn.i === null && isTap(dn.at, p)) this.tapBackdrop(p);
+  }
+
+  /** The bare wall tiles or table planks. */
+  private tapBackdrop(p: Point): void {
+    const L = this.lay;
+    const b = this.view().batch;
+    const top = 21 + this.cardH();
+    if (p.y < top + 4 || p.y > this.game.display.h - 22) return;
+    if (p.y < L.tableY - 1) return this.critters.play("spider", p.x, p.y, { top: Math.max(top + 1, p.y - 34) });
+    const tw = b.cols * L.cell + RIM * 2;
+    const th = b.rows * L.cell + RIM * 2;
+    if (p.x >= L.trayX - 8 && p.x < L.trayX + tw + 8 && p.y >= L.trayY - 3 && p.y < L.trayY + th + 4) return;
+    if (p.y >= L.towelY - 2 && p.y < L.towelY + L.towelH + 3) return;
+    this.critters.play("mouse", p.x, p.y);
   }
 
   pointerCancel(): void {
@@ -639,6 +657,7 @@ export class BakeryScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
   }
 
   /** The dragged piece is roughly over the tray (so it shows at tray size). */
@@ -658,6 +677,7 @@ export class BakeryScene implements Scene {
     }
     this.drawBackdrop(g);
     this.drawTable(g);
+    this.critters.draw(g);
     this.drawBatch(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
