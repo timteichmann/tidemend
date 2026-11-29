@@ -332,6 +332,7 @@ export class TownScene implements Scene {
     for (const t of TREES) {
       if (Math.abs(m.x - t.x) <= t.r + 3 && m.y >= f.y(t.y) - t.r - 3 && m.y <= f.y(t.y) + t.r + 4) return c.play("bird", t.x, f.y(t.y) - 1);
     }
+    if (this.isRestored("croft") && this.scenery.flock.tap(m.x, m.y, f)) return;
     // The meadow: a hare, or in the lively town now and then a butterfly.
     if (this.stage() >= 1 && chance(0.25)) return c.play("butterfly", m.x, m.y);
     c.play("hare", m.x, m.y);
@@ -368,7 +369,7 @@ export class TownScene implements Scene {
     const f = this.f;
     const w = this.game.state.works;
     g.content(f.ox, () => {
-      this.scenery.drawBack(g, stage);
+      this.scenery.drawBack(g, stage, (id) => this.isRestored(id));
       this.worksLayer.draw(g, `${f.key}:${w.done}`, (lg) => this.works.paintStatic(lg, f, w));
       this.works.drawBack(g, f, this.time, w, cargoReady(w, today()));
       const front = this.drawBuildings(g);

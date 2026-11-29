@@ -22,7 +22,7 @@ export type SfxName =
   | "match" | "merge" | "tick" | "card" | "pour" | "ping"
   | "reward" | "win" | "restore"
   // Critters answering a tap on the scenery (art/critters.ts).
-  | "splash" | "hop" | "flutter" | "scuttle" | "squeak";
+  | "splash" | "hop" | "flutter" | "scuttle" | "squeak" | "bleat";
 
 export interface AudioSettings {
   music: boolean;
@@ -610,7 +610,7 @@ class ReverbWorker {
 function sfxTakes(name: SfxName): number {
   return VARIED_SFX.has(name) ? 3 : 1;
 }
-const VARIED_SFX = new Set<SfxName>(["tap", "pick", "drop", "slide", "tick", "card", "pour", "splash", "hop", "flutter", "scuttle", "squeak"]);
+const VARIED_SFX = new Set<SfxName>(["tap", "pick", "drop", "slide", "tick", "card", "pour", "splash", "hop", "flutter", "scuttle", "squeak", "bleat"]);
 /** Memory for rendered sound effects, in bytes: a scene's sounds, with their reverb tails, fit easily. */
 const SFX_CACHE_BYTES = 32 * 1024 * 1024;
 const SFX_SEND = 0.25;
@@ -625,7 +625,7 @@ const PRERENDER: SfxName[] = ["restore", "win", "reward", "tap"];
 const SFX_MAX_SECONDS: Record<SfxName, number> = {
   tap: 0.5, pick: 0.6, drop: 0.6, slide: 0.6, invalid: 0.6, undo: 0.7, match: 3, merge: 3, tick: 0.5,
   card: 0.5, pour: 1, ping: 4.5, reward: 3.5, win: 6.5, restore: 8,
-  splash: 1, hop: 0.5, flutter: 0.6, scuttle: 0.5, squeak: 0.5,
+  splash: 1, hop: 0.5, flutter: 0.6, scuttle: 0.5, squeak: 0.5, bleat: 0.8,
 };
 
 /** Let the main thread draw a frame or handle a tap before carrying on. */
@@ -733,6 +733,15 @@ function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, 
       s.tone(t, 2300 * vary(), { to: 3000, glide: 0.04, decay: 0.05, gain: 0.035 });
       s.tone(t + 0.08, 2500 * vary(), { to: 3200, glide: 0.04, decay: 0.04, gain: 0.03 });
       break;
+    case "bleat": {
+      // "Meh-eh-eh": a soft reedy note that wavers and sags. `level` raises it, for a lamb.
+      const base = 300 * 2 ** (level / 12) * vary();
+      for (let i = 0; i < 4; i++) {
+        const fr = base * (1 - i * 0.035);
+        s.tone(t + i * 0.075, fr, { to: fr * 0.96, glide: 0.07, attack: 0.012, decay: 0.07 + (i === 3 ? 0.06 : 0), gain: 0.05, fm: 1, index: 0.9 });
+      }
+      break;
+    }
     case "restore":
       for (const i of [0, 2, 3, 5]) playVoice(ctx, "pad", t, f(ladder(i, 4)), 2.2, 0.55, out);
       playVoice(ctx, "bass", t, f(ladder(0, 2)), 2, 0.5, out);

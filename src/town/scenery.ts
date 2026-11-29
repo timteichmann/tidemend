@@ -8,6 +8,7 @@
  * The town wakes up as it is restored: derelict, it is overgrown with dry weeds
  * and dead leaves blowing about; restored, it has flowers, butterflies and boats.
  * Placement of decoration is random per visit, from fixed candidate areas.
+ * Once the wool croft is restored, its sheep graze nearby (flock.ts).
  */
 import { CalmClock, Particles, chance, pickOne, rand, sway, wind } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
@@ -15,6 +16,7 @@ import { Layer } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
 import { hash2 as hash } from "../engine/rng";
 import { defineSprite } from "../engine/sprites";
+import { Flock } from "./flock";
 import { PLACEMENTS, TownFrame } from "./layout";
 
 /** Base map frame (180x320); TownFrame fits it to the screen. */
@@ -105,6 +107,7 @@ export class Scenery {
   time = 0;
   /** Steady, like the calm clock below: the motion setting is for the trades, not the town. */
   fx = new Particles(true);
+  readonly flock = new Flock();
   private clouds: Cloud[] = [];
   private gulls: Gull[] = [];
   private tufts: Bit[] = [];
@@ -159,6 +162,7 @@ export class Scenery {
     this.time = this.calm.t;
     if (step > 0) this.drift(step, stage, restored);
     this.fx.update(dt, this.time);
+    this.flock.update(dt);
   }
 
   /** Clouds, gulls, glints, the sailboat, smoke and leaves, advanced by one calm step `dt`. */
@@ -187,6 +191,7 @@ export class Scenery {
     if (chance(dt * 2.5)) this.glints.push({ x: rand(this.left, this.right), y: rand(this.f.y(SHORE_Y) + 6, this.f.h - 4), t: 0 });
     for (const gl of this.glints) gl.t += dt;
     this.glints = this.glints.filter((gl) => gl.t < 1.2);
+    this.flock.step(dt);
     if (stage >= 1) this.sailX += dt * 2;
     if (this.sailX > this.right + 30) this.sailX = this.left - 30;
 
@@ -216,7 +221,7 @@ export class Scenery {
   // ---- drawing ----
 
   /** Everything behind the buildings. */
-  drawBack(g: Gfx, stage: number): void {
+  drawBack(g: Gfx, stage: number, restored: (id: string) => boolean): void {
     const ty = (y: number) => this.f.y(y);
     const t = this.time;
     const shore = ty(SHORE_Y);
@@ -247,6 +252,7 @@ export class Scenery {
         g.pixel(f.x + s, y - 2, f.k);
       }
     }
+    if (restored("croft")) this.flock.draw(g, this.f);
     this.drawSea(g, shore, stage);
     for (const tr of TREES) this.drawTree(g, tr, stage);
   }
