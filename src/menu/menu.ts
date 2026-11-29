@@ -16,6 +16,7 @@ import { wrapText } from "../engine/font";
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClick } from "../engine/fullscreen";
 import type { Gfx } from "../engine/gfx";
 import type { PointerHandler } from "../engine/input";
+import { getMotion, nextMotion, setMotion } from "../engine/motion";
 import { Button, ButtonGroup } from "../engine/ui";
 
 type Page = "closed" | "menu" | "confirmReset" | "about";
@@ -82,6 +83,11 @@ export class Menu implements PointerHandler {
         audio.setSounds(!audio.settings.sounds);
         this.layout();
       });
+      // Idle animation can make some players motion sick: Normal > Reduced > Off.
+      add(`MOTION: ${getMotion().toUpperCase()}`, () => {
+        setMotion(nextMotion(getMotion()));
+        this.layout();
+      });
       add("EXPORT SAVE", () => this.exportSave());
       add("IMPORT SAVE", () => void this.importSave());
       add("ABOUT", () => this.show("about"));
@@ -99,7 +105,7 @@ export class Menu implements PointerHandler {
   }
 
   private menuRect() {
-    const items = canFullscreen() ? 8 : 7;
+    const items = canFullscreen() ? 9 : 8;
     const h = items * 17 + 19;
     return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
   }

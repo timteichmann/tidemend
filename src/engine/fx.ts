@@ -6,6 +6,7 @@
  * nothing here affects game logic or saves.
  */
 import type { Gfx } from "./gfx";
+import { calmRate } from "./motion";
 import type { PaletteKey } from "./palette";
 
 // ---- easing ----
@@ -68,6 +69,9 @@ export function sway(t: number, phase: number, max = 1): number {
  * looks the same in pixel art, and idle frames then repeat exactly, so the
  * frame recorder can skip drawing them (see recorder.ts). Responses to the
  * player keep the full frame rate.
+ *
+ * The player's motion setting (motion.ts) slows the calm clock down or stops
+ * it, which calms or freezes all idle animation at once.
  */
 export const CALM_HZ = 15;
 
@@ -79,7 +83,7 @@ export class CalmClock {
 
   /** Advance by `dt`; returns how far `t` moved (0 on most frames). */
   tick(dt: number): number {
-    this.raw += dt;
+    this.raw += dt * calmRate();
     const t = Math.floor(this.raw * CALM_HZ) / CALM_HZ;
     const step = t - this.t;
     this.t = t;
@@ -121,6 +125,9 @@ export class Particles {
 
   add(p: Partial<Particle> & { x: number; y: number }): Particle {
     const full: Particle = { vx: 0, vy: 0, g: 0, drag: 1, t: 0, life: 1, size: 1, ...p };
+    // Calm particles live longer on a slowed calm clock (and forever on a stopped one),
+    // so drop some to keep the screen from filling up. The caller still gets one to adjust.
+    if (full.calm && Math.random() >= calmRate()) return full;
     this.list.push(full);
     return full;
   }
