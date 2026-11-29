@@ -3,6 +3,7 @@
 /** The whole persistent game state, plus validation and migration of loaded data. */
 import { BUILDINGS } from "./buildings";
 import { RESOURCE_IDS, emptyWallet, type Wallet } from "./resources";
+import { newWorksState, parseWorks, type WorksState } from "./works";
 
 export const SAVE_VERSION = 1;
 
@@ -15,6 +16,8 @@ export interface GameState {
   seenIntro: boolean;
   /** Per-trade state, owned and validated by each trade. */
   trades: Record<string, unknown>;
+  /** Cove Works, see works.ts. */
+  works: WorksState;
 }
 
 export function newGameState(now = Date.now()): GameState {
@@ -26,6 +29,7 @@ export function newGameState(now = Date.now()): GameState {
     restored: BUILDINGS.filter((b) => b.startsRestored).map((b) => b.id),
     seenIntro: false,
     trades: {},
+    works: newWorksState(),
   };
 }
 
@@ -64,5 +68,6 @@ export function parseState(raw: unknown): GameState {
     restored: [...restored],
     seenIntro: raw.seenIntro === true,
     trades: isObj(raw.trades) ? { ...raw.trades } : {},
+    works: parseWorks(raw.works),
   };
 }
