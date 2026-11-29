@@ -8,8 +8,6 @@
  * the sides, and taller (up to MAX_H). Scenes centre their 180 px wide
  * content (see contentX) and spread out to use the height.
  */
-import { experiments } from "./experiments";
-
 export const LOGICAL_W = 180;
 export const MIN_H = 320;
 /**
@@ -62,10 +60,9 @@ export class Display {
   private listeners: ((w: number, h: number) => void)[] = [];
 
   constructor(readonly canvas: HTMLCanvasElement) {
-    const ctx = canvas.getContext("2d", { alpha: experiments.alpha });
+    const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) throw new Error("Canvas 2D not supported");
     this.ctx = ctx;
-    if (experiments.blur) canvas.style.imageRendering = "auto";
     this.resize();
     window.addEventListener("resize", () => this.resize());
     window.visualViewport?.addEventListener("resize", () => this.resize());
@@ -87,13 +84,10 @@ export class Display {
     this.scale = s;
     this.w = w;
     this.h = h;
-    // With the `native` switch the canvas has a pixel per device pixel and drawing is scaled up.
-    const px = experiments.native ? s : 1;
-    this.canvas.width = this.w * px;
-    this.canvas.height = this.h * px;
+    this.canvas.width = this.w;
+    this.canvas.height = this.h;
     this.canvas.style.width = `${(this.w * s) / dpr}px`;
     this.canvas.style.height = `${(this.h * s) / dpr}px`;
-    this.ctx.setTransform(px, 0, 0, px, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
     for (const fn of this.listeners) fn(this.w, this.h);
   }
