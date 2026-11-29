@@ -40,6 +40,11 @@ interface Critter {
   beat: number;
 }
 
+/** Whether a press from `a` to `b` stayed put: a tap, not a drag. */
+export function isTap(a: { x: number; y: number } | null, b: { x: number; y: number }): boolean {
+  return !!a && Math.abs(a.x - b.x) <= 6 && Math.abs(a.y - b.y) <= 6;
+}
+
 /** At most this many at once; the oldest makes way. */
 const MAX = 6;
 

@@ -15,6 +15,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
@@ -101,6 +102,8 @@ export class WorkshopScene implements Scene {
 
   // ---- visual-only state ----
   private fx = new Particles();
+  /** Mice that scurry off when the bench is tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
   private floaters: Floater[] = [];
   private flyers: Flyer[] = [];
   private anims = new Map<number, CellAnim>();
@@ -190,6 +193,13 @@ export class WorkshopScene implements Scene {
     return null;
   }
 
+  /** Bare workbench: not the board, the crate, an order or the top bar. */
+  private onBench(p: Point): boolean {
+    const m = 5;
+    const onBoard = p.x >= this.bx - m && p.x < this.bx + COLS * CELL + m && p.y >= this.by - m && p.y < this.by + ROWS * CELL + m;
+    return p.y > 22 && this.orderAt(p) === null && !onBoard && !this.inCrate(p);
+  }
+
   private inCrate(p: Point): boolean {
     const c = this.crate;
     return p.x >= c.x - 2 && p.x < c.x + c.w + 2 && p.y >= c.y - 2 && p.y < c.y + c.h + 2;
@@ -249,6 +259,8 @@ export class WorkshopScene implements Scene {
         this.game.toasts.show("MERGE NEXT TO A DUST SHEET");
         audio.sfx("invalid");
         this.squash(i, 0.3, 0.05);
+      } else if (isTap(this.downAt, p) && this.onBench(p)) {
+        this.critters.play("mouse", p.x, p.y);
       }
     }
     this.pointerCancel();
@@ -500,6 +512,7 @@ export class WorkshopScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
     this.ambient(dt);
   }
 
@@ -537,6 +550,7 @@ export class WorkshopScene implements Scene {
     for (let i = 0; i < ORDER_SLOTS; i++) this.drawOrder(g, i);
     this.drawBoard(g);
     this.drawBottom(g);
+    this.critters.draw(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
     this.drawDragged(g);
