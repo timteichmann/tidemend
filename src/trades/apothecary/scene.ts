@@ -595,7 +595,7 @@ export class ApothecaryScene implements Scene {
 
   update(dt: number): void {
     // A wisp of candle smoke now and then (the candle sits on the lower working shelf).
-    if (chance(dt * 1.8)) this.fx.add({ x: 10, y: this.shelfTop + ROW_H + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9" });
+    if (chance(dt * 0.8)) this.fx.add({ x: 10, y: this.shelfTop + ROW_H + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9" });
     this.time += dt;
     this.enterT += dt;
     this.cardT += dt;
@@ -661,20 +661,20 @@ export class ApothecaryScene implements Scene {
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
     this.updateBubbles(dt, n);
-    if (chance(dt * 12)) this.flame = Math.floor(rand(0, 4));
+    if (chance(dt * 4)) this.flame = Math.floor(rand(0, 4));
   }
 
   /** Slow bubbles drifting up through the liquids. */
   private updateBubbles(dt: number, n: number): void {
     const shelf = this.view();
-    if (chance(dt * 1.6)) {
+    if (chance(dt * 0.8)) {
       const b = Math.floor(rand(0, n));
       const len = shelf[b]?.length ?? 0;
-      if (len > 0 && !this.inPour(b)) this.bubbles.push({ b, x: Math.floor(rand(3, 11)), y: rand(1, 4), v: rand(4, 8) });
+      if (len > 0 && !this.inPour(b)) this.bubbles.push({ b, x: Math.floor(rand(3, 11)), y: rand(1, 4), v: rand(3, 6) });
     }
     for (const bb of this.bubbles) {
       bb.y += bb.v * dt;
-      if (chance(dt * 2)) bb.x += pickOne([-1, 1]);
+      if (chance(dt * 1)) bb.x += pickOne([-1, 1]);
       bb.x = Math.max(2, Math.min(11, bb.x));
     }
     this.bubbles = this.bubbles.filter((bb) => !this.inPour(bb.b) && bb.y < this.level(bb.b) * UNIT - 1);
@@ -796,8 +796,8 @@ export class ApothecaryScene implements Scene {
     // Motes of dust drift through the light.
     for (const d of this.dust) {
       const x = Math.round(d.x + Math.sin(this.time * 0.4 + d.ph) * 6);
-      const y = Math.round(d.y - ((this.time * 2 + d.ph * 10) % 30));
-      if (Math.sin(this.time * 1.3 + d.ph) > 0.2) g.pixel(x, y, "d");
+      const y = Math.round(d.y - ((this.time * 1.2 + d.ph * 10) % 30));
+      if (Math.sin(this.time * 0.8 + d.ph) > 0.2) g.pixel(x, y, "d");
     }
   }
 
@@ -846,7 +846,7 @@ export class ApothecaryScene implements Scene {
     if (thanks) {
       g.text(`${brew.patron}:`, x + 8, y + 7, "n");
       g.text("THANK YOU KINDLY!", x + 8, y + 16, "n");
-      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 8)), { center: true });
+      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     // Patron's request on the left, the payment on the right.
@@ -985,7 +985,7 @@ export class ApothecaryScene implements Scene {
     g.ellipse(h.x + off + 7, h.y + BH, 7 - lift * 2, 1.5, "0", 0.25);
     if (lift > 0) {
       // A warm glow behind the picked-up bottle.
-      const pulse = 0.16 + Math.sin(this.time * 5) * 0.05;
+      const pulse = 0.16 + Math.sin(this.time * 3) * 0.05;
       g.rectA(x - 2, y + 5, BW + 4, BH - 3, "g", pulse * lift);
       g.rectA(x - 1, y + 2, BW + 2, BH, "g", pulse * lift);
     }
@@ -1073,7 +1073,7 @@ export class ApothecaryScene implements Scene {
 
   private drawHint(g: Gfx, m: Move): void {
     const [from, to] = m;
-    const bob = Math.round(Math.sin(this.time * 5) * 1.5);
+    const bob = Math.round(Math.sin(this.time * 3));
     const f = this.home(from);
     const t = this.home(to);
     this.drawArrow(g, f.x + 7, f.y - 8 + bob, "6");
