@@ -18,6 +18,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -264,6 +265,7 @@ export class HarborScene implements Scene {
     const [lo, hi] = slideRange(c.boats, occupancy(c.boats, c.rocks, this.hs.pos), this.hs.pos, i);
     this.shown[i] = this.hs.pos[i]!;
     this.drag = { boat: i, start: p, from: this.hs.pos[i]!, lo, hi, off: 0, moved: false };
+    audio.sfx("pick");
   }
 
   pointerMove(p: Point): void {
@@ -289,12 +291,14 @@ export class HarborScene implements Scene {
     this.shown[i] = d.from + d.off / CELL;
     if (!d.moved) {
       this.nudges.set(i, 0);
+      audio.sfx("tick");
       return;
     }
     const to = Math.max(d.lo, Math.min(d.hi, Math.round(d.off / CELL) + d.from));
     if (to === d.from) return;
     this.hintMove = null;
     slide(this.hs, i, to);
+    audio.sfx("slide");
     if (isSolved(this.hs.pos)) this.solved();
     this.persist();
   }
@@ -324,8 +328,10 @@ export class HarborScene implements Scene {
     const m = undo(this.hs);
     if (!m) {
       this.game.toasts.show("NOTHING TO UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("undo");
     this.persist();
   }
 
@@ -334,12 +340,14 @@ export class HarborScene implements Scene {
     this.hintMove = null;
     if (this.hs.moves.length === 0) return;
     restart(this.hs);
+    audio.sfx("slide");
     this.persist();
   }
 
   private doHint(): void {
     if (this.busy()) return;
     this.hintMove = hint(this.hs);
+    if (this.hintMove) audio.sfx("ping", 2);
   }
 
   // ---- effects ----
@@ -372,6 +380,7 @@ export class HarborScene implements Scene {
   }
 
   private celebrate(p: Celebration): void {
+    audio.sfx("win");
     const w = this.game.display.w;
     const mx = this.bx + EXIT_COL * CELL + CELL / 2;
     this.fx.burst(mx, this.by - WALL, 12, 50, { g: 40, life: 0.6, drag: 0.1 }, ["6", "5", "g"]);
