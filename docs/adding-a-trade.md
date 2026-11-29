@@ -12,6 +12,8 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
    - `scene.ts`: a `Scene` that draws with `Gfx` and handles pointer input.
      Use `src/trades/topbar.ts` for the top bar ("< TOWN", title, resource
      counters and the MENU button that opens the game menu over the scene).
+     Lay it out for any screen size, not just 180 x 320 (see "Canvas and
+     palette" in `docs/art-style.md`), and check it with `npm run fit`.
      Store state in `game.state.trades.<id>`, call `game.save()` after
      changes, and pay out with `game.grant(bundle)`. It returns the bundle
      actually granted, with Cove Works perks added (`src/core/works.ts`):

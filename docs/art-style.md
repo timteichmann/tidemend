@@ -5,8 +5,15 @@ items and scenery.
 
 ## Canvas and palette
 
-- The game renders at 180 px wide and scales by whole pixels only. Never draw
-  at fractional positions; `Gfx` rounds everything.
+- The game is designed at 180 x 320 px and scales by whole pixels only. Never
+  draw at fractional positions; `Gfx` rounds everything.
+- The logical screen grows to fill the display: up to 240 px wide and as tall
+  as the screen (`src/engine/display.ts`). Draw backgrounds across the whole
+  width (`g.w`, or `g.left` to `g.right` inside `g.content`) and centre the
+  180 px design with `contentX(w)`, either by laying out from it or by
+  drawing inside `g.content(ox, ...)`. Spread out to use extra height rather
+  than leaving it empty. `npm run fit` screenshots every scene on common
+  phones, an iPad and a desktop window.
 - Use only the 32 colours in `src/engine/palette.ts`.
 - **Derelict, not grey:** unrestored buildings keep their colours but look
   worn down: caved-in roofs with bare rafters, boarded doors and windows,
