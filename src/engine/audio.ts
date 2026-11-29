@@ -674,7 +674,7 @@ function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, 
       break;
     case "invalid":
       // Two muffled low knocks: "nope", without a buzzer.
-      for (const dt of [0, 0.11]) s.tone(t + dt, f(ladder(0, 3)) * 0.75, { to: f(ladder(0, 3)) * 0.6, glide: 0.05, decay: 0.1, gain: 0.2 });
+      for (const dt of [0, 0.11]) s.tone(t + dt, f(ladder(0, 4)) * 0.75, { to: f(ladder(0, 4)) * 0.6, glide: 0.05, decay: 0.1, gain: 0.2 });
       break;
     case "undo":
       s.tone(t, f(ladder(4)), { to: f(ladder(1)), glide: 0.12, decay: 0.16, gain: 0.1, type: "triangle" });
