@@ -820,7 +820,9 @@ export class HarborScene implements Scene {
     const mouthR = mouthL + CELL;
     // Inner edges throw a shadow onto the basin water.
     g.rectA(bx - 1, by, 2, BOARD, "0", 0.3);
-    g.rectA(bx - 1, by, BOARD + 2, 2, "0", 0.3);
+    // The top wall's shadow stops at the mouth: there is no wall there, and the barge sails out through it.
+    g.rectA(bx - 1, by, mouthL - bx + 1, 2, "0", 0.3);
+    g.rectA(mouthR, by, bx + BOARD + 1 - mouthR, 2, "0", 0.3);
     // Pier-head lights: red to port, green to starboard, softly glowing.
     const pulse = Math.sin(this.time * 1.3) > -0.3;
     for (const [x, c, glow] of [[mouthL - 5, "i", "k"], [mouthR + 1, "o", "p"]] as const) {
