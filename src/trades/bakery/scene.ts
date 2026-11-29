@@ -25,6 +25,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import { getSprite } from "../../engine/sprites";
 import type { Scene } from "../../engine/scene";
+import { Layer } from "../../engine/layer";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
   extent, finishBatch, fits, hint, isSolved, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
@@ -686,7 +687,17 @@ export class BakeryScene implements Scene {
   }
 
   /** Tiled back wall with a shelf of bread where tall screens leave room. */
+  /** Wall and table planks, painted once (see engine/layer.ts). */
+  private backLayer = new Layer();
+
   private drawBackdrop(g: Gfx): void {
+    this.backLayer.draw(g, `${this.lay.tableY},${this.cardH()}`, (lg) => {
+      this.paintWall(lg);
+      this.paintPlanks(lg);
+    });
+  }
+
+  private paintWall(g: Gfx): void {
     g.clear("e");
     const tableY = this.lay.tableY;
     // Glazed tiles: cream with sand grout, every other row offset.
@@ -722,10 +733,9 @@ export class BakeryScene implements Scene {
     }
   }
 
-  private drawTable(g: Gfx): void {
-    const L = this.lay;
-    const y0 = L.tableY;
-    // Planks running across, with flour dusted about.
+  /** The table's planks (part of the cached backdrop). */
+  private paintPlanks(g: Gfx): void {
+    const y0 = this.lay.tableY;
     g.rect(0, y0 - 1, g.w, 1, "0");
     g.rect(0, y0, g.w, g.h - y0, "d");
     g.rect(0, y0, g.w, 1, "e");
@@ -734,6 +744,12 @@ export class BakeryScene implements Scene {
       g.rect(0, y + 1, g.w, 1, "e");
       for (let x = ((y / 14) % 3) * 37 + 20; x < g.w; x += 111) g.rect(x, y - 13, 1, 13, "c");
     }
+  }
+
+  private drawTable(g: Gfx): void {
+    const L = this.lay;
+    const y0 = L.tableY;
+    // Flour dusted about the planks.
     for (const m of this.motes) {
       const x = Math.round(m.x);
       const y = Math.round(y0 + 4 + ((m.y + m.ph * 13) % Math.max(8, g.h - y0 - 30)));
