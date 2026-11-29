@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "shots": "SHOTS=1 vitest run tools/",
     "browse": "node tools/browse.ts",
-    "perf": "node tools/perf.ts"
+    "perf": "node tools/perf.ts",
+    "icon": "node tools/icon.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
