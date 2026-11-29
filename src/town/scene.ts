@@ -2,24 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The town hub. Shows the map, which brightens from grey to colourful as
- * buildings are restored, the resource bar, building details and the menu.
+ * buildings are restored, the resource bar and building details.
  */
 import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
 import { canAfford, entries, spend } from "../core/economy";
-import { downloadText, pickTextFile } from "../core/files";
 import type { Game } from "../core/game";
 import { RESOURCE_IDS, RESOURCES } from "../core/resources";
-import { ABOUT_TEXT, COPYRIGHT, SOURCE_URL } from "../core/about";
-import { exportSave, importSave } from "../core/saves";
-import { newGameState } from "../core/state";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
 import { wrapText } from "../engine/font";
 import { CalmClock } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
-import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClick } from "../engine/fullscreen";
 import type { Scene } from "../engine/scene";
 import { Button, ButtonGroup } from "../engine/ui";
+import { menuButton } from "../menu/menu";
 import { getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, registerTownArt, type Placement } from "./layout";
 import { Scenery } from "./scenery";
@@ -27,10 +23,7 @@ import { Scenery } from "./scenery";
 type Modal =
   | { kind: "none" }
   | { kind: "intro" }
-  | { kind: "building"; id: string }
-  | { kind: "menu" }
-  | { kind: "confirmReset" }
-  | { kind: "about" };
+  | { kind: "building"; id: string };
 
 const INTRO =
   "Welcome to " + TOWN_NAME + "! Our old trades have gone quiet, but the cove still has a kind heart. " +
@@ -59,11 +52,7 @@ export class TownScene implements Scene {
   enter(): void {
     if (!this.game.state.seenIntro) this.modal = { kind: "intro" };
     this.layout();
-    this.unsubscribe = [
-      this.game.display.onResize(() => this.layout()),
-      // Refresh the menu label when fullscreen is left with the back gesture or Esc.
-      onFullscreenChange(() => this.layout()),
-    ];
+    this.unsubscribe = [this.game.display.onResize(() => this.layout())];
   }
 
   exit(): void {
@@ -102,9 +91,9 @@ export class TownScene implements Scene {
     this.scenery.resize(w, h, this.oy);
     this.ui.clear();
     const m = this.modal;
-    if (m.kind === "none") {
-      this.ui.add(new Button(w - 31, 3, 28, 9, "MENU", () => this.setModal({ kind: "menu" }), { style: "quiet" }));
-    } else if (m.kind === "intro") {
+    // The resource row fills the header's width, so the button is a little shorter than in the trades.
+    this.ui.add(menuButton(this.game, 3, 9));
+    if (m.kind === "intro") {
       this.ui.add(new Button(w / 2 - 30, h / 2 + 52, 60, 13, "LET'S BEGIN", () => {
         this.game.state.seenIntro = true;
         this.game.save();
@@ -112,53 +101,7 @@ export class TownScene implements Scene {
       }, { style: "primary" }));
     } else if (m.kind === "building") {
       this.layoutBuilding(getBuilding(m.id));
-    } else if (m.kind === "menu") {
-      const x = w / 2 - 45;
-      let y = this.menuRect().y + 14;
-      const add = (label: string, fn: () => void, style: "plain" | "primary" | "danger" = "plain") => {
-        this.ui.add(new Button(x, y, 90, 13, label, fn, { style }));
-        y += 17;
-      };
-      if (canFullscreen()) {
-        add(isFullscreen() ? "EXIT FULLSCREEN" : "FULLSCREEN", toggleFullscreenOnClick);
-      }
-      add(audio.settings.music ? "MUSIC: ON" : "MUSIC: OFF", () => {
-        audio.setMusic(!audio.settings.music);
-        this.layout();
-      });
-      add(audio.settings.sounds ? "SOUNDS: ON" : "SOUNDS: OFF", () => {
-        audio.setSounds(!audio.settings.sounds);
-        this.layout();
-      });
-      add("EXPORT SAVE", () => this.exportSave());
-      add("IMPORT SAVE", () => void this.importSave());
-      add("ABOUT", () => this.setModal({ kind: "about" }));
-      add("START OVER", () => this.setModal({ kind: "confirmReset" }), "danger");
-      add("CLOSE", () => this.setModal({ kind: "none" }), "primary");
-    } else if (m.kind === "confirmReset") {
-      this.ui.add(new Button(w / 2 - 62, h / 2 + 10, 60, 13, "KEEP TOWN", () => this.setModal({ kind: "menu" }), { style: "primary" }));
-      this.ui.add(new Button(w / 2 + 2, h / 2 + 10, 60, 13, "ERASE", () => void this.reset(), { style: "danger" }));
-    } else if (m.kind === "about") {
-      const r = this.aboutRect();
-      const by = r.y + r.h - 19;
-      this.ui.add(new Button(r.x + 10, by, 66, 13, "SOURCE CODE", () => void window.open(SOURCE_URL, "_blank", "noopener")));
-      this.ui.add(new Button(r.x + r.w - 60, by, 50, 13, "BACK", () => this.setModal({ kind: "menu" }), { style: "primary" }));
     }
-  }
-
-  private menuRect() {
-    const items = canFullscreen() ? 8 : 7;
-    const h = items * 17 + 19;
-    return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
-  }
-
-  private aboutLines(): string[] {
-    return wrapText(ABOUT_TEXT, 144);
-  }
-
-  private aboutRect() {
-    const h = this.aboutLines().length * 7 + 46;
-    return { x: 10, y: Math.floor(this.game.display.h / 2 - h / 2), w: 160, h };
   }
 
   private sheetY(): number {
@@ -206,30 +149,6 @@ export class TownScene implements Scene {
     fx.burst(cx, cy, 28, 70, { g: 90, drag: 0.15, life: 1.4, size: 2 }, ["g", "k", "5", "p", "6", "h"]);
     fx.burst(cx, cy, 14, 40, { life: 0.9, twinkle: true, drag: 0.1 }, ["6", "f"]);
     this.flash = 0.25;
-  }
-
-  private exportSave(): void {
-    const date = new Date().toISOString().slice(0, 10);
-    downloadText(`tidemend-save-${date}.json`, exportSave(this.game.state));
-    this.game.toasts.show("SAVE EXPORTED");
-  }
-
-  private async importSave(): Promise<void> {
-    const text = await pickTextFile();
-    if (text === null) return;
-    try {
-      const s = importSave(text);
-      await this.game.replaceState(s);
-      this.game.toasts.show("SAVE IMPORTED");
-    } catch (e) {
-      this.game.toasts.show((e instanceof Error ? e.message : "IMPORT FAILED").toUpperCase());
-    }
-  }
-
-  private async reset(): Promise<void> {
-    const s = newGameState();
-    await this.game.replaceState(s);
-    this.game.toasts.show("A FRESH START");
   }
 
   // ---- input ----
@@ -340,21 +259,6 @@ export class TownScene implements Scene {
       g.panel(16, py, 148, ph, "f", "a");
       g.text("A LETTER FOR YOU", g.w / 2, py + 6, "b", { align: "center" });
       lines.forEach((l, i) => g.text(l, 24, py + 17 + i * 7, "a"));
-    } else if (m.kind === "menu") {
-      const r = this.menuRect();
-      g.panel(r.x, r.y, r.w, r.h, "f", "a");
-      g.text("MENU", g.w / 2, r.y + 5, "b", { align: "center" });
-    } else if (m.kind === "confirmReset") {
-      g.panel(14, g.h / 2 - 30, 152, 60, "f", "a");
-      wrapText("START OVER? THIS ERASES YOUR WHOLE TOWN. EXPORT A SAVE FIRST IF YOU MAY WANT IT BACK.", 136).forEach((l, i) =>
-        g.text(l, g.w / 2, g.h / 2 - 22 + i * 7, "a", { align: "center" }));
-    } else if (m.kind === "about") {
-      const r = this.aboutRect();
-      g.panel(r.x, r.y, r.w, r.h, "f", "a");
-      g.text(`TIDEMEND ${__APP_VERSION__}`, g.w / 2, r.y + 6, "b", { align: "center" });
-      g.text(COPYRIGHT, g.w / 2, r.y + 14, "b", { align: "center" });
-      const url = SOURCE_URL.replace("https://", "").toUpperCase();
-      this.aboutLines().forEach((l, i) => g.text(l, r.x + 8, r.y + 24 + i * 7, l.toUpperCase() === url ? "3" : "a"));
     }
   }
 

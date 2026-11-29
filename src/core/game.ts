@@ -5,12 +5,16 @@ import { audio } from "../engine/audio";
 import type { Display } from "../engine/display";
 import type { Scene, SceneManager } from "../engine/scene";
 import type { Toasts } from "../engine/ui";
+import { Menu } from "../menu/menu";
 import { grant } from "./economy";
 import type { Bundle } from "./resources";
 import type { SaveManager } from "./saves";
 import type { GameState } from "./state";
 
 export class Game {
+  /** The game menu, shown over any scene. Route pointer input through it. */
+  readonly menu: Menu;
+
   constructor(
     public state: GameState,
     readonly display: Display,
@@ -19,7 +23,9 @@ export class Game {
     readonly saves: SaveManager,
     private townFactory: (game: Game) => Scene,
     private tradeFactory: (game: Game, id: string) => Scene | null,
-  ) {}
+  ) {
+    this.menu = new Menu(this, scenes);
+  }
 
   /** Persist soon (debounced). Call after every meaningful change. */
   save(): void {

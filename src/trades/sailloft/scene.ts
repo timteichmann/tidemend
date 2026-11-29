@@ -30,6 +30,7 @@ import {
   strokeCells, strokeTarget, undo, widthOf, type Clues, type Hint, type Mark, type Puzzle, type SailloftState,
 } from "./logic";
 import { SPOOLS } from "./sprites";
+import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 /** Card at the top: position and height. */
@@ -219,7 +220,7 @@ export class SailloftScene implements Scene {
     const { w, h } = this.game.display;
     this.geoCache = null;
     this.ui.clear();
-    this.ui.add(new Button(3, 3, 34, 11, "< TOWN", () => this.game.goTown(), { style: "quiet" }));
+    topBar.addButtons(this.ui, this.game);
     const by = h - 19;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
@@ -356,14 +357,11 @@ export class SailloftScene implements Scene {
   }
 
   private counterPos(id: ResourceId): Point {
-    let x = this.game.display.w - 3;
-    for (const r of [...TOP_RESOURCES].reverse()) {
-      const s = String(this.shownAmount(r));
-      x -= s.length * 4 + 8;
-      if (r === id) return { x: x + 3, y: 8 };
-      x -= 4;
-    }
-    return { x: 84, y: 8 };
+    return topBar.counterPos(this.game.display.w, this.counters(), id);
+  }
+
+  private counters(): topBar.Counter[] {
+    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
   }
 
   private shownAmount(id: ResourceId): number {
@@ -824,19 +822,7 @@ export class SailloftScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    g.rect(0, 0, g.w, 17, "1");
-    g.rect(0, 17, g.w, 1, "0");
-    g.rect(0, 16, g.w, 1, "2");
-    g.text("SAIL LOFT", 84, 6, "5", { align: "center", shadow: "0" });
-    let x = g.w - 3;
-    for (const id of [...TOP_RESOURCES].reverse()) {
-      const s = String(this.shownAmount(id));
-      const bump = this.bumps.has(id) ? -1 : 0;
-      g.text(s, x, 6 + bump, bump ? "g" : "6", { align: "right" });
-      x -= s.length * 4 + 8;
-      g.sprite(RESOURCES[id].icon, x, 5 + bump);
-      x -= 4;
-    }
+    topBar.draw(g, "SAIL LOFT", "5", this.counters());
   }
 
   private drawCard(g: Gfx): void {

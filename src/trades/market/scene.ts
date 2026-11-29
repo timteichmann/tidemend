@@ -28,6 +28,7 @@ import {
   type Tile,
 } from "./logic";
 import { GOOD_COLORS, goodSprite } from "./sprites";
+import * as topBar from "../topbar";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
 const FW = 21;
@@ -202,7 +203,7 @@ export class MarketScene implements Scene {
     this.areaBottom = this.trayY - 6;
     this.fitHeap();
     this.ui.clear();
-    this.ui.add(new Button(3, 3, 34, 11, "< TOWN", () => this.game.goTown(), { style: "quiet" }));
+    topBar.addButtons(this.ui, this.game);
     this.undoBtn = this.ui.add(new Button(this.trayX, btnY, 54, 14, "UNDO", () => this.doUndo(), {
       icon: (g, x, y) => g.sprite("mk_icon_undo", x, y),
     }));
@@ -277,14 +278,11 @@ export class MarketScene implements Scene {
   }
 
   private counterPos(id: ResourceId): Point {
-    let x = this.game.display.w - 3;
-    for (const r of [...TOP_RESOURCES].reverse()) {
-      const s = String(this.shownAmount(r));
-      x -= s.length * 4 + 8;
-      if (r === id) return { x: x + 3, y: 8 };
-      x -= 4;
-    }
-    return { x: 92, y: 8 };
+    return topBar.counterPos(this.game.display.w, this.counters(), id);
+  }
+
+  private counters(): topBar.Counter[] {
+    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
   }
 
   private shownAmount(id: ResourceId): number {
@@ -840,19 +838,7 @@ export class MarketScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    g.rect(0, 0, g.w, 17, "1");
-    g.rect(0, 17, g.w, 1, "0");
-    g.rect(0, 16, g.w, 1, "2");
-    g.text("MARKET STALL", 92, 6, "g", { align: "center", shadow: "0" });
-    let x = g.w - 3;
-    for (const id of [...TOP_RESOURCES].reverse()) {
-      const s = String(this.shownAmount(id));
-      const bump = this.bumps.has(id) ? -1 : 0;
-      g.text(s, x, 6 + bump, bump ? "g" : "6", { align: "right" });
-      x -= s.length * 4 + 8;
-      g.sprite(RESOURCES[id].icon, x, 5 + bump);
-      x -= 4;
-    }
+    topBar.draw(g, "MARKET STALL", "g", this.counters());
   }
 
   private drawCard(g: Gfx): void {

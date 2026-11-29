@@ -43,29 +43,38 @@ function setup(h = 320) {
       scenes.update(0.1);
       toasts.update(0.1);
       scenes.draw(g);
+      game.menu.draw(g);
       toasts.draw(g);
     }
   };
+  // Input goes through the menu, as in main.ts.
+  const input = game.menu;
   const tap = (x: number, y: number) => {
-    scenes.pointerDown({ x, y });
-    scenes.pointerUp({ x, y });
+    input.pointerDown({ x, y });
+    input.pointerUp({ x, y });
     frame();
   };
   const drag = (a: { x: number; y: number }, b: { x: number; y: number }) => {
-    scenes.pointerDown(a);
-    scenes.pointerMove({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-    scenes.pointerMove(b);
+    input.pointerDown(a);
+    input.pointerMove({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    input.pointerMove(b);
     frame();
-    scenes.pointerUp(b);
+    input.pointerUp(b);
     frame();
   };
-  return { game, scenes, toasts, frame, tap, drag };
+  const menuButtons = () => (game.menu as unknown as { ui: { buttons: { label: string; x: number; y: number }[] } }).ui.buttons;
+  const tapLabel = (label: string) => {
+    const btn = menuButtons().find((b) => b.label === label);
+    expect(btn, label).toBeDefined();
+    tap(btn!.x + 4, btn!.y + 4);
+  };
+  return { game, scenes, toasts, frame, tap, drag, menuButtons, tapLabel };
 }
 
 describe("smoke", () => {
   for (const h of [320, 400, 480]) {
     it(`plays from intro to a restored building (h=${h})`, () => {
-      const { game, scenes, frame, tap, drag } = setup(h);
+      const { game, scenes, frame, tap, drag, menuButtons, tapLabel } = setup(h);
       game.goTown();
       frame(3);
       expect(scenes.current).toBeInstanceOf(TownScene);
@@ -124,21 +133,15 @@ describe("smoke", () => {
       // Menu opens and closes; about renders.
       tap(180 - 10, sheetY + 9); // X closes the building sheet
       tap(180 - 31 + 14, 7); // MENU
-      const town = scenes.current as unknown as { ui: { buttons: { label: string; x: number; y: number }[] } };
-      const tapLabel = (label: string) => {
-        const btn = town.ui.buttons.find((b) => b.label === label);
-        expect(btn, label).toBeDefined();
-        tap(btn!.x + 4, btn!.y + 4);
-      };
       tapLabel("MUSIC: ON");
       tapLabel("MUSIC: OFF"); // toggles back, menu stays open
       tapLabel("ABOUT");
       frame(2);
-      const labels = town.ui.buttons.map((b) => b.label);
-      expect(labels).toEqual(["SOURCE CODE", "BACK"]);
+      expect(menuButtons().map((b) => b.label)).toEqual(["SOURCE CODE", "BACK"]);
       tapLabel("BACK");
       tapLabel("CLOSE");
       frame(2);
+      expect(game.menu.isOpen).toBe(false);
       expect(scenes.current).toBeInstanceOf(TownScene);
     });
   }
@@ -146,9 +149,20 @@ describe("smoke", () => {
   for (const trade of TRADES.filter((t) => t.createScene)) {
     for (const h of [320, 640]) {
       it(`opens, plays and leaves the ${trade.id} trade (h=${h})`, () => {
-        const { game, scenes, frame, tap, drag } = setup(h);
+        const { game, scenes, frame, tap, drag, tapLabel } = setup(h);
         game.openTrade(trade.id);
         frame(15);
+        // The menu opens over the trade and takes input until closed.
+        const tradeScene = scenes.current;
+        tap(180 - 31 + 14, 8); // MENU
+        expect(game.menu.isOpen).toBe(true);
+        tap(20, 8); // would be < TOWN, but the menu is in the way
+        tapLabel("ABOUT");
+        tapLabel("BACK");
+        tapLabel("CLOSE");
+        expect(game.menu.isOpen).toBe(false);
+        frame(5);
+        expect(scenes.current).toBe(tradeScene);
         // Tap and drag around the whole screen; nothing may throw.
         for (let y = 20; y < h; y += 13) {
           for (let x = 8; x < 180; x += 21) tap(x, y);

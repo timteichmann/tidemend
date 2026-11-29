@@ -29,7 +29,7 @@ async function boot(): Promise<void> {
     (g, id) => getTrade(id)?.createScene?.(g) ?? null,
   );
 
-  attachInput(display, scenes);
+  attachInput(display, game.menu);
   audio.attach();
   // Save right away when the tab is hidden or closed (mobile browsers may kill it).
   const flush = () => void saves.flush();
@@ -54,6 +54,7 @@ async function boot(): Promise<void> {
     recorder.begin();
     const g = new Gfx(recorder as unknown as CanvasRenderingContext2D, display.w, display.h);
     scenes.draw(g);
+    game.menu.draw(g);
     toasts.draw(g);
     recorder.end(display.ctx);
     requestAnimationFrame(frame);

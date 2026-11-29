@@ -10,6 +10,8 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
    - `sprites.ts`: the trade's sprites as text maps (`defineSprite`), using
      palette keys from `src/engine/palette.ts` only.
    - `scene.ts`: a `Scene` that draws with `Gfx` and handles pointer input.
+     Use `src/trades/topbar.ts` for the top bar ("< TOWN", title, resource
+     counters and the MENU button that opens the game menu over the scene).
      Store state in `game.state.trades.<id>`, call `game.save()` after
      changes, and pay out with `game.grant(bundle)`.
    - `index.ts`: exports the `TradeDef` (`id`, `name`, `kind`, `produces`,
