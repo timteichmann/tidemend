@@ -28,7 +28,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
     const { Toasts } = await import("../src/engine/ui");
     const { TownScene } = await import("../src/town/scene");
     const { getTrade } = await import("../src/trades/registry");
-    const { newWorkshop, idx, COLS, ROWS, CHAINS, MAX_LEVEL } = await import("../src/trades/workshop/logic");
+    const { newWorkshop, idx, genSpot, COLS, ROWS, CHAINS, MAX_LEVEL } = await import("../src/trades/workshop/logic");
     const { allSprites } = await import("../src/engine/sprites");
 
     const H = Number(process.env.SHOT_H ?? 380);
@@ -137,7 +137,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       live.dust.fill(false);
       for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS; x++) {
         if ((x + y * 3) % 5 === 0) { live.cells[idx(x, y)] = null; continue; }
-        live.cells[idx(x, y)] = { kind: "item", chain: CHAINS[k % 3]!, level: 1 + (k % MAX_LEVEL) };
+        live.cells[idx(x, y)] = { kind: "item", chain: CHAINS[k % CHAINS.length]!, level: 1 + (k % MAX_LEVEL) };
         k++;
       }
       for (const i of [idx(0, 0), idx(1, 0), idx(2, 0), idx(3, 0), idx(0, 1)]) { live.cells[i] = null; live.dust[i] = true; }
@@ -166,21 +166,62 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       strip("workshop_deliver", s, 8, 0.12);
     }
 
-    // Workshop items on board tiles, larger.
+    // Workshop later on: all five generators, beach finds on the board, and the
+    // Whittling Stump arriving with the fifth delivery.
     {
-      const { CHAINS: chains } = await import("../src/trades/workshop/logic");
+      const s = setup();
+      const ws = newWorkshop(77);
+      ws.dust.fill(false);
+      ws.delivered = 14;
+      s.game.state.trades.workshop = ws;
+      s.game.openTrade("workshop");
+      const live = (s.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
+      const CELL = 24;
+      const bx = (180 - COLS * CELL) / 2;
+      const by = 76 + Math.floor((H - 320) / 2);
+      const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
+      for (let l = 1; l <= 6; l++) live.cells[l - 1] = { kind: "item", chain: "beach", level: l };
+      live.cells[idx(0, 2)] = { kind: "item", chain: "carving", level: 8 };
+      live.cells[idx(1, 2)] = { kind: "item", chain: "brass", level: 7 };
+      live.cells[idx(2, 2)] = { kind: "item", chain: "wood", level: 8 };
+      s.step(1);
+      s.scenes.pointerDown(center(idx(4, 0)));
+      s.scenes.pointerUp(center(idx(4, 0)));
+      s.step(0.5);
+      s.render();
+      save("workshop_late", s.canvas);
+
+      const u = setup();
+      const w2 = newWorkshop(5);
+      w2.delivered = 4;
+      w2.cells[genSpot("carving")] = { kind: "item", chain: "wood", level: 2 };
+      u.game.state.trades.workshop = w2;
+      u.game.openTrade("workshop");
+      const l2 = (u.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
+      l2.orders[0]!.wants.forEach((w, n) => { l2.cells[idx(n, 4)] = { kind: "item", chain: w.chain, level: w.level }; });
+      u.step(1);
+      u.scenes.pointerDown({ x: 30, y: 40 });
+      u.scenes.pointerUp({ x: 30, y: 40 });
+      u.step(1.2);
+      strip("workshop_unlock", u, 5, 0.12, { y: by + 100, h: 110 });
+    }
+
+    // Workshop items on board tiles, larger: one row per chain, generator last.
+    {
+      const { ALL_CHAINS, maxLevel } = await import("../src/trades/workshop/logic");
       const c = new FakeCanvas();
-      c.width = 7 * 24;
-      c.height = 3 * 24 + 24;
+      c.width = 9 * 24;
+      c.height = ALL_CHAINS.length * 24;
       const g = new Gfx(c.getContext() as never, c.width, c.height);
       g.clear("b");
-      chains.forEach((ch, r) => {
-        for (let l = 1; l <= 6; l++) {
+      ALL_CHAINS.forEach((ch, r) => {
+        for (let l = 1; l <= maxLevel(ch); l++) {
           g.rect(l * 24 - 23, r * 24 + 1, 22, 22, (l + r) % 2 ? "f" : "e");
           g.sprite(`ws_${ch}_${l}`, l * 24 - 12, r * 24 + 12, { center: true });
         }
-        g.rect(6 * 24 + 1, r * 24 + 1, 22, 22, "e");
-        g.sprite(`ws_gen_${ch}`, 6 * 24 + 12, r * 24 + 12, { center: true });
+        if (ch === "beach") return;
+        g.rect(8 * 24 + 1, r * 24 + 1, 22, 22, "e");
+        g.sprite(`ws_gen_${ch}`, 8 * 24 + 12, r * 24 + 12, { center: true });
       });
       writeFileSync(new URL("items.png", OUT), toPng(c, 6));
     }
