@@ -156,9 +156,14 @@ export function roundSize(stocked: number, s: RngState): number {
   return Math.min(MAX_TILES, base);
 }
 
-export function kindCount(n: number): number {
-  // More kinds as heaps grow: fewer twins to find. 4 kinds at 24 tiles, 10 at 60.
-  return Math.min(GOODS.length, 4 + Math.floor((n - MIN_TILES) / 6));
+/**
+ * Kinds of goods in a heap: more kinds mean fewer twins to find. One more per
+ * order, from 4 at first to 10 by the time heaps reach full size (seventh
+ * order), then on to all 16 by the thirteenth: past full size, the heap stops
+ * growing but keeps getting harder.
+ */
+export function kindCount(stocked: number): number {
+  return Math.min(GOODS.length, 4 + stocked);
 }
 
 export function goodsFor(n: number): number {
@@ -345,7 +350,7 @@ export function startRound(s: MarketState): number[] {
   const n = roundSize(s.stocked, s);
   const spots = makeLayout(s, n);
   const order = removalOrder(s, spots);
-  const seq = dealAlong(s, tripleKinds(s, n / 3, kindCount(n)));
+  const seq = dealAlong(s, tripleKinds(s, n / 3, kindCount(s.stocked)));
   const kinds = new Array<number>(n).fill(0);
   order.forEach((i, k) => (kinds[i] = seq[k]!));
   s.tiles = spots.map((p, i) => ({ x: p.x, y: p.y, z: p.z, kind: kinds[i]!, at: "heap" }));

@@ -213,6 +213,21 @@ describe("market", () => {
     for (let k = 1; k < sizes.length; k++) expect(sizes[k]! - sizes[k - 1]!).toBeLessThanOrEqual(9);
   });
 
+  it("adds a kind of goods per order, past full-size heaps, up to every good", () => {
+    const s = newMarket(11);
+    const kinds: number[] = [];
+    for (let r = 0; r < 20; r++) {
+      kinds.push(new Set(s.tiles.map((t) => t.kind)).size);
+      s.stocked++;
+      startRound(s);
+    }
+    expect(kinds[0]).toBe(4);
+    expect(kinds[6]).toBe(10); // heaps reach full size here
+    expect(kinds[12]).toBe(GOODS.length);
+    expect(kinds[19]).toBe(GOODS.length);
+    for (let k = 1; k < kinds.length; k++) expect(kinds[k]).toBeGreaterThanOrEqual(kinds[k - 1]!);
+  });
+
   it("layouts fit the grid, never overlap within a layer and rest on the layer below", () => {
     for (let seed = 1; seed <= 300; seed++) {
       const rng = { rngState: seed };
