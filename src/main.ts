@@ -9,6 +9,7 @@ import { Display } from "./engine/display";
 import { audio } from "./engine/audio";
 import { Gfx } from "./engine/gfx";
 import { attachInput } from "./engine/input";
+import { FrameRecorder } from "./engine/recorder";
 import { SceneManager } from "./engine/scene";
 import { Toasts } from "./engine/ui";
 import { TownScene } from "./town/scene";
@@ -37,15 +38,24 @@ async function boot(): Promise<void> {
 
   game.goTown();
 
+  // Frames that would look exactly like the last one aren't drawn at all (see engine/recorder.ts).
+  // Anything that may have cleared the canvas makes the next frame draw for sure.
+  const recorder = new FrameRecorder();
+  display.onResize(() => recorder.invalidate());
+  document.addEventListener("visibilitychange", () => recorder.invalidate());
+  canvas.addEventListener("contextrestored", () => recorder.invalidate());
+
   let last = performance.now();
   const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     scenes.update(dt);
     toasts.update(dt);
-    const g = new Gfx(display.ctx, display.w, display.h);
+    recorder.begin();
+    const g = new Gfx(recorder as unknown as CanvasRenderingContext2D, display.w, display.h);
     scenes.draw(g);
     toasts.draw(g);
+    recorder.end(display.ctx);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

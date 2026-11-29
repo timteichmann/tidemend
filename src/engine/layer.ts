@@ -27,8 +27,9 @@ export class Layer {
     }
     const full = `${g.w}x${g.h}:${key}`;
     if (!this.canvas || full !== this.key) {
-      const c = this.canvas ?? document.createElement("canvas");
-      // Setting the size also clears it.
+      // A fresh canvas rather than repainting the old one: the frame recorder compares images
+      // by identity, so a changed layer must be a different image (see recorder.ts).
+      const c = document.createElement("canvas");
       c.width = g.w;
       c.height = g.h;
       const ctx = c.getContext("2d")!;
