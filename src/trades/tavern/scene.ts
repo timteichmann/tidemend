@@ -22,6 +22,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
+import { Layer } from "../../engine/layer";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
   DRAW, LAYOUTS, adjacent, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered,
@@ -735,10 +736,18 @@ export class TavernScene implements Scene {
   }
 
   /** The card table: a wooden rim round green baize, with the edge the buttons sit on. */
+  /** The table and its cloth, painted once (see engine/layer.ts). */
+  private tableLayer = new Layer();
+
   private drawTable(g: Gfx): void {
+    // The shadow falls on the wall, so it is drawn live; the rest is opaque (the lamplight lands on the cloth).
+    g.rectA(0, this.feltTop - 3, g.w, 3, "0", 0.3);
+    this.tableLayer.draw(g, `${this.feltTop}`, (lg) => this.paintTable(lg));
+  }
+
+  private paintTable(g: Gfx): void {
     const top = this.feltTop;
     const bottom = g.h - 25;
-    g.rectA(0, top - 3, g.w, 3, "0", 0.3);
     g.rect(0, top, g.w, g.h - top, "0");
     g.rect(0, top + 1, g.w, 2, "d");
     g.rect(0, top + 1, g.w, 1, "e");
