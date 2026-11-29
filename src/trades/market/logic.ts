@@ -48,12 +48,14 @@ export const MAX_TILES = 60;
 
 export const GOODS = [
   "jam", "cheese", "bread", "shell", "candle", "teapot", "soap", "buttons", "ribbon", "ink",
+  "rope", "lantern", "kipper", "pear", "posy", "cordial",
 ] as const;
 export type GoodId = (typeof GOODS)[number];
 
 export const GOOD_NAMES: Record<GoodId, string> = {
   jam: "Jam Jar", cheese: "Cheese", bread: "Loaf", shell: "Scallop", candle: "Candle", teapot: "Teapot",
   soap: "Soap", buttons: "Button Tin", ribbon: "Ribbon", ink: "Ink Pot",
+  rope: "Rope", lantern: "Lantern", kipper: "Kipper", pear: "Pear", posy: "Posy", cordial: "Cordial",
 };
 
 export const PATRONS = ["Bram", "Nell", "Pip", "Marisol", "Odalys", "Tove", "Wynn", "Ada", "Kofi", "Ruth"] as const;
