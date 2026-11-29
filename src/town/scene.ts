@@ -22,7 +22,7 @@ import { menuButton } from "../menu/menu";
 import { getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
-import { CLIFF_TOP, Scenery, SHORE_Y, TREES } from "./scenery";
+import { Scenery, SHORE_Y, TREES } from "./scenery";
 import { BOARD, SHIP, WorksArt, workSpot } from "./works";
 
 type Modal =
@@ -332,7 +332,6 @@ export class TownScene implements Scene {
     for (const t of TREES) {
       if (Math.abs(m.x - t.x) <= t.r + 3 && m.y >= f.y(t.y) - t.r - 3 && m.y <= f.y(t.y) + t.r + 4) return c.play("bird", t.x, f.y(t.y) - 1);
     }
-    if (m.x >= 140 && m.y >= f.y(CLIFF_TOP) + 2) return c.play("crab", m.x, m.y);
     // The meadow: a hare, or in the lively town now and then a butterfly.
     if (this.stage() >= 1 && chance(0.25)) return c.play("butterfly", m.x, m.y);
     c.play("hare", m.x, m.y);

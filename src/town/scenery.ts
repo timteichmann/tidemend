@@ -19,8 +19,6 @@ import { PLACEMENTS, TownFrame } from "./layout";
 
 /** Base map frame (180x320); TownFrame fits it to the screen. */
 export const SHORE_Y = 226;
-/** Where the headland's rocky face starts, below the orchard. */
-export const CLIFF_TOP = 172;
 
 interface Cloud {
   x: number;
@@ -64,7 +62,7 @@ export const TREES: Tree[] = [
   { x: 54, y: 72, r: 4 },
   { x: 118, y: 74, r: 5 },
 ];
-const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 38, tavern: 28 };
+const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 38, tavern: 28, croft: 32 };
 
 defineSprite("cloud_1", [
   ".....6666......",
@@ -288,7 +286,6 @@ export class Scenery {
     for (let n = 0; n < blades; n++) {
       const x = left + (hash(n, 1) % span);
       const y = top + (hash(n, 2) % deep);
-      if (x >= 139 && y >= ty(CLIFF_TOP) - 2) continue;
       if (hash(n, 3) % 3 === 0) {
         g.pixel(x, y, "p");
         g.pixel(x + 1, y + 1, "n");
@@ -302,10 +299,8 @@ export class Scenery {
     for (let n = 0; n < 9 + Math.round((span - 180) / 20); n++) {
       const x = left + 8 + (hash(n, 4) % (span - 20));
       const y = ty(70 + (hash(n, 5) % 140));
-      if (x >= 130 && y >= ty(CLIFF_TOP) - 8) continue;
       for (let j = 0; j < 3; j++) for (let i = 0; i < 9 - j * 3; i++) if ((i + j) % 2 === 0) g.pixel(x + i + j * 2, y + j, "p");
     }
-    this.drawCliff(g, shore);
     // Sandy paths: shaded by the grass bank on top, ragged edges, a few pebbles.
     const path = (x: number, y: number, w: number, h: number) => {
       g.rect(x, y, w, h, "e");
@@ -319,7 +314,7 @@ export class Scenery {
       }
     };
     path(left, ty(100), span, 5);
-    path(left, ty(165), 140 - left, 5);
+    path(left, ty(165), span, 5);
     g.rect(84, ty(100), 6, shore - ty(100), "e");
     g.rect(84, ty(101), 1, shore - ty(101), "d");
     for (let y = ty(105); y < shore - 10; y++) {
@@ -387,50 +382,6 @@ export class Scenery {
     g.ellipse(28, 22 + oy, 9, 9, "5", 0.45);
     g.ellipse(28, 22 + oy, 5, 5, "f");
     g.ellipse(27, 21 + oy, 3, 3, "6");
-  }
-
-  /**
-   * The headland on the right: grass on top (the lighthouse and the orchard
-   * stand on it), with a short rocky face dropping to the beach below the
-   * lower path. The face is built of blocks lit on their top-left edges.
-   */
-  private drawCliff(g: Gfx, shore: number): void {
-    const top = this.f.y(CLIFF_TOP);
-    const right = g.right;
-    g.rect(140, top, right - 140, shore - top, "9");
-    // Rough boulders of varied size with rounded corners, lit on top, dark in the cracks.
-    for (let y = top + 2; y < shore - 4; ) {
-      const rh = 4 + (hash(y, 11) % 4);
-      for (let x = 139 - (hash(y, 12) % 6); x < right; ) {
-        const w = 5 + (hash(x, y) % 8);
-        const bx = Math.max(141, x + 1);
-        const bw = Math.min(x + w, right + 2) - bx;
-        const bh = rh - (hash(x, y + 1) % 2);
-        if (bw > 2) {
-          g.rect(bx + 1, y, bw - 2, bh, "8");
-          g.rect(bx, y + 1, bw, bh - 2, "8");
-          g.rect(bx + 1, y, bw - 3, 1, "7");
-          g.pixel(bx, y + 1, "7");
-          g.rect(bx + 1, y + bh - 1, bw - 2, 1, "9");
-          g.rect(bx + bw - 1, y + 1, 1, bh - 2, "9");
-          // Moss on some of the tops.
-          if (hash(bx, y) % 3 === 0) {
-            g.rect(bx + 1, y, Math.min(3, bw - 2), 1, "o");
-            g.pixel(bx + 1, y, "p");
-          }
-        }
-        x += w + 1;
-      }
-      y += rh + 1;
-    }
-    g.rect(140, top, 1, shore - top, "1");
-    // Grass lip on top, hanging over the edge in tufts.
-    for (let x = 140; x < right; x++) {
-      g.rect(x, top - 1, 1, 2 + (hash(x, 3) % 3 === 0 ? 1 : 0), "o");
-      g.pixel(x, top - 1, "p");
-    }
-    g.rect(141, top + 2, right - 141, 1, "1");
-    for (let x = 141; x < right; x++) if (hash(x, 3) % 3 === 0) g.pixel(x, top + 3, "1");
   }
 
   private drawSea(g: Gfx, shore: number, stage: number): void {
