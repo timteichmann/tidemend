@@ -70,10 +70,11 @@ items and scenery.
   its step, and mark ambient particles `calm: true`. Bursts from player
   actions keep the full frame rate.
 - The player's **MOTION** setting (Normal, Reduced, Off; `src/engine/motion.ts`)
-  slows the calm clock to half speed or stops it, for players who get motion
-  sick. So all idle motion must run on the calm clock: anything driven by
-  `dt` or wall time instead keeps moving when the player has turned motion
-  off.
+  slows the calm clock to half speed or stops it in the trades, for players
+  who get motion sick. So all idle motion in a trade must run on the calm
+  clock: anything driven by `dt` or wall time instead keeps moving when the
+  player has turned motion off. The town is exempt and keeps moving: its
+  clocks are `new CalmClock(true)` and `new Particles(true)` (steady).
 - Spawn rates are per second (`chance(dt * rate)`), never per frame, so fast
   screens don't get more.
 - **Tap critters:** a tap on bare scenery that hits nothing else gets a

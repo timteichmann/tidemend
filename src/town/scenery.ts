@@ -105,7 +105,8 @@ function y_k(y: number, deep: number): PaletteKey {
 
 export class Scenery {
   time = 0;
-  fx = new Particles();
+  /** Steady, like the calm clock below: the motion setting is for the trades, not the town. */
+  fx = new Particles(true);
   private clouds: Cloud[] = [];
   private gulls: Gull[] = [];
   private tufts: Bit[] = [];
@@ -117,7 +118,7 @@ export class Scenery {
   private left: number;
   private right: number;
   private smokeT = 0;
-  private calm = new CalmClock();
+  private calm = new CalmClock(true);
   private leafT = 0;
   /** Static parts, painted once (see engine/layer.ts). */
   private skyLayer = new Layer();

@@ -71,7 +71,8 @@ export function sway(t: number, phase: number, max = 1): number {
  * player keep the full frame rate.
  *
  * The player's motion setting (motion.ts) slows the calm clock down or stops
- * it, which calms or freezes all idle animation at once.
+ * it, which calms or freezes the idle animation in the trades. The town's
+ * clocks are `steady` and ignore it: the setting is for the games.
  */
 export const CALM_HZ = 15;
 
@@ -81,9 +82,17 @@ export class CalmClock {
   /** Current time, in whole steps. */
   t = 0;
 
+  /** `steady` clocks ignore the player's motion setting. */
+  constructor(private steady = false) {}
+
+  /** How fast this clock runs: 1, or what the motion setting allows. */
+  get rate(): number {
+    return this.steady ? 1 : calmRate();
+  }
+
   /** Advance by `dt`; returns how far `t` moved (0 on most frames). */
   tick(dt: number): number {
-    this.raw += dt * calmRate();
+    this.raw += dt * this.rate;
     const t = Math.floor(this.raw * CALM_HZ) / CALM_HZ;
     const step = t - this.t;
     this.t = t;
@@ -121,13 +130,18 @@ export interface Particle {
 
 export class Particles {
   list: Particle[] = [];
-  private clock = new CalmClock();
+  private clock: CalmClock;
+
+  /** `steady`: calm particles ignore the player's motion setting (see CalmClock). */
+  constructor(steady = false) {
+    this.clock = new CalmClock(steady);
+  }
 
   add(p: Partial<Particle> & { x: number; y: number }): Particle {
     const full: Particle = { vx: 0, vy: 0, g: 0, drag: 1, t: 0, life: 1, size: 1, ...p };
     // Calm particles live longer on a slowed calm clock (and forever on a stopped one),
     // so drop some to keep the screen from filling up. The caller still gets one to adjust.
-    if (full.calm && Math.random() >= calmRate()) return full;
+    if (full.calm && Math.random() >= this.clock.rate) return full;
     this.list.push(full);
     return full;
   }

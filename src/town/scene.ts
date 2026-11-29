@@ -50,8 +50,8 @@ export class TownScene implements Scene {
   private ui = new ButtonGroup();
   private modal: Modal = { kind: "none" };
   private time = 0;
-  /** Background animation (the bobbing signs) steps on the calm clock, see engine/fx.ts. */
-  private calm = new CalmClock();
+  /** Background animation (the bobbing signs) steps on the calm clock, see engine/fx.ts. Steady: the town keeps moving whatever the motion setting. */
+  private calm = new CalmClock(true);
   /** Fits the 180x320 map to the screen; map coordinates go through `f.y` and `f.ox`. */
   private f: TownFrame;
   private scenery: Scenery;

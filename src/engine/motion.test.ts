@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-/** The motion setting slows or stops the calm clock and its particles, nothing else. */
+/** The motion setting slows or stops the trades' calm clocks and their particles, nothing else. */
 import { afterEach, describe, expect, it } from "vitest";
 import { CalmClock, Particles } from "./fx";
 import { MOTIONS, calmRate, getMotion, nextMotion, setMotion } from "./motion";
@@ -45,6 +45,16 @@ describe("motion setting", () => {
     setMotion("normal");
     c.tick(1 / 15);
     expect(c.t).toBeGreaterThan(before);
+  });
+
+  it("leaves steady clocks (the town's) alone", () => {
+    setMotion("off");
+    const c = new CalmClock(true);
+    for (let i = 0; i < 60; i++) c.tick(1 / 60);
+    expect(near(c.t, 1)).toBe(true);
+    const fx = new Particles(true);
+    fx.add({ x: 0, y: 0, calm: true });
+    expect(fx.list).toHaveLength(1);
   });
 
   it("adds no calm particles when off, so a still screen doesn't fill up", () => {
