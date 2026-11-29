@@ -20,7 +20,7 @@ import { PLACEMENTS, TownFrame } from "./layout";
 /** Base map frame (180x320); TownFrame fits it to the screen. */
 export const SHORE_Y = 226;
 /** Where the headland's rocky face starts, below the orchard. */
-const CLIFF_TOP = 172;
+export const CLIFF_TOP = 172;
 
 interface Cloud {
   x: number;
@@ -60,7 +60,7 @@ const FIELDS: [number, number, number, number][] = [
   [-28, 172, -4, 176],
 ];
 /** Fixed spots for shade trees, chosen to frame the buildings. */
-const TREES: Tree[] = [
+export const TREES: Tree[] = [
   { x: 54, y: 72, r: 4 },
   { x: 118, y: 74, r: 5 },
 ];

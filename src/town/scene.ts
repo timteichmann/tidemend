@@ -4,6 +4,7 @@
  * The town hub. Shows the map, which brightens from grey to colourful as
  * buildings are restored, the resource bar and building details.
  */
+import { Critters } from "../art/critters";
 import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
 import { canAfford, entries, spend } from "../core/economy";
 import type { Game } from "../core/game";
@@ -21,7 +22,7 @@ import { menuButton } from "../menu/menu";
 import { getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
-import { Scenery } from "./scenery";
+import { CLIFF_TOP, Scenery, SHORE_Y, TREES } from "./scenery";
 import { BOARD, SHIP, WorksArt, workSpot } from "./works";
 
 type Modal =
@@ -52,6 +53,10 @@ export class TownScene implements Scene {
   private f: TownFrame;
   private scenery: Scenery;
   private downOn: string | null = null;
+  /** Where the current press started, to tell a tap from a drag. */
+  private downAt: Point | null = null;
+  /** Animals that answer a tap on the scenery (art/critters.ts). */
+  private critters = new Critters(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }));
   /** Brief brightening of the screen when a building is restored. */
   private flash = 0;
   private unsubscribe: (() => void)[] = [];
@@ -263,7 +268,9 @@ export class TownScene implements Scene {
   }
 
   pointerDown(p: Point): void {
+    this.downAt = null;
     if (this.ui.down(p)) return;
+    this.downAt = p;
     const m = this.onMap(p);
     this.downOn = this.modal.kind !== "none" ? null
       : this.onBoard(m) ? "@board"
@@ -291,6 +298,7 @@ export class TownScene implements Scene {
     }
     if (this.downOn === "@ship" && this.onShip(p)) return this.unloadCargo();
     const pl = this.placementAt(p);
+    if (!pl && this.downOn === null) return this.tapScenery(p);
     if (!pl || pl.id !== this.downOn) return;
     const b = getBuilding(pl.id);
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
@@ -301,6 +309,30 @@ export class TownScene implements Scene {
   pointerCancel(): void {
     this.ui.cancel();
     this.downOn = null;
+    this.downAt = null;
+  }
+
+  /** A tap on open scenery (map point `m`): something lives there. */
+  private tapScenery(m: Point): void {
+    const d = this.downAt;
+    if (!d || Math.abs(d.x - this.f.ox - m.x) > 6 || Math.abs(d.y - m.y) > 6) return;
+    const f = this.f;
+    const shore = f.y(SHORE_Y);
+    const c = this.critters;
+    if (m.y < 27) return;
+    if (m.y >= shore + 3) {
+      // Fish dart about the shallows; out in the bay a dolphin leaps.
+      return c.play(m.y < shore + 16 ? "fish" : "dolphin", m.x, m.y);
+    }
+    if (m.y >= shore - 10) return c.play("crab", m.x, Math.min(m.y, shore - 3));
+    if (m.y < f.y(46)) return c.play("gull", m.x, m.y);
+    for (const t of TREES) {
+      if (Math.abs(m.x - t.x) <= t.r + 3 && m.y >= f.y(t.y) - t.r - 3 && m.y <= f.y(t.y) + t.r + 4) return c.play("bird", t.x, f.y(t.y) - 1);
+    }
+    if (m.x >= 140 && m.y >= f.y(CLIFF_TOP) + 2) return c.play("crab", m.x, m.y);
+    // The meadow: a hare, or in the lively town now and then a butterfly.
+    if (this.stage() >= 1 && chance(0.25)) return c.play("butterfly", m.x, m.y);
+    c.play("hare", m.x, m.y);
   }
 
   // ---- frame ----
@@ -310,6 +342,7 @@ export class TownScene implements Scene {
     this.time = this.calm.t;
     this.flash = Math.max(0, this.flash - dt);
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
+    this.critters.update(dt);
     if (calmStep > 0) this.works.step(calmStep, this.time);
     if (this.queued && (this.queued.t -= dt) <= 0) {
       const busy = this.modal.kind !== "none" && this.modal.kind !== "building";
@@ -339,6 +372,7 @@ export class TownScene implements Scene {
       this.drawBuildings(g);
       this.scenery.drawFront(g, (id) => this.isRestored(id));
       this.works.drawFront(g, f, this.time, w);
+      this.critters.draw(g);
     });
     this.scenery.drawVignette(g);
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
