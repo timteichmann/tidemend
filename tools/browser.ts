@@ -41,7 +41,8 @@ const AUDIO_METER = `(() => {
   const meters = new WeakMap();
   const m = (window.__meter = { state: "none", rate: 48000, peak: 0, sumSq: 0, n: 0, clipped: 0 });
   AudioNode.prototype.connect = function (dest, ...rest) {
-    if (!(dest instanceof AudioDestinationNode)) return connect.call(this, dest, ...rest);
+    // Offline contexts (sound effects rendered ahead of time) are not what the player hears.
+    if (!(dest instanceof AudioDestinationNode) || dest.context instanceof OfflineAudioContext) return connect.call(this, dest, ...rest);
     const ctx = dest.context;
     let an = meters.get(ctx);
     if (!an) {

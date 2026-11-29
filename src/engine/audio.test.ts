@@ -134,6 +134,44 @@ describe("audio engine", () => {
     expect(nodes).toBe(n);
   });
 
+  it("renders sound effects offline once, then plays them as a single buffer", async () => {
+    let rendered = 0;
+    let sources = 0;
+    class FakeOffline extends FakeContext {
+      constructor(_ch: number, readonly length: number, sr: number) {
+        super();
+        this.sampleRate = sr;
+      }
+      startRendering() {
+        rendered++;
+        const b = new FakeBuffer(1, this.length, this.sampleRate);
+        b.getChannelData(0)[10] = 0.5; // a little sound, then a silent tail to trim
+        return Promise.resolve(b);
+      }
+    }
+    vi.stubGlobal("window", { ...(window as object), OfflineAudioContext: FakeOffline });
+    const a = new AudioEngine();
+    a.attach();
+    listeners.pointerdown!();
+    let live = 0;
+    for (const m of ["createGain", "createOscillator", "createBiquadFilter", "createBufferSource"] as const) {
+      const make = ctx[m].bind(ctx);
+      ctx[m] = () => (live++, m === "createBufferSource" && sources++, make());
+    }
+    // Let the background prerender (and the takes it queues) finish.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(rendered).toBeGreaterThanOrEqual(4);
+    for (let k = 0; k < 3; k++) {
+      ctx.currentTime += 1;
+      live = 0;
+      sources = 0;
+      a.sfx("restore");
+      expect(sources).toBe(1);
+      expect(live).toBe(1); // no oscillators, filters or gains on the live context
+      await vi.advanceTimersByTimeAsync(10);
+    }
+  });
+
   it("loops noise seamlessly: the wrap is no bigger a step than any inside the buffer", () => {
     for (let k = 0; k < 10; k++) {
       const d = makeNoise(new FakeContext() as unknown as BaseAudioContext, 1, true).getChannelData(0);

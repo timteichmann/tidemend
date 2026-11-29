@@ -56,6 +56,9 @@ export class AudioEngine {
   private track: Track | null = null;
   private themeId = "town";
   private lastSfx = new Map<string, number>();
+  /** Rendered sound effects by theme, name and level; see queueRender. */
+  private sfxCache = new Map<string, AudioBuffer[]>();
+  private renderQueue: { key: string; name: SfxName; level: number; theme: Theme }[] = [];
   settings: AudioSettings = { music: true, sounds: true };
 
   /** Load settings and wait for the first gesture to start audio. Call once from main. */
@@ -196,6 +199,8 @@ export class AudioEngine {
       nextBar: t + (fade ? 0.4 : 0.1),
       ambience: this.startAmbience(theme.ambience, theme.ambienceLevel, fade),
     };
+    // After the crossfade, which is busy enough on its own.
+    setTimeout(() => this.prerender(), (fade ? CROSSFADE + 0.5 : 0.5) * 1000);
   }
 
   private tick(): void {
@@ -297,81 +302,165 @@ export class AudioEngine {
     if (now - last < 0.04) return;
     this.lastSfx.set(name, now);
 
-    const theme = getTheme(this.themeId);
-    const penta = pentatonic(theme.mode).map((d) => theme.mode[d]!);
-    /** MIDI note `i` steps up the pentatonic ladder from the tonic in octave `oct`. */
-    const ladder = (i: number, oct = 5) => {
-      const o = Math.floor(i / 5);
-      return 12 * (oct + 1 + o) + theme.tonic + penta[i - o * 5]!;
-    };
-    const f = (m: number) => mtof(m);
-    const vary = () => 1 + (Math.random() - 0.5) * 0.03;
-    const t = now + 0.005;
-    const out = this.sfxBus;
-    const s = new Synth(ctx, out);
-
-    switch (name) {
-      case "tap":
-        s.tone(t, 820 * vary(), { to: 560, glide: 0.03, decay: 0.07, gain: 0.16 });
-        break;
-      case "pick":
-        s.tone(t, f(ladder(2)) * vary(), { to: f(ladder(4)), glide: 0.07, decay: 0.12, gain: 0.12, fm: 2, index: 0.4 });
-        break;
-      case "drop":
-        s.tone(t, f(ladder(0, 4)) * vary(), { to: f(ladder(0, 3)), glide: 0.06, decay: 0.12, gain: 0.2 });
-        s.noise(t, this.noiseBuf, { type: "lowpass", freq: 900, decay: 0.04, gain: 0.08 });
-        break;
-      case "slide":
-        s.noise(t, this.noiseBuf, { type: "bandpass", freq: 700, to: 1300, decay: 0.14, gain: 0.12, q: 1.2, attack: 0.03 });
-        break;
-      case "invalid":
-        // Two muffled low knocks: "nope", without a buzzer.
-        for (const dt of [0, 0.11]) s.tone(t + dt, f(ladder(0, 3)) * 0.75, { to: f(ladder(0, 3)) * 0.6, glide: 0.05, decay: 0.1, gain: 0.2 });
-        break;
-      case "undo":
-        s.tone(t, f(ladder(4)), { to: f(ladder(1)), glide: 0.12, decay: 0.16, gain: 0.1, type: "triangle" });
-        break;
-      case "match":
-        s.bell(t, f(ladder(level + 3)), 0.11);
-        s.bell(t + 0.07, f(ladder(level + 5)), 0.09);
-        break;
-      case "merge":
-        s.tone(t, f(ladder(level + 2, 4)), { to: f(ladder(level + 5, 4)), glide: 0.09, decay: 0.28, gain: 0.16, fm: 1, index: 1.2 });
-        s.bell(t + 0.08, f(ladder(level + 7)), 0.06);
-        break;
-      case "tick":
-        s.tone(t, f(ladder(level + 5)) * vary(), { decay: 0.06, gain: 0.08, type: "triangle" });
-        break;
-      case "card":
-        s.noise(t, this.noiseBuf, { type: "highpass", freq: 2500, decay: 0.05, gain: 0.1, attack: 0.008 });
-        s.tone(t + 0.02, 1400 * vary(), { decay: 0.02, gain: 0.04 });
-        break;
-      case "pour": {
-        // A few little glugs.
-        let dt = 0;
-        for (let i = 0; i < 5; i++) {
-          const base = 260 + Math.random() * 200 + i * 40;
-          s.tone(t + dt, base, { to: base * 1.8, glide: 0.04, decay: 0.05, gain: 0.07 });
-          dt += 0.05 + Math.random() * 0.06;
-        }
-        break;
-      }
-      case "ping":
-        s.bell(t, f(ladder(level + 5)), 0.1, 1.6);
-        break;
-      case "reward":
-        [0, 2, 4, 5].forEach((i, k) => s.bell(t + k * 0.09, f(ladder(i + 5)), 0.09));
-        break;
-      case "win":
-        [0, 1, 2, 3, 4, 5, 7].forEach((i, k) => s.bell(t + k * 0.08, f(ladder(i + 5)), 0.085, 1.4));
-        for (const i of [0, 2, 3]) playVoice(ctx, "harp", t + 0.6, f(ladder(i, 4)), 1.5, 0.5, out);
-        break;
-      case "restore":
-        for (const i of [0, 2, 3, 5]) playVoice(ctx, "pad", t, f(ladder(i, 4)), 2.2, 0.55, out);
-        playVoice(ctx, "bass", t, f(ladder(0, 2)), 2, 0.5, out);
-        [0, 2, 4, 5, 7, 9].forEach((i, k) => s.bell(t + 0.25 + k * 0.1, f(ladder(i + 5)), 0.08, 1.8));
-        break;
+    const key = `${getTheme(this.themeId).id}:${name}:${level}`;
+    const takes = this.sfxCache.get(key);
+    if (takes?.length) {
+      // Most recently used last, so the oldest sounds are the ones dropped.
+      this.sfxCache.delete(key);
+      this.sfxCache.set(key, takes);
+      const src = ctx.createBufferSource();
+      src.buffer = takes[Math.floor(Math.random() * takes.length)]!;
+      src.connect(this.sfxBus);
+      src.start(now + 0.005);
+      src.onended = () => src.disconnect();
+    } else {
+      voiceSfx(ctx, this.sfxBus, this.noiseBuf, getTheme(this.themeId), name, level, now + 0.005);
     }
+    // Sounds vary a little each time (pitch, noise, glugs): keep a few takes to pick from.
+    if ((takes?.length ?? 0) < SFX_TAKES) this.queueRender(name, level);
+  }
+
+  /**
+   * Render a sound effect for the current theme into a buffer, off the
+   * real-time audio thread, so the next time it plays it is a single buffer
+   * source instead of dozens of oscillators and filters starting at once.
+   * Renders run one at a time, in order.
+   */
+  private queueRender(name: SfxName, level: number): void {
+    const theme = getTheme(this.themeId);
+    const key = `${theme.id}:${name}:${level}`;
+    if (this.renderQueue.some((r) => r.key === key)) return;
+    this.renderQueue.push({ key, name, level, theme });
+    if (this.renderQueue.length === 1) void this.renderNext();
+  }
+
+  private async renderNext(): Promise<void> {
+    const job = this.renderQueue[0];
+    const ctx = this.ctx;
+    const Offline = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    if (!job || !ctx || !Offline) {
+      this.renderQueue.length = 0;
+      return;
+    }
+    try {
+      const rate = ctx.sampleRate;
+      const off = new Offline(1, Math.ceil(rate * SFX_MAX_SECONDS[job.name]), rate);
+      voiceSfx(off, off.destination, this.noiseBuf, job.theme, job.name, job.level, 0);
+      const take = trimSilence(await off.startRendering(), ctx);
+      const takes = this.sfxCache.get(job.key) ?? [];
+      if (takes.length < SFX_TAKES) takes.push(take);
+      this.sfxCache.delete(job.key);
+      this.sfxCache.set(job.key, takes);
+      while (this.sfxCache.size > SFX_CACHE_SIZE) this.sfxCache.delete(this.sfxCache.keys().next().value!);
+    } catch {
+      // No offline rendering here: the sound just keeps playing live.
+    }
+    this.renderQueue.shift();
+    if (this.renderQueue.length) void this.renderNext();
+  }
+
+  /** Render the big sounds of a theme ahead of time, so even their first play is light. */
+  private prerender(): void {
+    for (const name of PRERENDER) this.queueRender(name, 0);
+  }
+}
+
+/** Takes kept per sound (each slightly different), and sounds kept in all. */
+const SFX_TAKES = 3;
+const SFX_CACHE_SIZE = 72;
+/** Sounds rendered as soon as a theme starts: the heaviest ones and the most common. */
+const PRERENDER: SfxName[] = ["restore", "win", "reward", "tap"];
+
+/** Long enough for each sound's tail to die away (trailing silence is trimmed after rendering). */
+const SFX_MAX_SECONDS: Record<SfxName, number> = {
+  tap: 0.5, pick: 0.6, drop: 0.6, slide: 0.6, invalid: 0.6, undo: 0.7, match: 3, merge: 3, tick: 0.5,
+  card: 0.5, pour: 1, ping: 4.5, reward: 3.5, win: 6.5, restore: 8,
+};
+
+/** A copy of `buf` without its silent tail (the envelopes fade towards zero long before the oscillators stop). */
+function trimSilence(buf: AudioBuffer, ctx: BaseAudioContext): AudioBuffer {
+  const d = buf.getChannelData(0);
+  let end = d.length;
+  while (end > 1 && Math.abs(d[end - 1]!) < 1e-5) end--;
+  if (end === d.length) return buf;
+  const out = ctx.createBuffer(1, end, buf.sampleRate);
+  out.getChannelData(0).set(d.subarray(0, end));
+  return out;
+}
+
+/** Voice one sound effect into `out`, starting at `t`. Runs live or offline (see queueRender). */
+function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, theme: Theme, name: SfxName, level: number, t: number): void {
+  const penta = pentatonic(theme.mode).map((d) => theme.mode[d]!);
+  /** MIDI note `i` steps up the pentatonic ladder from the tonic in octave `oct`. */
+  const ladder = (i: number, oct = 5) => {
+    const o = Math.floor(i / 5);
+    return 12 * (oct + 1 + o) + theme.tonic + penta[i - o * 5]!;
+  };
+  const f = (m: number) => mtof(m);
+  const vary = () => 1 + (Math.random() - 0.5) * 0.03;
+  const s = new Synth(ctx, out);
+
+  switch (name) {
+    case "tap":
+      s.tone(t, 820 * vary(), { to: 560, glide: 0.03, decay: 0.07, gain: 0.16 });
+      break;
+    case "pick":
+      s.tone(t, f(ladder(2)) * vary(), { to: f(ladder(4)), glide: 0.07, decay: 0.12, gain: 0.12, fm: 2, index: 0.4 });
+      break;
+    case "drop":
+      s.tone(t, f(ladder(0, 4)) * vary(), { to: f(ladder(0, 3)), glide: 0.06, decay: 0.12, gain: 0.2 });
+      s.noise(t, noiseBuf, { type: "lowpass", freq: 900, decay: 0.04, gain: 0.08 });
+      break;
+    case "slide":
+      s.noise(t, noiseBuf, { type: "bandpass", freq: 700, to: 1300, decay: 0.14, gain: 0.12, q: 1.2, attack: 0.03 });
+      break;
+    case "invalid":
+      // Two muffled low knocks: "nope", without a buzzer.
+      for (const dt of [0, 0.11]) s.tone(t + dt, f(ladder(0, 3)) * 0.75, { to: f(ladder(0, 3)) * 0.6, glide: 0.05, decay: 0.1, gain: 0.2 });
+      break;
+    case "undo":
+      s.tone(t, f(ladder(4)), { to: f(ladder(1)), glide: 0.12, decay: 0.16, gain: 0.1, type: "triangle" });
+      break;
+    case "match":
+      s.bell(t, f(ladder(level + 3)), 0.11);
+      s.bell(t + 0.07, f(ladder(level + 5)), 0.09);
+      break;
+    case "merge":
+      s.tone(t, f(ladder(level + 2, 4)), { to: f(ladder(level + 5, 4)), glide: 0.09, decay: 0.28, gain: 0.16, fm: 1, index: 1.2 });
+      s.bell(t + 0.08, f(ladder(level + 7)), 0.06);
+      break;
+    case "tick":
+      s.tone(t, f(ladder(level + 5)) * vary(), { decay: 0.06, gain: 0.08, type: "triangle" });
+      break;
+    case "card":
+      s.noise(t, noiseBuf, { type: "highpass", freq: 2500, decay: 0.05, gain: 0.1, attack: 0.008 });
+      s.tone(t + 0.02, 1400 * vary(), { decay: 0.02, gain: 0.04 });
+      break;
+    case "pour": {
+      // A few little glugs.
+      let dt = 0;
+      for (let i = 0; i < 5; i++) {
+        const base = 260 + Math.random() * 200 + i * 40;
+        s.tone(t + dt, base, { to: base * 1.8, glide: 0.04, decay: 0.05, gain: 0.07 });
+        dt += 0.05 + Math.random() * 0.06;
+      }
+      break;
+    }
+    case "ping":
+      s.bell(t, f(ladder(level + 5)), 0.1, 1.6);
+      break;
+    case "reward":
+      [0, 2, 4, 5].forEach((i, k) => s.bell(t + k * 0.09, f(ladder(i + 5)), 0.09));
+      break;
+    case "win":
+      [0, 1, 2, 3, 4, 5, 7].forEach((i, k) => s.bell(t + k * 0.08, f(ladder(i + 5)), 0.085, 1.4));
+      for (const i of [0, 2, 3]) playVoice(ctx, "harp", t + 0.6, f(ladder(i, 4)), 1.5, 0.5, out);
+      break;
+    case "restore":
+      for (const i of [0, 2, 3, 5]) playVoice(ctx, "pad", t, f(ladder(i, 4)), 2.2, 0.55, out);
+      playVoice(ctx, "bass", t, f(ladder(0, 2)), 2, 0.5, out);
+      [0, 2, 4, 5, 7, 9].forEach((i, k) => s.bell(t + 0.25 + k * 0.1, f(ladder(i + 5)), 0.08, 1.8));
+      break;
   }
 }
 
@@ -401,7 +490,7 @@ interface NoiseOpts {
 
 /** Tiny helpers for one-shot sound effects. */
 class Synth {
-  constructor(private ctx: AudioContext, private out: AudioNode) {}
+  constructor(private ctx: BaseAudioContext, private out: AudioNode) {}
 
   tone(t: number, freq: number, o: ToneOpts): void {
     const ctx = this.ctx;
@@ -458,7 +547,7 @@ class Synth {
 }
 
 /** Instrument voices for the music. All soft attacks or gentle plucks, filtered warm. */
-function playVoice(ctx: AudioContext, voice: Voice, t: number, freq: number, dur: number, vel: number, out: AudioNode): void {
+function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number, dur: number, vel: number, out: AudioNode): void {
   const amp = ctx.createGain();
   amp.connect(out);
   const oscs: OscillatorNode[] = [];
