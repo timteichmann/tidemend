@@ -92,6 +92,18 @@ defineSprite("gull_2", [
   "..060..",
 ]);
 
+/** The water colour at row y: shallows above the deep line. */
+function y_k(y: number, deep: number): PaletteKey {
+  return y < deep ? "3" : "2";
+}
+
+/** A fixed pseudo-random number for a pair of integers, so painted texture never changes. */
+function hash(a: number, b: number): number {
+  let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 export class Scenery {
   time = 0;
   fx = new Particles();
@@ -242,63 +254,125 @@ export class Scenery {
   /** The land and the still parts of the sea: hills, grass, cliff, paths, beach. Transparent above the hills. */
   private paintLand(g: Gfx, shore: number): void {
     const oy = this.oy;
-    // Far hills with a row of tiny trees, then the near hill.
+    // Three ridges, paler with distance: a blue far ridge, a dark tree line and the near hill.
     for (let x = 0; x < g.w; x++) {
-      const far = Math.round(42 + oy + Math.sin(x / 31 + 1) * 6 + Math.sin(x / 13) * 2);
+      const ridge = Math.round(38 + oy + Math.sin(x / 41 + 2) * 4 + Math.sin(x / 17) * 1.5);
+      g.rect(x, ridge, 1, 12, "3");
+      if (Math.sin(x / 41 + 2) > 0.3) g.pixel(x, ridge, "4");
+      const far = Math.round(44 + oy + Math.sin(x / 31 + 1) * 5 + Math.sin(x / 13) * 2);
       g.rect(x, far, 1, 20, "n");
-      if (x % 6 === 0) g.rect(x, far - 2, 2, 2, "n");
       const top = Math.round(50 + oy + Math.sin(x / 23) * 5 + Math.sin(x / 9) * 2);
       g.rect(x, top, 1, shore - top, "o");
       g.rect(x, top, 1, 1, "p");
+      // The near hill's crest shades the grass just behind it.
+      g.pixel(x, top - 1, "1");
     }
-    // Soft light-and-shade patches in the grass.
-    for (let n = 0; n < 30; n++) {
-      const x = (n * 47) % 176;
-      const y = 108 + ((n * 29) % 104) + oy;
-      if (x >= 137 && y >= CLIFF_TOP + oy - 2) continue;
-      const k = n % 2 ? "p" : "n";
-      // Small dithered clumps.
-      g.pixel(x, y, k);
-      g.pixel(x + 2, y, k);
-      g.pixel(x + 1, y + 1, k);
-      if (n % 3 === 0) g.pixel(x + 3, y + 1, k);
+    // Rounded tree tops along the far line, lit on the left.
+    for (let x = 2; x < g.w; x += 5 + (x % 3)) {
+      const far = Math.round(44 + oy + Math.sin(x / 31 + 1) * 5 + Math.sin(x / 13) * 2);
+      g.rect(x - 1, far - 2, 4, 2, "n");
+      g.rect(x, far - 3, 2, 1, "n");
+      g.pixel(x - 1, far - 2, "o");
+      g.pixel(x, far - 3, "o");
+    }
+    // Grass texture: lit blades with a darker root, scattered by a hash so it never changes.
+    for (let n = 0; n < 220; n++) {
+      const x = hash(n, 1) % g.w;
+      const y = 58 + (hash(n, 2) % (SHORE_Y - 70)) + oy;
+      if (x >= 139 && y >= CLIFF_TOP + oy - 2) continue;
+      if (hash(n, 3) % 3 === 0) {
+        g.pixel(x, y, "p");
+        g.pixel(x + 1, y + 1, "n");
+      } else {
+        g.pixel(x, y, "n");
+        g.pixel(x + 2, y, "n");
+        g.pixel(x + 1, y - 1, "n");
+      }
+    }
+    // Big soft patches of sunlight.
+    for (let n = 0; n < 9; n++) {
+      const x = 8 + (hash(n, 4) % 160);
+      const y = 70 + (hash(n, 5) % 140) + oy;
+      if (x >= 130 && y >= CLIFF_TOP + oy - 8) continue;
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 9 - j * 3; i++) if ((i + j) % 2 === 0) g.pixel(x + i + j * 2, y + j, "p");
     }
     this.drawCliff(g, shore);
-    // Paths with a darker edge.
+    // Sandy paths: shaded by the grass bank on top, ragged edges, a few pebbles.
     const path = (x: number, y: number, w: number, h: number) => {
       g.rect(x, y, w, h, "e");
-      g.rect(x, y + h, w, 1, "d");
+      g.rect(x, y, w, 1, "d");
+      for (let i = x; i < x + w; i++) {
+        const r = hash(i, y);
+        if (r % 5 === 0) g.pixel(i, y, "o");
+        if (r % 7 === 0) g.pixel(i, y + h - 1, "o");
+        if (r % 11 === 0) g.pixel(i, y + 1 + (r % (h - 2)), "f");
+        if (r % 13 === 0) g.pixel(i, y + 1 + (r % (h - 2)), "d");
+      }
     };
     path(0, 100 + oy, g.w, 5);
     path(0, 165 + oy, 140, 5);
     g.rect(84, 100 + oy, 6, shore - 100 - oy, "e");
-    g.rect(89, 105 + oy, 1, shore - 105 - oy, "d");
-    for (let n = 0; n < 16; n++) g.pixel((n * 37) % 138, (n % 2 ? 102 : 167) + oy, "d");
-    // Beach with pebbles and shells.
+    g.rect(84, 101 + oy, 1, shore - 101 - oy, "d");
+    for (let y = 105 + oy; y < shore - 10; y++) {
+      const r = hash(y, 84);
+      if (r % 6 === 0) g.pixel(89, y, "o");
+      if (r % 9 === 0) g.pixel(86 + (r % 3), y, "f");
+    }
+    // Beach: dry sand catching the sun, a shaded strip under the grass, wet sand at the water.
     g.rect(0, shore - 10, g.w, 10, "e");
-    g.rect(0, shore - 10, g.w, 1, "d");
+    g.rect(0, shore - 10, g.w, 1, "c");
+    g.rect(0, shore - 9, g.w, 1, "d");
+    for (let x = 0; x < g.w; x++) {
+      const r = hash(x, 7);
+      if (r % 4 === 0) g.pixel(x, shore - 7 + (r % 3), "f");
+      if (r % 9 === 0) g.rect(x, shore - 5, 3, 1, "d");
+    }
     g.rect(0, shore - 2, g.w, 2, "d");
+    for (let x = 0; x < g.w; x += 2) g.pixel(x + (x % 4 === 0 ? 1 : 0), shore - 3, "d");
     for (const p of this.pebbles) g.pixel(p.x, p.y + oy, p.k);
-    // The water itself: shallows near the beach, deeper (dithered in) far out.
+    // The water: clean bands from the shallows to the deep, broken into dashes where they meet.
     const deep = shore + 70;
+    const mid = shore + 14;
     g.rect(0, shore, g.w, g.h - shore, "3");
-    g.rect(0, shore, g.w, 3, "4");
-    for (let x = 0; x < g.w; x += 2) g.pixel(x + 1, shore + 3, "4");
-    for (let x = 0; x < g.w; x += 4) g.pixel(x + ((x / 4) % 2) * 2, deep, "2");
-    for (let y = deep + 2; y < deep + 12 && y < g.h; y += 2) g.rect(0, y, g.w, 1, "2");
-    g.rect(0, deep + 12, g.w, g.h - deep - 12, "2");
+    g.rect(0, shore, g.w, mid - shore, "4");
+    const dashes = (y: number, k: "3" | "2", gap: number, len: number) => {
+      for (let x = -(hash(y, 9) % gap); x < g.w; x += gap) g.rect(x, y, len, 1, k);
+    };
+    dashes(mid - 4, "3", 11, 2);
+    dashes(mid - 2, "3", 7, 3);
+    dashes(mid - 1, "3", 5, 3);
+    dashes(deep - 6, "2", 13, 3);
+    dashes(deep - 3, "2", 9, 4);
+    dashes(deep - 1, "2", 6, 4);
+    g.rect(0, deep, g.w, g.h - deep, "2");
+    dashes(deep + 2, "3", 9, 2);
+    dashes(deep + 6, "3", 15, 2);
+    // A few rocks out in the bay, with a ring of calm foam.
+    for (const [rx, ry, r] of [[158, shore + 44, 3], [16, shore + 100, 4], [126, shore + 150, 2]] as const) {
+      if (ry + r >= g.h) continue;
+      g.ellipse(rx + 1, ry + 1, r + 3, 2, "5");
+      g.ellipse(rx + 1, ry + 1, r + 2, 1, y_k(ry, deep));
+      g.ellipse(rx, ry - 1, r, r - 1, "9");
+      g.ellipse(rx - 1, ry - 2, r - 1, r - 2, "8");
+      g.pixel(rx - r + 1, ry - r + 1, "7");
+    }
   }
 
   /** Sky and sun, behind the clouds. */
   private paintSky(g: Gfx): void {
     const oy = this.oy;
+    // Deeper overhead, paler towards the horizon, in clean bands joined by dashes.
     g.clear("4");
-    // Lighter towards the horizon, with dithered steps between the bands.
-    const band = 34 + oy;
+    g.rect(0, 0, g.w, 10 + oy, "3");
+    for (let x = 0; x < g.w; x += 6) g.rect(x, 10 + oy, 3, 1, "3");
+    for (let x = 3; x < g.w; x += 12) g.rect(x, 12 + oy, 3, 1, "3");
+    const band = 32 + oy;
     g.rect(0, band + 4, g.w, 30, "5");
-    for (let y = 0; y < 4; y++) for (let x = (y % 2); x < g.w; x += 2) if (y >= 2 || x % 4 < 2) g.pixel(x, band + y, "5");
+    for (let x = 0; x < g.w; x += 8) g.rect(x, band, 2, 1, "5");
+    for (let x = 2; x < g.w; x += 5) g.rect(x, band + 2, 3, 1, "5");
     // Sun with a soft halo.
-    g.ellipse(28, 22 + oy, 9, 9, "5", 0.5);
+    g.ellipse(28, 22 + oy, 13, 13, "5", 0.25);
+    g.ellipse(28, 22 + oy, 9, 9, "5", 0.45);
     g.ellipse(28, 22 + oy, 5, 5, "f");
     g.ellipse(27, 21 + oy, 3, 3, "6");
   }
@@ -306,19 +380,45 @@ export class Scenery {
   /**
    * The headland on the right: grass on top (the lighthouse and the orchard
    * stand on it), with a short rocky face dropping to the beach below the
-   * lower path.
+   * lower path. The face is built of blocks lit on their top-left edges.
    */
   private drawCliff(g: Gfx, shore: number): void {
     const oy = this.oy;
     const top = CLIFF_TOP + oy;
-    g.rect(140, top, g.w - 140, shore - top, "8");
-    g.rect(140, top, 1, shore - top, "9");
-    for (let y = CLIFF_TOP + 4; y < SHORE_Y - 10; y += 7) {
-      g.rect(140 + ((y * 7) % 11), y + oy, 9, 1, "9");
-      g.rect(150 + ((y * 5) % 13), y + 3 + oy, 6, 1, "7");
+    g.rect(140, top, g.w - 140, shore - top, "9");
+    // Rough boulders of varied size with rounded corners, lit on top, dark in the cracks.
+    for (let y = top + 2; y < shore - 4; ) {
+      const rh = 4 + (hash(y, 11) % 4);
+      for (let x = 139 - (hash(y, 12) % 6); x < g.w; ) {
+        const w = 5 + (hash(x, y) % 8);
+        const bx = Math.max(141, x + 1);
+        const bw = Math.min(x + w, g.w + 2) - bx;
+        const bh = rh - (hash(x, y + 1) % 2);
+        if (bw > 2) {
+          g.rect(bx + 1, y, bw - 2, bh, "8");
+          g.rect(bx, y + 1, bw, bh - 2, "8");
+          g.rect(bx + 1, y, bw - 3, 1, "7");
+          g.pixel(bx, y + 1, "7");
+          g.rect(bx + 1, y + bh - 1, bw - 2, 1, "9");
+          g.rect(bx + bw - 1, y + 1, 1, bh - 2, "9");
+          // Moss on some of the tops.
+          if (hash(bx, y) % 3 === 0) {
+            g.rect(bx + 1, y, Math.min(3, bw - 2), 1, "o");
+            g.pixel(bx + 1, y, "p");
+          }
+        }
+        x += w + 1;
+      }
+      y += rh + 1;
     }
-    // Grass lip on top.
-    for (let x = 140; x < g.w; x++) g.rect(x, top - 1, 1, 2 + ((x * 7) % 3 === 0 ? 1 : 0), "o");
+    g.rect(140, top, 1, shore - top, "1");
+    // Grass lip on top, hanging over the edge in tufts.
+    for (let x = 140; x < g.w; x++) {
+      g.rect(x, top - 1, 1, 2 + (hash(x, 3) % 3 === 0 ? 1 : 0), "o");
+      g.pixel(x, top - 1, "p");
+    }
+    g.rect(141, top + 2, g.w - 141, 1, "1");
+    for (let x = 141; x < g.w; x++) if (hash(x, 3) % 3 === 0) g.pixel(x, top + 3, "1");
   }
 
   private drawSea(g: Gfx, shore: number, stage: number): void {
@@ -349,15 +449,20 @@ export class Scenery {
   private drawTree(g: Gfx, tr: Tree, stage: number): void {
     const x = tr.x;
     const y = tr.y + this.oy;
-    g.ellipse(x + 2, y + tr.r + 5, tr.r + 2, 2, "0", 0.2);
+    // The shadow falls back to the right, like the buildings'.
+    g.ellipse(x + tr.r, y + tr.r + 4, tr.r + 3, 2, "0", 0.24);
     g.rect(x - 1, y + 1, 3, tr.r + 4, "b");
-    g.rect(x - 1, y + 1, 1, tr.r + 4, "a");
+    g.rect(x - 1, y + 1, 1, tr.r + 4, "c");
+    g.rect(x + 1, y + 1, 1, tr.r + 4, "a");
     // The crown leans a pixel with the wind; its top a little more.
     const s1 = sway(this.time, x, 1);
     const s2 = sway(this.time - 0.15, x, 2);
-    g.ellipse(x + s1, y, tr.r + 1, tr.r + 1, "n");
-    g.ellipse(x + s1, y, tr.r, tr.r, "o");
+    // Dark rim and shade on the lower right, lit body, a bright cap at the top left.
+    g.ellipse(x + s1, y, tr.r + 1, tr.r + 1, "0");
+    g.ellipse(x + s1, y, tr.r, tr.r, "n");
+    g.ellipse(x + s1 - 1, y - 1, tr.r - 1, tr.r - 1, "o");
     g.ellipse(x + s2 - 1, y - Math.ceil(tr.r / 3), Math.ceil(tr.r / 2) + 1, Math.ceil(tr.r / 2), "p");
+    g.pixel(x + s2 - 2, y - Math.ceil(tr.r / 3) - 1, "q");
     if (stage >= 2 && tr.r >= 5) {
       g.pixel(x + s1 - 2, y + 1, "k");
       g.pixel(x + s1 + 2, y - 2, "6");
@@ -380,6 +485,18 @@ export class Scenery {
       if (Math.abs(reach) > 80) g.ellipse(lx, ly, 6, 6, "f", 0.35);
     }
     this.fx.draw(g);
+  }
+
+  /** A soft vignette in stepped bands, drawing the eye to the town in the middle. */
+  drawVignette(g: Gfx): void {
+    const steps = [0.07, 0.05, 0.03];
+    steps.forEach((a, i) => {
+      g.rectA(i * 2, 0, 2, g.h, "1", a);
+      g.rectA(g.w - 2 - i * 2, 0, 2, g.h, "1", a);
+    });
+    const sea = SHORE_Y + this.oy + 40;
+    const band = Math.max(8, Math.floor((g.h - sea) / 4));
+    for (let i = 1; i <= 4; i++) g.rectA(0, sea + i * band - band, g.w, band, "1", 0.04 * i);
   }
 }
 
