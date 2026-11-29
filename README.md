@@ -53,6 +53,8 @@ npm run build      # typecheck and production build into dist/
 npm run shots      # render screenshots into shots/ to review art
 npm run browse     # play the start in headless Chromium: screenshots, audio levels, errors
 npm run perf       # profile town and workshop with the CPU slowed to phone speed
+npm run bench      # profile scene switches and puzzle celebrations at phone speed
+npm run audiobench # how much faster than real time the music and sounds render
 npm run icon       # rebuild the favicons from assets-src/branding/icon.txt
 ```
 

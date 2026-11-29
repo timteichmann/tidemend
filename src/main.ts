@@ -39,6 +39,8 @@ async function boot(): Promise<void> {
   window.addEventListener("pagehide", flush);
 
   game.goTown();
+  // Lets tools/bench.ts drive scenes directly; stripped from production builds.
+  if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
 
   // Frames that would look exactly like the last one aren't drawn at all (see engine/recorder.ts).
   // Anything that may have cleared the canvas makes the next frame draw for sure.
