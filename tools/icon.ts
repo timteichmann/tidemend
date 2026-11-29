@@ -29,10 +29,12 @@ function readMap(): string[] {
   return rows;
 }
 
-/** Scales the map up by whole pixels, centred on a size x size canvas filled with `bg`. */
-function render(rows: string[], size: number, bg: PaletteKey | null): RGBA[][] {
+/**
+ * Scales the map up by whole pixels (as large as fits unless `scale` is
+ * given), centred on a size x size canvas filled with `bg`.
+ */
+function render(rows: string[], size: number, bg: PaletteKey | null, scale = Math.floor(size / rows.length)): RGBA[][] {
   const n = rows.length;
-  const scale = Math.floor(size / n);
   const off = Math.floor((size - n * scale) / 2);
   const fill = bg ? rgba(bg) : rgba(".");
   return Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => {
@@ -69,13 +71,20 @@ function png(pixels: RGBA[][]): Buffer {
 }
 
 const rows = readMap();
-const outputs: [string, number, PaletteKey | null][] = [
+const outputs: [string, number, PaletteKey | null, number?][] = [
   ["favicon-16.png", 16, null],
   ["favicon-32.png", 32, null],
   // iOS rounds the corners itself and shows transparency as black, so this one is filled.
   ["apple-touch-icon.png", 180, "1"],
+  // Installed web app (manifest) icons.
+  ["icon-192.png", 192, null],
+  ["icon-512.png", 512, null],
+  // Android crops "maskable" icons to a circle or other shape; only the middle
+  // circle (80% of the width) is sure to show. At 20 px per map pixel the
+  // icon's rounded corners stay inside it.
+  ["icon-maskable-512.png", 512, "1", 20],
 ];
-for (const [name, size, bg] of outputs) {
-  writeFileSync(new URL(name, OUT), png(render(rows, size, bg)));
+for (const [name, size, bg, scale] of outputs) {
+  writeFileSync(new URL(name, OUT), png(render(rows, size, bg, scale)));
   console.log(`wrote assets/branding/${name}`);
 }
