@@ -1,0 +1,224 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+import { describe, expect, it } from "vitest";
+import { warnIfSlow } from "../../slow";
+import {
+  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, currentPlay, cutSpools, finishPuzzle, isDone, isFree, isStuck, knit,
+  makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor, startPlay, take, tapColumn, undo,
+  type CroftState, type Puzzle, type Spool,
+} from "./logic";
+
+/** A cream square with a red stitch in the middle. */
+const DOT = ["fff", "fif", "fff"];
+
+function puzzle(rows: string[], columns: Spool[][], slots: number): Puzzle {
+  return { motif: "test", name: "a test", patron: "Tove", garment: "SCARF", rows, columns, slots, solution: [], reward: { cloth: 3 } };
+}
+
+describe("croft pictures", () => {
+  it("knits a motif onto background wool inside border rings", () => {
+    const rows = knit(["i.", ".i"], "f", ["3"], 1);
+    expect(rows).toEqual([
+      "333333",
+      "3ffff3",
+      "3fiff3",
+      "3ffif3",
+      "3ffff3",
+      "333333",
+    ]);
+  });
+
+  it("cuts each colour into even spools that hold exactly its stitches", () => {
+    const rows = knit(["iii", "iii", "iii"], "f", [], 1);
+    const spools = cutSpools(rows, 4);
+    expect(spools.filter((s) => s.c === "f").map((s) => s.n)).toEqual([4, 4, 4, 4]);
+    expect(spools.filter((s) => s.c === "i").map((s) => s.n)).toEqual([4, 5]);
+  });
+});
+
+describe("croft winding", () => {
+  it("frees only stitches on the edge or next to a wound one", () => {
+    const play = startPlay(puzzle(DOT, [[]], 1));
+    expect(isFree(play, 0)).toBe(true);
+    expect(isFree(play, 4)).toBe(false);
+    play.grid[1] = null;
+    expect(isFree(play, 4)).toBe(true);
+  });
+
+  it("unravels from the outside in, and a full spool leaves the winder", () => {
+    const p = puzzle(DOT, [[{ c: "f", n: 8 }], [{ c: "i", n: 1 }]], 1);
+    const play = startPlay(p);
+    const r = take(p, play, 0)!;
+    expect(r.slot).toBe(0);
+    expect(r.steps.filter((s) => !s.full)).toHaveLength(8);
+    expect(r.steps.at(-1)).toMatchObject({ slot: 0, full: true });
+    expect(play.slots[0]).toBeNull();
+    expect(isFree(play, 4)).toBe(true);
+    take(p, play, 1);
+    expect(isDone(play)).toBe(true);
+  });
+
+  it("a spool whose colour is buried waits, and winds once it comes free", () => {
+    const p = puzzle(DOT, [[{ c: "i", n: 1 }], [{ c: "f", n: 8 }]], 2);
+    const play = startPlay(p);
+    expect(take(p, play, 0)!.steps).toEqual([]);
+    expect(play.slots[0]).toMatchObject({ c: "i", got: 0 });
+    const r = take(p, play, 1)!;
+    // The red stitch is pulled in the same go, as soon as the cream around it is gone.
+    expect(r.steps.some((s) => s.slot === 0 && s.cell === 4)).toBe(true);
+    expect(isDone(play)).toBe(true);
+  });
+
+  it("is stuck when every slot holds a spool that cannot wind", () => {
+    const p = puzzle(DOT, [[{ c: "i", n: 1 }], [{ c: "f", n: 8 }]], 1);
+    const play = startPlay(p);
+    take(p, play, 0);
+    expect(isStuck(play)).toBe(true);
+    expect(take(p, play, 1)).toBeNull();
+  });
+
+  it("shares stitches between two spools of one colour", () => {
+    const p = puzzle(DOT, [[{ c: "f", n: 4 }, { c: "i", n: 1 }], [{ c: "f", n: 4 }]], 2);
+    const play = startPlay(p);
+    take(p, play, 0);
+    expect(play.left).toBe(5);
+    take(p, play, 1);
+    expect(play.left).toBe(1);
+    take(p, play, 0);
+    expect(isDone(play)).toBe(true);
+  });
+
+  it("will not take from an empty column", () => {
+    const p = puzzle(DOT, [[{ c: "f", n: 8 }, { c: "i", n: 1 }], []], 2);
+    expect(take(p, startPlay(p), 1)).toBeNull();
+  });
+});
+
+describe("croft solver", () => {
+  it("finds the order that works, and knows when there is none", () => {
+    const p = puzzle(DOT, [[{ c: "i", n: 1 }], [{ c: "f", n: 8 }]], 1);
+    expect(solve(p)).toEqual([1, 0]);
+    const q = puzzle(DOT, [[{ c: "i", n: 1 }, { c: "f", n: 8 }]], 1);
+    expect(solve(q)).toBeNull();
+  });
+});
+
+describe("croft moves, undo and restart", () => {
+  function tiny(): CroftState {
+    const s = newCroft(4);
+    s.puzzle = puzzle(DOT, [[{ c: "i", n: 1 }], [{ c: "f", n: 4 }, { c: "f", n: 4 }]], 2);
+    s.puzzle.solution = [1, 1, 0];
+    s.moves = [];
+    return s;
+  }
+
+  it("records taps and rebuilds the same play from them", () => {
+    const s = tiny();
+    const play = currentPlay(s);
+    tapColumn(s, play, 1);
+    tapColumn(s, play, 0);
+    expect(s.moves).toEqual([1, 0]);
+    expect(currentPlay(s)).toEqual(play);
+  });
+
+  it("undoes a limited number of times per picture; restarting refills them", () => {
+    const s = tiny();
+    const play = currentPlay(s);
+    for (let k = 0; k < UNDOS + 1; k++) tapColumn(s, play, k % 2);
+    let undone = 0;
+    while (undo(s)) undone++;
+    expect(undone).toBe(UNDOS);
+    expect(s.undosLeft).toBe(0);
+    expect(restart(s).left).toBe(9);
+    expect(s.moves).toEqual([]);
+    expect(s.undosLeft).toBe(UNDOS);
+  });
+
+  it("pays for a finished picture and sets out the next", () => {
+    const s = tiny();
+    expect(finishPuzzle(s)).toBeNull();
+    s.moves = [...s.puzzle.solution];
+    expect(finishPuzzle(s)).toEqual({ cloth: 3 });
+    expect(s.solved).toBe(1);
+    expect(s.moves).toEqual([]);
+  });
+});
+
+describe("croft generation", () => {
+  it("makes solvable pictures with fitting baskets at every stage", () => {
+    const s = newCroft(11);
+    for (let solved = 0; solved < 24; solved++) {
+      s.solved = solved;
+      const t0 = performance.now();
+      makePuzzle(s);
+      warnIfSlow(`croft puzzle ${solved}`, performance.now() - t0, 400);
+      const p = s.puzzle;
+      const st = stageFor(solved);
+      expect(p.rows.length).toBeGreaterThanOrEqual(MIN_SIZE);
+      expect(p.rows.length).toBeLessThanOrEqual(MAX_SIZE);
+      expect(p.columns).toHaveLength(st.columns);
+      expect(p.slots).toBe(st.slots);
+      // The spools hold exactly the picture, colour by colour.
+      const held = new Map<string, number>();
+      for (const sp of p.columns.flat()) held.set(sp.c, (held.get(sp.c) ?? 0) + sp.n);
+      expect(held).toEqual(colorCounts(p.rows));
+      const r = replay(p, p.solution);
+      expect(r.valid).toBe(p.solution.length);
+      expect(isDone(r.play)).toBe(true);
+    }
+  });
+
+  it("starts gentle and grows: bigger pictures, more columns, fewer slots, harder deals", () => {
+    const first = stageFor(0);
+    const late = stageFor(20);
+    expect(late.motif).toBeGreaterThan(first.motif);
+    expect(late.columns).toBeGreaterThan(first.columns);
+    expect(late.slots).toBeLessThan(first.slots);
+    expect(late.target).toBeGreaterThan(0.6);
+    // Never harder than the picture before, except for the breathers.
+    for (let k = 1; k < 30; k++) {
+      const a = stageFor(k - 1);
+      const b = stageFor(k);
+      const breather = k >= 6 && (k % 4 === 3 || (k - 1) % 4 === 3);
+      if (!breather) expect(b.target, `stage ${k}`).toBeGreaterThanOrEqual(a.target);
+    }
+    expect(stageFor(11).target).toBeLessThan(stageFor(10).target);
+  });
+
+  it("random deals keep every spool", () => {
+    const spools = cutSpools(knit(["iii", "iii", "iii"], "f", ["3"], 1), 5);
+    const cols = randomDeal({ rngState: 3 }, spools, 3);
+    expect(cols.flat()).toHaveLength(spools.length);
+    expect(Math.max(...cols.map((c) => c.length)) - Math.min(...cols.map((c) => c.length))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("croft saves", () => {
+  it("round-trips through JSON, moves and all", () => {
+    const s = newCroft(7);
+    const play = currentPlay(s);
+    tapColumn(s, play, s.puzzle.solution[0]!);
+    const back = parseCroft(JSON.parse(JSON.stringify(s)));
+    expect(back).toEqual(s);
+  });
+
+  it("drops moves from the first one that cannot be made", () => {
+    const s = newCroft(7);
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.moves = [s.puzzle.solution[0], 99, s.puzzle.solution[1]];
+    // 99 is not a column, so only the first move survives (out-of-range ones are filtered first).
+    expect(parseCroft(raw)!.moves).toEqual(s.puzzle.solution.slice(0, 2));
+  });
+
+  it("replaces a damaged puzzle but keeps the progress", () => {
+    const s = newCroft(7);
+    s.solved = 5;
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.puzzle.columns[0].push({ c: "i", n: 3 });
+    const back = parseCroft(raw)!;
+    expect(back.solved).toBe(5);
+    expect(isDone(replay(back.puzzle, back.puzzle.solution).play)).toBe(true);
+    expect(parseCroft(null)).toBeNull();
+    expect(parseCroft({ rngState: "x" })).toBeNull();
+  });
+});

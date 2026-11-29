@@ -1,0 +1,656 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Wool Croft (unravelling) rules, free of any rendering so they can be tested.
+ *
+ * Every order is an old knitted picture to unpick: a square of stitches, one
+ * palette colour each, with no gaps. Below it is a basket of spools in a few
+ * columns; only the front spool of a column can be taken. Each spool has one
+ * colour and holds a fixed number of stitches.
+ *
+ * Taking a spool puts it on the winder, which has a few slots. A spool on the
+ * winder pulls *free* stitches of its colour, one at a time: a stitch is free
+ * when it lies on the picture's edge or next to a stitch that is already
+ * wound (every wound stitch was free, so that hole is open to the outside).
+ * Pulling one can free the stitches behind it, so the picture comes apart
+ * from the outside in. A full spool leaves the winder; a spool that finds
+ * nothing of its colour waits and carries on as soon as its colour comes
+ * free. When every slot holds a spool that cannot wind, the player is stuck:
+ * undo (a few per picture) or start the picture again.
+ *
+ * Winding is deterministic, so the play state is just the list of columns
+ * tapped (`moves`), replayed from the puzzle. That keeps saves small and
+ * makes undo and restart exact.
+ *
+ * Every puzzle is solvable: the generator deals spools into the columns at
+ * random and keeps only deals that `solve` (an exact search) can unravel,
+ * storing the winning taps as `solution` (saved puzzles are checked by
+ * replaying it). Among such deals it picks the one whose share of failed
+ * sensible-but-short-sighted playouts is closest to the target difficulty
+ * for the player's progress (see `stageFor`).
+ */
+import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette";
+import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { MOTIFS, type Motif } from "../sailloft/motifs";
+
+export const MIN_SIZE = 7;
+export const MAX_SIZE = 14;
+export const MIN_SLOTS = 3;
+export const MAX_SLOTS = 5;
+export const MAX_COLUMNS = 4;
+/** Spools shown per basket column; the ones behind stay hidden until they move up. */
+export const VISIBLE = 3;
+/** Undos per picture; starting the picture again refills them. */
+export const UNDOS = 3;
+/** Motifs remembered to avoid repeating them too soon. */
+const RECENT = 10;
+
+/** Villagers whose old knits get unravelled. */
+export const PATRONS = ["Tove", "Nell", "Bram", "Pip", "Marisol", "Odalys", "Wynn", "Ada", "Kofi", "Ruth", "Ivo", "Saoirse"] as const;
+export const GARMENTS = ["JUMPER", "SCARF", "TEA COSY", "CUSHION", "BLANKET", "MITTENS", "WALL HANGING", "BOBBLE HAT", "CARDIGAN", "SHAWL"] as const;
+
+/** Off-trade resources the croft yields as a trickle (soft interdependence): dye plants and odds and ends. */
+export const TRICKLE: readonly ResourceId[] = ["herbs", "goods"];
+
+/** Wool shades a picture's background and border can be knitted in. */
+export const WOOLS: readonly PaletteKey[] = ["f", "s", "6", "5", "4", "3", "2", "p", "o", "n", "k", "i", "j", "l", "m", "g", "h", "e", "7", "u"];
+
+export interface Spool {
+  /** Palette key of the yarn. */
+  c: PaletteKey;
+  /** Stitches it holds. */
+  n: number;
+}
+
+export interface Puzzle {
+  /** Motif id (for avoiding repeats). */
+  motif: string;
+  /** What the picture shows: "a gull". */
+  name: string;
+  patron: string;
+  garment: string;
+  /** The picture, one string per row, a palette key per stitch. */
+  rows: string[];
+  /** The basket, front spool first in each column. */
+  columns: Spool[][];
+  slots: number;
+  /** Columns to tap, in order, that unravel the whole picture. */
+  solution: number[];
+  reward: Bundle;
+}
+
+export interface CroftState extends RngState {
+  puzzle: Puzzle;
+  /** Columns tapped so far on this picture. */
+  moves: number[];
+  undosLeft: number;
+  /** Pictures finished so far; difficulty grows with it. */
+  solved: number;
+  /** Recently used motif ids, newest last. */
+  recent: string[];
+}
+
+// ---- play ----
+
+/** A spool on the winder. `id` is its place in the basket (column * 100 + depth), stable for animation. */
+export interface Wound extends Spool {
+  id: number;
+  got: number;
+}
+
+/** The state of a picture in progress, rebuilt from the moves. */
+export interface Play {
+  size: number;
+  /** Remaining stitches, row-major; null once wound. */
+  grid: (PaletteKey | null)[];
+  /** Spools taken from each column so far. */
+  taken: number[];
+  slots: (Wound | null)[];
+  /** Stitches still in the picture. */
+  left: number;
+}
+
+/** One step of winding: in `round`, the spool in `slot` pulled `cell` (or, with `full`, left the winder). */
+export interface WindStep {
+  round: number;
+  slot: number;
+  cell: number;
+  full?: boolean;
+}
+
+export function startPlay(p: Puzzle): Play {
+  const size = p.rows.length;
+  const grid: (PaletteKey | null)[] = [];
+  for (const row of p.rows) for (const ch of row) grid.push(ch as PaletteKey);
+  return { size, grid, taken: p.columns.map(() => 0), slots: new Array<Wound | null>(p.slots).fill(null), left: grid.length };
+}
+
+/** Rings from the outside: 0 on the edge. Stitches are pulled outermost first. */
+export function depthOf(size: number, i: number): number {
+  const r = Math.floor(i / size);
+  const c = i % size;
+  return Math.min(r, c, size - 1 - r, size - 1 - c);
+}
+
+export function isFree(play: Play, i: number): boolean {
+  const { size, grid } = play;
+  if (grid[i] === null) return false;
+  const r = Math.floor(i / size);
+  const c = i % size;
+  if (r === 0 || c === 0 || r === size - 1 || c === size - 1) return true;
+  return grid[i - 1] === null || grid[i + 1] === null || grid[i - size] === null || grid[i + size] === null;
+}
+
+/** The free stitch of colour `c` a spool would pull next (outermost, then reading order), or -1. */
+export function nextStitch(play: Play, c: PaletteKey): number {
+  let best = -1;
+  let bestD = Infinity;
+  for (let i = 0; i < play.grid.length; i++) {
+    if (play.grid[i] !== c || !isFree(play, i)) continue;
+    const d = depthOf(play.size, i);
+    if (d < bestD) {
+      best = i;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** Colours with at least one free stitch. */
+export function freeColors(play: Play): Set<PaletteKey> {
+  const out = new Set<PaletteKey>();
+  for (let i = 0; i < play.grid.length; i++) if (isFree(play, i)) out.add(play.grid[i]!);
+  return out;
+}
+
+/**
+ * Let every spool on the winder pull what it can, in rounds: each round, each
+ * spool (by slot) pulls one stitch, and spools that are full leave at the end
+ * of the round. Stops when nothing can move. Returns the steps, for animation.
+ */
+export function wind(play: Play): WindStep[] {
+  const steps: WindStep[] = [];
+  for (let round = 0; ; round++) {
+    let moved = false;
+    play.slots.forEach((sp, slot) => {
+      if (!sp || sp.got >= sp.n) return;
+      const i = nextStitch(play, sp.c);
+      if (i < 0) return;
+      play.grid[i] = null;
+      play.left--;
+      sp.got++;
+      moved = true;
+      steps.push({ round, slot, cell: i });
+    });
+    play.slots.forEach((sp, slot) => {
+      if (sp && sp.got >= sp.n) {
+        play.slots[slot] = null;
+        steps.push({ round, slot, cell: -1, full: true });
+      }
+    });
+    if (!moved) return steps;
+  }
+}
+
+/** The front spool of a column, or null if it is empty. */
+export function frontOf(p: Puzzle, play: Play, col: number): Spool | null {
+  return p.columns[col]?.[play.taken[col]!] ?? null;
+}
+
+export function freeSlot(play: Play): number {
+  return play.slots.indexOf(null);
+}
+
+/** Why a column cannot be tapped right now, or null if it can. */
+export function cannotTake(p: Puzzle, play: Play, col: number): "empty" | "full" | "done" | null {
+  if (play.left === 0) return "done";
+  if (!frontOf(p, play, col)) return "empty";
+  if (freeSlot(play) < 0) return "full";
+  return null;
+}
+
+/** Put a column's front spool on the winder and wind. Returns the steps, or null if it cannot be taken. */
+export function take(p: Puzzle, play: Play, col: number): { slot: number; steps: WindStep[] } | null {
+  if (cannotTake(p, play, col)) return null;
+  const sp = frontOf(p, play, col)!;
+  const slot = freeSlot(play);
+  play.slots[slot] = { c: sp.c, n: sp.n, got: 0, id: col * 100 + play.taken[col]! };
+  play.taken[col]!++;
+  return { slot, steps: wind(play) };
+}
+
+export const isDone = (play: Play): boolean => play.left === 0;
+
+/** Every slot holds a spool and none of them can pull anything: only undo or a restart helps. */
+export function isStuck(play: Play): boolean {
+  return play.left > 0 && freeSlot(play) < 0;
+}
+
+/** Replay `moves` from the start. Stops at the first move that cannot be made, returning how many were valid. */
+export function replay(p: Puzzle, moves: readonly number[]): { play: Play; valid: number } {
+  const play = startPlay(p);
+  let valid = 0;
+  for (const col of moves) {
+    if (!take(p, play, col)) break;
+    valid++;
+  }
+  return { play, valid };
+}
+
+// ---- the player's actions on saved state ----
+
+export function currentPlay(s: CroftState): Play {
+  return replay(s.puzzle, s.moves).play;
+}
+
+/** Tap a column: records the move and returns the steps, or null if it cannot be taken. */
+export function tapColumn(s: CroftState, play: Play, col: number): { slot: number; steps: WindStep[] } | null {
+  const r = take(s.puzzle, play, col);
+  if (r) s.moves.push(col);
+  return r;
+}
+
+/** Take back the last spool. Returns the rebuilt play, or null if there is nothing to undo or no undos are left. */
+export function undo(s: CroftState): Play | null {
+  if (s.moves.length === 0 || s.undosLeft <= 0) return null;
+  s.moves.pop();
+  s.undosLeft--;
+  return currentPlay(s);
+}
+
+/** Start the picture again from the full basket, with fresh undos. */
+export function restart(s: CroftState): Play {
+  s.moves = [];
+  s.undosLeft = UNDOS;
+  return currentPlay(s);
+}
+
+// ---- difficulty ----
+
+/** How one picture is made, from the player's progress. */
+export interface Stage {
+  /** Motif size (5..10) before the background and border go around it. */
+  motif: number;
+  /** Border rings of their own colour around the background (0..2). */
+  rings: number;
+  columns: number;
+  slots: number;
+  /** Rough number of spools the picture is cut into. */
+  spools: number;
+  /** Share of sensible random playouts that should get stuck. */
+  target: number;
+}
+
+/**
+ * Stage of picture number `solved` (0-based). Two gentle pictures to learn
+ * on, then it grows on all fronts: bigger pictures with borders, more
+ * columns, more and smaller spools, fewer slots, and deals that trap a
+ * careless player more often. Every fourth picture past the start is a
+ * breather from a few steps back.
+ */
+export function stageFor(solved: number): Stage {
+  const t = solved >= 6 && solved % 4 === 3 ? solved - 4 : solved;
+  const at = <T>(ladder: readonly T[]) => ladder[Math.min(t, ladder.length - 1)]!;
+  return {
+    motif: at([5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10]),
+    rings: at([0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 1, 2, 2, 2]),
+    columns: at([2, 2, 3, 3, 3, 3, 4]),
+    slots: at([5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3]),
+    spools: Math.min(24, 7 + t),
+    target: at([0, 0.03, 0.08, 0.12, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.6, 0.65, 0.7, 0.75]),
+  };
+}
+
+// ---- pictures ----
+
+/** Square knitted picture: the motif in the middle, background wool around it, then the border rings. */
+export function knit(m: readonly string[], bg: PaletteKey, rings: readonly PaletteKey[], gap: number): string[] {
+  const pad = gap + rings.length;
+  const size = m.length + pad * 2;
+  const rows: string[] = [];
+  for (let r = 0; r < size; r++) {
+    let row = "";
+    for (let c = 0; c < size; c++) {
+      const d = Math.min(r, c, size - 1 - r, size - 1 - c);
+      if (d < rings.length) row += rings[d];
+      else {
+        const ch = m[r - pad]?.[c - pad];
+        row += ch === undefined || ch === "." ? bg : ch;
+      }
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** Wool that reads apart from all of `taken`: not the same colour, nor one ramp step away. */
+function pickWool(rng: RngState, taken: Set<string>): PaletteKey {
+  const clash = new Set<string>();
+  for (const k of taken) {
+    clash.add(k);
+    if (isPaletteKey(k)) {
+      clash.add(LIGHT[k]);
+      clash.add(DARK[k]);
+    }
+  }
+  const ok = WOOLS.filter((k) => !clash.has(k));
+  const fallback = WOOLS.filter((k) => !taken.has(k));
+  return pick(rng, ok.length > 0 ? ok : fallback);
+}
+
+export const flipRows = (rows: readonly string[]): string[] => rows.map((r) => [...r].reverse().join(""));
+
+function pickMotif(s: CroftState, size: number): Motif {
+  const all = MOTIFS.filter((m) => m.rows.length === size);
+  const fresh = all.filter((m) => !s.recent.includes(m.id));
+  return pick(s, fresh.length > 0 ? fresh : all);
+}
+
+/** A picture for this stage: rows plus which motif it shows. */
+export function makePicture(s: CroftState, st: Stage): { rows: string[]; motif: Motif } {
+  const motif = pickMotif(s, st.motif);
+  const m = motif.mirror !== false && nextRandom(s) < 0.5 ? flipRows(motif.rows) : [...motif.rows];
+  const used = new Set<string>();
+  for (const row of m) for (const ch of row) if (ch !== ".") used.add(ch);
+  const bg = pickWool(s, used);
+  used.add(bg);
+  const rings: PaletteKey[] = [];
+  // One stitch of background around the motif, then as many rings as fit within MAX_SIZE.
+  const room = Math.floor((MAX_SIZE - st.motif) / 2);
+  const ringCount = Math.min(st.rings, Math.max(0, room - 1));
+  for (let k = 0; k < ringCount; k++) {
+    const w = pickWool(s, used);
+    used.add(w);
+    rings.push(w);
+  }
+  return { rows: knit(m, bg, rings, 1), motif };
+}
+
+// ---- spools ----
+
+/** Stitches of each colour, in order of first appearance. */
+export function colorCounts(rows: readonly string[]): Map<PaletteKey, number> {
+  const out = new Map<PaletteKey, number>();
+  for (const row of rows) for (const ch of row) out.set(ch as PaletteKey, (out.get(ch as PaletteKey) ?? 0) + 1);
+  return out;
+}
+
+/** Cut each colour into spools of about `cap` stitches, as even as can be. */
+export function cutSpools(rows: readonly string[], cap: number): Spool[] {
+  const out: Spool[] = [];
+  for (const [c, total] of colorCounts(rows)) {
+    const k = Math.max(1, Math.round(total / cap));
+    for (let j = 0; j < k; j++) out.push({ c, n: Math.floor((total * (j + 1)) / k) - Math.floor((total * j) / k) });
+  }
+  return out;
+}
+
+/**
+ * A sensible but short-sighted player: takes a front spool whose colour is
+ * free if there is one, otherwise any. Returns true if it unravels it all.
+ */
+export function playout(rng: RngState, p: Puzzle): boolean {
+  const play = startPlay(p);
+  for (;;) {
+    if (isDone(play)) return true;
+    if (isStuck(play)) return false;
+    const free = freeColors(play);
+    const open = p.columns.map((_, k) => k).filter((k) => frontOf(p, play, k));
+    const good = open.filter((k) => free.has(frontOf(p, play, k)!.c));
+    take(p, play, pick(rng, good.length > 0 ? good : open));
+  }
+}
+
+/** Share of `tries` sensible random playouts that get stuck. */
+export function stuckRate(rng: RngState, p: Puzzle, tries = 24): number {
+  let stuck = 0;
+  for (let k = 0; k < tries; k++) if (!playout(rng, p)) stuck++;
+  return stuck / tries;
+}
+
+function clonePlay(play: Play): Play {
+  return { size: play.size, grid: [...play.grid], taken: [...play.taken], slots: play.slots.map((w) => (w ? { ...w } : null)), left: play.left };
+}
+
+/** Everything that decides what can still happen: which stitches are left, the basket and the winder. */
+function playKey(play: Play): string {
+  let k = play.taken.join(",") + "|";
+  for (const w of play.slots) k += w ? `${w.c}${w.got}/${w.n},` : "-,";
+  for (let i = 0; i < play.grid.length; i += 30) {
+    let bits = 0;
+    for (let j = i; j < Math.min(i + 30, play.grid.length); j++) if (play.grid[j] === null) bits |= 1 << (j - i);
+    k += bits.toString(36) + ".";
+  }
+  return k;
+}
+
+/**
+ * Columns to tap that unravel the picture from `from` (default: the start),
+ * found by depth-first search over distinct positions, trying spools whose
+ * colour is free first. Null if there is none, or if it would take more than
+ * `budget` positions to find out.
+ */
+export function solve(p: Puzzle, from?: Play, budget = 20000): number[] | null {
+  const seen = new Set<string>();
+  const path: number[] = [];
+  let nodes = 0;
+  const dfs = (play: Play): boolean | null => {
+    if (isDone(play)) return true;
+    if (isStuck(play)) return false;
+    const key = playKey(play);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (++nodes > budget) return null;
+    const free = freeColors(play);
+    const cols = p.columns.map((_, k) => k).filter((k) => frontOf(p, play, k));
+    cols.sort((a, b) => Number(free.has(frontOf(p, play, b)!.c)) - Number(free.has(frontOf(p, play, a)!.c)));
+    for (const k of cols) {
+      const next = clonePlay(play);
+      take(p, next, k);
+      path.push(k);
+      const r = dfs(next);
+      if (r !== false) return r;
+      path.pop();
+    }
+    return false;
+  };
+  return dfs(from ? clonePlay(from) : startPlay(p)) === true ? [...path] : null;
+}
+
+/** Spools shuffled into columns at random, as even as can be. Not always solvable: check with `solve`. */
+export function randomDeal(rng: RngState, spools: readonly Spool[], columns: number): Spool[][] {
+  const bag = spools.map((sp) => ({ ...sp }));
+  for (let i = bag.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRandom(rng) * (i + 1));
+    [bag[i], bag[j]] = [bag[j]!, bag[i]!];
+  }
+  const cols: Spool[][] = Array.from({ length: columns }, () => []);
+  bag.forEach((sp, k) => cols[k % columns]!.push(sp));
+  return cols;
+}
+
+/** Canvas for a picture of `size` stitches across, more for harder stages: 3 for the first 7x7, up to 12. */
+export function clothFor(size: number, slots: number): number {
+  return Math.min(12, size - 4 + (slots <= 3 ? 2 : slots === 4 ? 1 : 0));
+}
+
+/** Random deals tried per picture, then swaps tried to bring the best one closer to the target. */
+const DEALS = 16;
+const SWAPS = 16;
+/** Playouts per difficulty estimate. */
+const PLAYOUTS = 32;
+
+/**
+ * The basket for a picture: random deals that the solver can unravel, the
+ * one whose stuck rate is closest to the stage's target, then nudged closer
+ * by swapping pairs of spools while it stays solvable. Null if no deal
+ * could be shown solvable.
+ */
+export function makeBasket(rng: RngState, rows: readonly string[], st: Stage): { columns: Spool[][]; solution: number[] } | null {
+  const size = rows.length;
+  const spools = cutSpools(rows, Math.max(2, Math.round((size * size) / st.spools)));
+  const judge = (columns: Spool[][]) => {
+    const p = { rows, columns, slots: st.slots } as Puzzle;
+    const solution = solve(p);
+    return solution ? { columns, solution, score: Math.abs(stuckRate(rng, p, PLAYOUTS) - st.target) } : null;
+  };
+  let best: ReturnType<typeof judge> = null;
+  for (let k = 0; k < DEALS && !(best && best.score === 0); k++) {
+    const c = judge(randomDeal(rng, spools, st.columns));
+    if (c && (!best || c.score < best.score)) best = c;
+  }
+  for (let k = 0; best && best.score > 0.05 && k < SWAPS; k++) {
+    const cols = best.columns.map((c) => c.map((sp) => ({ ...sp })));
+    const a = randInt(rng, 0, cols.length - 1);
+    const b = randInt(rng, 0, cols.length - 1);
+    if (cols[a]!.length === 0 || cols[b]!.length === 0) continue;
+    const i = randInt(rng, 0, cols[a]!.length - 1);
+    const j = randInt(rng, 0, cols[b]!.length - 1);
+    [cols[a]![i], cols[b]![j]] = [cols[b]![j]!, cols[a]![i]!];
+    const c = judge(cols);
+    if (c && c.score < best.score) best = c;
+  }
+  return best && { columns: best.columns, solution: best.solution };
+}
+
+export function makePuzzle(s: CroftState): void {
+  const st = stageFor(s.solved);
+  for (let attempt = 0; ; attempt++) {
+    const { rows, motif } = makePicture(s, st);
+    const basket = makeBasket(s, rows, st);
+    // A picture no deal could be shown solvable for (very rare) is swapped for another.
+    if (!basket) {
+      if (attempt < 20) continue;
+      throw new Error("croft: no solvable basket");
+    }
+    const size = rows.length;
+    const reward: Bundle = { cloth: clothFor(size, st.slots) };
+    if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 11 ? 2 : 1);
+    const last = s.puzzle?.patron;
+    s.puzzle = {
+      motif: motif.id,
+      name: motif.name,
+      patron: pick(s, PATRONS.filter((p) => p !== last)),
+      garment: pick(s, GARMENTS),
+      rows,
+      columns: basket.columns,
+      slots: st.slots,
+      solution: basket.solution,
+      reward,
+    };
+    s.moves = [];
+    s.undosLeft = UNDOS;
+    s.recent = [...s.recent.filter((id) => id !== motif.id), motif.id].slice(-RECENT);
+    return;
+  }
+}
+
+export function newCroft(seed: number): CroftState {
+  const s = { rngState: seed, solved: 0, moves: [], undosLeft: UNDOS, recent: [] } as unknown as CroftState;
+  makePuzzle(s);
+  return s;
+}
+
+/** Hand in a finished picture: returns its reward and sets out the next one, or null if not finished yet. */
+export function finishPuzzle(s: CroftState): Bundle | null {
+  if (!isDone(currentPlay(s))) return null;
+  const reward = s.puzzle.reward;
+  s.solved++;
+  makePuzzle(s);
+  return reward;
+}
+
+// ---- Validation of saved data ----
+
+function parseRows(v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.length < MIN_SIZE || v.length > MAX_SIZE) return null;
+  for (const row of v) {
+    if (typeof row !== "string" || row.length !== v.length) return null;
+    for (const ch of row) if (!isPaletteKey(ch)) return null;
+  }
+  return [...(v as string[])];
+}
+
+function parseColumns(v: unknown, rows: readonly string[]): Spool[][] | null {
+  if (!Array.isArray(v) || v.length < 1 || v.length > MAX_COLUMNS) return null;
+  const out: Spool[][] = [];
+  const held = new Map<string, number>();
+  for (const col of v) {
+    if (!Array.isArray(col) || col.length > 99) return null;
+    const c: Spool[] = [];
+    for (const sp of col) {
+      if (typeof sp !== "object" || sp === null) return null;
+      const { c: k, n } = sp as Record<string, unknown>;
+      if (typeof k !== "string" || !isPaletteKey(k) || !Number.isInteger(n) || (n as number) < 1) return null;
+      c.push({ c: k, n: n as number });
+      held.set(k, (held.get(k) ?? 0) + (n as number));
+    }
+    out.push(c);
+  }
+  // The spools hold exactly the picture's stitches, colour by colour.
+  const need = colorCounts(rows);
+  if (need.size !== held.size) return null;
+  for (const [k, n] of need) if (held.get(k) !== n) return null;
+  return out;
+}
+
+function parseReward(v: unknown): Bundle {
+  const out: Bundle = {};
+  if (typeof v !== "object" || v === null) return out;
+  for (const id of RESOURCE_IDS) {
+    const n = (v as Record<string, unknown>)[id];
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+  }
+  return out;
+}
+
+const shortString = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
+const intList = (v: unknown, max: number): number[] =>
+  Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x) && x >= 0 && x < max) : [];
+
+/**
+ * Restore saved croft state, or null if it is unusable. A damaged puzzle
+ * (one whose solution no longer unravels it) is replaced by a fresh order;
+ * moves are kept up to the first one that cannot be made. Progress in
+ * `solved` is kept either way.
+ */
+export function parseCroft(raw: unknown): CroftState | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const recent = Array.isArray(r.recent) ? r.recent.filter((id): id is string => shortString(id, 24)).slice(-RECENT) : [];
+  const s = { rngState: r.rngState | 0, solved, moves: [], undosLeft: UNDOS, recent } as unknown as CroftState;
+  const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
+  const rows = parseRows(p.rows);
+  const columns = rows && parseColumns(p.columns, rows);
+  const slots = p.slots;
+  if (!rows || !columns || !Number.isInteger(slots) || (slots as number) < MIN_SLOTS || (slots as number) > MAX_SLOTS) {
+    makePuzzle(s);
+    return s;
+  }
+  const puzzle: Puzzle = {
+    motif: shortString(p.motif, 24) ? p.motif : "knit",
+    name: shortString(p.name, 30) ? p.name : "a pattern",
+    patron: shortString(p.patron, 12) ? p.patron : pick(s, PATRONS),
+    garment: shortString(p.garment, 16) ? p.garment : pick(s, GARMENTS),
+    rows,
+    columns,
+    slots: slots as number,
+    solution: intList(p.solution, columns.length),
+    reward: parseReward(p.reward),
+  };
+  const check = replay(puzzle, puzzle.solution);
+  if (check.valid !== puzzle.solution.length || !isDone(check.play)) {
+    makePuzzle(s);
+    return s;
+  }
+  if (!puzzle.reward.cloth) puzzle.reward.cloth = clothFor(rows.length, puzzle.slots);
+  s.puzzle = puzzle;
+  const moves = intList(r.moves, columns.length);
+  s.moves = moves.slice(0, replay(puzzle, moves).valid);
+  const u = r.undosLeft;
+  s.undosLeft = Number.isInteger(u) && (u as number) >= 0 && (u as number) <= UNDOS ? (u as number) : UNDOS;
+  return s;
+}
