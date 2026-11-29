@@ -63,7 +63,8 @@ npm run shots      # render screenshots into shots/ to review art
 npm run browse     # play the start in headless Chromium: screenshots, audio levels, errors
 npm run perf       # profile town and workshop with the CPU slowed to phone speed
 npm run bench      # profile scene switches and puzzle celebrations at phone speed
-npm run audiobench # how much faster than real time the music and sounds render
+npm run audiobench # how much faster than real time live-synthesised audio renders
+npm run audiolive  # how busy the game's real-time audio thread is, while playing
 npm run icon       # rebuild the favicons from assets-src/branding/icon.txt
 ```
 
@@ -76,7 +77,10 @@ scaling, pixel font, sprites, input, scenes), game logic, art and storage are
 all written from scratch. Sprites are text maps in the source, drawn from one
 shared palette (`src/engine/palette.ts`). Music, ambience and sound effects are
 synthesised at runtime with Web Audio (`src/engine/audio.ts`, with the
-generative composer in `src/engine/composer.ts`), so there are no audio files. See
+generative composer in `src/engine/composer.ts`), so there are no audio files.
+The music is rendered a few bars ahead in an OfflineAudioContext, with its
+reverb added in a worker (`src/engine/reverb.ts`), so the real-time audio
+thread only plays buffers and phones don't crackle. See
 [docs/art-style.md](docs/art-style.md) for the art and animation rules.
 
 - `src/engine/`: rendering, input, scenes, UI

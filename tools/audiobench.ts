@@ -6,6 +6,10 @@
  * much faster than real time it renders. That is the headroom the audio
  * thread has; a phone is several times slower, and below 1x it crackles.
  *
+ * The music here is synthesised live, as it is where the game can't render
+ * it ahead (no workers). For what the game's audio thread actually does,
+ * see `npm run audiolive`.
+ *
  *   npm run audiobench
  *   npm run audiobench -- --secs 20
  */
@@ -31,6 +35,9 @@ const RENDER = `async (setup, secs) => {
   // The game renders its big sounds in the background; here that would compete with the measurement.
   a.prerender = () => {};
   a.build(ctx);
+  // Synthesise the music live (see the note at the top).
+  a.reverbWorker = null;
+  a.musicSend.gain.value = 0.55;
   if (setup.noReverb) a.reverb.disconnect();
   a.themeId = setup.theme;
   a.startTrack(false);

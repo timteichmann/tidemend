@@ -18,6 +18,7 @@
     "perf": "node tools/perf.ts",
     "bench": "node tools/bench.ts",
     "audiobench": "node tools/audiobench.ts",
+    "audiolive": "node tools/audiolive.ts",
     "icon": "node tools/icon.ts"
   },
   "devDependencies": {
