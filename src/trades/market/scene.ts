@@ -16,6 +16,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -150,6 +151,9 @@ export class MarketScene implements Scene {
 
   // ---- visual-only state ----
   private fx = new Particles();
+  /** A spider on the back wall, a mouse on the counter, when tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private downAt: Point | null = null;
   private floaters: Floater[] = [];
   private flyers: Flyer[] = [];
   private tray: TrayEntry[] = [];
@@ -307,7 +311,9 @@ export class MarketScene implements Scene {
   pointerDown(p: Point): void {
     this.glintT = Math.max(this.glintT, 2);
     if (this.ms.lost && this.lostT > 0.3 && this.lostUi.down(p)) return;
+    this.downAt = null;
     if (this.ui.down(p)) return;
+    this.downAt = p;
     const i = this.ms.lost ? null : this.tileAt(p);
     this.downTile = i !== null && this.visible(i) ? i : null;
   }
@@ -322,7 +328,17 @@ export class MarketScene implements Scene {
     if (this.ui.up(p)) return;
     const i = this.downTile;
     if (i !== null && this.tileAt(p) === i) this.tapTile(i);
+    else if (i === null && !this.ms.lost && isTap(this.downAt, p) && this.tileAt(p) === null) this.tapBackdrop(p);
     this.pointerCancel();
+  }
+
+  /** The bare back wall or counter. */
+  private tapBackdrop(p: Point): void {
+    const tx = this.trayX - 5;
+    const inTray = p.x >= tx - 2 && p.x < tx + TRAY_SLOTS * SLOT + 11 && p.y >= this.trayY - 2 && p.y < this.trayY + 37;
+    if (inTray) return;
+    if (p.y >= this.trayY + 14) return this.critters.play("mouse", p.x, p.y);
+    if (p.y > this.cardY + 36) this.critters.play("spider", p.x, p.y, { top: Math.max(this.cardY + 33, p.y - 34) });
   }
 
   pointerCancel(): void {
@@ -582,6 +598,7 @@ export class MarketScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
     this.ambient(dt, free);
     this.undoBtn.enabled = this.ms.undo.length > 0;
     this.shuffleBtn.enabled = !this.ms.lost && this.ms.tiles.some((t) => t.at === "heap");
@@ -623,6 +640,7 @@ export class MarketScene implements Scene {
     }
     this.drawBackdrop(g);
     this.drawHeap(g);
+    this.critters.draw(g);
     this.drawTray(g);
     if (this.ms.lost && this.lostT > 0.25) this.drawLost(g);
     this.fx.draw(g);
