@@ -29,7 +29,7 @@ import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
-  UNDOS, VISIBLE, cannotTake, currentPlay, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
+  UNDOS, VISIBLE, cannotTake, currentPlay, freeSlot, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
   undo, type CroftState, type Play, type Puzzle, type Wound,
 } from "./logic";
 import { ballSprite } from "./sprites";
@@ -470,7 +470,8 @@ export class CroftScene implements Scene {
   }
 
   private tapColumn(col: number): void {
-    const why = cannotTake(this.cs.puzzle, this.play, col);
+    // The winder as shown decides: a spool only goes where the last one has visibly left.
+    const why = cannotTake(this.cs.puzzle, this.play, col) ?? (this.slotBusy(freeSlot(this.play)) ? "full" : null);
     if (why) {
       if (why === "full") this.game.toasts.show("THE WINDER IS FULL");
       if (why !== "done") {
@@ -502,6 +503,11 @@ export class CroftScene implements Scene {
     if (isDone(this.play)) this.finish(end - this.now);
     this.syncUndoLabel();
     this.persist();
+  }
+
+  /** A slot still showing a spool, or one flying to it. */
+  private slotBusy(slot: number): boolean {
+    return !!this.view.slots[slot] || this.flights.some((f) => f.slot === slot);
   }
 
   private finish(wait: number): void {
