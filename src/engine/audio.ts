@@ -81,7 +81,9 @@ export class AudioEngine {
     if (!Ctor) return;
     let ctx: AudioContext;
     try {
-      ctx = new Ctor({ latencyHint: "interactive" });
+      // "balanced" gets a larger output buffer than "interactive": a little more delay on taps, but the
+      // audio thread has slack when the phone is briefly busy, so music doesn't crackle or stutter.
+      ctx = new Ctor({ latencyHint: "balanced" });
     } catch {
       return;
     }
