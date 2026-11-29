@@ -107,6 +107,8 @@ export interface Play {
   /** Spools taken from each column so far. */
   taken: number[];
   slots: (Wound | null)[];
+  /** Per slot: when it was last emptied, as spools taken * 4096 + round (-1: never held one). */
+  freed: number[];
   /** Stitches still in the picture. */
   left: number;
 }
@@ -123,7 +125,7 @@ export function startPlay(p: Puzzle): Play {
   const size = p.rows.length;
   const grid: (PaletteKey | null)[] = [];
   for (const row of p.rows) for (const ch of row) grid.push(ch as PaletteKey);
-  return { size, grid, taken: p.columns.map(() => 0), slots: new Array<Wound | null>(p.slots).fill(null), left: grid.length };
+  return { size, grid, taken: p.columns.map(() => 0), slots: new Array<Wound | null>(p.slots).fill(null), freed: new Array<number>(p.slots).fill(-1), left: grid.length };
 }
 
 /** Rings from the outside: 0 on the edge. Stitches are pulled outermost first. */
@@ -171,6 +173,7 @@ export function freeColors(play: Play): Set<PaletteKey> {
  */
 export function wind(play: Play): WindStep[] {
   const steps: WindStep[] = [];
+  const moves = play.taken.reduce((a, b) => a + b, 0);
   for (let round = 0; ; round++) {
     let moved = false;
     play.slots.forEach((sp, slot) => {
@@ -186,6 +189,7 @@ export function wind(play: Play): WindStep[] {
     play.slots.forEach((sp, slot) => {
       if (sp && sp.got >= sp.n) {
         play.slots[slot] = null;
+        play.freed[slot] = moves * 4096 + round;
         steps.push({ round, slot, cell: -1, full: true });
       }
     });
@@ -198,8 +202,17 @@ export function frontOf(p: Puzzle, play: Play, col: number): Spool | null {
   return p.columns[col]?.[play.taken[col]!] ?? null;
 }
 
+/**
+ * The slot the next spool goes to: the one that has been empty longest, so a
+ * spool that just filled has time to leave before its slot is used again.
+ * -1 if the winder is full.
+ */
 export function freeSlot(play: Play): number {
-  return play.slots.indexOf(null);
+  let best = -1;
+  play.slots.forEach((sp, k) => {
+    if (!sp && (best < 0 || play.freed[k]! < play.freed[best]!)) best = k;
+  });
+  return best;
 }
 
 /** Why a column cannot be tapped right now, or null if it can. */
@@ -410,13 +423,14 @@ export function stuckRate(rng: RngState, p: Puzzle, tries = 24): number {
 }
 
 function clonePlay(play: Play): Play {
-  return { size: play.size, grid: [...play.grid], taken: [...play.taken], slots: play.slots.map((w) => (w ? { ...w } : null)), left: play.left };
+  return { size: play.size, grid: [...play.grid], taken: [...play.taken], slots: play.slots.map((w) => (w ? { ...w } : null)), freed: [...play.freed], left: play.left };
 }
 
 /** Everything that decides what can still happen: which stitches are left, the basket and the winder. */
 function playKey(play: Play): string {
   let k = play.taken.join(",") + "|";
-  for (const w of play.slots) k += w ? `${w.c}${w.got}/${w.n},` : "-,";
+  // An empty slot's place in the queue for the next spool matters too.
+  play.slots.forEach((w, s) => (k += w ? `${w.c}${w.got}/${w.n},` : `-${play.slots.filter((o, t) => !o && play.freed[t]! < play.freed[s]!).length},`));
   for (let i = 0; i < play.grid.length; i += 30) {
     let bits = 0;
     for (let j = i; j < Math.min(i + 30, play.grid.length); j++) if (play.grid[j] === null) bits |= 1 << (j - i);

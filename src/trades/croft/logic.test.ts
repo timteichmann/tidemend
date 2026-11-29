@@ -58,6 +58,17 @@ describe("croft winding", () => {
     expect(isDone(play)).toBe(true);
   });
 
+  it("puts the next spool in the slot that has been empty longest, not the one just emptied", () => {
+    const p = puzzle(DOT, [[{ c: "f", n: 4 }, { c: "f", n: 4 }], [{ c: "i", n: 1 }]], 3);
+    const play = startPlay(p);
+    expect(take(p, play, 0)!.slot).toBe(0);
+    expect(play.slots[0]).toBeNull();
+    // Slot 0 has just been emptied; 1 and 2 never held a spool.
+    expect(take(p, play, 0)!.slot).toBe(1);
+    expect(take(p, play, 1)!.slot).toBe(2);
+    expect(isDone(play)).toBe(true);
+  });
+
   it("a spool whose colour is buried waits, and winds once it comes free", () => {
     const p = puzzle(DOT, [[{ c: "i", n: 1 }], [{ c: "f", n: 8 }]], 2);
     const play = startPlay(p);
