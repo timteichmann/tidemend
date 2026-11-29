@@ -27,8 +27,18 @@ items and scenery.
   - leaves `p o n`
 - **Sizes:** items are 16x16, generators 18x18, resource icons 7x7. Items sit on
   the bottom rows so a ground shadow fits underneath.
-- **Shadows:** cast by code (`Gfx.ellipse` in ink at about 20% opacity), not
-  drawn into sprites.
+- **Shading ramps:** `LIGHT` and `DARK` in `src/engine/palette.ts` give each
+  colour its neighbour one step lighter or darker. Procedural art (buildings,
+  scenery) shades with them instead of picking colours by hand.
+- **Clean bands, little dither:** shade in solid bands of one ramp step. Where
+  two large areas meet (sky, sea), break the edge into short dashes rather than
+  a checkerboard, which reads as noise at this size.
+- **Shadows:** cast by code, never drawn into sprites, in ink at 20-30%
+  opacity. They fall back and to the right, away from the light: buildings use
+  a sheared silhouette (`bld_<id>_shadow`, see `castShadow` in
+  `src/town/buildingArt.ts`), trees and small things an ellipse shifted right,
+  panels and boards a strip below and to the right. Add a thin contact shadow
+  where something stands on the ground.
 - Check new art with `npm run shots`. It renders the scenes, an item sheet and
   all sprites into `shots/`.
 
