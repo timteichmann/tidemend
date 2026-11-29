@@ -24,8 +24,8 @@ import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
 import { ButtonGroup } from "../../engine/ui";
 import {
-  CHAIN_DEFS, COLS, MAX_LEVEL, ORDER_SLOTS, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems,
-  itemName, newWorkshop, packItem, parseWorkshop, spawnFrom, spriteFor, type ChainId, type Order, type WorkshopState,
+  CHAIN_DEFS, COLS, HAUL, ORDER_SLOTS, RARE, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems, itemName,
+  maxLevel, newWorkshop, packItem, parseWorkshop, placeGenerators, spawnFrom, spriteFor, type ChainId, type Order, type WorkshopState,
 } from "./logic";
 import "./sprites";
 import * as topBar from "../topbar";
@@ -36,12 +36,17 @@ const DRAG_START = 3;
 const HINT_AFTER = 6;
 const TOP_RESOURCES: ResourceId[] = ["timber", "iron", "cloth"];
 
-/** Per-chain particle look: sawdust, sparks, fluff. */
+/** Per-chain particle look: sawdust, sparks, fluff, shavings, brass glints, sand and glitter. */
 const CHAIN_FX: Record<ChainId, { colors: PaletteKey[]; g: number; windy: number }> = {
   wood: { colors: ["d", "e", "c"], g: 90, windy: 0 },
   iron: { colors: ["g", "f", "v", "h"], g: 140, windy: 0 },
   cloth: { colors: ["6", "s", "k"], g: -10, windy: 6 },
+  carving: { colors: ["e", "f", "d"], g: 60, windy: 3 },
+  brass: { colors: ["g", "f", "h", "6"], g: 140, windy: 0 },
+  beach: { colors: ["e", "5", "6", "g"], g: 70, windy: 0 },
 };
+/** Colours of the glitter around beach finds. */
+const RARE_GLINT: PaletteKey[] = ["6", "g", "5"];
 
 interface Floater {
   text: string;
@@ -116,6 +121,8 @@ export class WorkshopScene implements Scene {
   private pending = new Map<ResourceId, number>();
   private bumps = new Map<ResourceId, number>();
   private shake = 0;
+  /** Generators about to pop up: cell -> seconds until they do. */
+  private unlocking = new Map<number, number>();
   private combo = 0;
   private comboT = 0;
   private idle = 0;
@@ -132,6 +139,7 @@ export class WorkshopScene implements Scene {
   }
 
   enter(): void {
+    placeGenerators(this.ws);
     this.layout();
     this.unsubscribe = this.game.display.onResize(() => this.layout());
     // Items tumble onto the board when the workshop opens.
@@ -227,7 +235,7 @@ export class WorkshopScene implements Scene {
     this.dragPos = p;
     this.dragging = false;
     const i = this.cellAt(p);
-    this.downCell = i !== null && this.ws.cells[i] && !this.hidden.has(i) ? i : null;
+    this.downCell = i !== null && this.ws.cells[i] && !this.hidden.has(i) && !this.unlocking.has(i) ? i : null;
     this.downOrder = this.orderAt(p);
   }
 
@@ -303,8 +311,16 @@ export class WorkshopScene implements Scene {
       this.crateT = 0.0001;
       this.puff(cr.x + cr.w / 2, cr.y + 6, ["d", "e", "f"], 8);
       if (c?.kind === "item") this.fx.burst(cr.x + cr.w / 2, cr.y + 4, 6, 40, { g: 120, life: 0.4 }, CHAIN_FX[c.chain].colors);
+      if (c?.kind === "item" && c.chain === RARE) {
+        // A haul: coins and glitter spill over the crate.
+        audio.sfx("reward");
+        this.fx.burst(cr.x + cr.w / 2, cr.y + 2, 10 + c.level * 4, 70, { g: 160, size: 2 }, ["g", "h", "f"]);
+        this.fx.burst(cr.x + cr.w / 2, cr.y + 2, 8, 35, { life: 0.7, twinkle: true, drag: 0.05 }, RARE_GLINT);
+        if (c.level >= 4) this.shake = 0.08;
+      }
       this.reward(refund, cr.x + cr.w / 2, cr.y);
       this.selected = null;
+      this.unlockGenerators();
       this.persist();
       return;
     }
@@ -329,6 +345,7 @@ export class WorkshopScene implements Scene {
         this.mergeFx(to);
         for (const i of uncovered) this.pullSheet(i);
       });
+      this.unlockGenerators();
     } else if (r === "move") {
       this.flyInto(to, lifted, 0.07, 0, () => {
         this.squash(to, 0.3, 0.1);
@@ -349,6 +366,7 @@ export class WorkshopScene implements Scene {
     if (!c || c.kind !== "item") return;
     this.combo = this.comboT > 0 ? this.combo + 1 : 1;
     this.comboT = 1.6;
+    const top = maxLevel(c.chain);
     const big = c.level >= 4;
     const { x, y } = this.cellCenter(i);
     const look = CHAIN_FX[c.chain];
@@ -357,9 +375,10 @@ export class WorkshopScene implements Scene {
     this.fx.burst(x, y, 8 + c.level * 3 + this.combo * 2, 55 + c.level * 8, { g: look.g, windy: look.windy, drag: 0.08, size: 2 }, look.colors);
     this.fx.burst(x, y, 6 + c.level, 30, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
     this.ring(x, y, big ? 16 : 11);
+    if (c.chain === RARE) this.fx.burst(x, y, 10 + c.level * 2, 45, { life: 0.8, twinkle: true, drag: 0.04 }, RARE_GLINT);
     // Only the biggest merges nudge the screen, and only a little.
-    if (c.level >= 5) this.shake = c.level === MAX_LEVEL ? 0.15 : 0.08;
-    if (c.level === MAX_LEVEL) {
+    if (c.level >= top - 1) this.shake = c.level === top ? 0.15 : 0.08;
+    if (c.level === top) {
       for (let k = 0; k < 18; k++) this.fx.add({ x: x + rand(-8, 8), y, vx: rand(-40, 40), vy: rand(-120, -60), g: 160, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
     const label = itemName(c.chain, c.level).toUpperCase() + (this.combo > 1 ? ` x${this.combo}` : "");
@@ -410,15 +429,27 @@ export class WorkshopScene implements Scene {
         return;
       }
       const g = this.cellCenter(i);
+      const rare = this.ws.cells[at]?.kind === "item" && (this.ws.cells[at] as { chain: ChainId }).chain === RARE;
       audio.sfx("pick");
       this.puff(g.x, g.y + 6, CHAIN_FX[c.chain].colors, 5);
       const d = Math.hypot(this.cellCenter(at).x - g.x, this.cellCenter(at).y - g.y);
-      this.flyInto(at, { x: g.x, y: g.y - 4 }, 0.22 + d / 500, 14 + d / 8, () => {
-        this.squash(at, 0.35, 0.12);
+      // A rare find flies higher and lands with a sparkle.
+      this.flyInto(at, { x: g.x, y: g.y - 4 }, (rare ? 0.4 : 0.22) + d / 500, (rare ? 26 : 14) + d / 8, () => {
         const p = this.cellCenter(at);
+        if (rare) {
+          this.squash(at, 0.45, 0.18, 0.08);
+          audio.sfx("merge", 4);
+          this.fx.burst(p.x, p.y, 14, 40, { life: 0.8, twinkle: true, drag: 0.05 }, RARE_GLINT);
+          this.ring(p.x, p.y, 12);
+          this.floaters.push({ text: "RARE FIND!", x: p.x, y: p.y - 10, t: 0, color: "g" });
+        } else {
+          this.squash(at, 0.35, 0.12);
+        }
         this.puff(p.x, p.y + 7, ["f", "e"], 3);
       });
+      if (rare) this.selected = at;
       this.persist();
+      if (rare) return;
     } else {
       this.squash(i, 0.3, 0.08);
       audio.sfx("tick");
@@ -455,7 +486,21 @@ export class WorkshopScene implements Scene {
       });
     });
     this.selected = null;
+    this.unlockGenerators(0.35 + leaving.length * 0.08 + 0.8);
     this.persist();
+  }
+
+  /**
+   * Put newly unlocked generators on the board (they wait while it is full).
+   * They pop up after `delay` seconds; an item standing on the spot hops aside.
+   */
+  private unlockGenerators(delay = 0.2): void {
+    for (const p of placeGenerators(this.ws)) {
+      if (p.moved !== undefined) this.flyInto(p.moved, this.cellCenter(p.at), 0.3, 12, () => this.squash(p.moved!, 0.3, 0.1));
+      this.anims.set(p.at, { t: -delay, dur: 0.6, amount: 0.25, flash: 0.1 });
+      this.unlocking.set(p.at, delay);
+      this.game.toasts.show(`NEW: ${CHAIN_DEFS[p.chain].generator!.toUpperCase()}!`);
+    }
   }
 
   /** Grant resources and fly their icons to the counters in the top bar. */
@@ -497,6 +542,22 @@ export class WorkshopScene implements Scene {
     }
     for (const [k, v] of this.sheetsOff) (v + dt > 0.5 ? this.sheetsOff.delete(k) : this.sheetsOff.set(k, v + dt));
     for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
+    for (const [k, v] of this.unlocking) {
+      if (v - dt > 0) {
+        this.unlocking.set(k, v - dt);
+        continue;
+      }
+      this.unlocking.delete(k);
+      const c = this.ws.cells[k];
+      if (c?.kind !== "gen") continue;
+      const p = this.cellCenter(k);
+      audio.sfx("reward");
+      this.fx.burst(p.x, p.y, 20, 60, { g: 80, size: 2 }, CHAIN_FX[c.chain].colors);
+      this.fx.burst(p.x, p.y, 10, 35, { life: 0.8, twinkle: true, drag: 0.05 }, ["6", "g"]);
+      this.ring(p.x, p.y, 14);
+      this.floaters.push({ text: CHAIN_DEFS[c.chain].generator!.toUpperCase(), x: p.x, y: p.y - 12, t: 0, color: "g" });
+      this.selected = k;
+    }
     for (const [k, c] of this.cards) {
       c.t += dt;
       if (c.t > 1.1) this.cards.delete(k);
@@ -520,9 +581,12 @@ export class WorkshopScene implements Scene {
   private ambient(dt: number): void {
     // Rates per second, so a fast screen doesn't sparkle more.
     this.ws.cells.forEach((c, i) => {
-      if (c?.kind === "item" && c.level === MAX_LEVEL && !this.hidden.has(i) && chance(dt * 0.5)) {
+      if (c?.kind !== "item" || this.hidden.has(i)) return;
+      // Finished items and beach finds glint now and then.
+      const rate = c.level === maxLevel(c.chain) ? 0.5 : c.chain === RARE ? 0.35 : 0;
+      if (rate && chance(dt * rate)) {
         const p = this.cellPos(i);
-        this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(["6", "g"]), calm: true });
+        this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(c.chain === RARE ? RARE_GLINT : ["6", "g"]), calm: true });
       }
     });
     // Dust motes drift up from the sheets now and then.
@@ -745,7 +809,8 @@ export class WorkshopScene implements Scene {
         const hop = Math.sin(this.time * 1.1 + i) > 0.99 ? -1 : 0;
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1 + hop, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       } else {
-        if (c.level === MAX_LEVEL) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 1.8 + i) * 0.1);
+        if (c.level === maxLevel(c.chain)) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 1.8 + i) * 0.1);
+        else if (c.chain === RARE) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "5", 0.2 + Math.sin(this.time * 1.8 + i) * 0.08);
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       }
     }
@@ -819,17 +884,19 @@ export class WorkshopScene implements Scene {
     const sel = this.selected !== null ? this.ws.cells[this.selected] : null;
     let lines: string[];
     if (sel?.kind === "item") {
-      const next = sel.level < MAX_LEVEL ? `MERGE TWO FOR: ${itemName(sel.chain, sel.level + 1)}` : "FINEST OF ITS KIND!";
-      lines = [`${itemName(sel.chain, sel.level)}`, `${CHAIN_DEFS[sel.chain].name} ${sel.level}/${MAX_LEVEL}`, ...wrapText(next, tw)];
+      const top = maxLevel(sel.chain);
+      const next = sel.level < top ? `MERGE TWO FOR: ${itemName(sel.chain, sel.level + 1)}` : "FINEST OF ITS KIND!";
+      const crate = sel.chain === RARE ? `. CRATE PAYS ${HAUL[sel.level]}.` : "";
+      lines = [`${itemName(sel.chain, sel.level)}`, `${CHAIN_DEFS[sel.chain].name} ${sel.level}/${top}`, ...wrapText(next + crate, tw)];
     } else if (sel?.kind === "gen") {
-      lines = [CHAIN_DEFS[sel.chain].generator, ...wrapText(`TAP FOR ${CHAIN_DEFS[sel.chain].items[0]}`, tw)];
+      lines = [CHAIN_DEFS[sel.chain].generator!, ...wrapText(`TAP FOR ${CHAIN_DEFS[sel.chain].items[0]}. SOMETIMES A RARE BEACH FIND!`, tw)];
     } else {
       lines = wrapText("TAP A PILE OR BASKET FOR ITEMS. DRAG TWIN ITEMS TOGETHER TO MERGE.", tw);
     }
     lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y + 1 + k * 7, k === 0 && sel ? "g" : "f", { shadow: "a" }));
     if (sel?.kind === "item") {
       // Level pips.
-      for (let l = 1; l <= MAX_LEVEL; l++) g.rect(tx + (l - 1) * 5, c.y + c.h + 3, 4, 3, l <= sel.level ? "g" : "a");
+      for (let l = 1; l <= maxLevel(sel.chain); l++) g.rect(tx + (l - 1) * 5, c.y + c.h + 3, 4, 3, l <= sel.level ? (sel.chain === RARE ? "5" : "g") : "a");
     }
   }
 

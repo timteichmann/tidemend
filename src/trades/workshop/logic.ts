@@ -3,12 +3,16 @@
 /**
  * Workshop (Merge 2) rules, free of any rendering so they can be tested.
  *
- * The board holds items from three chains (wood, iron, cloth) and one
- * generator per chain. Tapping a generator drops a starter item into the
- * nearest free cell. Dropping an item onto an identical one merges them into
- * the next level. Townsfolk post requests for specific items; delivering them
- * pays out resources. There are no timers or energy: free board space is the
- * only constraint, and the crate lets you clear items at any time.
+ * The board holds items from several chains and one generator per chain.
+ * Three generators (wood, iron, cloth) are there from the start; two more
+ * (carving, brass) join once enough orders have been delivered. Tapping a
+ * generator drops a starter item into the nearest free cell, and now and then
+ * a rare beach find instead. Dropping an item onto an identical one merges
+ * them into the next level. Townsfolk post requests for specific items;
+ * delivering them pays out resources. Beach finds are never ordered: packing
+ * them into the crate pays a haul that more than doubles with every level.
+ * There are no timers or energy: free board space is the only constraint, and
+ * the crate lets you clear items at any time.
  *
  * A new board starts partly under dust sheets. Nothing can be put on a dusty
  * cell; merging next to one pulls the sheet off (sometimes revealing a small
@@ -25,24 +29,42 @@ const OLD_COLS = 7;
 const OLD_ROWS = 8;
 /** Chance that pulling off a dust sheet reveals an item. */
 export const FIND_CHANCE = 0.3;
-export const MAX_LEVEL = 6;
+/** Chance that a generator drops a beach find instead of its own item (about one in twenty). */
+export const RARE_CHANCE = 0.05;
+/** Levels of the generator chains. */
+export const MAX_LEVEL = 8;
 export const ORDER_SLOTS = 3;
 
-export const CHAINS = ["wood", "iron", "cloth"] as const;
-export type ChainId = (typeof CHAINS)[number];
+/** Chains with a generator, in the order they are unlocked. */
+export const CHAINS = ["wood", "iron", "cloth", "carving", "brass"] as const;
+export type GenChainId = (typeof CHAINS)[number];
+/** The rare chain: dropped now and then by any generator, never ordered. */
+export const RARE = "beach";
+export type ChainId = GenChainId | typeof RARE;
+export const ALL_CHAINS: readonly ChainId[] = [...CHAINS, RARE];
 
 export interface ChainDef {
   name: string;
-  resource: ResourceId;
-  generator: string;
+  /** What orders for this chain pay (generator chains only). */
+  resource: ResourceId | null;
+  generator: string | null;
+  /** Orders delivered before the generator joins the board. */
+  unlockAt: number;
   items: readonly string[];
 }
 
 export const CHAIN_DEFS: Record<ChainId, ChainDef> = {
-  wood: { name: "Wood", resource: "timber", generator: "Woodpile", items: ["Twig", "Driftwood", "Plank", "Plank Stack", "Oar", "Dinghy"] },
-  iron: { name: "Iron", resource: "iron", generator: "Scrap Bucket", items: ["Scrap", "Nail", "Hinge", "Hook", "Lantern", "Ship Bell"] },
-  cloth: { name: "Cloth", resource: "cloth", generator: "Mending Basket", items: ["Wool Tuft", "Yarn", "Swatch", "Canvas Roll", "Pennant", "Sail"] },
+  wood: { name: "Wood", resource: "timber", generator: "Woodpile", unlockAt: 0, items: ["Twig", "Driftwood", "Plank", "Plank Stack", "Oar", "Dinghy", "Fishing Boat", "Sailboat"] },
+  iron: { name: "Iron", resource: "iron", generator: "Scrap Bucket", unlockAt: 0, items: ["Scrap", "Nail", "Hinge", "Hook", "Lantern", "Ship Bell", "Anchor", "Stove"] },
+  cloth: { name: "Cloth", resource: "cloth", generator: "Mending Basket", unlockAt: 0, items: ["Wool Tuft", "Yarn", "Swatch", "Canvas Roll", "Pennant", "Sail", "Hammock", "Quilt"] },
+  carving: { name: "Carving", resource: "timber", generator: "Whittling Stump", unlockAt: 5, items: ["Wood Chip", "Peg", "Spoon", "Bowl", "Duck Decoy", "Carved Gull", "Birdhouse", "Ship's Wheel"] },
+  brass: { name: "Brass", resource: "iron", generator: "Tinker's Tray", unlockAt: 12, items: ["Filings", "Rivet", "Button", "Key", "Pocket Watch", "Compass", "Spyglass", "Diving Helmet"] },
+  beach: { name: "Beach Find", resource: null, generator: null, unlockAt: Infinity, items: ["Cockle", "Conch", "Amber", "Pearl", "Gold Coin", "Treasure Chest"] },
 };
+
+export function maxLevel(chain: ChainId): number {
+  return CHAIN_DEFS[chain].items.length;
+}
 
 /** Townsfolk who post requests. */
 export const PATRONS = ["Bram", "Nell", "Pip", "Marisol", "Odalys", "Tove", "Wynn", "Ada", "Kofi", "Ruth"] as const;
@@ -57,12 +79,12 @@ export interface Item {
 }
 export interface Generator {
   kind: "gen";
-  chain: ChainId;
+  chain: GenChainId;
 }
 export type Cell = Item | Generator | null;
 
 export interface Want {
-  chain: ChainId;
+  chain: GenChainId;
   level: number;
 }
 
@@ -92,12 +114,18 @@ export function spriteFor(c: Item | Generator): string {
 
 /** Resource value of a finished item; grows roughly like merge cost (2^level). */
 export function itemValue(level: number): number {
-  return [0, 0, 1, 2, 4, 7, 12][level] ?? 0;
+  return [0, 0, 1, 2, 4, 7, 12, 20, 34][level] ?? 0;
 }
 
+/** What a beach find of each level pays in the crate; always more than two of the level below. */
+export const HAUL = [0, 2, 5, 11, 24, 50, 104] as const;
+
 export const idx = (x: number, y: number) => y * COLS + x;
-/** Where the Woodpile, Scrap Bucket and Mending Basket stand. */
-const GEN_SPOTS: [number, number][] = [[1, ROWS - 1], [3, ROWS - 1], [5, ROWS - 1]];
+/** Where each generator stands: a shelf along the bottom row, related chains side by side. */
+const GEN_SPOTS: Record<GenChainId, [number, number]> = {
+  wood: [1, ROWS - 1], carving: [2, ROWS - 1], iron: [3, ROWS - 1], brass: [4, ROWS - 1], cloth: [5, ROWS - 1],
+};
+export const genSpot = (chain: GenChainId) => idx(...GEN_SPOTS[chain]);
 export const xy = (i: number) => ({ x: i % COLS, y: Math.floor(i / COLS) });
 
 export function newWorkshop(seed: number): WorkshopState {
@@ -106,7 +134,7 @@ export function newWorkshop(seed: number): WorkshopState {
     dust: new Array<boolean>(COLS * ROWS).fill(false),
     orders: [], nextOrderId: 1, delivered: 0, rngState: seed,
   };
-  GEN_SPOTS.forEach(([x, y], k) => (s.cells[idx(x, y)] = { kind: "gen", chain: CHAINS[k]! }));
+  for (const chain of unlockedChains(s)) s.cells[genSpot(chain)] = { kind: "gen", chain };
   // The top three rows and the outer cells below them start dusty.
   for (let i = 0; i < COLS * ROWS; i++) {
     const { x, y } = xy(i);
@@ -136,18 +164,61 @@ export function nearestEmpty(s: WorkshopState, from: number): number | null {
   return best;
 }
 
+/** Generator chains unlocked by the orders delivered so far. */
+export function unlockedChains(s: Pick<WorkshopState, "delivered">): GenChainId[] {
+  return CHAINS.filter((c) => s.delivered >= CHAIN_DEFS[c].unlockAt);
+}
+
+/** A generator put on the board; `moved` is where the item that stood on its spot went. */
+export interface Placed {
+  at: number;
+  chain: GenChainId;
+  moved?: number;
+}
+
+/**
+ * Put every unlocked generator that is missing onto the board, on its spot
+ * on the shelf. An item standing there moves to the nearest free cell. If
+ * the board is too full, the generator waits until a cell is free.
+ */
+export function placeGenerators(s: WorkshopState): Placed[] {
+  const out: Placed[] = [];
+  for (const chain of unlockedChains(s)) {
+    if (s.cells.some((c) => c?.kind === "gen" && c.chain === chain)) continue;
+    const spot = genSpot(chain);
+    const there = s.cells[spot] ?? null;
+    if (there?.kind === "gen" || s.dust[spot]) {
+      const at = nearestEmpty(s, spot);
+      if (at === null) continue;
+      s.cells[at] = { kind: "gen", chain };
+      out.push({ at, chain });
+    } else if (there) {
+      const to = nearestEmpty(s, spot);
+      if (to === null) continue;
+      s.cells[to] = there;
+      s.cells[spot] = { kind: "gen", chain };
+      out.push({ at: spot, chain, moved: to });
+    } else {
+      s.cells[spot] = { kind: "gen", chain };
+      out.push({ at: spot, chain });
+    }
+  }
+  return out;
+}
+
 /** Tap on a generator. Returns the index of the new item, or null if the board is full. */
 export function spawnFrom(s: WorkshopState, genIdx: number): number | null {
   const g = s.cells[genIdx];
   if (!g || g.kind !== "gen") return null;
   const at = nearestEmpty(s, genIdx);
   if (at === null) return null;
-  s.cells[at] = { kind: "item", chain: g.chain, level: nextRandom(s) < 0.15 ? 2 : 1 };
+  const r = nextRandom(s);
+  s.cells[at] = r < RARE_CHANCE ? { kind: "item", chain: RARE, level: 1 } : { kind: "item", chain: g.chain, level: r < RARE_CHANCE + 0.15 ? 2 : 1 };
   return at;
 }
 
 export function canMerge(a: Cell, b: Cell): boolean {
-  return !!a && !!b && a.kind === "item" && b.kind === "item" && a.chain === b.chain && a.level === b.level && a.level < MAX_LEVEL;
+  return !!a && !!b && a.kind === "item" && b.kind === "item" && a.chain === b.chain && a.level === b.level && a.level < maxLevel(a.chain);
 }
 
 export type DropResult = "merge" | "move" | "swap" | "none";
@@ -182,7 +253,7 @@ export function uncoverAround(s: WorkshopState, i: number): number[] {
     if (!s.dust[n]) continue;
     s.dust[n] = false;
     out.push(n);
-    if (nextRandom(s) < FIND_CHANCE) s.cells[n] = { kind: "item", chain: pick(s, CHAINS), level: randInt(s, 1, 3) };
+    if (nextRandom(s) < FIND_CHANCE) s.cells[n] = { kind: "item", chain: pick(s, unlockedChains(s)), level: randInt(s, 1, 3) };
   }
   return out;
 }
@@ -192,7 +263,7 @@ export function findMergePair(s: WorkshopState): [number, number] | null {
   const seen = new Map<string, number>();
   for (let i = 0; i < s.cells.length; i++) {
     const c = s.cells[i];
-    if (!c || c.kind !== "item" || c.level >= MAX_LEVEL) continue;
+    if (!c || c.kind !== "item" || c.level >= maxLevel(c.chain)) continue;
     const key = `${c.chain}${c.level}`;
     const j = seen.get(key);
     if (j !== undefined) return [j, i];
@@ -212,24 +283,40 @@ export function findOrderItems(s: WorkshopState, order: Order): number[] | null 
   return [...used];
 }
 
+/** Orders delivered before orders may ask for level 7 and level 8 items. */
+export const LEVEL7_AT = 12;
+export const LEVEL8_AT = 24;
+
+/** Highest level an order may ask for after `delivered` orders. */
+export function topLevel(delivered: number): number {
+  // One step every two orders, starting at 3, up to 6; the last two take longer.
+  if (delivered >= LEVEL8_AT) return 8;
+  if (delivered >= LEVEL7_AT) return 7;
+  return Math.min(6, 3 + Math.floor(delivered / 2));
+}
+
 export function makeOrder(s: WorkshopState): Order {
-  // Levels climb one step every two orders, starting at 3.
-  const top = Math.min(MAX_LEVEL, 3 + Math.floor(s.delivered / 2));
-  const low = Math.max(2, top - 2);
+  const top = topLevel(s.delivered);
+  const low = Math.max(2, Math.min(5, top - 2));
   const r = nextRandom(s);
   const count = s.delivered >= 4 && r < 0.25 ? 3 : s.delivered >= 1 && r < 0.55 ? 2 : 1;
+  const chains = unlockedChains(s);
   const wants: Want[] = [];
-  for (let n = 0; n < count; n++) wants.push({ chain: pick(s, CHAINS), level: randInt(s, low, top) });
+  for (let n = 0; n < count; n++) {
+    // At most one item above level 6 per order: those take a lot of merging.
+    const cap = wants.some((w) => w.level > 6) ? Math.min(top, 6) : top;
+    wants.push({ chain: pick(s, chains), level: randInt(s, Math.min(low, cap), cap) });
+  }
   wants.sort((a, b) => b.level - a.level);
 
   const reward: Bundle = {};
   let best = 0;
   for (const w of wants) {
-    addBundle(reward, { [CHAIN_DEFS[w.chain].resource]: itemValue(w.level) });
+    addBundle(reward, { [CHAIN_DEFS[w.chain].resource!]: itemValue(w.level) });
     best = Math.max(best, w.level);
   }
   // Bigger orders pay a little extra on top of the items' value.
-  if (count > 1) addBundle(reward, { [CHAIN_DEFS[wants[0]!.chain].resource]: count - 1 });
+  if (count > 1) addBundle(reward, { [CHAIN_DEFS[wants[0]!.chain].resource!]: count - 1 });
   if (nextRandom(s) < 0.35) addBundle(reward, { [pick(s, TRICKLE)]: best >= 5 ? 2 : 1 });
 
   const busy = new Set(s.orders.map((o) => o.patron));
@@ -249,13 +336,24 @@ export function deliver(s: WorkshopState, slot: number): Bundle | null {
   return order.reward;
 }
 
-/** Put an item in the crate: frees the cell and refunds half its value. */
+/**
+ * Put an item in the crate: frees the cell and refunds half its value. A
+ * beach find pays its whole haul instead: a quarter each in timber, ironwork
+ * and canvas, the rest in one resource from another trade.
+ */
 export function packItem(s: WorkshopState, i: number): Bundle | null {
   const c = s.cells[i];
   if (!c || c.kind !== "item") return null;
   s.cells[i] = null;
+  if (c.chain === RARE) {
+    const total = HAUL[c.level] ?? 0;
+    const quarter = Math.floor(total / 4);
+    const out: Bundle = quarter > 0 ? { timber: quarter, iron: quarter, cloth: quarter } : {};
+    addBundle(out, { [pick(s, TRICKLE)]: total - quarter * 3 });
+    return out;
+  }
   const n = Math.floor(itemValue(c.level) / 2);
-  return n > 0 ? { [CHAIN_DEFS[c.chain].resource]: n } : {};
+  return n > 0 ? { [CHAIN_DEFS[c.chain].resource!]: n } : {};
 }
 
 // ---- Validation of saved data ----
@@ -267,7 +365,7 @@ export function packItem(s: WorkshopState, i: number): Bundle | null {
  */
 function migrateBoard(old: Cell[]): Cell[] {
   const cells = new Array<Cell>(COLS * ROWS).fill(null);
-  GEN_SPOTS.forEach(([x, y], k) => (cells[idx(x, y)] = { kind: "gen", chain: CHAINS[k]! }));
+  for (const chain of ["wood", "iron", "cloth"] as const) cells[genSpot(chain)] = { kind: "gen", chain };
   const items = old.filter((c): c is Item => c?.kind === "item").sort((a, b) => b.level - a.level);
   let k = 0;
   for (let i = 0; i < cells.length && k < items.length; i++) if (!cells[i]) cells[i] = items[k++]!;
@@ -275,15 +373,19 @@ function migrateBoard(old: Cell[]): Cell[] {
 }
 
 function isChain(v: unknown): v is ChainId {
+  return typeof v === "string" && (ALL_CHAINS as readonly string[]).includes(v);
+}
+
+function isGenChain(v: unknown): v is GenChainId {
   return typeof v === "string" && (CHAINS as readonly string[]).includes(v);
 }
 
 function parseCell(v: unknown): Cell {
   if (typeof v !== "object" || v === null) return null;
   const c = v as Record<string, unknown>;
+  if (c.kind === "gen") return isGenChain(c.chain) ? { kind: "gen", chain: c.chain } : null;
   if (!isChain(c.chain)) return null;
-  if (c.kind === "gen") return { kind: "gen", chain: c.chain };
-  if (c.kind === "item" && typeof c.level === "number" && c.level >= 1 && c.level <= MAX_LEVEL) {
+  if (c.kind === "item" && typeof c.level === "number" && c.level >= 1 && c.level <= maxLevel(c.chain)) {
     return { kind: "item", chain: c.chain, level: Math.floor(c.level) };
   }
   return null;
@@ -325,16 +427,19 @@ export function parseWorkshop(raw: unknown): WorkshopState | null {
   s.cells.forEach((c, i) => {
     if (c && s.dust[i]) s.dust[i] = false; // nothing may hide under dust
   });
-  for (const chain of CHAINS) {
-    if (!s.cells.some((c) => c?.kind === "gen" && c.chain === chain)) {
-      const at = nearestEmpty(s, idx(3, ROWS - 1));
-      if (at !== null) s.cells[at] = { kind: "gen", chain };
-    }
-  }
+  // Keep one generator per chain, and only for chains already unlocked.
+  const seen = new Set<GenChainId>();
+  const unlocked = new Set(unlockedChains(s));
+  s.cells.forEach((c, i) => {
+    if (c?.kind !== "gen") return;
+    if (seen.has(c.chain) || !unlocked.has(c.chain)) s.cells[i] = null;
+    seen.add(c.chain);
+  });
+  placeGenerators(s);
   for (const o of r.orders.slice(0, ORDER_SLOTS)) {
     const ord = o as Partial<Order>;
     if (typeof ord.id === "number" && typeof ord.patron === "string" && Array.isArray(ord.wants) && ord.wants.length > 0 &&
-      ord.wants.every((w) => isChain(w?.chain) && typeof w.level === "number" && w.level >= 1 && w.level <= MAX_LEVEL) &&
+      ord.wants.every((w) => isGenChain(w?.chain) && typeof w.level === "number" && w.level >= 1 && w.level <= MAX_LEVEL) &&
       typeof ord.reward === "object" && ord.reward !== null) {
       s.orders.push({ id: ord.id, patron: ord.patron, wants: ord.wants.map((w) => ({ chain: w.chain, level: w.level })), reward: parseReward(ord.reward) });
     }

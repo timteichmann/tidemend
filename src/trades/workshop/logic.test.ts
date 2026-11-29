@@ -3,8 +3,9 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  CHAINS, COLS, MAX_LEVEL, ORDER_SLOTS, ROWS, FIND_CHANCE, deliver, drop, findMergePair, findOrderItems, idx, nearestEmpty,
-  newWorkshop, packItem, parseWorkshop, spawnFrom, spriteFor, type WorkshopState,
+  ALL_CHAINS, CHAIN_DEFS, CHAINS, COLS, HAUL, LEVEL7_AT, LEVEL8_AT, MAX_LEVEL, ORDER_SLOTS, RARE, RARE_CHANCE, ROWS, FIND_CHANCE,
+  canMerge, deliver, drop, findMergePair, findOrderItems, genSpot, idx, maxLevel, nearestEmpty, newWorkshop, packItem,
+  parseWorkshop, placeGenerators, spawnFrom, spriteFor, unlockedChains, type WorkshopState,
 } from "./logic";
 import "./sprites";
 
@@ -117,7 +118,7 @@ describe("workshop", () => {
     for (let i = 0; i < 80; i++) {
       const o = s.orders[0]!;
       sizes.set(o.wants.length, (sizes.get(o.wants.length) ?? 0) + 1);
-      if (top6At < 0 && o.wants.some((w) => w.level === MAX_LEVEL)) top6At = s.delivered;
+      if (top6At < 0 && o.wants.some((w) => w.level === 6)) top6At = s.delivered;
       o.wants.forEach((w, n) => (s.cells[n] = { kind: "item", chain: w.chain, level: w.level }));
       deliver(s, 0);
     }
@@ -151,21 +152,137 @@ describe("workshop", () => {
     const old = { cells: new Array(56).fill(null), orders: [], nextOrderId: 9, delivered: 12, rngState: 5 } as Record<string, unknown>;
     const cells = old.cells as unknown[];
     cells[50] = { kind: "gen", chain: "wood" };
-    for (let i = 0; i < 50; i++) cells[i] = { kind: "item", chain: "cloth", level: 1 + (i % MAX_LEVEL) };
+    for (let i = 0; i < 50; i++) cells[i] = { kind: "item", chain: "cloth", level: 1 + (i % 6) };
     const s = parseWorkshop(old)!;
     expect(s.cells).toHaveLength(COLS * ROWS);
     expect(s.dust.every((d) => !d)).toBe(true);
     expect(s.delivered).toBe(12);
+    // The board is full, so the two newer generators wait for space.
     expect(s.cells.filter((c) => c?.kind === "gen")).toHaveLength(3);
     const levels = s.cells.flatMap((c) => (c?.kind === "item" ? [c.level] : []));
     expect(levels).toHaveLength(COLS * ROWS - 3);
-    expect(levels.filter((l) => l === MAX_LEVEL)).toHaveLength(8); // all 8 finished items survived
+    expect(levels.filter((l) => l === 6)).toHaveLength(8); // all 8 level-6 items survived
+  });
+
+  it("has eight levels in every generator chain and six beach finds", () => {
+    for (const chain of CHAINS) expect(maxLevel(chain)).toBe(MAX_LEVEL);
+    expect(MAX_LEVEL).toBe(8);
+    expect(maxLevel(RARE)).toBe(6);
+    expect(canMerge({ kind: "item", chain: RARE, level: 5 }, { kind: "item", chain: RARE, level: 5 })).toBe(true);
+    expect(canMerge({ kind: "item", chain: RARE, level: 6 }, { kind: "item", chain: RARE, level: 6 })).toBe(false);
+    expect(canMerge({ kind: "item", chain: "wood", level: 7 }, { kind: "item", chain: "wood", level: 7 })).toBe(true);
+    expect(canMerge({ kind: "item", chain: RARE, level: 1 }, { kind: "item", chain: "wood", level: 1 })).toBe(false);
+  });
+
+  it("unlocks the Whittling Stump and Tinker's Tray as orders are delivered", () => {
+    const s = newWorkshop(8);
+    expect(s.cells.filter((c) => c?.kind === "gen")).toHaveLength(3);
+    expect(unlockedChains(s)).toEqual(["wood", "iron", "cloth"]);
+    // Something stands on the stump's spot: it hops aside.
+    s.cells[genSpot("carving")] = { kind: "item", chain: "iron", level: 2 };
+    s.delivered = CHAIN_DEFS.carving.unlockAt;
+    const placed = placeGenerators(s);
+    expect(placed).toHaveLength(1);
+    expect(placed[0]).toMatchObject({ at: genSpot("carving"), chain: "carving" });
+    expect(s.cells[placed[0]!.moved!]).toEqual({ kind: "item", chain: "iron", level: 2 });
+    expect(placeGenerators(s)).toEqual([]); // only once
+    // A full board makes the tray wait until a cell is free.
+    s.delivered = CHAIN_DEFS.brass.unlockAt;
+    const free = s.cells.flatMap((c, i) => (!c && !s.dust[i] ? [i] : []));
+    for (const i of free) s.cells[i] = { kind: "item", chain: "wood", level: 1 };
+    s.cells[genSpot("brass")] = { kind: "item", chain: "wood", level: 3 };
+    expect(placeGenerators(s)).toEqual([]);
+    s.cells[free[0]!] = null;
+    expect(placeGenerators(s)).toEqual([{ at: genSpot("brass"), chain: "brass", moved: free[0] }]);
+    expect(new Set(s.cells.flatMap((c) => (c?.kind === "gen" ? [c.chain] : [])))).toEqual(new Set(CHAINS));
+  });
+
+  it("orders only ask for unlocked chains and never for beach finds", () => {
+    const s = newWorkshop(21);
+    const seen = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      const o = s.orders[0]!;
+      for (const w of o.wants) {
+        expect(unlockedChains(s)).toContain(w.chain);
+        seen.add(w.chain);
+      }
+      o.wants.forEach((w, n) => (s.cells[n] = { kind: "item", chain: w.chain, level: w.level }));
+      deliver(s, 0);
+    }
+    expect(seen).toEqual(new Set(CHAINS));
+  });
+
+  it("asks for level 7 and 8 items only later, and at most one of them per order", () => {
+    const s = newWorkshop(13);
+    let first7 = -1;
+    let first8 = -1;
+    for (let i = 0; i < 150; i++) {
+      const o = s.orders[0]!;
+      const big = o.wants.filter((w) => w.level > 6);
+      expect(big.length).toBeLessThanOrEqual(1);
+      if (first7 < 0 && big.some((w) => w.level === 7)) first7 = s.delivered;
+      if (first8 < 0 && big.some((w) => w.level === 8)) first8 = s.delivered;
+      o.wants.forEach((w, n) => (s.cells[n] = { kind: "item", chain: w.chain, level: w.level }));
+      deliver(s, 0);
+    }
+    expect(first7).toBeGreaterThanOrEqual(LEVEL7_AT);
+    expect(first8).toBeGreaterThanOrEqual(LEVEL8_AT);
+    expect(first8).toBeLessThan(LEVEL8_AT + 20);
+  });
+
+  it("drops a rare beach find about once in twenty taps", () => {
+    let rare = 0;
+    const n = 4000;
+    for (let seed = 0; seed < n / 20; seed++) {
+      const s = newWorkshop(seed);
+      const g = genSpot("wood");
+      for (let k = 0; k < 20; k++) {
+        s.cells.forEach((c, i) => c?.kind === "item" && (s.cells[i] = null));
+        const at = spawnFrom(s, g)!;
+        const c = s.cells[at]!;
+        if (c.kind === "item" && c.chain === RARE) {
+          rare++;
+          expect(c.level).toBe(1);
+        }
+      }
+    }
+    expect(rare).toBeGreaterThan(n * RARE_CHANCE * 0.75);
+    expect(rare).toBeLessThan(n * RARE_CHANCE * 1.25);
+  });
+
+  it("pays a growing haul for beach finds in the crate", () => {
+    for (let l = 2; l <= maxLevel(RARE); l++) expect(HAUL[l]).toBeGreaterThan(2 * HAUL[l - 1]!);
+    const s = newWorkshop(5);
+    for (let l = 1; l <= maxLevel(RARE); l++) {
+      s.cells[0] = { kind: "item", chain: RARE, level: l };
+      const b = packItem(s, 0)!;
+      expect(Object.values(b).reduce((a, n) => a + (n ?? 0), 0)).toBe(HAUL[l]);
+      if (l >= 2) expect(b.timber).toBe(b.iron);
+    }
+  });
+
+  it("parses beach finds, the new chains and drops generators that are still locked", () => {
+    const s = newWorkshop(2);
+    s.cells[0] = { kind: "item", chain: RARE, level: 6 };
+    s.cells[1] = { kind: "item", chain: "brass", level: 8 };
+    s.dust[0] = s.dust[1] = false;
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.cells[2] = { kind: "item", chain: RARE, level: 7 }; // too high for a beach find
+    raw.cells[3] = { kind: "gen", chain: "brass" }; // not unlocked yet
+    raw.cells[4] = { kind: "gen", chain: RARE }; // beach finds have no generator
+    const p = parseWorkshop(raw)!;
+    expect(p.cells[0]).toEqual({ kind: "item", chain: RARE, level: 6 });
+    expect(p.cells[1]).toEqual({ kind: "item", chain: "brass", level: 8 });
+    expect(p.cells[2]).toBeNull();
+    expect(p.cells[3]).toBeNull();
+    expect(p.cells[4]).toBeNull();
+    expect(p.cells.filter((c) => c?.kind === "gen")).toHaveLength(3);
   });
 
   it("has a sprite for every item and generator", () => {
-    for (const chain of CHAINS) {
-      expect(() => getSprite(spriteFor({ kind: "gen", chain }))).not.toThrow();
-      for (let l = 1; l <= MAX_LEVEL; l++) {
+    for (const chain of CHAINS) expect(() => getSprite(spriteFor({ kind: "gen", chain }))).not.toThrow();
+    for (const chain of ALL_CHAINS) {
+      for (let l = 1; l <= maxLevel(chain); l++) {
         const d = getSprite(spriteFor({ kind: "item", chain, level: l }));
         expect(d.w).toBeLessThanOrEqual(16);
         expect(d.h).toBeLessThanOrEqual(16);
