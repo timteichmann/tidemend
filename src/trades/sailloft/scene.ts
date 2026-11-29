@@ -19,7 +19,8 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
 import { Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway } from "../../engine/fx";
-import type { Gfx } from "../../engine/gfx";
+import { Gfx } from "../../engine/gfx";
+import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
@@ -130,6 +131,38 @@ export function loadSailloft(game: Game): SailloftState {
   const s = parseSailloft(game.state.trades.sailloft) ?? newSailloft(freshSeed());
   game.state.trades.sailloft = s;
   return s;
+}
+
+const FLAG_TONES: [PaletteKey, PaletteKey][] = [["i", "j"], ["6", "s"], ["4", "3"], ["g", "h"]];
+
+/** One bunting flag: a pennant whose lower half leans with the breeze (`sw` -1..1). */
+function paintFlag(g: Gfx, x: number, top: number, c: number, sw: number): void {
+  const [base, dark] = FLAG_TONES[c]!;
+  for (let r = 0; r < 6; r++) {
+    const half = Math.max(0, 3 - Math.floor(r / 2));
+    const ox = r >= 3 ? sw : 0;
+    g.rect(x + 3 - half - 1 + ox, top + r, half * 2 + 2, 1, "0");
+    if (half > 0) {
+      g.rect(x + 3 - half + ox, top + r, half * 2, 1, base);
+      g.pixel(x + 3 + half - 1 + ox, top + r, dark);
+    }
+  }
+}
+
+const flagCache = new Map<string, HTMLCanvasElement>();
+
+/** A flag as an image, drawn with its left edge one pixel left of `x` (see drawBunting). */
+function flagImage(c: number, sw: number): HTMLCanvasElement {
+  const key = `${c}|${sw}`;
+  let img = flagCache.get(key);
+  if (!img) {
+    img = document.createElement("canvas");
+    img.width = 10;
+    img.height = 6;
+    paintFlag(new Gfx(img.getContext("2d")!, 10, 6), 1, 0, c, sw);
+    flagCache.set(key, img);
+  }
+  return img;
 }
 
 export class SailloftScene implements Scene {
@@ -641,7 +674,24 @@ export class SailloftScene implements Scene {
     g.sprite(f.sprite, x, y, { center: true });
   }
 
+  /** Walls, floor and the band of window light, painted once (see engine/layer.ts). */
+  private backLayer = new Layer();
+
   private drawBackdrop(g: Gfx): void {
+    const fy = g.h - 44;
+    this.backLayer.draw(g, "", (lg) => this.paintLoft(lg));
+    // Motes of dust drift through the light.
+    for (const d of this.dust) {
+      const x = Math.round(d.x + Math.sin(this.time * 0.4 + d.ph) * 6);
+      const y = Math.round(d.y - ((this.time * 2 + d.ph * 10) % 30));
+      if (Math.sin(this.time * 1.3 + d.ph) > 0.2) g.pixel(x, y, "d");
+    }
+    this.drawWindow(g);
+    this.drawBunting(g);
+    this.drawFloorProps(g, fy);
+  }
+
+  private paintLoft(g: Gfx): void {
     g.clear("b");
     // Loft walls: wide boards with a dark seam and a lit edge.
     for (let x = 6; x < g.w; x += 19) {
@@ -662,15 +712,6 @@ export class SailloftScene implements Scene {
     g.ctx.globalAlpha = 0.06;
     for (let y = 18; y < fy; y += 2) g.rect(g.w - 64 + Math.floor((y - 18) / 4), y, 34, 2, "g");
     g.ctx.globalAlpha = 1;
-    // Motes of dust drift through the light.
-    for (const d of this.dust) {
-      const x = Math.round(d.x + Math.sin(this.time * 0.4 + d.ph) * 6);
-      const y = Math.round(d.y - ((this.time * 2 + d.ph * 10) % 30));
-      if (Math.sin(this.time * 1.3 + d.ph) > 0.2) g.pixel(x, y, "d");
-    }
-    this.drawWindow(g);
-    this.drawBunting(g);
-    this.drawFloorProps(g, fy);
   }
 
   /** The loft window, looking out over the cove, where tall screens leave room above the board. */
@@ -745,22 +786,21 @@ export class SailloftScene implements Scene {
     const y = CARD_Y + CARD_H + 4;
     // Only where the board leaves room.
     if (geo.fy - y < 14) return;
-    const tones: [PaletteKey, PaletteKey][] = [["i", "j"], ["6", "s"], ["4", "3"], ["g", "h"]];
-    for (let x = 0; x < g.w; x++) g.pixel(x, y + Math.round(Math.sin((x / g.w) * Math.PI) * 3), "a");
+    // The string sags in a gentle curve; runs of pixels at the same height are drawn as one rect.
+    const sag = (x: number) => y + Math.round(Math.sin((x / g.w) * Math.PI) * 3);
+    for (let x0 = 0, x = 1; x <= g.w; x++) {
+      if (x === g.w || sag(x) !== sag(x0)) {
+        g.rect(x0, sag(x0), x - x0, 1, "a");
+        x0 = x;
+      }
+    }
     this.flags.forEach((f, k) => {
       const x = 4 + k * 12;
       const top = y + Math.round(Math.sin(((x + 3) / g.w) * Math.PI) * 3) + 1;
       const sw = sway(this.time * 0.5, x * 2 + f.ph, 1);
-      const [base, dark] = tones[f.c]!;
-      for (let r = 0; r < 6; r++) {
-        const half = Math.max(0, 3 - Math.floor(r / 2));
-        const ox = r >= 3 ? sw : 0;
-        g.rect(x + 3 - half - 1 + ox, top + r, half * 2 + 2, 1, "0");
-        if (half > 0) {
-          g.rect(x + 3 - half + ox, top + r, half * 2, 1, base);
-          g.pixel(x + 3 + half - 1 + ox, top + r, dark);
-        }
-      }
+      // A flag takes one of a dozen looks (colour and sway), each cached as a tiny image.
+      if (Layer.enabled) g.ctx.drawImage(flagImage(f.c, sw), x - 1, top);
+      else paintFlag(g, x, top, f.c, sw);
     });
   }
 
