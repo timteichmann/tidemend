@@ -566,7 +566,7 @@ export class TavernScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
-    if (chance(dt * 10)) this.flame = Math.floor(rand(0, 4));
+    if (chance(dt * 4)) this.flame = Math.floor(rand(0, 4));
   }
 
   // ---- drawing ----
@@ -647,7 +647,7 @@ export class TavernScene implements Scene {
     g.rect(ix, iy, iw, sea - iy, "1");
     g.rect(ix, iy + 9, iw, sea - iy - 9, "2");
     for (const [sx, sy, ph] of [[5, 3, 0], [17, 6, 2], [38, 2, 4], [46, 8, 1], [27, 1, 3]] as const) {
-      if (Math.sin(this.time * 1.7 + ph * 1.9) > -0.3) g.pixel(ix + sx, iy + sy, ph % 2 ? "5" : "6");
+      if (Math.sin(this.time * 1 + ph * 1.9) > -0.3) g.pixel(ix + sx, iy + sy, ph % 2 ? "5" : "6");
     }
     // Moon.
     g.rect(ix + 31, iy + 3, 4, 4, "f");
@@ -660,18 +660,18 @@ export class TavernScene implements Scene {
     g.rect(ix + 44, sea - 10, 3, 6, "6");
     g.rect(ix + 44, sea - 8, 3, 1, "i");
     g.rect(ix + 44, sea - 11, 3, 1, "0");
-    const beam = Math.floor(this.time * 1.2) % 3 === 0;
+    const beam = Math.floor(this.time * 0.7) % 3 === 0;
     g.pixel(ix + 45, sea - 10, beam ? "g" : "f");
     if (beam) g.rectA(ix + 30, sea - 10, 14, 1, "g", 0.35);
     // Water with moonlight rippling on it.
     g.rect(ix, sea, iw, iy + ih - sea, "3");
     g.rect(ix, sea + 5, iw, iy + ih - sea - 5, "2");
     for (let k = 0; k < 7; k++) {
-      const wx = ix + ((k * 13 + Math.floor(this.time * 3) + k * k) % (iw - 3));
+      const wx = ix + ((k * 13 + Math.floor(this.time * 1.5) + k * k) % (iw - 3));
       const wy = sea + 1 + ((k * 5) % 9);
       g.rect(wx, wy, 3, 1, wy > sea + 5 ? "3" : "4");
     }
-    const glint = Math.round(Math.sin(this.time * 2) * 1);
+    const glint = Math.round(Math.sin(this.time * 1.2) * 1);
     g.rect(ix + 31 + glint, sea + 1, 4, 1, "f");
     g.rect(ix + 32 - glint, sea + 3, 3, 1, "e");
     g.rect(ix + 32 + glint, sea + 6, 2, 1, "4");
@@ -784,7 +784,7 @@ export class TavernScene implements Scene {
       const [sx, sy] = land !== undefined ? wobble(land / 0.4, 0.12) : [1, 1];
       g.rectA(x + 1, h.y + CH, CW - 2, 1, "0", 0.35);
       if (glow.has(i)) {
-        const pulse = 0.35 + Math.sin(this.time * 5) * 0.15;
+        const pulse = 0.35 + Math.sin(this.time * 3) * 0.15;
         g.rectA(x - 1, h.y - 1, CW + 2, CH + 2, "g", pulse);
       }
       this.drawCard(g, card, x, h.y, { sx, sy });
@@ -850,7 +850,7 @@ export class TavernScene implements Scene {
   }
 
   private drawHint(g: Gfx, m: number): void {
-    const bob = Math.round(Math.sin(this.time * 5) * 1.5);
+    const bob = Math.round(Math.sin(this.time * 3));
     const p = m === DRAW ? this.stockPos(this.tv.deal.stock.length - board(this.tv).drawn) : this.home(m);
     this.drawArrow(g, p.x + CW / 2, p.y - 8 + bob, m === DRAW ? "6" : "g");
   }
@@ -908,7 +908,7 @@ export class TavernScene implements Scene {
     if (thanks) {
       g.text(`${deal.patron}:`, x + 8, y + 7, "n");
       g.text("CHEERS, THAT HITS THE SPOT!", x + 8, y + 16, "n");
-      g.sprite("ui_heart", x + w - 12, y + 22 + Math.round(Math.sin(this.time * 8)), { center: true });
+      g.sprite("ui_heart", x + w - 12, y + 22 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     g.sprite("tv_sign", x + 3, y + 8);
