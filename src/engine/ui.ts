@@ -121,6 +121,12 @@ export class Toasts {
   private items: Toast[] = [];
 
   show(text: string): void {
+    // The same message again keeps the one already shown up longer instead of stacking.
+    const same = this.items.find((it) => it.text === text);
+    if (same) {
+      same.t = Math.min(same.t, 0.12);
+      return;
+    }
     this.items.push({ text, t: 0 });
     if (this.items.length > 3) this.items.shift();
   }
