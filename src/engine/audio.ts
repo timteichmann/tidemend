@@ -144,8 +144,8 @@ export class AudioEngine {
     warm.frequency.value = 7000;
     comp.connect(warm).connect(ctx.destination);
 
-    // A safety net under everything: sound well below the lowest note (MIDI 48, 131 Hz) can't be heard
-    // on small speakers, only drives them to their limits (heard as crackle) and pumps the compressor.
+    // A safety net under everything: sound below the lowest note (MIDI 36, 65 Hz) can't be heard on
+    // small speakers, only drives them to their limits (heard as crackle) and pumps the compressor.
     // The keys' 1:1 FM, for one, puts a sideband at 0 Hz. Fourth-order Butterworth: flat (-0.1 dB)
     // at 65 Hz, -24 dB at 20 Hz.
     const master = ctx.createGain();
@@ -930,11 +930,10 @@ function playVoice(ctx: BaseAudioContext, voice: Voice, t: number, freq: number,
       break;
     }
     case "bass": {
-      // 3 dB below what it had an octave lower, where the ear is less sensitive.
-      osc("triangle", freq, lowpass(760));
+      osc("triangle", freq, lowpass(380));
       amp.gain.setValueAtTime(0, t);
-      amp.gain.linearRampToValueAtTime(0.23 * vel, t + 0.02);
-      amp.gain.setTargetAtTime(0.13 * vel, t + 0.02, 0.4);
+      amp.gain.linearRampToValueAtTime(0.32 * vel, t + 0.02);
+      amp.gain.setTargetAtTime(0.18 * vel, t + 0.02, 0.4);
       amp.gain.setTargetAtTime(0, t + dur, 0.15);
       break;
     }

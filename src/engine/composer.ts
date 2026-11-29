@@ -91,8 +91,6 @@ const LEAD_LO = 67;
 const LEAD_HI = 84;
 const CHORD_LO = 50;
 const CHORD_HI = 69;
-/** Lowest bass note. */
-export const BASS_LO = 48;
 
 /** Rhythms for one bar, as eighth-note onsets. Bar one of a motif uses the busier ones. */
 const RHYTHMS_4 = [[0, 2, 4, 6], [0, 3, 4, 6], [0, 2, 3, 4], [0, 4, 6], [0, 2, 6], [0, 3, 6]];
@@ -337,8 +335,7 @@ export class Composer {
     }
     if (t.bass) {
       const rootPc = (t.tonic + degreeSemis(t.mode, root)) % 12;
-      // MIDI 48-59 (131-247 Hz): an octave lower overdrives phone speakers, which can't play it.
-      const bass = BASS_LO + ((rootPc - BASS_LO) % 12 + 12) % 12;
+      const bass = 36 + ((rootPc - 36) % 12 + 12) % 12;
       out.push({ beat: 0, dur: t.accompaniment === "waltz" ? 1 : bpb, midi: bass, voice: "bass", vel: 0.5 });
       if (bpb === 4 && t.accompaniment !== "waltz" && this.chance(0.3)) {
         out.push({ beat: 3, dur: 1, midi: bass + 7, voice: "bass", vel: 0.35 });
