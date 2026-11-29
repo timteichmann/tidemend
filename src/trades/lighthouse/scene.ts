@@ -13,6 +13,7 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
+import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -282,12 +283,15 @@ export class LighthouseScene implements Scene {
     const k = this.lh.puzzle.cells[i];
     if (!isTurnable(k)) {
       // Fixed mirrors shake their head; boats and the lamp just bob.
-      if (isMirrorLike(k)) this.shakes.set(i, 0);
-      else if (k === BOAT || k === LAMP || k === ROCK) this.hops.set(i, 0);
+      if (isMirrorLike(k)) {
+        this.shakes.set(i, 0);
+        audio.sfx("invalid");
+      } else if (k === BOAT || k === LAMP || k === ROCK) this.hops.set(i, 0);
       return;
     }
     const from = this.lh.orient[i]!;
     turn(this.lh, i);
+    audio.sfx("tick", 2);
     this.turned(i, from);
     if (isSolved(this.lh)) this.solved();
     this.persist();
@@ -334,8 +338,10 @@ export class LighthouseScene implements Scene {
     const c = undo(this.lh);
     if (c === null) {
       this.game.toasts.show("NOTHING TO UNDO");
+      audio.sfx("invalid");
       return;
     }
+    audio.sfx("undo");
     this.turned(c, before[c]!);
     this.persist();
   }
@@ -346,6 +352,7 @@ export class LighthouseScene implements Scene {
     if (this.lh.moves.length === 0) return;
     const before = [...this.lh.orient];
     restart(this.lh);
+    audio.sfx("slide");
     this.lh.orient.forEach((o, i) => {
       if (o !== before[i]) this.turning.set(i, { t: -this.turning.size * 0.04, from: before[i]! });
     });
@@ -357,6 +364,8 @@ export class LighthouseScene implements Scene {
     if (this.busy()) return;
     const c = hint(this.lh);
     if (c === null) return;
+    // A tick, not a ping: pings belong to the lanterns.
+    audio.sfx("tick", 5);
     this.hintCell = c;
   }
 
@@ -392,6 +401,7 @@ export class LighthouseScene implements Scene {
   }
 
   private celebrate(p: Celebration): void {
+    audio.sfx("win");
     const w = this.game.display.w;
     for (const b of this.boatReach(p.view).keys()) {
       const c = this.center(b);
@@ -422,6 +432,8 @@ export class LighthouseScene implements Scene {
       if (!this.lanterns.has(b)) {
         this.lanterns.set(b, 0);
         this.lanternFx(b);
+        // Each lantern the beam reaches rings a little higher.
+        audio.sfx("ping", Math.min(6, this.lanterns.size - 1));
       } else this.lanterns.set(b, this.lanterns.get(b)! + dt);
     }
 
