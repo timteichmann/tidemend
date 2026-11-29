@@ -800,7 +800,7 @@ export class BakeryScene implements Scene {
       const name = pastrySprite(this.cellsOf(hs.h.piece, hs.h.spot[0]), b.pieces[hs.h.piece]!.kind, h.s);
       // The pastry's ghost where it belongs, glowing softly.
       g.sprite(name, h.x, h.y, { alpha: 0.45 });
-      g.sprite(name, h.x, h.y, { variant: "white", alpha: 0.2 + Math.sin(this.time * 6) * 0.12 });
+      g.sprite(name, h.x, h.y, { variant: "white", alpha: 0.2 + Math.sin(this.time * 3) * 0.12 });
     }
     if (d) {
       const spot = this.snapSpot(d);
@@ -826,7 +826,7 @@ export class BakeryScene implements Scene {
       }
       // The hinted pastry bobs on the towel under a little arrow.
       if (hs && hs.h.kind === "place" && hs.h.piece === i && !onTray(sp) && !p) {
-        const bob = Math.round(Math.sin(this.time * 6) * 1.5);
+        const bob = Math.round(Math.sin(this.time * 3));
         y += bob - 1;
         const r = this.lay.boxes[i]!;
         this.drawArrow(g, r.x + Math.floor(r.size / 2), Math.max(this.lay.towelY + 1, h.y - 7) - bob);
@@ -844,7 +844,7 @@ export class BakeryScene implements Scene {
       this.drawPiece(g, i, spots[i]![0], x, y, s, 3, 1);
     }
     // Pieces to lift off glow.
-    if (hs && hs.h.kind === "lift" && !p && Math.floor(this.time * 4) % 2 === 0) {
+    if (hs && hs.h.kind === "lift" && !p && Math.floor(this.time * 2) % 2 === 0) {
       for (const i of hs.h.pieces) {
         const sp = spots[i]!;
         if (!onTray(sp)) continue;
@@ -1015,7 +1015,7 @@ export class BakeryScene implements Scene {
     if (thanks) {
       g.text(`${batch.patron}:`, x + 8, y + 7, "n");
       g.text("SMELLS WONDERFUL!", x + 8, y + 16, "n");
-      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 8)), { center: true });
+      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     // The patron's order on the left, the payment on the right.
