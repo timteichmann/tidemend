@@ -13,7 +13,9 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      Use `src/trades/topbar.ts` for the top bar ("< TOWN", title, resource
      counters and the MENU button that opens the game menu over the scene).
      Store state in `game.state.trades.<id>`, call `game.save()` after
-     changes, and pay out with `game.grant(bundle)`.
+     changes, and pay out with `game.grant(bundle)`. It returns the bundle
+     actually granted, with Cove Works perks added (`src/core/works.ts`):
+     show that one, not the bundle you passed in.
    - `index.ts`: exports the `TradeDef` (`id`, `name`, `kind`, `produces`,
      `icon`, `createScene`).
    - `logic.test.ts`: rules tests. Speed budgets only warn (`warnIfSlow` in

@@ -26,6 +26,14 @@ Restored buildings unlock new trades, characters and items. Every building can
 be reached through more than one combination of trades, so you never have to
 play a game you don't enjoy.
 
+Once a few buildings are mended, the notice board opens the **Cove Works**:
+bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and
+finally the cove's old ship) that each need a bit of every resource. You pay in
+as little or as much as you like, and every finished work changes the map and
+brings a small lasting perk. After that, the cove holds festivals that grow
+grander each time. If a trade isn't for you, the board's exchange swaps
+resources at a price.
+
 ## Repository layout
 
 - `src/`: game source (TypeScript)
@@ -71,8 +79,8 @@ generative composer in `src/engine/composer.ts`), so there are no audio files. S
 [docs/art-style.md](docs/art-style.md) for the art and animation rules.
 
 - `src/engine/`: rendering, input, scenes, UI
-- `src/core/`: resources, buildings, game state, saving
-- `src/town/`: the town hub and procedural building art
+- `src/core/`: resources, buildings, Cove Works, game state, saving
+- `src/town/`: the town hub, the notice board and procedural building art
 - `src/trades/`: one folder per mini-game (see
   [docs/adding-a-trade.md](docs/adding-a-trade.md))
 
