@@ -1,0 +1,47 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * A cached drawing. Static parts of a scene (sky, walls, empty boards) are
+ * painted into an offscreen canvas once and then copied with a single
+ * drawImage per frame, instead of hundreds of fillRects. That keeps phones
+ * cool and leaves CPU time for the audio thread.
+ *
+ * The layer repaints whenever its key changes; the screen size is always
+ * part of the key. Pixels come out exactly as if drawn directly (see
+ * tools/layers.test.ts, which compares both ways for every scene).
+ */
+import { Gfx } from "./gfx";
+
+export class Layer {
+  /** Off draws straight to the screen every frame (used by tests to compare). */
+  static enabled = true;
+
+  private canvas: HTMLCanvasElement | null = null;
+  private key = "";
+
+  /** Draw the layer, repainting it with `paint` first if `key` (or the size) changed. */
+  draw(g: Gfx, key: string, paint: (g: Gfx) => void): void {
+    if (!Layer.enabled) {
+      paint(g);
+      return;
+    }
+    const full = `${g.w}x${g.h}:${key}`;
+    if (!this.canvas || full !== this.key) {
+      const c = this.canvas ?? document.createElement("canvas");
+      // Setting the size also clears it.
+      c.width = g.w;
+      c.height = g.h;
+      const ctx = c.getContext("2d")!;
+      ctx.imageSmoothingEnabled = false;
+      paint(new Gfx(ctx, g.w, g.h));
+      this.canvas = c;
+      this.key = full;
+    }
+    g.ctx.drawImage(this.canvas, 0, 0);
+  }
+
+  /** Forget the cached pixels (e.g. when something the key doesn't cover changed). */
+  invalidate(): void {
+    this.key = "";
+  }
+}

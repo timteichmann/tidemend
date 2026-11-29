@@ -11,6 +11,7 @@
  */
 import { Particles, chance, pickOne, rand, sway, wind } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
+import { Layer } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
 import { defineSprite } from "../engine/sprites";
 import { PLACEMENTS } from "./layout";
@@ -100,6 +101,9 @@ export class Scenery {
   private sailX = rand(-30, 180);
   private smokeT = 0;
   private leafT = 0;
+  /** Static parts, painted once (see engine/layer.ts). */
+  private skyLayer = new Layer();
+  private landLayer = new Layer();
 
   constructor(
     private w: number,
@@ -193,7 +197,40 @@ export class Scenery {
     const oy = this.oy;
     const t = this.time;
     const shore = SHORE_Y + oy;
-    this.drawSky(g);
+    this.skyLayer.draw(g, `${oy}`, (lg) => this.paintSky(lg));
+    for (const c of this.clouds) g.sprite(c.sprite, c.x, c.y + oy);
+    for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 4) % 2 ? "gull_1" : "gull_2", gl.x, gl.y + oy, { flipX: gl.vx < 0 });
+    this.landLayer.draw(g, `${oy}`, (lg) => this.paintLand(lg, shore));
+    // Grass tufts and flowers, swaying with the wind.
+    // Before anything is mended, the tufts are tall dry weeds instead.
+    const dry = stage === 0;
+    for (const b of this.tufts) {
+      const s = sway(t, b.x, 1);
+      const y = b.y + oy;
+      const k: PaletteKey = dry ? (b.x % 3 ? "d" : "c") : b.k;
+      g.pixel(b.x, y, k);
+      g.pixel(b.x + s, y - 1, k);
+      g.pixel(b.x + 2, y, k);
+      g.pixel(b.x + 2 + s, y - 1, k);
+      if (dry) g.pixel(b.x + 1 + s, y - 2, k);
+    }
+    if (stage >= 1) {
+      const shown = stage >= 2 ? this.flowers.length : Math.floor(this.flowers.length / 3);
+      for (const f of this.flowers.slice(0, shown)) {
+        const s = sway(t, f.x + 3, 1);
+        const y = f.y + oy;
+        g.pixel(f.x, y, "n");
+        g.pixel(f.x + s, y - 1, "n");
+        g.pixel(f.x + s, y - 2, f.k);
+      }
+    }
+    this.drawSea(g, shore, stage);
+    for (const tr of TREES) this.drawTree(g, tr, stage);
+  }
+
+  /** The land and the still parts of the sea: hills, grass, cliff, paths, beach. Transparent above the hills. */
+  private paintLand(g: Gfx, shore: number): void {
+    const oy = this.oy;
     // Far hills with a row of tiny trees, then the near hill.
     for (let x = 0; x < g.w; x++) {
       const far = Math.round(42 + oy + Math.sin(x / 31 + 1) * 6 + Math.sin(x / 13) * 2);
@@ -225,39 +262,23 @@ export class Scenery {
     g.rect(84, 100 + oy, 6, shore - 100 - oy, "e");
     g.rect(89, 105 + oy, 1, shore - 105 - oy, "d");
     for (let n = 0; n < 16; n++) g.pixel((n * 37) % 138, (n % 2 ? 102 : 167) + oy, "d");
-    // Grass tufts and flowers, swaying with the wind.
-    // Before anything is mended, the tufts are tall dry weeds instead.
-    const dry = stage === 0;
-    for (const b of this.tufts) {
-      const s = sway(t, b.x, 1);
-      const y = b.y + oy;
-      const k: PaletteKey = dry ? (b.x % 3 ? "d" : "c") : b.k;
-      g.pixel(b.x, y, k);
-      g.pixel(b.x + s, y - 1, k);
-      g.pixel(b.x + 2, y, k);
-      g.pixel(b.x + 2 + s, y - 1, k);
-      if (dry) g.pixel(b.x + 1 + s, y - 2, k);
-    }
-    if (stage >= 1) {
-      const shown = stage >= 2 ? this.flowers.length : Math.floor(this.flowers.length / 3);
-      for (const f of this.flowers.slice(0, shown)) {
-        const s = sway(t, f.x + 3, 1);
-        const y = f.y + oy;
-        g.pixel(f.x, y, "n");
-        g.pixel(f.x + s, y - 1, "n");
-        g.pixel(f.x + s, y - 2, f.k);
-      }
-    }
     // Beach with pebbles and shells.
     g.rect(0, shore - 10, g.w, 10, "e");
     g.rect(0, shore - 10, g.w, 1, "d");
     g.rect(0, shore - 2, g.w, 2, "d");
     for (const p of this.pebbles) g.pixel(p.x, p.y + oy, p.k);
-    this.drawSea(g, shore, stage);
-    for (const tr of TREES) this.drawTree(g, tr, stage);
+    // The water itself: shallows near the beach, deeper (dithered in) far out.
+    const deep = shore + 70;
+    g.rect(0, shore, g.w, g.h - shore, "3");
+    g.rect(0, shore, g.w, 3, "4");
+    for (let x = 0; x < g.w; x += 2) g.pixel(x + 1, shore + 3, "4");
+    for (let x = 0; x < g.w; x += 4) g.pixel(x + ((x / 4) % 2) * 2, deep, "2");
+    for (let y = deep + 2; y < deep + 12 && y < g.h; y += 2) g.rect(0, y, g.w, 1, "2");
+    g.rect(0, deep + 12, g.w, g.h - deep - 12, "2");
   }
 
-  private drawSky(g: Gfx): void {
+  /** Sky and sun, behind the clouds. */
+  private paintSky(g: Gfx): void {
     const oy = this.oy;
     g.clear("4");
     // Lighter towards the horizon, with dithered steps between the bands.
@@ -268,8 +289,6 @@ export class Scenery {
     g.ellipse(28, 22 + oy, 9, 9, "5", 0.5);
     g.ellipse(28, 22 + oy, 5, 5, "f");
     g.ellipse(27, 21 + oy, 3, 3, "6");
-    for (const c of this.clouds) g.sprite(c.sprite, c.x, c.y + oy, );
-    for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 4) % 2 ? "gull_1" : "gull_2", gl.x, gl.y + oy, { flipX: gl.vx < 0 });
   }
 
   private drawCliff(g: Gfx, shore: number): void {
@@ -286,15 +305,8 @@ export class Scenery {
 
   private drawSea(g: Gfx, shore: number, stage: number): void {
     const t = this.time;
-    g.rect(0, shore, g.w, g.h - shore, "3");
-    // Shallows near the beach, and slightly deeper water far out (dithered in).
+    // (The still water is part of the land layer.)
     const deep = shore + 70;
-    g.rect(0, shore, g.w, 3, "4");
-    for (let x = 0; x < g.w; x += 2) g.pixel(x + 1, shore + 3, "4");
-    // Whole rows keep this cheap: sparse dots, then alternating lines, then solid.
-    for (let x = 0; x < g.w; x += 4) g.pixel(x + ((x / 4) % 2) * 2, deep, "2");
-    for (let y = deep + 2; y < deep + 12 && y < g.h; y += 2) g.rect(0, y, g.w, 1, "2");
-    g.rect(0, deep + 12, g.w, g.h - deep - 12, "2");
     // Foam that washes in and out.
     const wash = Math.round(Math.sin(t * 1.3) * 1.5);
     for (let x = 0; x < g.w; x++) {
