@@ -17,6 +17,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -110,6 +111,9 @@ export class LighthouseScene implements Scene {
 
   // ---- visual-only state ----
   private fx = new Particles();
+  /** Dolphins and fish in the night sea, when it is tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private downAt: Point | null = null;
   /** How far from the lamp the beam is shown, in cells. */
   private reveal = 0;
   private turning = new Map<number, { t: number; from: number }>();
@@ -266,7 +270,9 @@ export class LighthouseScene implements Scene {
   // ---- input ----
 
   pointerDown(p: Point): void {
+    this.downAt = null;
     if (this.ui.down(p)) return;
+    this.downAt = p;
     this.downCell = this.busy() ? null : this.cellAt(p);
   }
 
@@ -278,8 +284,21 @@ export class LighthouseScene implements Scene {
     if (this.ui.up(p)) return;
     const i = this.downCell;
     this.downCell = null;
+    if (i === null && isTap(this.downAt, p)) return this.tapSea(p);
     if (i === null || this.busy()) return;
     if (this.cellAt(p) === i) this.tapCell(i);
+  }
+
+  /** Open water outside the bay: not the board, the jetty or the beach. */
+  private tapSea(p: Point): void {
+    const { cols, rows } = this.view().puzzle;
+    const top = CARD_Y + CARD_H + 6;
+    const m = 6;
+    if (p.y < top || p.y > this.game.display.h - 30) return;
+    if (p.x >= this.bx - m && p.x < this.bx + cols * this.cell + m && p.y >= this.by - m && p.y < this.by + rows * this.cell + m) return;
+    const j = this.jetty;
+    if (j && p.x >= j.x - 3 && p.x < j.x + 30 && p.y >= j.top - 3) return;
+    this.critters.play(p.y - 22 > top && chance(0.7) ? "dolphin" : "fish", p.x, p.y);
   }
 
   pointerCancel(): void {
@@ -479,6 +498,7 @@ export class LighthouseScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
     // Sparks drift off the beam now and then.
     if (chance(dt * 2.5)) this.beamSpark(v);
   }
@@ -510,6 +530,7 @@ export class LighthouseScene implements Scene {
       g.ctx.translate(sh, 0);
     }
     this.drawBackdrop(g);
+    this.critters.draw(g);
     const off = this.boardOff();
     if (off) {
       g.ctx.save();
