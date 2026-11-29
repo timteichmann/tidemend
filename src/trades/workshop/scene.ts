@@ -15,9 +15,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
-import {
-  Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble,
-} from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -87,6 +85,7 @@ export class WorkshopScene implements Scene {
   private ws: WorkshopState;
   private ui = new ButtonGroup();
   private time = 0;
+  private calm = new CalmClock();
   private bx = 0;
   private by = 0;
   private crate = { x: 0, y: 0, w: 30, h: 28 };
@@ -475,7 +474,9 @@ export class WorkshopScene implements Scene {
   // ---- frame ----
 
   update(dt: number): void {
-    this.time += dt;
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    this.calm.tick(dt);
+    this.time = this.calm.t;
     this.idle += dt;
     this.comboT = Math.max(0, this.comboT - dt);
     this.shake = Math.max(0, this.shake - dt);
@@ -510,14 +511,14 @@ export class WorkshopScene implements Scene {
     this.ws.cells.forEach((c, i) => {
       if (c?.kind === "item" && c.level === MAX_LEVEL && !this.hidden.has(i) && chance(dt * 0.5)) {
         const p = this.cellPos(i);
-        this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(["6", "g"]) });
+        this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(["6", "g"]), calm: true });
       }
     });
     // Dust motes drift up from the sheets now and then.
     this.ws.dust.forEach((d, i) => {
       if (!d || !chance(dt * 0.06)) return;
       const p = this.cellPos(i);
-      this.fx.add({ x: p.x + rand(2, CELL - 2), y: p.y + rand(2, CELL - 6), vx: rand(-3, 3), vy: rand(-8, -4), life: rand(1, 1.8), color: "7", twinkle: true });
+      this.fx.add({ x: p.x + rand(2, CELL - 2), y: p.y + rand(2, CELL - 6), vx: rand(-3, 3), vy: rand(-8, -4), life: rand(1, 1.8), color: "7", twinkle: true, calm: true });
     });
     if (this.idle > HINT_AFTER && !this.dragging) {
       const pair = findMergePair(this.ws);
