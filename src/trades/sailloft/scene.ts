@@ -18,6 +18,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
+import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -177,6 +178,9 @@ export class SailloftScene implements Scene {
 
   // ---- visual-only state ----
   private fx = new Particles();
+  /** A spider on the wall, a mouse on the floor, when tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private downAt: Point | null = null;
   /** Per-cell pop timers (seconds since the square changed; negative = still waiting). */
   private pops = new Map<number, number>();
   /** Lines that just matched their clue, keyed "r3" / "c5", with time since. */
@@ -372,7 +376,9 @@ export class SailloftScene implements Scene {
   // ---- input ----
 
   pointerDown(p: Point): void {
+    this.downAt = null;
     if (this.ui.down(p)) return;
+    this.downAt = p;
     if (this.party || this.enterT < SLIDE_IN) return;
     const i = this.cellAt(p);
     if (i === null) return;
@@ -406,6 +412,18 @@ export class SailloftScene implements Scene {
     const st = this.stroke;
     this.stroke = null;
     if (st) this.commit(st);
+    else if (isTap(this.downAt, p)) this.tapBackdrop(p);
+  }
+
+  /** The bare loft wall or floorboards. */
+  private tapBackdrop(p: Point): void {
+    const g = this.geo();
+    const { h } = this.game.display;
+    if (p.y < CARD_Y + CARD_H + 12 || p.y > h - 22) return;
+    if (p.x >= g.fx - 3 && p.x < g.fx + g.fw + 3 && p.y >= g.fy - 3 && p.y < g.fy + g.fh + 3) return;
+    const floor = h - 44;
+    if (p.y >= floor + 2) return this.critters.play("mouse", p.x, p.y);
+    if (p.y < floor - 2) this.critters.play("spider", p.x, p.y, { top: Math.max(CARD_Y + CARD_H + 10, p.y - 34) });
   }
 
   pointerCancel(): void {
@@ -628,6 +646,7 @@ export class SailloftScene implements Scene {
     this.flyers = this.flyers.filter((f) => f.t < 1);
     for (const f of landed) f.land?.();
     this.fx.update(dt, this.time);
+    this.critters.update(dt);
   }
 
   /** Twinkles along the diagonal that has just turned to colour. */
@@ -652,6 +671,7 @@ export class SailloftScene implements Scene {
     this.drawBackdrop(g);
     this.drawCard(g);
     this.drawBoard(g);
+    this.critters.draw(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
     if (sh) g.ctx.restore();
