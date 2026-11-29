@@ -582,15 +582,15 @@ export class NetsScene implements Scene {
     for (let y = 60, row = 0; y < edge - 4; y += 7, row++) {
       for (let k = 0; k < 5; k++) {
         const ph = hash(row, k) * 200;
-        const x = Math.round((ph + this.time * (3 + (row % 3))) % (g.w + 20)) - 10 + sway(this.time, ph, 1);
+        const x = Math.round((ph + this.time * (1.8 + (row % 3) * 0.6)) % (g.w + 20)) - 10 + sway(this.time, ph, 1);
         g.rect(x, y, 5 + (k % 3), 1, "4");
-        if (Math.sin(this.time * 1.5 + ph) > 0.7) g.rect(x + 1, y - 1, 3, 1, "5");
+        if (Math.sin(this.time * 0.9 + ph) > 0.8) g.rect(x + 1, y - 1, 3, 1, "5");
       }
     }
     g.rect(0, 18, g.w, 2, "2");
     // The dinghy rides the swell; its line runs to a bollard on the edge.
     const bx = 112;
-    const bob = Math.round(Math.sin(this.time * 1.3) * 1.2);
+    const bob = Math.round(Math.sin(this.time * 0.8));
     const by = edge - 16 + bob;
     g.ellipse(bx + 12, by + 8, 14, 2, "2", 0.6);
     g.sprite("nt_boat", bx, by);
@@ -657,7 +657,7 @@ export class NetsScene implements Scene {
     if (thanks) {
       g.text(`${net.fisher}:`, x + 8, y + 7, "n");
       g.text("GOOD AS NEW, THANK YOU!", x + 8, y + 16, "n");
-      g.sprite("ui_heart", x + w - 12, y + 13 + Math.round(Math.sin(this.time * 8)), { center: true });
+      g.sprite("ui_heart", x + w - 12, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     // The fisher's request on the left, the payment on the right.
@@ -706,9 +706,9 @@ export class NetsScene implements Scene {
         continue;
       }
       const ph = hash(c, 7) * 10;
-      const k = (this.time * 0.5 + ph) % 4;
+      const k = (this.time * 0.3 + ph) % 4;
       if (k < 2.5) {
-        const gx = cx + 3 + Math.floor(hash(c, 3) * (geo.cell - 9)) + Math.round(Math.sin(this.time + ph) * 1.5);
+        const gx = cx + 3 + Math.floor(hash(c, 3) * (geo.cell - 9)) + Math.round(Math.sin(this.time * 0.6 + ph) * 1.5);
         const gy = cy + 4 + Math.floor(hash(c, 5) * (geo.cell - 8));
         g.rect(gx, gy, k < 1.2 ? 3 : 2, 1, "3");
       }
@@ -857,7 +857,7 @@ export class NetsScene implements Scene {
         const c = e[k]!;
         const at = this.centre(c, geo);
         // Floats bob on the swell, each at its own phase; a gust ripples across together.
-        const bob = Math.sin(this.time * 1.8 + hash(c, 11) * 6.3) > 0.55 ? -1 : 0;
+        const bob = Math.sin(this.time * 1.1 + hash(c, 11) * 6.3) > 0.7 ? -1 : 0;
         const tilt = sway(this.time, at.x + at.y * 0.5, 1) > 0 && hash(c, 13) < 0.5 ? 1 : 0;
         let sx = 1;
         let sy = 1;
@@ -867,7 +867,7 @@ export class NetsScene implements Scene {
         // The twin of the line being drawn bounces gently, to show where to go.
         if (stroke && stroke.pair === i) {
           const first = stroke.path[0];
-          if (c !== first && !this.joined.has(i)) lift = Math.round(Math.abs(Math.sin(this.time * 6)) * 2);
+          if (c !== first && !this.joined.has(i)) lift = Math.round(Math.abs(Math.sin(this.time * 4.5)) * 2);
           else if (c === first) lift = 1;
         }
         const big = geo.cell >= BIG_CELL;
@@ -885,7 +885,7 @@ export class NetsScene implements Scene {
     const at = this.centre(head, geo);
     const l = LOOKS[st.pair]!;
     const r = Math.floor(geo.cell / 2) + 2;
-    const pulse = 0.35 + Math.sin(this.time * 8) * 0.1;
+    const pulse = 0.35 + Math.sin(this.time * 5) * 0.1;
     g.rectA(at.x - r, at.y - r, r * 2 + 1, r * 2 + 1, l.hi, pulse * 0.5);
     g.rectA(at.x - r + 1, at.y - r - 1, r * 2 - 1, r * 2 + 3, l.hi, pulse * 0.5);
   }
