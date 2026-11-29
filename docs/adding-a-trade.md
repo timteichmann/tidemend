@@ -26,6 +26,9 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      `src/engine/composer.ts` (otherwise it plays the town's), and call
      `audio.sfx(...)` from the scene for its key moments: one soft sound per
      action, `"win"` for a solved puzzle, `"reward"` for a filled order.
+   - **Critters:** keep a `Critters` (`src/art/critters.ts`) and play one
+     when a tap (`isTap`) lands on bare scenery: water, grass, sand, wall or
+     floor. Check it with `npm run taps -- <id> x,y ...`.
 2. **Register it** in `src/trades/registry.ts`, replacing the "coming soon"
    stub if there is one.
 3. **Building:** add or reuse a building in `src/core/buildings.ts` with

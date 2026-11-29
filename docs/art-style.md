@@ -71,6 +71,11 @@ items and scenery.
   actions keep the full frame rate.
 - Spawn rates are per second (`chance(dt * rate)`), never per frame, so fast
   screens don't get more.
+- **Tap critters:** a tap on bare scenery that hits nothing else gets a
+  little animal from `src/art/critters.ts`: a dolphin or fish in water, a hare
+  in grass, a gull in the sky, a crab on sand or rocks, a bird from a tree, a
+  mouse on a floor or table, a spider down a wall. Match the critter to what
+  was tapped, and draw them behind boards and trays, not over them.
 
 ## Drawing cheaply
 
