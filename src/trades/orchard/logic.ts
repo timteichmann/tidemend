@@ -17,6 +17,8 @@
  * can't be swapped or fall until a line through it (or a bee or sunbeam) cuts
  * it free; a stone fills a cell, never matches, and cracks then breaks from
  * matches next to it or a bee flying over. Falling produce slips past both.
+ * Later baskets may also ask for a task instead of some produce: bees or
+ * sunbeams set off, brambles cut or stones broken.
  */
 import { addBundle } from "../../core/economy";
 import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
@@ -56,8 +58,28 @@ export const PATRONS = ["Hazel", "Fern", "Basil", "Juniper", "Rowan", "Ivy", "Cl
 /** Off-trade resources the orchard yields as a trickle (soft interdependence). */
 export const TRICKLE: readonly ResourceId[] = ["timber", "iron", "cloth", "tincture", "goods"];
 
+/** Things a basket can ask for besides produce. */
+export const TASKS = ["bee", "sun", "bramble", "stone"] as const;
+export type Task = (typeof TASKS)[number];
+/** What a basket wants: produce of a kind, or a task. */
+export type Goal = Kind | Task;
+
+/** `worth`: produce a task stands in for, both in basket size and in reward. */
+export const TASK_DEFS: Record<Task, { name: string; worth: number; sprite: string }> = {
+  bee: { name: "Bees", worth: 6, sprite: "or_bee" },
+  sun: { name: "Sunbeams", worth: 10, sprite: "or_sun" },
+  bramble: { name: "Brambles", worth: 3, sprite: "or_bramble" },
+  stone: { name: "Stones", worth: 5, sprite: "or_stone" },
+};
+
+export const isTask = (g: Goal): g is Task => (TASKS as readonly string[]).includes(g);
+
+export function goalSprite(g: Goal): string {
+  return isTask(g) ? TASK_DEFS[g].sprite : `or_${g}`;
+}
+
 export interface Want {
-  kind: Kind;
+  kind: Goal;
   n: number;
   have: number;
 }
@@ -94,6 +116,8 @@ export interface Step {
   cut: { i: number; tile: Tile }[];
   /** Stones hit: now cracked, or null once broken (then something falls in). */
   chipped: { i: number; tile: Tile | null }[];
+  /** Tasks done (bees and sunbeams set off, brambles cut, stones broken), and the basket slot each counts toward (-1 for none). */
+  tasks: { i: number; task: Task; basket: number }[];
   /** Tiles that moved down or dropped in; `from` is the source row (negative = above the board). */
   falls: { i: number; from: number; tile: Tile }[];
 }
@@ -385,8 +409,8 @@ export function fillOrder(s: OrchardState): number[] {
   return order;
 }
 
-/** Credit a cleared tile to the first basket (focused one first) still wanting its kind. */
-function collect(s: OrchardState, kind: Kind): number {
+/** Credit a cleared tile or a task to the first basket (focused one first) still wanting it. */
+function collect(s: OrchardState, kind: Goal): number {
   for (const slot of fillOrder(s)) {
     const w = s.baskets[slot]!.wants.find((w) => w.kind === kind && w.have < w.n);
     if (w) {
@@ -435,7 +459,13 @@ function resolve(s: OrchardState, seeds: number[], fired: Set<number>, prefer: n
     });
     for (const c of created) tiles[c.i] = c.tile;
     const cleared = [...removed].map(([i, tile]) => ({ i, tile, basket: tile.special === "sun" ? -1 : collect(s, tile.kind) }));
-    steps.push({ cleared, effects, created, cut, chipped, falls: gravity(s, tiles) });
+    const done: { i: number; task: Task }[] = [
+      ...effects.map((e) => ({ i: e.at, task: e.type === "sun" ? ("sun" as const) : ("bee" as const) })),
+      ...cut.map((c) => ({ i: c.i, task: "bramble" as const })),
+      ...chipped.filter((c) => !c.tile).map((c) => ({ i: c.i, task: "stone" as const })),
+    ];
+    const tasks = done.map((d) => ({ ...d, basket: collect(s, d.task) }));
+    steps.push({ cleared, effects, created, cut, chipped, tasks, falls: gravity(s, tiles) });
     seeds = [];
     prefer = [];
     fired = new Set();
@@ -448,8 +478,12 @@ function resolve(s: OrchardState, seeds: number[], fired: Set<number>, prefer: n
     deliveries.push({ slot, basket: b, reward: b.reward });
     s.baskets[slot] = makeBasket(s);
   });
-  const sprouted = deliveries.length ? sprout(s) : [];
-  return { steps, deliveries, sprouted, shuffle: findMove(s.tiles) ? null : reshuffle(s) };
+  // Obstacles grow back after a delivery, and while a basket still asks for them.
+  const wanted = s.baskets.some((b) => b.wants.some((w) => (w.kind === "bramble" || w.kind === "stone") && w.have < w.n));
+  // Unstick first: sprouting never takes away the last move, so it needs one to keep.
+  const shuffle = findMove(s.tiles) ? null : reshuffle(s);
+  const sprouted = deliveries.length || wanted ? sprout(s) : [];
+  return { steps, deliveries, sprouted, shuffle };
 }
 
 /**
@@ -565,12 +599,35 @@ export function basketValue(total: number): number {
   return Math.max(3, Math.min(12, Math.round(total / 4)));
 }
 
+/** A task a basket might ask for after `s.delivered` baskets, or null. Obstacle tasks never ask for more than the board holds. */
+function pickTask(s: OrchardState): Want | null {
+  const d = s.delivered;
+  if (d < 3 || nextRandom(s) >= 0.5) return null;
+  const obs = obstaclesFor(d);
+  const options: Task[] = ["bee"];
+  if (d >= 6) options.push("sun");
+  if (obs.brambles >= 2) options.push("bramble");
+  if (obs.stones >= 1) options.push("stone");
+  const task = pick(s, options);
+  const n = task === "bee" ? randInt(s, 1, d >= 10 ? 3 : 2)
+    : task === "sun" ? randInt(s, 1, d >= 12 ? 2 : 1)
+    : task === "bramble" ? randInt(s, 2, obs.brambles)
+    : randInt(s, 1, obs.stones);
+  return { kind: task, n, have: 0 };
+}
+
 export function makeBasket(s: OrchardState): Basket {
   const d = s.delivered;
-  const total = basketSize(d) + randInt(s, -1, 2);
+  let total = basketSize(d) + randInt(s, -1, 2);
   let count = 1;
   if (d >= 1 && nextRandom(s) < 0.7) count = 2;
   if (d >= 3 && nextRandom(s) < 0.4) count = 3;
+  // A task takes the place of some produce (and of one kind, if there were three).
+  const task = pickTask(s);
+  if (task) {
+    total = Math.max(4, total - task.n * TASK_DEFS[task.kind as Task].worth);
+    count = Math.max(1, Math.min(count, 2, Math.floor(total / 4)));
+  }
   const kinds: Kind[] = [];
   while (kinds.length < count) {
     const k = randomKind(s);
@@ -584,8 +641,12 @@ export function makeBasket(s: OrchardState): Basket {
     left -= share;
   });
 
-  const sum = wants.reduce((a, w) => a + w.n, 0);
-  const fruitN = wants.filter((w) => KIND_DEFS[w.kind].resource === "fruit").reduce((a, w) => a + w.n, 0);
+  if (task) wants.push(task);
+
+  // Tasks count at their worth and pay half fruit, half herbs.
+  const worth = (w: Want) => (isTask(w.kind) ? TASK_DEFS[w.kind].worth * w.n : w.n);
+  const sum = wants.reduce((a, w) => a + worth(w), 0);
+  const fruitN = wants.reduce((a, w) => a + (isTask(w.kind) ? worth(w) / 2 : KIND_DEFS[w.kind].resource === "fruit" ? w.n : 0), 0);
   const value = basketValue(sum);
   const fruit = Math.round((value * fruitN) / sum);
   const reward: Bundle = {};
@@ -601,6 +662,10 @@ export function makeBasket(s: OrchardState): Basket {
 
 function isKind(v: unknown): v is Kind {
   return typeof v === "string" && (KINDS as readonly string[]).includes(v);
+}
+
+function isGoal(v: unknown): v is Goal {
+  return isKind(v) || (typeof v === "string" && (TASKS as readonly string[]).includes(v));
 }
 
 function parseTile(v: unknown): Tile | null {
@@ -629,7 +694,7 @@ function parseBasket(v: unknown): Basket | null {
   const wants: Want[] = [];
   for (const w of b.wants as unknown[]) {
     const r = w as Record<string, unknown> | null;
-    if (!r || !isKind(r.kind) || typeof r.n !== "number" || !Number.isFinite(r.n) || r.n < 1 || r.n > 99) return null;
+    if (!r || !isGoal(r.kind) || typeof r.n !== "number" || !Number.isFinite(r.n) || r.n < 1 || r.n > 99) return null;
     const n = Math.floor(r.n);
     const have = typeof r.have === "number" && Number.isFinite(r.have) ? Math.max(0, Math.min(n, Math.floor(r.have))) : 0;
     wants.push({ kind: r.kind, n, have });

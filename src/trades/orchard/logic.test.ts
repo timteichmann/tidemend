@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, fillOrder, findGroups, findMove, findRuns, fixed, idx, kindsInPlay, makeBasket, newBoard,
+  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, TASK_DEFS, fillOrder, findGroups, findMove, findRuns, fixed, idx, isTask, kindsInPlay, makeBasket, newBoard,
   newOrchard, obstaclesFor, parseOrchard, reshuffle, specialFor, spriteFor, sprout, trySwap, type Kind, type OrchardState, type Tile,
 } from "./logic";
 import "./sprites";
@@ -356,13 +356,15 @@ describe("orchard baskets", () => {
       const s = newOrchard(seed);
       s.delivered = seed % 20;
       const b = makeBasket(s);
-      const total = b.wants.reduce((a, w) => a + w.n, 0);
+      const total = b.wants.reduce((a, w) => a + (isTask(w.kind) ? TASK_DEFS[w.kind].worth * w.n : w.n), 0);
       const main = (b.reward.fruit ?? 0) + (b.reward.herbs ?? 0);
       expect(main).toBeGreaterThanOrEqual(3);
       expect(main).toBeLessThanOrEqual(12);
       expect(new Set(b.wants.map((w) => w.kind)).size).toBe(b.wants.length);
-      if (b.wants.every((w) => KIND_DEFS[w.kind].resource === "fruit")) expect(b.reward.herbs ?? 0).toBe(0);
-      if (b.wants.every((w) => KIND_DEFS[w.kind].resource === "herbs")) expect(b.reward.fruit ?? 0).toBe(0);
+      if (b.wants.every((w) => !isTask(w.kind) && KIND_DEFS[w.kind].resource === "fruit")) expect(b.reward.herbs ?? 0).toBe(0);
+      if (b.wants.every((w) => !isTask(w.kind) && KIND_DEFS[w.kind].resource === "herbs")) expect(b.reward.fruit ?? 0).toBe(0);
+      expect(b.wants.length).toBeLessThanOrEqual(3);
+      expect(b.wants.filter((w) => !isTask(w.kind)).length).toBeGreaterThanOrEqual(1);
       if (TRICKLE.some((id) => (b.reward[id] ?? 0) > 0)) trickles++;
       expect(total).toBeGreaterThanOrEqual(9);
     }
@@ -371,8 +373,58 @@ describe("orchard baskets", () => {
     const early = newOrchard(1);
     const late = newOrchard(1);
     late.delivered = 10;
-    const size = (s: OrchardState) => makeBasket(s).wants.reduce((a, w) => a + w.n, 0);
+    const size = (s: OrchardState) => makeBasket(s).wants.reduce((a, w) => a + (isTask(w.kind) ? TASK_DEFS[w.kind].worth * w.n : w.n), 0);
     expect(size(late)).toBeGreaterThan(size(early) + 30);
+  });
+});
+
+describe("orchard tasks", () => {
+  it("later baskets sometimes ask for tasks, only for obstacles the board can hold", () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 300; seed++) {
+      const s = newOrchard(seed);
+      s.delivered = 2;
+      expect(makeBasket(s).wants.some((w) => isTask(w.kind))).toBe(false);
+      s.delivered = 3 + (seed % 15);
+      for (const w of makeBasket(s).wants) {
+        if (!isTask(w.kind)) continue;
+        seen.add(w.kind);
+        const obs = obstaclesFor(s.delivered);
+        if (w.kind === "bramble") expect(w.n).toBeLessThanOrEqual(obs.brambles);
+        if (w.kind === "stone") expect(w.n).toBeLessThanOrEqual(obs.stones);
+      }
+    }
+    expect([...seen].sort()).toEqual(["bee", "bramble", "stone", "sun"]);
+  });
+
+  it("bees, sunbeams, cut brambles and broken stones count toward baskets", () => {
+    const s = setup({ "0,6": "a:row", "1,6": "a", "2,7": "a", "4,6": "m:bramble", "5,6": "x:1" });
+    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "bee", n: 1, have: 0 }, { kind: "mint", n: 30, have: 0 }], reward: { fruit: 4 } };
+    s.baskets[1] = { id: 98, patron: "Ivy", wants: [{ kind: "bramble", n: 2, have: 0 }, { kind: "stone", n: 2, have: 0 }], reward: { fruit: 5 } };
+    s.focus = 1;
+    const r = trySwap(s, idx(2, 7), idx(2, 6))!;
+    const tasks = r.steps[0]!.tasks;
+    expect(tasks).toContainEqual({ i: idx(0, 6), task: "bee", basket: 0 });
+    expect(tasks).toContainEqual({ i: idx(4, 6), task: "bramble", basket: 1 });
+    expect(tasks).toContainEqual({ i: idx(5, 6), task: "stone", basket: 1 });
+    expect(s.baskets[0]!.wants[0]!.have).toBe(1);
+    expect(s.baskets[1]!.wants.map((w) => w.have)).toEqual([1, 1]);
+  });
+
+  it("regrows obstacles while a basket still asks for them", () => {
+    const s = setup({ "1,6": "a", "2,7": "a" });
+    s.delivered = 7;
+    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "stone", n: 2, have: 0 }], reward: { fruit: 4 } };
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    expect(r.deliveries).toHaveLength(0);
+    expect(s.tiles.filter((t) => t.stone)).toHaveLength(obstaclesFor(7).stones);
+    expect(r.sprouted.length).toBeGreaterThan(0);
+  });
+
+  it("saves task wants", () => {
+    const s = newOrchard(4);
+    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "sun", n: 1, have: 0 }, { kind: "pear", n: 6, have: 2 }], reward: { herbs: 4 } };
+    expect(parseOrchard(JSON.parse(JSON.stringify(s)))!.baskets[0]).toEqual(s.baskets[0]);
   });
 });
 

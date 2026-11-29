@@ -155,6 +155,10 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       st.delivered = 14;
       st.tiles = newBoard(st);
       sprout(st);
+      st.baskets[0] = { id: 60, patron: "Fern", wants: [{ kind: "bee", n: 2, have: 0 }, { kind: "mint", n: 9, have: 3 }], reward: { herbs: 6, fruit: 2 } };
+      st.baskets[1] = { id: 61, patron: "Maple", wants: [{ kind: "apple", n: 8, have: 0 }, { kind: "pear", n: 6, have: 0 }, { kind: "bramble", n: 3, have: 1 }], reward: { fruit: 7, herbs: 1 } };
+      st.baskets[2] = { id: 62, patron: "Clem", wants: [{ kind: "stone", n: 2, have: 0 }, { kind: "sun", n: 1, have: 0 }], reward: { fruit: 3, herbs: 3 } };
+      st.focus = 1;
       s.game.state.trades.orchard = st;
       s.open();
       s.step(1.2);

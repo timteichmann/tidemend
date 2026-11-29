@@ -27,8 +27,8 @@ import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
 import { ButtonGroup } from "../../engine/ui";
 import {
-  BASKET_SLOTS, COLS, KIND_DEFS, ROWS, adjacent, findMove, fixed, newOrchard, parseOrchard, spriteFor, trySwap, xy,
-  type Basket, type Kind, type MoveResult, type OrchardState, type Step, type Tile,
+  BASKET_SLOTS, COLS, KIND_DEFS, ROWS, TASK_DEFS, adjacent, findMove, fixed, goalSprite, isTask, newOrchard, parseOrchard, spriteFor, trySwap, xy,
+  type Basket, type Goal, type Kind, type Task, type Want, type MoveResult, type OrchardState, type Step, type Tile,
 } from "./logic";
 import "./sprites";
 import * as topBar from "../topbar";
@@ -42,6 +42,11 @@ const SWAP_TIME = 0.16;
 const TOP_RESOURCES: ResourceId[] = ["fruit", "herbs"];
 const BRAMBLE_FX: PaletteKey[] = ["k", "j", "o", "p"];
 const STONE_FX: PaletteKey[] = ["7", "8", "9"];
+const TASK_FX: Record<Task, PaletteKey[]> = { bee: ["g", "f", "a"], sun: ["g", "f", "h"], bramble: BRAMBLE_FX, stone: STONE_FX };
+
+const goalFx = (g: Goal): PaletteKey[] => (isTask(g) ? TASK_FX[g] : KIND_FX[g]);
+/** How much a want counts on the progress bar: a task weighs as much as the produce it stands in for. */
+const weight = (w: Want, n: number) => (isTask(w.kind) ? TASK_DEFS[w.kind].worth * n : n);
 
 /** Juice colours per kind: highlight, base, shadow. */
 const KIND_FX: Record<Kind, PaletteKey[]> = {
@@ -263,7 +268,7 @@ export class OrchardScene implements Scene {
     return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
   }
 
-  private shownHave(slot: number, kind: Kind, have: number): number {
+  private shownHave(slot: number, kind: Goal, have: number): number {
     return have - (this.pendingWant.get(`${slot}:${kind}`) ?? 0);
   }
 
@@ -390,13 +395,18 @@ export class OrchardScene implements Scene {
     for (const step of res.steps) {
       for (const c of step.cleared) {
         if (c.basket < 0) continue;
-        const key = `${c.basket}:${c.tile.kind}`;
-        this.pendingWant.set(key, (this.pendingWant.get(key) ?? 0) + 1);
-        this.pendingSlot.set(c.basket, (this.pendingSlot.get(c.basket) ?? 0) + 1);
+        this.addPending(c.basket, c.tile.kind);
       }
+      for (const c of step.tasks) if (c.basket >= 0) this.addPending(c.basket, c.task);
     }
     this.persist();
     this.play(res);
+  }
+
+  private addPending(slot: number, goal: Goal): void {
+    const key = `${slot}:${goal}`;
+    this.pendingWant.set(key, (this.pendingWant.get(key) ?? 0) + 1);
+    this.pendingSlot.set(slot, (this.pendingSlot.get(slot) ?? 0) + 1);
   }
 
   private play(res: MoveResult): void {
@@ -456,7 +466,7 @@ export class OrchardScene implements Scene {
           const fx = KIND_FX[tile.kind];
           this.fx.burst(x, y, 6 + Math.min(4, k * 2), 40 + k * 6, { g: 110, drag: 0.1, size: 2, life: 0.45 }, tile.special === "sun" ? ["g", "f", "h"] : fx);
           this.fx.burst(x, y - 2, 2, 18, { life: 0.4, twinkle: true, drag: 0.05 }, ["6"]);
-          if (slot >= 0) this.sendToBasket(tile, slot, { x, y });
+          if (slot >= 0) this.sendToBasket(tile.kind, slot, { x, y });
         },
       });
     }
@@ -485,6 +495,10 @@ export class OrchardScene implements Scene {
           }
         }
       }
+    }
+    for (const c of step.tasks) {
+      if (c.basket < 0) continue;
+      this.at(this.popDelay(step, c.i) + 0.05, () => this.sendToBasket(c.task, c.basket, this.cellCenter(c.i)));
     }
     for (const c of step.cut) {
       // Snip: the bramble falls away in bits and the produce underneath wakes up.
@@ -608,22 +622,22 @@ export class OrchardScene implements Scene {
     });
   }
 
-  private sendToBasket(tile: Tile, slot: number, from: Point): void {
-    const key = `${slot}:${tile.kind}`;
+  private sendToBasket(goal: Goal, slot: number, from: Point): void {
+    const key = `${slot}:${goal}`;
     const settle = () => {
       this.pendingWant.set(key, (this.pendingWant.get(key) ?? 1) - 1);
       this.pendingSlot.set(slot, (this.pendingSlot.get(slot) ?? 1) - 1);
     };
     const basket = this.shownBasket(slot);
-    const k = basket ? basket.wants.findIndex((w) => w.kind === tile.kind) : -1;
+    const k = basket ? basket.wants.findIndex((w) => w.kind === goal) : -1;
     if (!basket || k < 0) return settle();
     const to = this.wantPos(slot, k, basket.wants.length);
     this.flyers.push({
-      sprite: `or_${tile.kind}`, from, to, t: 0, dur: 0.42 + rand(0, 0.08), arc: 16 + rand(0, 10), delay: rand(0.02, 0.1), scale: 1,
+      sprite: goalSprite(goal), from, to, t: 0, dur: 0.42 + rand(0, 0.08), arc: 16 + rand(0, 10), delay: rand(0.02, 0.1), scale: 1,
       land: () => {
         settle();
         this.cardBump.set(slot, 0.12);
-        this.fx.burst(to.x, to.y, 3, 25, { g: 60, life: 0.3 }, KIND_FX[tile.kind]);
+        this.fx.burst(to.x, to.y, 3, 25, { g: 60, life: 0.3 }, goalFx(goal));
       },
     });
   }
@@ -881,8 +895,8 @@ export class OrchardScene implements Scene {
     const y = r.y + dy + bump;
     if (dy === 0) g.rectA(r.x + 2, r.y + r.h + 1, r.w - 4, 2, "0", 0.35);
     if (slot === this.os.focus && !thanks) this.drawSelection(g, r.x - 2, y - 1, r.w + 4, r.h + 3, "g");
-    const total = basket.wants.reduce((a, w) => a + w.n, 0);
-    const have = basket.wants.reduce((a, w) => a + Math.max(0, this.shownHave(slot, w.kind, w.have)), 0);
+    const total = basket.wants.reduce((a, w) => a + weight(w, w.n), 0);
+    const have = basket.wants.reduce((a, w) => a + weight(w, Math.max(0, this.shownHave(slot, w.kind, w.have))), 0);
     const full = have >= total;
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : full ? "q" : "f", thanks || full ? "n" : "a");
     g.text(basket.patron, r.x + r.w / 2, y + 3, "a", { align: "center" });
@@ -899,7 +913,7 @@ export class OrchardScene implements Scene {
       const cy = c.y + dy + bump;
       g.panel(c.x - Math.floor(pw / 2), cy - 8, pw, 18, "e", "d", null);
       const left = w.n - Math.max(0, this.shownHave(slot, w.kind, w.have));
-      g.sprite(`or_${w.kind}`, c.x, cy, { center: true });
+      this.drawGoal(g, w.kind, c.x, cy);
       // How many are still missing; a tick once there are enough.
       if (left <= 0) g.sprite("ui_check", c.x - 3, cy + 11);
       else g.text(String(left), c.x + 1, cy + 11, "a", { align: "center" });
@@ -924,6 +938,12 @@ export class OrchardScene implements Scene {
       g.rect(r.x + 7, by + 1, fill, 1, full ? "f" : "q");
       g.rect(r.x + 7, by + 3, fill, 1, full ? "h" : "o");
     }
+  }
+
+  /** A want's icon on a card: produce, or the thing a task is about. */
+  private drawGoal(g: Gfx, goal: Goal, x: number, y: number): void {
+    if (goal === "sun") g.sprite(Math.sin(this.time * 2) > 0 ? "or_sun" : "or_sun_2", x, y, { center: true });
+    else g.sprite(goalSprite(goal), x, y + (goal === "bee" ? Math.round(Math.sin(this.time * 4)) : 0), { center: true });
   }
 
   private drawBoard(g: Gfx): void {
