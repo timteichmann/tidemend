@@ -20,6 +20,7 @@ import it whenever you like. No account needed.
 | Sail Loft    | Nonogram            | Canvas                         |
 | Wool Croft   | Unravelling         | Canvas                         |
 | Harbor       | Sliding blocks      | Timber                         |
+| Kitchen Garden | Sudoku            | Herbs                          |
 | Tavern       | Solitaire           | Tinctures                      |
 | Lamp Room    | Light beams         | Ironwork                       |
 
