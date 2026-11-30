@@ -90,6 +90,14 @@ export const BUILDINGS: BuildingDef[] = [
     unlocksTrade: "croft",
   },
   {
+    id: "garden",
+    name: "Kitchen Garden",
+    blurb: "Nettles in the beds, and a rusty watering can on its side.",
+    restoredText: "Neat beds of herbs, one of each in every row.",
+    recipes: [{ timber: 6, cloth: 3 }, { fruit: 4, fish: 3, goods: 2 }],
+    unlocksTrade: "garden",
+  },
+  {
     id: "harbor",
     name: "Harbor Office",
     blurb: "The ledger is soaked through. Boats moor wherever they please.",

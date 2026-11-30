@@ -49,6 +49,7 @@ export type BuildingArt =
   | { style: "tower"; w: number; h: number }
   | { style: "stall"; w: number; h: number; awning: PaletteKey }
   | { style: "gate"; w: number; h: number }
+  | { style: "garden"; w: number; h: number }
   | { style: "pier"; w: number; h: number };
 
 function rnd(rng: RngState, n: number): number {
@@ -613,6 +614,80 @@ function gate(a: Extract<BuildingArt, { style: "gate" }>, ruined: boolean, rng: 
   return g;
 }
 
+/**
+ * A kitchen garden seen from the lane: a picket fence round two raised beds
+ * of herbs, with a gap for the gate. Derelict, the beds are bare and full of
+ * weeds and the fence has lost pickets.
+ */
+function garden(a: Extract<BuildingArt, { style: "garden" }>, ruined: boolean, rng: RngState): Grid {
+  const g = new Grid(a.w, a.h);
+  const fence = 5;
+  // Trodden earth inside the fence, a shade darker at the back.
+  g.rect(1, 3, a.w - 2, a.h - 5, "c");
+  g.rect(1, 3, a.w - 2, 2, "b");
+  // Two raised beds: a plank rim lit on top, dark soil inside, rows of herbs standing up out of it.
+  const bedW = Math.floor((a.w - 8) / 2);
+  const by = 7;
+  const bedH = a.h - fence - by - 1;
+  for (const [k, bx] of [[0, 3], [1, a.w - 3 - bedW]] as const) {
+    g.box(bx, by, bedW, bedH, "a", "0");
+    g.rect(bx + 1, by, bedW - 2, 1, "d");
+    g.rect(bx + 1, by + bedH - 1, bedW - 2, 1, "b");
+    if (ruined) {
+      for (let n = 0; n < 9; n++) g.set(bx + 1 + rnd(rng, bedW - 2), by + 1 + rnd(rng, bedH - 2), nextRandom(rng) < 0.6 ? "n" : "9");
+      continue;
+    }
+    const flowers: PaletteKey[] = k === 0 ? ["l", "g", "6", "h"] : ["k", "4", "q", "i"];
+    for (let row = 0; row < 2; row++) {
+      const base = by + 4 + row * 5;
+      for (let x = bx + 1 + row, n = 0; x < bx + bedW - 2; x += 3, n++) {
+        // A tuft: dark stem, leaves either side, a flower on top.
+        g.set(x, base, "n");
+        g.set(x + 1, base, "o");
+        g.set(x, base - 1, "o");
+        g.set(x + 1, base - 1, "p");
+        g.set(x, base - 2, "p");
+        g.set(x + 1, base - 2, flowers[(n + row) % flowers.length]!);
+        g.set(x, base - 3, "0");
+        g.set(x + 1, base - 3, "0");
+      }
+    }
+  }
+  // Low picket fences at the back and front, with a gap for the gate; posts at the corners.
+  const gateL = Math.floor(a.w / 2) - 3;
+  const gateR = gateL + 5;
+  const pickets = (y: number, gap: boolean) => {
+    for (let x = 1; x < a.w - 2; x += 3) {
+      if (gap && x + 1 >= gateL && x <= gateR) continue;
+      if (ruined && nextRandom(rng) < 0.3) {
+        g.set(x, y + fence - 1, "d");
+        continue;
+      }
+      g.set(x, y, "0");
+      g.set(x + 1, y, "0");
+      g.rect(x, y + 1, 1, fence - 1, "f");
+      g.rect(x + 1, y + 1, 1, fence - 1, "e");
+    }
+    for (const [x0, x1] of gap ? [[0, gateL - 1], [gateR + 2, a.w]] : [[0, a.w]]) g.rect(x0!, y + 2, x1! - x0!, 1, "d");
+  };
+  pickets(0, false);
+  pickets(a.h - fence, true);
+  // Posts: lit wood with an ink cap and outer edge.
+  const post = (x: number, y: number, h: number) => {
+    g.rect(x, y, 2, 1, "0");
+    g.rect(x, y + 1, 1, h - 1, "d");
+    g.rect(x + 1, y + 1, 1, h - 1, "b");
+  };
+  post(0, 0, a.h);
+  post(a.w - 2, 0, a.h);
+  g.rect(0, 1, 1, a.h - 1, "0");
+  g.rect(a.w - 1, 1, 1, a.h - 1, "0");
+  post(gateL - 1, a.h - fence - 2, fence + 2);
+  post(gateR + 1, a.h - fence - 2, fence + 2);
+  if (ruined) weeds(g, 0, a.w, rng, 12);
+  return g;
+}
+
 function pier(a: Extract<BuildingArt, { style: "pier" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
   // Posts, lit on the left, darker where they stand in the water.
@@ -665,6 +740,7 @@ export function registerBuildingArt(id: string, art: BuildingArt): void {
       : art.style === "tower" ? tower(art, ruined, rng)
       : art.style === "stall" ? stall(art, ruined, rng)
       : art.style === "gate" ? gate(art, ruined, rng)
+      : art.style === "garden" ? garden(art, ruined, rng)
       : pier(art, ruined, rng);
     const name = ruined ? `bld_${id}_ruin` : `bld_${id}`;
     defineSpriteFromGrid(name, g.w, g.h, g.px);

@@ -53,6 +53,7 @@ export const TOWN_NAME = "Pellbury Cove";
 export const PLACEMENTS: Placement[] = [
   { id: "lighthouse", x: 148, y: 42, art: { style: "tower", w: 20, h: 58 } },
   { id: "apothecary", x: 8, y: 60, art: { style: "house", w: 40, h: 38, roofH: 14, wall: "l", wallDark: "m", roof: "n", roofDark: "0", windows: 2 } },
+  { id: "garden", x: 111, y: 72, art: { style: "garden", w: 36, h: 24 } },
   { id: "bakery", x: 64, y: 54, art: { style: "house", w: 44, h: 42, roofH: 15, wall: "f", wallDark: "e", roof: "i", roofDark: "j", windows: 2, chimney: true } },
   { id: "workshop", x: 60, y: 120, art: { style: "house", w: 48, h: 42, roofH: 14, wall: "c", wallDark: "b", roof: "3", roofDark: "2", windows: 2, chimney: true } },
   { id: "croft", x: 6, y: 124, art: { style: "house", w: 42, h: 38, roofH: 14, wall: "7", wallDark: "8", roof: "e", roofDark: "d", windows: 2, chimney: true } },

@@ -62,7 +62,6 @@ const FIELDS: [number, number, number, number][] = [
 /** Fixed spots for shade trees, chosen to frame the buildings. */
 export const TREES: Tree[] = [
   { x: 54, y: 72, r: 4 },
-  { x: 118, y: 74, r: 5 },
 ];
 const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 38, tavern: 28, croft: 32 };
 
