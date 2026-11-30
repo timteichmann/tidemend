@@ -166,14 +166,17 @@ export function kindCount(stocked: number): number {
   return Math.min(GOODS.length, 4 + stocked);
 }
 
-/** Goods paid for a heap of `n` tiles: 15 for the smallest, 40 for the biggest. */
+/** Twice the base pay of the other trades: the market is the hardest stall to stock. */
+export const PAY = 2;
+
+/** Goods paid for a heap of `n` tiles: 30 for the smallest, 80 for the biggest. */
 export function goodsFor(n: number): number {
-  return Math.max(3, Math.min(8, 3 + Math.round(((n - MIN_TILES) * 5) / (MAX_TILES - MIN_TILES)))) * REWARD_SCALE;
+  return Math.max(3, Math.min(8, 3 + Math.round(((n - MIN_TILES) * 5) / (MAX_TILES - MIN_TILES)))) * REWARD_SCALE * PAY;
 }
 
 function makeReward(s: RngState, n: number): Bundle {
   const r: Bundle = { goods: goodsFor(n) };
-  if (nextRandom(s) < 0.35) r[pick(s, TRICKLE)] = (n >= 42 && nextRandom(s) < 0.5 ? 2 : 1) * REWARD_SCALE;
+  if (nextRandom(s) < 0.35) r[pick(s, TRICKLE)] = (n >= 42 && nextRandom(s) < 0.5 ? 2 : 1) * REWARD_SCALE * PAY;
   return r;
 }
 
