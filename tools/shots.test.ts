@@ -172,7 +172,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       const s = setup();
       const ws = newWorkshop(77);
       ws.dust.fill(false);
-      ws.delivered = 14;
+      ws.delivered = 22;
       s.game.state.trades.workshop = ws;
       s.game.openTrade("workshop");
       const live = (s.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
@@ -184,6 +184,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       live.cells[idx(0, 2)] = { kind: "item", chain: "carving", level: 8 };
       live.cells[idx(1, 2)] = { kind: "item", chain: "brass", level: 7 };
       live.cells[idx(2, 2)] = { kind: "item", chain: "wood", level: 8 };
+      live.cells[idx(3, 2)] = { kind: "item", chain: "rope", level: 7 };
       s.step(1);
       s.scenes.pointerDown(center(idx(4, 0)));
       s.scenes.pointerUp(center(idx(4, 0)));

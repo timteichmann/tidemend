@@ -174,7 +174,7 @@ describe("workshop", () => {
     expect(canMerge({ kind: "item", chain: RARE, level: 1 }, { kind: "item", chain: "wood", level: 1 })).toBe(false);
   });
 
-  it("unlocks the Whittling Stump and Tinker's Tray as orders are delivered", () => {
+  it("unlocks the Whittling Stump, Tinker's Tray and Hemp Bale as orders are delivered", () => {
     const s = newWorkshop(8);
     expect(s.cells.filter((c) => c?.kind === "gen")).toHaveLength(3);
     expect(unlockedChains(s)).toEqual(["wood", "iron", "cloth"]);
@@ -194,6 +194,10 @@ describe("workshop", () => {
     expect(placeGenerators(s)).toEqual([]);
     s.cells[free[0]!] = null;
     expect(placeGenerators(s)).toEqual([{ at: genSpot("brass"), chain: "brass", moved: free[0] }]);
+    // The hemp bale comes last, onto the free end of the shelf.
+    s.delivered = CHAIN_DEFS.rope.unlockAt;
+    s.cells[genSpot("rope")] = null;
+    expect(placeGenerators(s)).toEqual([{ at: genSpot("rope"), chain: "rope" }]);
     expect(new Set(s.cells.flatMap((c) => (c?.kind === "gen" ? [c.chain] : [])))).toEqual(new Set(CHAINS));
   });
 

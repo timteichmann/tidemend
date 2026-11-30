@@ -36,13 +36,14 @@ const DRAG_START = 3;
 const HINT_AFTER = 6;
 const TOP_RESOURCES: ResourceId[] = ["timber", "iron", "cloth"];
 
-/** Per-chain particle look: sawdust, sparks, fluff, shavings, brass glints, sand and glitter. */
+/** Per-chain particle look: sawdust, sparks, fluff, shavings, brass glints, hemp fibres, sand and glitter. */
 const CHAIN_FX: Record<ChainId, { colors: PaletteKey[]; g: number; windy: number }> = {
   wood: { colors: ["d", "e", "c"], g: 90, windy: 0 },
   iron: { colors: ["g", "f", "v", "h"], g: 140, windy: 0 },
   cloth: { colors: ["6", "s", "k"], g: -10, windy: 6 },
   carving: { colors: ["e", "f", "d"], g: 60, windy: 3 },
   brass: { colors: ["g", "f", "h", "6"], g: 140, windy: 0 },
+  rope: { colors: ["e", "d", "s"], g: 50, windy: 4 },
   beach: { colors: ["e", "5", "6", "g"], g: 70, windy: 0 },
 };
 /** Colours of the glitter around beach finds. */

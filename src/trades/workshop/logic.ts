@@ -4,8 +4,8 @@
  * Workshop (Merge 2) rules, free of any rendering so they can be tested.
  *
  * The board holds items from several chains and one generator per chain.
- * Three generators (wood, iron, cloth) are there from the start; two more
- * (carving, brass) join once enough orders have been delivered. Tapping a
+ * Three generators (wood, iron, cloth) are there from the start; three more
+ * (carving, brass, rope) join once enough orders have been delivered. Tapping a
  * generator drops a starter item into the nearest free cell, and now and then
  * a rare beach find instead. Dropping an item onto an identical one merges
  * them into the next level. Townsfolk post requests for specific items;
@@ -36,7 +36,7 @@ export const MAX_LEVEL = 8;
 export const ORDER_SLOTS = 3;
 
 /** Chains with a generator, in the order they are unlocked. */
-export const CHAINS = ["wood", "iron", "cloth", "carving", "brass"] as const;
+export const CHAINS = ["wood", "iron", "cloth", "carving", "brass", "rope"] as const;
 export type GenChainId = (typeof CHAINS)[number];
 /** The rare chain: dropped now and then by any generator, never ordered. */
 export const RARE = "beach";
@@ -59,6 +59,7 @@ export const CHAIN_DEFS: Record<ChainId, ChainDef> = {
   cloth: { name: "Cloth", resource: "cloth", generator: "Mending Basket", unlockAt: 0, items: ["Wool Tuft", "Yarn", "Swatch", "Canvas Roll", "Pennant", "Kite", "Hammock", "Quilt"] },
   carving: { name: "Carving", resource: "timber", generator: "Whittling Stump", unlockAt: 5, items: ["Wood Chip", "Spinning Top", "Spoon", "Bowl", "Duck Decoy", "Carved Gull", "Birdhouse", "Ship's Wheel"] },
   brass: { name: "Brass", resource: "iron", generator: "Tinker's Tray", unlockAt: 12, items: ["Filings", "Thimble", "Button", "Key", "Pocket Watch", "Bugle", "Spyglass", "Diving Helmet"] },
+  rope: { name: "Rope", resource: "cloth", generator: "Hemp Bale", unlockAt: 20, items: ["Hemp Sheaf", "Twine", "Knot", "Rope Coil", "Fender", "Life Ring", "Plant Hanger", "Rope Ladder"] },
   beach: { name: "Beach Find", resource: null, generator: null, unlockAt: Infinity, items: ["Cockle", "Conch", "Amber", "Pearl", "Gold Coin", "Treasure Chest"] },
 };
 
@@ -123,7 +124,7 @@ export const HAUL = [0, 2, 5, 11, 24, 50, 104] as const;
 export const idx = (x: number, y: number) => y * COLS + x;
 /** Where each generator stands: a shelf along the bottom row, related chains side by side. */
 const GEN_SPOTS: Record<GenChainId, [number, number]> = {
-  wood: [1, ROWS - 1], carving: [2, ROWS - 1], iron: [3, ROWS - 1], brass: [4, ROWS - 1], cloth: [5, ROWS - 1],
+  rope: [0, ROWS - 1], wood: [1, ROWS - 1], carving: [2, ROWS - 1], iron: [3, ROWS - 1], brass: [4, ROWS - 1], cloth: [5, ROWS - 1],
 };
 export const genSpot = (chain: GenChainId) => idx(...GEN_SPOTS[chain]);
 export const xy = (i: number) => ({ x: i % COLS, y: Math.floor(i / COLS) });
