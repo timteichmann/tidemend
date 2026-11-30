@@ -15,9 +15,25 @@ import type { Gfx } from "../engine/gfx";
 import { Layer } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
 import { hash2 as hash } from "../engine/rng";
-import { defineSprite } from "../engine/sprites";
+import { defineSprite, getSprite } from "../engine/sprites";
+import type { Daylight } from "./daylight";
 import { Flock } from "./flock";
 import { PLACEMENTS, TownFrame } from "./layout";
+
+/** Sky tones per time of day: overhead, body, horizon band, sun halo. */
+const SKY_TONES: Record<Daylight["sky"], [PaletteKey, PaletteKey, PaletteKey, PaletteKey]> = {
+  day: ["3", "4", "5", "5"],
+  dawn: ["3", "k", "e", "f"],
+  dusk: ["2", "l", "k", "h"],
+  night: ["2", "3", "4", "4"],
+};
+/** Bright stars, in map coordinates above the sky offset: high enough to clear the hills and the windmill. */
+const STARS = Array.from({ length: 14 }, (_, n) => {
+  const h = hash(n, 4242);
+  return { x: -40 + (h % 260), y: 3 + ((h >>> 9) % 18), speed: 0.6 + ((h >>> 17) % 10) / 10 };
+}).filter((s) => Math.hypot(s.x - 28, s.y - 22) > 9);
+/** Where the moon hangs (map coordinates, before the sky offset): where the sun stands by day. */
+const MOON = { x: 28, y: 22 };
 
 /** Base map frame (180x320); TownFrame fits it to the screen. */
 export const SHORE_Y = 226;
@@ -258,11 +274,11 @@ export class Scenery {
   // ---- drawing ----
 
   /** Everything behind the buildings. */
-  drawBack(g: Gfx, stage: number, restored: (id: string) => boolean): void {
+  drawBack(g: Gfx, stage: number, restored: (id: string) => boolean, sky: Daylight["sky"] = "day"): void {
     const ty = (y: number) => this.f.y(y);
     const t = this.time;
     const shore = ty(SHORE_Y);
-    this.skyLayer.draw(g, this.f.key, (lg) => this.paintSky(lg));
+    this.skyLayer.draw(g, `${this.f.key}:${sky}`, (lg) => this.paintSky(lg, sky));
     for (const c of this.clouds) g.sprite(c.sprite, c.x, ty(c.y));
     for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 2.5) % 2 ? "gull_1" : "gull_2", gl.x, ty(gl.y), { flipX: gl.vx < 0 });
     this.landLayer.draw(g, this.f.key, (lg) => this.paintLand(lg, shore));
@@ -405,26 +421,110 @@ export class Scenery {
     }
   }
 
-  /** Sky and sun, behind the clouds. */
-  private paintSky(g: Gfx): void {
+  /**
+   * Sky with the sun, a low sun at dawn and dusk, or the moon and stars at
+   * night, behind the clouds. The night sky is painted a step lighter than it
+   * looks: the town's night shade (scene.ts) darkens it with everything else.
+   */
+  private paintSky(g: Gfx, kind: Daylight["sky"]): void {
     const oy = this.f.sky;
     const { left, right } = g;
     // Pattern start left of the screen edge, in step with the design area's.
     const from = (x0: number, step: number) => x0 - Math.ceil((x0 - left) / step) * step;
+    const [top, body, horizon, glow] = SKY_TONES[kind];
     // Deeper overhead, paler towards the horizon, in clean bands joined by dashes.
-    g.clear("4");
-    g.rect(left, 0, right - left, 10 + oy, "3");
-    for (let x = from(0, 6); x < right; x += 6) g.rect(x, 10 + oy, 3, 1, "3");
-    for (let x = from(3, 12); x < right; x += 12) g.rect(x, 12 + oy, 3, 1, "3");
+    g.clear(body);
+    g.rect(left, 0, right - left, 10 + oy, top);
+    for (let x = from(0, 6); x < right; x += 6) g.rect(x, 10 + oy, 3, 1, top);
+    for (let x = from(3, 12); x < right; x += 12) g.rect(x, 12 + oy, 3, 1, top);
     const band = 32 + oy;
-    g.rect(left, band + 4, right - left, 30, "5");
-    for (let x = from(0, 8); x < right; x += 8) g.rect(x, band, 2, 1, "5");
-    for (let x = from(2, 5); x < right; x += 5) g.rect(x, band + 2, 3, 1, "5");
+    g.rect(left, band + 4, right - left, 30, horizon);
+    for (let x = from(0, 8); x < right; x += 8) g.rect(x, band, 2, 1, horizon);
+    for (let x = from(2, 5); x < right; x += 5) g.rect(x, band + 2, 3, 1, horizon);
+    if (kind === "night") {
+      // Stars, the same every night, thinning towards the horizon.
+      for (let x = from(0, 3); x < right; x += 3) {
+        const h = hash(x, 977) >>> 0;
+        if (h % 3) continue;
+        const y = 2 + ((h >> 4) % (band + 6));
+        const bright = (h >> 12) % 4 === 0;
+        g.pixel(x, y, bright ? "6" : y > band ? "5" : "7");
+        if (bright && y < band) {
+          g.pixel(x - 1, y, "5");
+          g.pixel(x + 1, y, "5");
+          g.pixel(x, y - 1, "5");
+          g.pixel(x, y + 1, "5");
+        }
+      }
+      // A full moon with a soft halo where the sun stands by day.
+      g.ellipse(MOON.x, MOON.y + oy, 10, 10, "5", 0.2);
+      g.ellipse(MOON.x, MOON.y + oy, 7, 7, "5", 0.3);
+      g.ellipse(MOON.x, MOON.y + oy, 5, 5, "7");
+      g.ellipse(MOON.x - 1, MOON.y - 1 + oy, 4, 4, "6");
+      g.pixel(MOON.x + 1, MOON.y - 2 + oy, "7");
+      g.rect(MOON.x - 2, MOON.y + 1 + oy, 2, 1, "7");
+      g.pixel(MOON.x + 2, MOON.y + 2 + oy, "8");
+      return;
+    }
+    if (kind === "dusk" || kind === "dawn") {
+      // A low, swollen sun on the hills.
+      g.ellipse(28, 36 + oy, 15, 11, glow, 0.3);
+      g.ellipse(28, 36 + oy, 10, 8, "g", 0.45);
+      g.ellipse(28, 36 + oy, 6, 6, "g");
+      g.ellipse(27, 35 + oy, 4, 4, "f");
+      return;
+    }
     // Sun with a soft halo.
     g.ellipse(28, 22 + oy, 13, 13, "5", 0.25);
     g.ellipse(28, 22 + oy, 9, 9, "5", 0.45);
     g.ellipse(28, 22 + oy, 5, 5, "f");
     g.ellipse(27, 21 + oy, 3, 3, "6");
+  }
+
+  /**
+   * What shines through the dark, drawn over the night shade: the moon,
+   * its path on the water and the lighthouse beam. `night` is 0 by day.
+   */
+  drawLights(g: Gfx, night: number, restored: (id: string) => boolean): void {
+    if (night > 0.6) {
+      const oy = this.f.sky;
+      const a = (night - 0.6) / 0.4;
+      g.ellipse(MOON.x - 1, MOON.y - 1 + oy, 4, 4, "6", 0.6 * a);
+      // The brightest stars twinkle through the shade, but never through a cloud.
+      for (const st of STARS) {
+        const y = st.y + oy;
+        if (this.clouds.some((c) => {
+          const d = getSprite(c.sprite);
+          return st.x >= c.x - 1 && st.x <= c.x + d.w && y >= this.f.y(c.y) - 1 && y <= this.f.y(c.y) + d.h;
+        })) continue;
+        const tw = Math.sin(this.time * st.speed + st.x) > 0.6 ? 0.45 : 0.9;
+        g.rectA(st.x, y, 1, 1, "6", tw * a);
+      }
+      // A broken path of moonlight on the bay, shimmering.
+      const shore = this.f.y(SHORE_Y);
+      for (let k = 0; k < 7; k++) {
+        const y = shore + 6 + k * 5;
+        if (y >= g.h) break;
+        const w = 3 + k + Math.round(Math.sin(this.time * 1.3 + k * 2) * 1.5);
+        const x = MOON.x - Math.floor(w / 2) + Math.round(Math.sin(this.time * 0.9 + k) * 1.5);
+        g.rectA(x, y, w, 1, "6", 0.5 * a);
+      }
+    }
+    const lh = PLACEMENTS.find((p) => p.id === "lighthouse");
+    if (lh && restored("lighthouse")) {
+      // A soft beam sweeping across the bay, stronger in the dark.
+      const lx = lh.x + lh.art.w / 2;
+      const ly = this.f.y(lh.y) + 9;
+      const reach = Math.cos(this.time * 0.6) * (90 + night * 40);
+      const dir = Math.sign(reach);
+      const strength = 0.22 + night * 0.18;
+      const far = 95 + night * 40;
+      for (let i = 4; i < Math.abs(reach); i++) {
+        const half = 1 + Math.floor(i / 14);
+        g.rectA(lx + dir * i, ly - half, 1, half * 2, "f", strength * (1 - i / far));
+      }
+      if (Math.abs(reach) > 80) g.ellipse(lx, ly, 6, 6, "f", 0.35 + night * 0.2);
+    }
   }
 
   private drawSea(g: Gfx, shore: number, stage: number): void {
@@ -476,21 +576,8 @@ export class Scenery {
     }
   }
 
-  /** Smoke, leaves, the lighthouse beam: drawn over the buildings. */
-  drawFront(g: Gfx, restored: (id: string) => boolean): void {
-    const lh = PLACEMENTS.find((p) => p.id === "lighthouse");
-    if (lh && restored("lighthouse")) {
-      // A soft beam sweeping across the bay.
-      const lx = lh.x + lh.art.w / 2;
-      const ly = this.f.y(lh.y) + 9;
-      const reach = Math.cos(this.time * 0.6) * 90;
-      const dir = Math.sign(reach);
-      for (let i = 4; i < Math.abs(reach); i++) {
-        const half = 1 + Math.floor(i / 14);
-        g.rectA(lx + dir * i, ly - half, 1, half * 2, "f", 0.22 * (1 - i / 95));
-      }
-      if (Math.abs(reach) > 80) g.ellipse(lx, ly, 6, 6, "f", 0.35);
-    }
+  /** Smoke, leaves and fireworks: drawn over the buildings. (The lighthouse beam is in drawLights.) */
+  drawFront(g: Gfx): void {
     this.fx.draw(g);
   }
 

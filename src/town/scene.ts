@@ -22,6 +22,8 @@ import { menuButton } from "../menu/menu";
 import { getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
+import { GLOWS } from "./buildingArt";
+import { daylightAt, hourNow, type Daylight } from "./daylight";
 import { Scenery, SHORE_Y, TREES } from "./scenery";
 import { BOARD, SHIP, WorksArt, workSpot } from "./works";
 
@@ -71,6 +73,9 @@ export class TownScene implements Scene {
   private queued: { modal: Modal; t: number } | null = null;
   /** Seconds of festival fireworks left. */
   private fireworks = 0;
+  /** Time of day from the clock (daylight.ts), checked once a second. */
+  private light: Daylight = daylightAt(hourNow());
+  private lightCheck = 1;
 
   constructor(private game: Game) {
     registerTownArt();
@@ -344,6 +349,10 @@ export class TownScene implements Scene {
     const calmStep = this.calm.tick(dt);
     this.time = this.calm.t;
     this.flash = Math.max(0, this.flash - dt);
+    if ((this.lightCheck -= dt) <= 0) {
+      this.lightCheck = 1;
+      this.light = daylightAt(hourNow());
+    }
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
     this.critters.update(dt);
     if (calmStep > 0) this.works.step(calmStep, this.time);
@@ -369,21 +378,50 @@ export class TownScene implements Scene {
     const f = this.f;
     const w = this.game.state.works;
     g.content(f.ox, () => {
-      this.scenery.drawBack(g, stage, (id) => this.isRestored(id));
+      this.scenery.drawBack(g, stage, (id) => this.isRestored(id), this.light.sky);
       this.worksLayer.draw(g, `${f.key}:${w.done}`, (lg) => this.works.paintStatic(lg, f, w));
       this.works.drawBack(g, f, this.time, w, cargoReady(w, today()));
       const front = this.drawBuildings(g);
-      this.scenery.drawFront(g, (id) => this.isRestored(id));
+      this.scenery.drawFront(g);
       this.works.drawFront(g, f, this.time, w);
       // Critters in front of every building; the rest went in between them.
       this.critters.drawRows(g, front, Infinity);
       this.critters.fx.draw(g);
     });
+    this.drawNight(g);
     this.scenery.drawVignette(g);
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
     this.drawHeader(g);
     this.drawModal(g);
     this.ui.draw(g);
+  }
+
+  /**
+   * Evening and night: a warm wash at sunrise and sunset, a deep blue shade
+   * after dark, and then everything that shines through it: windows and door
+   * lamps of restored buildings, street lamps, the moon and the lighthouse.
+   */
+  private drawNight(g: Gfx): void {
+    const { night, warm } = this.light;
+    if (warm > 0) g.rectA(0, 0, g.w, g.h, "h", 0.12 * warm);
+    if (night > 0) g.rectA(0, 0, g.w, g.h, "1", 0.5 * night);
+    const f = this.f;
+    g.content(f.ox, () => {
+      if (night > 0) {
+        for (const p of PLACEMENTS) {
+          const glows = this.isRestored(p.id) ? GLOWS.get(p.id) : undefined;
+          if (!glows) continue;
+          const y = f.y(p.y);
+          for (const r of glows) {
+            g.ellipse(p.x + r.x + r.w / 2, y + r.y + r.h / 2, r.w / 2 + 4, r.h / 2 + 4, "g", 0.1 * night);
+          }
+          g.sprite(`bld_${p.id}_lit`, p.x, y, { alpha: night });
+        }
+      }
+      this.works.drawLights(g, f, this.time, this.game.state.works, night);
+      this.scenery.drawLights(g, night, (id) => this.isRestored(id));
+      this.drawSigns(g);
+    });
   }
 
   private drawBoard(g: Gfx): void {
@@ -392,13 +430,6 @@ export class TownScene implements Scene {
     g.rectA(BOARD.x + 3, y + BOARD.h, BOARD.w - 2, 1, "0", 0.25);
     g.rectA(BOARD.x + BOARD.w, y + 2, 1, 8, "0", 0.2);
     g.sprite("cw_board", BOARD.x, y);
-    if (this.boardCalls()) {
-      const bob = Math.round(Math.sin(this.time * 1.6));
-      const bx = BOARD.x + BOARD.w / 2;
-      g.rectA(bx - 2, y - 2 + bob, 8, 1, "0", 0.25);
-      g.panel(bx - 4, y - 12 + bob, 9, 10, "g", "a", "f");
-      g.text("!", bx - 1, y - 10 + bob, "a");
-    }
   }
 
   /**
@@ -428,13 +459,31 @@ export class TownScene implements Scene {
       row = Math.max(row, base);
       const restored = this.isRestored(p.id);
       g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y);
+      if (p.id === "boardwalk" && restored) {
+        const bob = Math.round(Math.sin(this.time * 1.6));
+        g.sprite("town_dinghy", p.x + p.art.w + 4, y + 2 + bob, { center: false });
+      }
+    }
+    return row;
+  }
+
+  /** Signs over the buildings: "!" when one can be mended, the trade's icon once it is. Over the night shade, so they stay readable. */
+  private drawSigns(g: Gfx): void {
+    if (this.worksOpen() && this.boardCalls()) {
+      const y = this.f.y(BOARD.y);
+      const bob = Math.round(Math.sin(this.time * 1.6));
+      const bx = BOARD.x + BOARD.w / 2;
+      g.rectA(bx - 2, y - 2 + bob, 8, 1, "0", 0.25);
+      g.panel(bx - 4, y - 12 + bob, 9, 10, "g", "a", "f");
+      g.text("!", bx - 1, y - 10 + bob, "a");
+    }
+    for (const p of BY_DEPTH) {
+      const y = this.f.y(p.y);
+      const restored = this.isRestored(p.id);
       const b = getBuilding(p.id);
       // Signs bob slowly, a pixel at most.
       const bob = Math.round(Math.sin(this.time * 1.6));
       const bx = p.x + p.art.w / 2;
-      if (p.id === "boardwalk" && restored) {
-        g.sprite("town_dinghy", p.x + p.art.w + 4, y + 2 + bob, { center: false });
-      }
       if (this.affordable(b)) {
         g.rectA(bx - 2, y - 2 + bob, 8, 1, "0", 0.25);
         g.panel(bx - 4, y - 12 + bob, 9, 10, "g", "a", "f");
@@ -445,7 +494,6 @@ export class TownScene implements Scene {
         g.sprite(getTrade(b.unlocksTrade)!.icon, bx, y - 8 + bob, { center: true, scale: 1 });
       }
     }
-    return row;
   }
 
   private drawHeader(g: Gfx): void {

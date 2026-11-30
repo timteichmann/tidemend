@@ -234,6 +234,30 @@ export class WorksArt {
     }
   }
 
+  /** After dark: lit lanterns and pools of light, the breakwater beacon. Drawn over the night shade. */
+  drawLights(g: Gfx, f: TownFrame, t: number, w: WorksState, night: number): void {
+    if (night <= 0) return;
+    if (hasWork(w, "lamps")) {
+      LAMPS.forEach(([x, ly], i) => {
+        const y = f.y(ly);
+        const flick = (Math.floor(t * 4) + i) % 7 === 0 ? 0.85 : 1;
+        g.ellipse(x, y - 11, 9, 8, "g", 0.12 * night * flick);
+        g.ellipse(x, y - 11, 4, 4, "g", 0.2 * night * flick);
+        // A warm pool on the ground under the lamp.
+        g.ellipse(x, y, 8, 2, "g", 0.16 * night);
+        g.ctx.globalAlpha = night;
+        g.rect(x - 1, y - 12, 3, 3, "g");
+        g.pixel(x - 1, y - 12, "f");
+        g.ctx.globalAlpha = 1;
+      });
+    }
+    if (hasWork(w, "breakwater") && Math.floor(t * 0.8) % 2 === 0) {
+      const y = f.y(SHORE_Y) + 11;
+      g.ellipse(48, y, 3, 3, "g", 0.35 * night);
+      g.rectA(48, y, 1, 1, "g", night);
+    }
+  }
+
   private drawBunting(g: Gfx, f: TownFrame, t: number, a: [number, number], b: [number, number], colors: PaletteKey[]): void {
     const x0 = a[0] + 2;
     const x1 = b[0] - 2;

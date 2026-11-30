@@ -35,3 +35,27 @@ describe("town layout", () => {
     }
   });
 });
+
+describe("daylight", () => {
+  it("is bright by day, dark at night, and warm around sunrise and sunset", async () => {
+    const { daylightAt } = await import("./daylight");
+    expect(daylightAt(12)).toEqual({ night: 0, warm: 0, sky: "day" });
+    expect(daylightAt(23)).toEqual({ night: 1, warm: 0, sky: "night" });
+    expect(daylightAt(2).night).toBe(1);
+    expect(daylightAt(24 + 12)).toEqual(daylightAt(12));
+    expect(daylightAt(6.5).sky).toBe("dawn");
+    expect(daylightAt(20).sky).toBe("dusk");
+    expect(daylightAt(6.5).warm).toBeCloseTo(1);
+    // Dusk darkens steadily; dawn brightens steadily.
+    for (let h = 19; h < 21; h += 0.1) expect(daylightAt(h + 0.1).night).toBeGreaterThanOrEqual(daylightAt(h).night);
+    for (let h = 5.5; h < 7.5; h += 0.1) expect(daylightAt(h + 0.1).night).toBeLessThanOrEqual(daylightAt(h).night);
+  });
+
+  it("follows the clock unless an hour is pinned", async () => {
+    const { hourNow, pinHour } = await import("./daylight");
+    expect(hourNow(new Date(2026, 0, 1, 21, 30))).toBeCloseTo(21.5);
+    pinHour(3);
+    expect(hourNow(new Date(2026, 0, 1, 21, 30))).toBe(3);
+    pinHour(null);
+  });
+});

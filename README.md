@@ -70,6 +70,9 @@ npm run audiolive  # how busy the game's real-time audio thread is, while playin
 npm run icon       # rebuild the favicons from assets-src/branding/icon.txt
 ```
 
+The town follows the device's clock from dawn through dusk to night. Add
+`?time=21.5` (any hour from 0 to 24) to the URL to see it at another time.
+
 `npm run browse` needs Node 22+ and a `chromium` binary (or set `CHROMIUM` to
 its path). It drives the browser through the DevTools Protocol with Node
 built-ins only, so it adds no dependencies.

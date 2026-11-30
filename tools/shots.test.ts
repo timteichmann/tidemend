@@ -30,6 +30,8 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
     const { getTrade } = await import("../src/trades/registry");
     const { newWorkshop, idx, genSpot, COLS, ROWS, CHAINS, MAX_LEVEL } = await import("../src/trades/workshop/logic");
     const { allSprites } = await import("../src/engine/sprites");
+    const { pinHour } = await import("../src/town/daylight");
+    pinHour(12); // the town at noon unless a shot asks for another hour
 
     const H = Number(process.env.SHOT_H ?? 380);
 
@@ -110,6 +112,25 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       r.game.goTown();
       r.step(1);
       strip("town_works", r, 3, 0.7);
+    }
+
+    // The town through the day: dawn, dusk, night, and a derelict night.
+    {
+      const { WORKS } = await import("../src/core/works");
+      for (const [name, hour, all] of [["town_dawn", 6.5, true], ["town_dusk", 20, true], ["town_night", 23, true], ["town_night_derelict", 23, false]] as const) {
+        pinHour(hour);
+        const r = setup();
+        if (all) {
+          r.game.state.restored = BUILDINGS.map((b) => b.id);
+          r.game.state.works.done = WORKS.length;
+          r.game.state.works.festivals = 3;
+          r.game.state.works.seenLetter = true;
+        }
+        r.game.goTown();
+        r.step(1);
+        strip(name, r, 2, 0.7);
+      }
+      pinHour(12);
     }
 
     // Workshop: a fresh dusty board, then a busier one.
