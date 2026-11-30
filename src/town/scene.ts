@@ -433,7 +433,7 @@ export class TownScene implements Scene {
       const bob = Math.round(Math.sin(this.time * 1.6));
       const bx = p.x + p.art.w / 2;
       if (p.id === "boardwalk" && restored) {
-        g.sprite("ws_wood_6", p.x + p.art.w + 4, y + 2 + bob, { center: false });
+        g.sprite("town_dinghy", p.x + p.art.w + 4, y + 2 + bob, { center: false });
       }
       if (this.affordable(b)) {
         g.rectA(bx - 2, y - 2 + bob, 8, 1, "0", 0.25);

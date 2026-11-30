@@ -96,6 +96,44 @@ defineSprite("gull_2", [
   "006.600",
   "..060..",
 ]);
+// The town's own boats, kept apart from the workshop's items so redrawing
+// those never changes the harbour.
+defineSprite("town_sailboat", [
+  "......00........",
+  "......0d0.......",
+  "......0d60......",
+  "......0d660.....",
+  "......0d6s60....",
+  "......0d66s60...",
+  "......0d6s6660..",
+  "......0d666s660.",
+  "......0d6s66ss60",
+  "......0drrrrrrr0",
+  "......0d0000000.",
+  "..000000000000..",
+  ".0eiiiiiiiiiie0.",
+  "..0dddddddddd0..",
+  "...0000000000...",
+  "................",
+]);
+defineSprite("town_dinghy", [
+  "................",
+  "................",
+  "................",
+  "................",
+  "..00........00..",
+  "..0d0......0d0..",
+  "...0c0....0c0...",
+  "....0c0..0c0....",
+  "0000000cc0000000",
+  "0eeeeeeeeeeeeee0",
+  "0ddddbddddbdddd0",
+  ".0iiiiiiiiiiii0.",
+  ".0ccccbccccbcc0.",
+  "..0bbbbbbbbbb0..",
+  "...0000000000...",
+  "................",
+]);
 
 /** The water colour at row y: shallows above the deep line. */
 function y_k(y: number, deep: number): PaletteKey {
@@ -411,7 +449,7 @@ export class Scenery {
     // A little sailboat far out once the town wakes.
     if (stage >= 1) {
       const by = shore + 30 + Math.round(Math.sin(t * 0.8));
-      g.sprite("ws_cloth_6", this.sailX, by);
+      g.sprite("town_sailboat", this.sailX, by);
     }
   }
 
