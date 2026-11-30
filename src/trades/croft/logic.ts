@@ -28,7 +28,9 @@
  * storing the winning taps as `solution` (saved puzzles are checked by
  * replaying it). Among such deals it picks the one whose share of failed
  * sensible-but-short-sighted playouts is closest to the target difficulty
- * for the player's progress (see `stageFor`).
+ * for the player's progress (see `stageFor`). As the player gets on, more
+ * baskets are "tight": they need every slot at once, which is what traps a
+ * player who thinks ahead (random deals hardly ever do).
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette";
@@ -300,13 +302,22 @@ export interface Stage {
   spools: number;
   /** Share of sensible random playouts that should get stuck. */
   target: number;
+  /**
+   * Share of pictures whose basket needs every slot: at some point all but
+   * one hold a spool that has to wait. Those trap a player who only thinks a
+   * spool or two ahead.
+   */
+  tight: number;
+  /** For those: share of playouts thinking two spools ahead that should get stuck. */
+  trap: number;
 }
 
 /**
  * Stage of picture number `solved` (0-based). A few gentle pictures to learn
  * on, then it grows on all fronts: bigger pictures, patterned grounds and
- * borders in more wools, more columns, more and smaller spools, fewer slots,
- * and deals that trap a careless player more often.
+ * borders in more wools, more and smaller spools, fewer slots, deals that
+ * trap a careless player more often, and more tight baskets that trap a
+ * thoughtful one. Three columns at most: more choice only makes it easier.
  * Every fourth picture past the start is a breather from a few steps back.
  */
 export function stageFor(solved: number): Stage {
@@ -317,10 +328,12 @@ export function stageFor(solved: number): Stage {
     pad: at([1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 2, 3, 3, 3]),
     grounds: at([["plain"], ["plain"], ["plain", "rows", "cols"], ["plain", "rows", "cols", "halves"], GROUNDS, GROUNDS, GROUNDS, GROUNDS.slice(1)]),
     borders: at([["none"], ["none"], ["none"], ["none", "ring"], ["none", "ring", "stripes"], BORDERS]),
-    columns: at([2, 2, 3, 3, 3, 3, 4]),
-    slots: at([5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3]),
+    columns: at([2, 2, 3]),
+    slots: at([5, 5, 5, 4, 4, 4, 3]),
     spools: Math.min(24, 7 + t),
     target: at([0, 0.03, 0.08, 0.12, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.6, 0.65, 0.7, 0.75]),
+    tight: at([0, 0, 0, 0.3, 0.4, 0.5, 0.5, 0.6, 0.6, 0.7, 0.7, 0.8]),
+    trap: at([0, 0, 0, 0.2, 0.2, 0.25, 0.3, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5]),
   };
 }
 
@@ -462,10 +475,58 @@ export function playout(rng: RngState, p: Puzzle): boolean {
 
 const openColumns = (p: Puzzle, play: Play): number[] => p.columns.map((_, k) => k).filter((k) => frontOf(p, play, k));
 
+/** How good a position looks to a player thinking ahead: done, stuck, or stitches left and slots free. */
+function outlook(play: Play): number {
+  if (isDone(play)) return 1e6;
+  if (isStuck(play)) return -1e6;
+  return -play.left * 10 + play.slots.filter((w) => !w).length * 3;
+}
+
+/**
+ * A player who thinks two spools ahead: takes the spool after which the best
+ * follow-up leaves the fewest stitches and the most free slots, never walking
+ * into a jam they can see coming. Ties are broken at random. Returns true if
+ * it unravels it all.
+ */
+export function lookahead(rng: RngState, p: Puzzle): boolean {
+  const play = startPlay(p);
+  for (;;) {
+    if (isDone(play)) return true;
+    if (isStuck(play)) return false;
+    let best = -Infinity;
+    let picks: number[] = [];
+    for (const k of openColumns(p, play)) {
+      const a = clonePlay(play);
+      take(p, a, k);
+      let v = outlook(a);
+      if (!isDone(a) && !isStuck(a)) {
+        v = -Infinity;
+        for (const k2 of openColumns(p, a)) {
+          const b = clonePlay(a);
+          take(p, b, k2);
+          v = Math.max(v, outlook(b));
+        }
+        // A spool that leaves the basket empty and the winder free to wait is never a dead end by itself.
+        if (v === -Infinity) v = outlook(a);
+      }
+      if (v > best) [best, picks] = [v, [k]];
+      else if (v === best) picks.push(k);
+    }
+    take(p, play, pick(rng, picks));
+  }
+}
+
 /** Share of `tries` sensible random playouts that get stuck. */
 export function stuckRate(rng: RngState, p: Puzzle, tries = 24): number {
   let stuck = 0;
   for (let k = 0; k < tries; k++) if (!playout(rng, p)) stuck++;
+  return stuck / tries;
+}
+
+/** Share of `tries` thinking-ahead playouts that get stuck. */
+export function trapRate(rng: RngState, p: Puzzle, tries = 8): number {
+  let stuck = 0;
+  for (let k = 0; k < tries; k++) if (!lookahead(rng, p)) stuck++;
   return stuck / tries;
 }
 
@@ -539,28 +600,43 @@ export function clothFor(size: number, slots: number): number {
 /** Random deals tried per picture, then swaps tried to bring the best one closer to the target. */
 const DEALS = 16;
 const SWAPS = 16;
-/** Playouts per difficulty estimate. */
+/** Deals tried at most when looking for ones that need every slot (only a few in ten do), and how many to compare. */
+const TIGHT_DEALS = 160;
+const TIGHT_FOUND = 6;
+/** Playouts per difficulty estimate, random and thinking ahead. */
 const PLAYOUTS = 32;
+const LOOKAHEADS = 6;
+
+/** Whether a puzzle can be unravelled with one slot fewer (unknown counts as no). */
+export const fitsFewerSlots = (p: Puzzle): boolean => solve({ ...p, slots: p.slots - 1 }) !== null;
 
 /**
- * The basket for a picture: random deals that the solver can unravel, the
- * one whose stuck rate is closest to the stage's target, then nudged closer
- * by swapping pairs of spools while it stays solvable. Null if no deal
- * could be shown solvable.
+ * The basket for a picture: random deals that the solver can unravel (and,
+ * if `tight`, cannot with a slot fewer), the one whose stuck rate is closest
+ * to the stage's target (for a tight one, its trap rate too), then nudged
+ * closer by swapping pairs of spools while it stays that way. A tight basket that cannot be found falls back to
+ * any. Null if no deal could be shown solvable.
  */
-export function makeBasket(rng: RngState, rows: readonly string[], st: Stage): { columns: Spool[][]; solution: number[] } | null {
+export function makeBasket(rng: RngState, rows: readonly string[], st: Stage, tight = false): { columns: Spool[][]; solution: number[] } | null {
   const size = rows.length;
   const spools = cutSpools(rows, Math.max(2, Math.round((size * size) / st.spools)));
   const judge = (columns: Spool[][]) => {
     const p = { rows, columns, slots: st.slots } as Puzzle;
     const solution = solve(p);
-    return solution ? { columns, solution, score: Math.abs(stuckRate(rng, p, PLAYOUTS) - st.target) } : null;
+    if (!solution || (tight && fitsFewerSlots(p))) return null;
+    let score = Math.abs(stuckRate(rng, p, PLAYOUTS) - st.target);
+    if (tight) score += Math.abs(trapRate(rng, p, LOOKAHEADS) - st.trap);
+    return { columns, solution, score };
   };
   let best: ReturnType<typeof judge> = null;
-  for (let k = 0; k < DEALS && !(best && best.score === 0); k++) {
+  let found = 0;
+  for (let k = 0; k < (tight ? TIGHT_DEALS : DEALS) && found < (tight ? TIGHT_FOUND : DEALS) && !(best && best.score === 0); k++) {
     const c = judge(randomDeal(rng, spools, st.columns));
-    if (c && (!best || c.score < best.score)) best = c;
+    if (!c) continue;
+    found++;
+    if (!best || c.score < best.score) best = c;
   }
+  if (!best && tight) return makeBasket(rng, rows, st);
   for (let k = 0; best && best.score > 0.05 && k < SWAPS; k++) {
     const cols = best.columns.map((c) => c.map((sp) => ({ ...sp })));
     const a = randInt(rng, 0, cols.length - 1);
@@ -579,7 +655,7 @@ export function makePuzzle(s: CroftState): void {
   const st = stageFor(s.solved);
   for (let attempt = 0; ; attempt++) {
     const { rows, motif } = makePicture(s, st);
-    const basket = makeBasket(s, rows, st);
+    const basket = makeBasket(s, rows, st, nextRandom(s) < st.tight);
     // A picture no deal could be shown solvable for (very rare) is swapped for another.
     if (!basket) {
       if (attempt < 20) continue;

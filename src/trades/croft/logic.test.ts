@@ -3,9 +3,9 @@
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, currentPlay, cutSpools, finishPuzzle, groundAt, isDone, isFree,
-  isStuck, knit, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor,
-  startPlay, take, tapColumn, undo, type CroftState, type Ground, type Puzzle, type Spool,
+  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, currentPlay, cutSpools, finishPuzzle, fitsFewerSlots, groundAt, isDone, isFree,
+  isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor,
+  startPlay, take, tapColumn, trapRate, undo, type CroftState, type Ground, type Puzzle, type Spool,
 } from "./logic";
 
 /** A cream square with a red stitch in the middle. */
@@ -223,6 +223,20 @@ describe("croft generation", () => {
       if (!breather) expect(b.target, `stage ${k}`).toBeGreaterThanOrEqual(a.target);
     }
     expect(stageFor(11).target).toBeLessThan(stageFor(10).target);
+  });
+
+  it("a tight basket needs every slot, and traps a player who thinks two spools ahead", () => {
+    const s = newCroft(21);
+    const st = stageFor(14);
+    let traps = 0;
+    for (let k = 0; k < 4; k++) {
+      const { rows } = makePicture(s, st);
+      const b = makeBasket(s, rows, st, true)!;
+      const p = puzzle(rows, b.columns, st.slots);
+      expect(isDone(replay(p, b.solution).play)).toBe(true);
+      if (!fitsFewerSlots(p)) traps += trapRate(s, p, 20);
+    }
+    expect(traps / 4).toBeGreaterThan(0.15);
   });
 
   it("random deals keep every spool", () => {
