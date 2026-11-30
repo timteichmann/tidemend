@@ -5,7 +5,7 @@ import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
   EXIT_COL, KINDS, LOOKS, SIZE, cellsOf, finishCharter, makeCharter, generateBasin, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor,
-  planCharter, restart, slide, slideRange, solve, span, targetFor, timberFor, undo,
+  fishFor, planCharter, restart, slide, slideRange, solve, span, targetFor, timberFor, undo,
   type Boat, type HarborState, type Rock,
 } from "./logic";
 import { boatSprite } from "./sprites";
@@ -145,7 +145,7 @@ describe("harbor charters", () => {
     expect(newHarbor(77)).toEqual(newHarbor(77));
   });
 
-  it("starts easy and ramps up; pays 15-40 timber plus a trickle", () => {
+  it("starts easy and ramps up; pays 15-40 timber, 5-20 fish and a trickle", () => {
     const s = newHarbor(9);
     const seen: number[] = [];
     let trickle = 0;
@@ -160,7 +160,8 @@ describe("harbor charters", () => {
       expect(r.timber).toBe(reward.timber! + bonus);
       expect(reward.timber).toBeGreaterThanOrEqual(15);
       expect(reward.timber).toBeLessThanOrEqual(40);
-      if (Object.keys(r).length > 1) trickle++;
+      expect(r.fish).toBe(fishFor(seen[i]!));
+      if (Object.keys(r).length > 2) trickle++;
     }
     expect(s.solved).toBe(24);
     expect(seen.slice(0, 3).every((m) => m >= 4 && m <= 8)).toBe(true);
@@ -210,6 +211,8 @@ describe("harbor charters", () => {
     expect(targetFor(100).hi).toBeGreaterThanOrEqual(20);
     expect(timberFor(4)).toBe(15);
     expect(timberFor(30)).toBe(40);
+    expect(fishFor(4)).toBe(5);
+    expect(fishFor(30)).toBe(20);
   });
 });
 
@@ -269,7 +272,7 @@ describe("harbor saves", () => {
     raw.charter.reward = { timber: 1e9, iron: -3, bogus: 4 };
     const fixed = parseHarbor(raw)!;
     expect(fixed.charter.optimal).toBe(s.charter.optimal);
-    expect(fixed.charter.reward).toEqual({ timber: 100 });
+    expect(fixed.charter.reward).toEqual({ timber: 100, fish: fishFor(s.charter.optimal) });
   });
 });
 describe("harbor art", () => {

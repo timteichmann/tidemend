@@ -60,7 +60,7 @@ export const SHIPS = [
 ] as const;
 
 /** Off-trade resources the harbor yields as a trickle (soft interdependence). */
-export const TRICKLE: readonly ResourceId[] = ["iron", "cloth", "fruit", "herbs", "tincture", "goods", "fish"];
+export const TRICKLE: readonly ResourceId[] = ["iron", "cloth", "fruit", "herbs", "tincture", "goods"];
 
 export interface Charter {
   skipper: string;
@@ -495,6 +495,11 @@ export function timberFor(optimal: number): number {
   return Math.round(3 + 5 * Math.max(0, Math.min(1, (optimal - 4) / 16))) * REWARD_SCALE;
 }
 
+/** Fish the skipper shares from the hold: 5 for the shortest, 20 from 20 moves up. */
+export function fishFor(optimal: number): number {
+  return Math.round(1 + 3 * Math.max(0, Math.min(1, (optimal - 4) / 16))) * REWARD_SCALE;
+}
+
 /** Extra timber for matching the shortest way out. */
 export const bonusFor = (optimal: number): number => (optimal >= 12 ? 2 : 1) * REWARD_SCALE;
 
@@ -504,7 +509,7 @@ function* setOut(s: HarborState): Generator<void, void> {
   // Now and then an easier charter for a breather.
   if (solved > 8 && nextRandom(s) < 0.15) solved -= 6;
   const layout = yield* searchBasin(s, solved);
-  const reward: Bundle = { timber: timberFor(layout.optimal) };
+  const reward: Bundle = { timber: timberFor(layout.optimal), fish: fishFor(layout.optimal) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, layout.optimal >= 12 ? 2 : 1) * REWARD_SCALE;
   const last = s.charter?.skipper;
   const skipper = pick(s, SKIPPERS.filter((p) => p !== last));
@@ -675,6 +680,7 @@ export function parseHarbor(raw: unknown): HarborState | null {
     start,
   };
   if (!s.charter.reward.timber) s.charter.reward.timber = timberFor(optimal);
+  if (!s.charter.reward.fish) s.charter.reward.fish = fishFor(optimal);
   const played = replay(s.charter, r.moves);
   const saved = parsePositions(r.pos, boats, rocks);
   if (played && saved && played.pos.every((p, i) => p === saved[i])) {

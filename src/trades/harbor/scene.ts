@@ -972,7 +972,7 @@ export class HarborScene implements Scene {
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(c.reward);
     items.forEach(([id, n], k) => {
-      const ry = y + (items.length === 1 ? 14 : 8 + k * 12);
+      const ry = y + (items.length === 1 ? 14 : items.length === 2 ? 8 + k * 12 : 4 + k * 10);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
       g.text(String(n), x + w - 18, ry + 1, "a");
     });
