@@ -3,9 +3,9 @@
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, currentPlay, cutSpools, finishPuzzle, isDone, isFree, isStuck, knit,
-  makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor, startPlay, take, tapColumn, undo,
-  type CroftState, type Puzzle, type Spool,
+  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, currentPlay, cutSpools, finishPuzzle, groundAt, isDone, isFree,
+  isStuck, knit, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor,
+  startPlay, take, tapColumn, undo, type CroftState, type Ground, type Puzzle, type Spool,
 } from "./logic";
 
 /** A cream square with a red stitch in the middle. */
@@ -16,8 +16,8 @@ function puzzle(rows: string[], columns: Spool[][], slots: number): Puzzle {
 }
 
 describe("croft pictures", () => {
-  it("knits a motif onto background wool inside border rings", () => {
-    const rows = knit(["i.", ".i"], "f", ["3"], 1);
+  it("knits a motif onto whatever goes around it", () => {
+    const rows = knit(["i.", ".i"], 2, (r, c, size) => (Math.min(r, c, size - 1 - r, size - 1 - c) === 0 ? "3" : "f"));
     expect(rows).toEqual([
       "333333",
       "3ffff3",
@@ -28,8 +28,37 @@ describe("croft pictures", () => {
     ]);
   });
 
+  it("weaves two wools into the ground in stripes, checks, halves and dots", () => {
+    const show = (g: Ground, v: number) => knit([], 2, (r, c, size) => groundAt(g, "f", "i", v, r, c, size));
+    expect(show("rows", 0)).toEqual(["ffff", "iiii", "ffff", "iiii"]);
+    expect(show("cols", 1)).toEqual(["ffii", "ffii", "ffii", "ffii"]);
+    expect(show("check", 0)).toEqual(["fifi", "ifif", "fifi", "ifif"]);
+    expect(show("diag", 1)).toEqual(["ffii", "fiif", "iiff", "iffi"]);
+    expect(show("halves", 0)).toEqual(["ffii", "ffii", "ffii", "ffii"]);
+    expect(show("halves", 1)).toEqual(["fffi", "ffii", "fiii", "iiii"]);
+    expect(show("dots", 0)).toEqual(["ffff", "fifi", "ffff", "fifi"]);
+  });
+
+  it("starts on plain grounds, then patterned grounds and borders in more wools", () => {
+    const s = newCroft(5);
+    /** Wools used around the motif, not in it. */
+    const aroundWools = (solved: number): number => {
+      const { rows, motif } = makePicture(s, stageFor(solved));
+      const inMotif = new Set(motif.rows.join(""));
+      return [...colorCounts(rows).keys()].filter((c) => !inMotif.has(c)).length;
+    };
+    for (let k = 0; k < 5; k++) expect(aroundWools(0)).toBe(1);
+    let wools = 0;
+    for (let k = 0; k < 20; k++) {
+      const n = aroundWools(20);
+      expect(n).toBeGreaterThan(1);
+      wools += n;
+    }
+    expect(wools / 20).toBeGreaterThan(2.5);
+  });
+
   it("cuts each colour into even spools that hold exactly its stitches", () => {
-    const rows = knit(["iii", "iii", "iii"], "f", [], 1);
+    const rows = knit(["iii", "iii", "iii"], 1, () => "f");
     const spools = cutSpools(rows, 4);
     expect(spools.filter((s) => s.c === "f").map((s) => s.n)).toEqual([4, 4, 4, 4]);
     expect(spools.filter((s) => s.c === "i").map((s) => s.n)).toEqual([4, 5]);
@@ -197,7 +226,7 @@ describe("croft generation", () => {
   });
 
   it("random deals keep every spool", () => {
-    const spools = cutSpools(knit(["iii", "iii", "iii"], "f", ["3"], 1), 5);
+    const spools = cutSpools(knit(["iii", "iii", "iii"], 2, (r, c, size) => (Math.min(r, c, size - 1 - r, size - 1 - c) === 0 ? "3" : "f")), 5);
     const cols = randomDeal({ rngState: 3 }, spools, 3);
     expect(cols.flat()).toHaveLength(spools.length);
     expect(Math.max(...cols.map((c) => c.length)) - Math.min(...cols.map((c) => c.length))).toBeLessThanOrEqual(1);

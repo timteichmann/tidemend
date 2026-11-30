@@ -4,7 +4,8 @@
  * Wool Croft (unravelling) rules, free of any rendering so they can be tested.
  *
  * Every order is an old knitted picture to unpick: a square of stitches, one
- * palette colour each, with no gaps. Below it is a basket of spools in a few
+ * palette colour each, with no gaps. Around the motif the ground is plain or
+ * woven from two wools (stripes, checks, dots...), sometimes inside a border. Below it is a basket of spools in a few
  * columns; only the front spool of a column can be taken. Each spool has one
  * colour and holds a fixed number of stitches.
  *
@@ -286,10 +287,13 @@ export function restart(s: CroftState): Play {
 
 /** How one picture is made, from the player's progress. */
 export interface Stage {
-  /** Motif size (5..10) before the background and border go around it. */
+  /** Motif size (5..10) before the ground and border go around it. */
   motif: number;
-  /** Border rings of their own colour around the background (0..2). */
-  rings: number;
+  /** Stitches of ground and border around the motif (1..3). */
+  pad: number;
+  /** Ground patterns and border styles to pick from. */
+  grounds: readonly Ground[];
+  borders: readonly Border[];
   columns: number;
   slots: number;
   /** Rough number of spools the picture is cut into. */
@@ -299,18 +303,20 @@ export interface Stage {
 }
 
 /**
- * Stage of picture number `solved` (0-based). Two gentle pictures to learn
- * on, then it grows on all fronts: bigger pictures with borders, more
- * columns, more and smaller spools, fewer slots, and deals that trap a
- * careless player more often. Every fourth picture past the start is a
- * breather from a few steps back.
+ * Stage of picture number `solved` (0-based). A few gentle pictures to learn
+ * on, then it grows on all fronts: bigger pictures, patterned grounds and
+ * borders in more wools, more columns, more and smaller spools, fewer slots,
+ * and deals that trap a careless player more often.
+ * Every fourth picture past the start is a breather from a few steps back.
  */
 export function stageFor(solved: number): Stage {
   const t = solved >= 6 && solved % 4 === 3 ? solved - 4 : solved;
   const at = <T>(ladder: readonly T[]) => ladder[Math.min(t, ladder.length - 1)]!;
   return {
     motif: at([5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10]),
-    rings: at([0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 1, 2, 2, 2]),
+    pad: at([1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 2, 3, 3, 3]),
+    grounds: at([["plain"], ["plain"], ["plain", "rows", "cols"], ["plain", "rows", "cols", "halves"], GROUNDS, GROUNDS, GROUNDS, GROUNDS.slice(1)]),
+    borders: at([["none"], ["none"], ["none"], ["none", "ring"], ["none", "ring", "stripes"], BORDERS]),
     columns: at([2, 2, 3, 3, 3, 3, 4]),
     slots: at([5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3]),
     spools: Math.min(24, 7 + t),
@@ -320,25 +326,56 @@ export function stageFor(solved: number): Stage {
 
 // ---- pictures ----
 
-/** Square knitted picture: the motif in the middle, background wool around it, then the border rings. */
-export function knit(m: readonly string[], bg: PaletteKey, rings: readonly PaletteKey[], gap: number): string[] {
-  const pad = gap + rings.length;
+/** Square knitted picture: the motif in the middle, `pad` stitches of `around` all round it. */
+export function knit(m: readonly string[], pad: number, around: (r: number, c: number, size: number) => PaletteKey): string[] {
   const size = m.length + pad * 2;
   const rows: string[] = [];
   for (let r = 0; r < size; r++) {
     let row = "";
     for (let c = 0; c < size; c++) {
-      const d = Math.min(r, c, size - 1 - r, size - 1 - c);
-      if (d < rings.length) row += rings[d];
-      else {
-        const ch = m[r - pad]?.[c - pad];
-        row += ch === undefined || ch === "." ? bg : ch;
-      }
+      const ch = m[r - pad]?.[c - pad];
+      row += ch === undefined || ch === "." ? around(r, c, size) : ch;
     }
     rows.push(row);
   }
   return rows;
 }
+
+/**
+ * Patterns the ground (the stitches around the motif) is knitted in. All but
+ * plain weave two wools together, so their spools have to work side by side.
+ */
+export const GROUNDS = ["plain", "rows", "cols", "halves", "check", "diag", "dots"] as const;
+export type Ground = (typeof GROUNDS)[number];
+/** Borders round the edge: a ring, two rings, or a ring striped in two wools. */
+export const BORDERS = ["none", "ring", "double", "stripes"] as const;
+export type Border = (typeof BORDERS)[number];
+
+/** The ground's wool at a stitch, from its two wools and a variant (stripe width, split or dot spacing). */
+export function groundAt(g: Ground, a: PaletteKey, b: PaletteKey, v: number, r: number, c: number, size: number): PaletteKey {
+  const w = v + 1;
+  switch (g) {
+    case "plain":
+      return a;
+    case "rows":
+      return Math.floor(r / w) % 2 === 0 ? a : b;
+    case "cols":
+      return Math.floor(c / w) % 2 === 0 ? a : b;
+    case "check":
+      return (Math.floor(r / w) + Math.floor(c / w)) % 2 === 0 ? a : b;
+    case "diag":
+      return Math.floor((r + c) / w) % 2 === 0 ? a : b;
+    case "halves":
+      // Left and right, or one corner's triangle and the other's.
+      return (v === 0 ? c * 2 < size : r + c < size - 1) ? a : b;
+    case "dots":
+      // A dot every other stitch, or a sparser staggered one.
+      return (v === 0 ? r % 2 === 1 && c % 2 === 1 : (r % 4 === 1 && c % 4 === 1) || (r % 4 === 3 && c % 4 === 3)) ? b : a;
+  }
+}
+
+/** Border rings a border style takes. */
+export const borderRings = (b: Border): number => (b === "none" ? 0 : b === "double" ? 2 : 1);
 
 /** Wool that reads apart from all of `taken`: not the same colour, nor one ramp step away. */
 function pickWool(rng: RngState, taken: Set<string>): PaletteKey {
@@ -352,7 +389,9 @@ function pickWool(rng: RngState, taken: Set<string>): PaletteKey {
   }
   const ok = WOOLS.filter((k) => !clash.has(k));
   const fallback = WOOLS.filter((k) => !taken.has(k));
-  return pick(rng, ok.length > 0 ? ok : fallback);
+  const w = pick(rng, ok.length > 0 ? ok : fallback);
+  taken.add(w);
+  return w;
 }
 
 export const flipRows = (rows: readonly string[]): string[] => rows.map((r) => [...r].reverse().join(""));
@@ -369,18 +408,21 @@ export function makePicture(s: CroftState, st: Stage): { rows: string[]; motif: 
   const m = motif.mirror !== false && nextRandom(s) < 0.5 ? flipRows(motif.rows) : [...motif.rows];
   const used = new Set<string>();
   for (const row of m) for (const ch of row) if (ch !== ".") used.add(ch);
-  const bg = pickWool(s, used);
-  used.add(bg);
-  const rings: PaletteKey[] = [];
-  // One stitch of background around the motif, then as many rings as fit within MAX_SIZE.
-  const room = Math.floor((MAX_SIZE - st.motif) / 2);
-  const ringCount = Math.min(st.rings, Math.max(0, room - 1));
-  for (let k = 0; k < ringCount; k++) {
-    const w = pickWool(s, used);
-    used.add(w);
-    rings.push(w);
-  }
-  return { rows: knit(m, bg, rings, 1), motif };
+  const pad = Math.min(st.pad, Math.floor((MAX_SIZE - st.motif) / 2));
+  const ground = pick(s, st.grounds);
+  // At least one ring of ground stays around the motif.
+  const border = pick(s, st.borders.filter((b) => borderRings(b) < pad));
+  const v = randInt(s, 0, 1);
+  const a = pickWool(s, used);
+  const b = ground === "plain" ? a : pickWool(s, used);
+  const x = border === "none" ? a : pickWool(s, used);
+  const y = border === "double" || border === "stripes" ? pickWool(s, used) : x;
+  const around = (r: number, c: number, size: number): PaletteKey => {
+    const d = Math.min(r, c, size - 1 - r, size - 1 - c);
+    if (d < borderRings(border)) return border === "stripes" ? ((r + c) % 2 === 0 ? x : y) : d === 0 ? x : y;
+    return groundAt(ground, a, b, v, r, c, size);
+  };
+  return { rows: knit(m, pad, around), motif };
 }
 
 // ---- spools ----
@@ -412,11 +454,13 @@ export function playout(rng: RngState, p: Puzzle): boolean {
     if (isDone(play)) return true;
     if (isStuck(play)) return false;
     const free = freeColors(play);
-    const open = p.columns.map((_, k) => k).filter((k) => frontOf(p, play, k));
+    const open = openColumns(p, play);
     const good = open.filter((k) => free.has(frontOf(p, play, k)!.c));
     take(p, play, pick(rng, good.length > 0 ? good : open));
   }
 }
+
+const openColumns = (p: Puzzle, play: Play): number[] => p.columns.map((_, k) => k).filter((k) => frontOf(p, play, k));
 
 /** Share of `tries` sensible random playouts that get stuck. */
 export function stuckRate(rng: RngState, p: Puzzle, tries = 24): number {
