@@ -25,7 +25,7 @@ import { Layer } from "../../engine/layer";
 import { ButtonGroup } from "../../engine/ui";
 import {
   CHAIN_DEFS, COLS, HAUL, ORDER_SLOTS, RARE, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems, itemName,
-  maxLevel, neighbours, newWorkshop, packItem, parseWorkshop, placeGenerators, spawnFrom, spriteFor, washIn, type ChainId, type Order,
+  maxLevel, neighbours, newWorkshop, packItem, parseWorkshop, placeGenerators, spawnFrom, spriteFor, washIn, encrust, type ChainId, type Order,
   type WorkshopState,
 } from "./logic";
 import "./sprites";
@@ -50,6 +50,8 @@ const CHAIN_FX: Record<ChainId, { colors: PaletteKey[]; g: number; windy: number
 /** Splinters and bands flying off a flotsam crate. */
 const SPLINTERS: PaletteKey[] = ["d", "c", "b", "e"];
 const BANDS: PaletteKey[] = ["u", "t", "v"];
+/** Barnacle shells and weed scraped off an item. */
+const SHELLS: PaletteKey[] = ["6", "7", "8", "o"];
 /** Colours of the glitter around beach finds. */
 const RARE_GLINT: PaletteKey[] = ["6", "g", "5"];
 
@@ -251,7 +253,7 @@ export class WorkshopScene implements Scene {
     this.dragPos = p;
     if (!this.dragging && this.downCell !== null && Math.hypot(p.x - this.downAt.x, p.y - this.downAt.y) > DRAG_START) {
       const c = this.ws.cells[this.downCell];
-      if (c?.kind === "item") {
+      if (c?.kind === "item" && !c.stuck) {
         this.dragging = true;
         this.selected = this.downCell;
         audio.sfx("pick");
@@ -332,6 +334,7 @@ export class WorkshopScene implements Scene {
     const to = this.cellAt(p);
     const dustBefore = this.ws.dust.slice();
     const cellsBefore = this.ws.cells.slice();
+    const scraped = to !== null && cellsBefore[to]?.kind === "item" && (cellsBefore[to] as { stuck?: true }).stuck === true;
     const r = to === null || this.hidden.has(to) ? "none" : drop(this.ws, from, to);
     if (to === null || r === "none") {
       // Snap back home; a refused drop onto another cell gets a soft "no".
@@ -352,6 +355,7 @@ export class WorkshopScene implements Scene {
       for (const i of knocked) if (this.ws.cells[i]?.kind === "item") this.anims.set(i, { t: -0.25, dur: 0.4, amount: 0.12, flash: 0.06 });
       this.flyInto(to, lifted, 0.07, 0, () => {
         this.mergeFx(to);
+        if (scraped) this.scrapeFx(to);
         for (const i of uncovered) this.pullSheet(i);
         for (const i of knocked) this.knockFx(i);
       });
@@ -442,6 +446,23 @@ export class WorkshopScene implements Scene {
     if (this.selected === i && !c) this.selected = null;
   }
 
+  /** Barnacles fly off an item that a twin was merged onto. */
+  private scrapeFx(i: number): void {
+    const p = this.cellCenter(i);
+    audio.sfx("scuttle");
+    this.fx.burst(p.x, p.y, 14, 60, { g: 170, size: 2 }, SHELLS);
+    this.floaters.push({ text: "SCRAPED CLEAN!", x: p.x, y: p.y - 18, t: 0, color: "5" });
+  }
+
+  /** Barnacles crust onto an item with a wet crunch. */
+  private encrustFx(i: number): void {
+    const p = this.cellCenter(i);
+    audio.sfx("scuttle");
+    this.squash(i, 0.4, 0.14, 0.06);
+    this.fx.burst(p.x, p.y + 4, 10, 35, { g: 120, size: 2 }, ["5", "4", "7"]);
+    this.floaters.push({ text: "BARNACLES!", x: p.x, y: p.y - 10, t: 0, color: "7" });
+  }
+
   /** A crate drifts in from the side of the board and lands with a splash. */
   private washInFx(at: number): void {
     const p = this.cellCenter(at);
@@ -493,12 +514,18 @@ export class WorkshopScene implements Scene {
       if (rare) this.selected = at;
       const box = washIn(this.ws);
       if (box !== null) this.washInFx(box);
+      const crusted = encrust(this.ws, at);
+      if (crusted !== null) this.encrustFx(crusted);
       this.persist();
       if (rare) return;
     } else if (c.kind === "flotsam") {
       this.squash(i, 0.3, 0.1);
       audio.sfx("invalid");
       this.game.toasts.show(c.hits > 1 ? "MERGE NEXT TO IT TWICE TO BREAK IT" : "MERGE NEXT TO IT TO BREAK IT");
+    } else if (c.stuck) {
+      this.squash(i, 0.3, 0.06);
+      audio.sfx("invalid");
+      this.game.toasts.show("STUCK! DROP A TWIN ONTO IT");
     } else {
       this.squash(i, 0.3, 0.08);
       audio.sfx("tick");
@@ -779,7 +806,7 @@ export class WorkshopScene implements Scene {
       const cx = Math.round(x + (w * (k + 1)) / (n + 1));
       g.panel(cx - 10, y, 20, 19, "e", "d", null);
       g.sprite(spriteFor({ kind: "item", ...want }), cx, y + 9, { center: true });
-      const i = this.ws.cells.findIndex((c, i) => !have.has(i) && c?.kind === "item" && c.chain === want.chain && c.level === want.level);
+      const i = this.ws.cells.findIndex((c, i) => !have.has(i) && c?.kind === "item" && !c.stuck && c.chain === want.chain && c.level === want.level);
       if (i >= 0) {
         have.add(i);
         g.sprite("ui_check", cx + 4, y + 13);
@@ -863,6 +890,7 @@ export class WorkshopScene implements Scene {
         if (c.level === maxLevel(c.chain)) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 1.8 + i) * 0.1);
         else if (c.chain === RARE) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "5", 0.2 + Math.sin(this.time * 1.8 + i) * 0.08);
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+        if (c.stuck) g.sprite("ws_barnacles", cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       }
     }
   }
@@ -938,7 +966,8 @@ export class WorkshopScene implements Scene {
       const top = maxLevel(sel.chain);
       const next = sel.level < top ? `MERGE TWO FOR: ${itemName(sel.chain, sel.level + 1)}` : "FINEST OF ITS KIND!";
       const crate = sel.chain === RARE ? `. CRATE PAYS ${HAUL[sel.level]}.` : "";
-      lines = [`${itemName(sel.chain, sel.level)}`, `${CHAIN_DEFS[sel.chain].name} ${sel.level}/${top}`, ...wrapText(next + crate, tw)];
+      const info = sel.stuck ? "BARNACLED! DROP A TWIN ONTO IT." : next + crate;
+      lines = [`${itemName(sel.chain, sel.level)}`, `${CHAIN_DEFS[sel.chain].name} ${sel.level}/${top}`, ...wrapText(info, tw)];
     } else if (sel?.kind === "flotsam") {
       const how = sel.hits > 1 ? "IRON BANDS: MERGE NEXT TO IT TWICE." : "MERGE NEXT TO IT TO BREAK IT OPEN.";
       lines = [sel.hits > 1 ? "Banded Crate" : "Flotsam Crate", ...wrapText(`WASHED IN BY THE TIDE. ${how}`, tw)];

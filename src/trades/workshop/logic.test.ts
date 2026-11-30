@@ -6,7 +6,7 @@ import {
   ALL_CHAINS, CHAIN_DEFS, CHAINS, COLS, HAUL, LEVEL7_AT, LEVEL8_AT, MAX_LEVEL, ORDER_SLOTS, RARE, RARE_CHANCE, ROWS, FIND_CHANCE,
   canMerge, deliver, drop, findMergePair, findOrderItems, genSpot, idx, maxLevel, nearestEmpty, newWorkshop, packItem,
   parseWorkshop, placeGenerators, spawnFrom, spriteFor, unlockedChains, washIn, knockAround, flotsamChance,
-  BANDED_AT, FLOTSAM_AT, MAX_FLOTSAM, type WorkshopState,
+  BANDED_AT, FLOTSAM_AT, MAX_FLOTSAM, BARNACLE_AT, BARNACLE_MAX_LEVEL, MAX_STUCK, barnacleChance, encrust, type WorkshopState,
 } from "./logic";
 import "./sprites";
 
@@ -385,5 +385,66 @@ describe("workshop", () => {
     expect(p.cells[0]).toEqual({ kind: "flotsam", hits: 2 });
     expect(p.cells[1]).toEqual({ kind: "flotsam", hits: 1 });
     for (const hits of [1, 2]) expect(getSprite(spriteFor({ kind: "flotsam", hits })).w).toBe(16);
+  });
+
+  it("crusts barnacles onto small items only later on, at most three", () => {
+    expect(barnacleChance(BARNACLE_AT - 1)).toBe(0);
+    expect(barnacleChance(BARNACLE_AT)).toBeGreaterThan(0);
+    expect(barnacleChance(1000)).toBeLessThanOrEqual(0.1);
+    const s = newWorkshop(8);
+    const rng = s.rngState;
+    for (let k = 0; k < 100; k++) expect(encrust(s)).toBeNull();
+    expect(s.rngState).toBe(rng);
+    s.cells.fill(null);
+    s.dust.fill(false);
+    s.delivered = 30;
+    s.cells[0] = { kind: "item", chain: "wood", level: BARNACLE_MAX_LEVEL + 1 };
+    s.cells[1] = { kind: "item", chain: RARE, level: 1 };
+    s.cells[2] = { kind: "item", chain: "iron", level: 1 }; // just spawned
+    for (let k = 0; k < 200; k++) expect(encrust(s, 2)).toBeNull();
+    for (let i = 3; i < 10; i++) s.cells[i] = { kind: "item", chain: "cloth", level: 2 };
+    for (let k = 0; k < 2000; k++) encrust(s, 2);
+    expect(s.cells.filter((c) => c?.kind === "item" && c.stuck)).toHaveLength(MAX_STUCK);
+    expect(s.cells.slice(0, 3).some((c) => c?.kind === "item" && c.stuck)).toBe(false);
+  });
+
+  it("keeps a barnacled item in place until a twin is merged onto it", () => {
+    const s = newWorkshop(3);
+    s.cells.fill(null);
+    s.dust.fill(false);
+    s.cells[0] = { kind: "item", chain: "wood", level: 2, stuck: true };
+    s.cells[1] = { kind: "item", chain: "iron", level: 1 };
+    s.cells[2] = { kind: "item", chain: "wood", level: 2 };
+    expect(drop(s, 0, 5)).toBe("none"); // can't move
+    expect(drop(s, 1, 0)).toBe("none"); // can't be swapped away
+    expect(packItem(s, 0)).toBeNull();
+    s.orders[0] = { id: 99, patron: "Bram", wants: [{ chain: "wood", level: 2 }], reward: {} };
+    s.cells[2] = null;
+    expect(findOrderItems(s, s.orders[0])).toBeNull(); // can't be delivered
+    s.cells[2] = { kind: "item", chain: "wood", level: 2 };
+    expect(findOrderItems(s, s.orders[0])).toEqual([2]);
+    expect(drop(s, 2, 0)).toBe("merge");
+    expect(s.cells[0]).toEqual({ kind: "item", chain: "wood", level: 3 });
+  });
+
+  it("never hints two barnacled twins at each other", () => {
+    const s = newWorkshop(3);
+    s.cells.fill(null);
+    s.cells[0] = { kind: "item", chain: "wood", level: 2, stuck: true };
+    s.cells[1] = { kind: "item", chain: "wood", level: 2, stuck: true };
+    expect(findMergePair(s)).toBeNull();
+    s.cells[5] = { kind: "item", chain: "wood", level: 2 };
+    expect(findMergePair(s)).toEqual([0, 5]);
+  });
+
+  it("saves barnacles, but never on a top-level item", () => {
+    const s = newWorkshop(2);
+    s.dust[0] = s.dust[1] = false;
+    s.cells[0] = { kind: "item", chain: "iron", level: 3, stuck: true };
+    s.cells[1] = { kind: "item", chain: "iron", level: MAX_LEVEL, stuck: true };
+    const p = parseWorkshop(JSON.parse(JSON.stringify(s)))!;
+    expect(p.cells[0]).toEqual({ kind: "item", chain: "iron", level: 3, stuck: true });
+    expect(p.cells[1]).toEqual({ kind: "item", chain: "iron", level: MAX_LEVEL });
+    expect(() => getSprite("ws_barnacles")).not.toThrow();
   });
 });

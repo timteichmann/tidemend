@@ -22,6 +22,10 @@
  * board: now and then a generator tap brings one to a random free cell. A
  * crate can't be moved, merged or packed; merging next to it knocks it open.
  * Later crates come iron-banded and take two knocks. Some hold a find.
+ *
+ * Later still, barnacles crust onto small items now and then. A barnacled
+ * item is stuck: it can't be moved, delivered or packed until a twin is
+ * dropped onto it, and the merge scrapes it clean.
  */
 import { addBundle } from "../../core/economy";
 import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
@@ -82,6 +86,8 @@ export interface Item {
   kind: "item";
   chain: ChainId;
   level: number;
+  /** Crusted with barnacles: stuck until a twin is merged onto it. */
+  stuck?: true;
 }
 export interface Generator {
   kind: "gen";
@@ -103,6 +109,19 @@ export const BANDED_CHANCE = 0.35;
 export const MAX_FLOTSAM = 4;
 /** Chance that a broken crate holds a find (now and then a beach find). */
 export const CRATE_FIND_CHANCE = 0.4;
+
+/** Orders delivered before barnacles start crusting onto items. */
+export const BARNACLE_AT = 6;
+/** Most barnacled items on the board at once. */
+export const MAX_STUCK = 3;
+/** Barnacles only take items up to this level, so freeing one stays cheap. */
+export const BARNACLE_MAX_LEVEL = 4;
+
+/** Chance per generator tap that barnacles crust onto an item: none at first, then up to one in ten. */
+export function barnacleChance(delivered: number): number {
+  if (delivered < BARNACLE_AT) return 0;
+  return Math.min(0.1, 0.05 + (delivered - BARNACLE_AT) * 0.003);
+}
 
 /** Chance per generator tap that a crate washes in: none at first, then rising to one in six. */
 export function flotsamChance(delivered: number): number {
@@ -260,6 +279,23 @@ export function washIn(s: WorkshopState): number | null {
   return at;
 }
 
+/**
+ * After a generator tap: maybe barnacles crust onto a random small item
+ * (never a beach find, never `except`: the item that was just spawned).
+ * Returns the item's cell, or null.
+ */
+export function encrust(s: WorkshopState, except: number | null = null): number | null {
+  const p = barnacleChance(s.delivered);
+  if (p <= 0 || nextRandom(s) >= p) return null;
+  if (s.cells.filter((c) => c?.kind === "item" && c.stuck).length >= MAX_STUCK) return null;
+  const open = s.cells.flatMap((c, i) =>
+    i !== except && c?.kind === "item" && !c.stuck && c.chain !== RARE && c.level <= BARNACLE_MAX_LEVEL ? [i] : []);
+  if (!open.length) return null;
+  const at = pick(s, open);
+  s.cells[at] = { ...(s.cells[at] as Item), stuck: true };
+  return at;
+}
+
 /** Knock the crates next to `i`; returns the cells knocked. A crate that breaks may leave a find. */
 export function knockAround(s: WorkshopState, i: number): number[] {
   const out: number[] = [];
@@ -291,6 +327,7 @@ export function drop(s: WorkshopState, from: number, to: number): DropResult {
   const a = s.cells[from] ?? null;
   const b = s.cells[to] ?? null;
   if (!a || a.kind === "flotsam" || b?.kind === "flotsam") return "none";
+  if (a.kind === "item" && a.stuck) return "none";
   if (canMerge(a, b)) {
     s.cells[to] = { kind: "item", chain: a.chain, level: (a as Item).level + 1 };
     s.cells[from] = null;
@@ -298,6 +335,7 @@ export function drop(s: WorkshopState, from: number, to: number): DropResult {
     knockAround(s, to);
     return "merge";
   }
+  if (b?.kind === "item" && b.stuck) return "none";
   s.cells[to] = a;
   s.cells[from] = b;
   return b ? "swap" : "move";
@@ -323,14 +361,17 @@ export function uncoverAround(s: WorkshopState, i: number): number[] {
 
 /** Two cells holding identical, mergeable items (for hints), or null. */
 export function findMergePair(s: WorkshopState): [number, number] | null {
+  // Two barnacled twins can't merge with each other: one of them has to move.
   const seen = new Map<string, number>();
+  const seenStuck = new Map<string, number>();
   for (let i = 0; i < s.cells.length; i++) {
     const c = s.cells[i];
     if (!c || c.kind !== "item" || c.level >= maxLevel(c.chain)) continue;
     const key = `${c.chain}${c.level}`;
-    const j = seen.get(key);
+    const j = seen.get(key) ?? (c.stuck ? undefined : seenStuck.get(key));
     if (j !== undefined) return [j, i];
-    seen.set(key, i);
+    const into = c.stuck ? seenStuck : seen;
+    if (!into.has(key)) into.set(key, i);
   }
   return null;
 }
@@ -339,7 +380,7 @@ export function findMergePair(s: WorkshopState): [number, number] | null {
 export function findOrderItems(s: WorkshopState, order: Order): number[] | null {
   const used = new Set<number>();
   for (const w of order.wants) {
-    const i = s.cells.findIndex((c, i) => !used.has(i) && c?.kind === "item" && c.chain === w.chain && c.level === w.level);
+    const i = s.cells.findIndex((c, i) => !used.has(i) && c?.kind === "item" && !c.stuck && c.chain === w.chain && c.level === w.level);
     if (i < 0) return null;
     used.add(i);
   }
@@ -406,7 +447,7 @@ export function deliver(s: WorkshopState, slot: number): Bundle | null {
  */
 export function packItem(s: WorkshopState, i: number): Bundle | null {
   const c = s.cells[i];
-  if (!c || c.kind !== "item") return null;
+  if (!c || c.kind !== "item" || c.stuck) return null;
   s.cells[i] = null;
   if (c.chain === RARE) {
     const total = HAUL[c.level] ?? 0;
@@ -450,7 +491,9 @@ function parseCell(v: unknown): Cell {
   if (c.kind === "flotsam") return { kind: "flotsam", hits: c.hits === 2 ? 2 : 1 };
   if (!isChain(c.chain)) return null;
   if (c.kind === "item" && typeof c.level === "number" && c.level >= 1 && c.level <= maxLevel(c.chain)) {
-    return { kind: "item", chain: c.chain, level: Math.floor(c.level) };
+    const level = Math.floor(c.level);
+    // A barnacled item at the top level could never be freed.
+    return c.stuck === true && level < maxLevel(c.chain) ? { kind: "item", chain: c.chain, level, stuck: true } : { kind: "item", chain: c.chain, level };
   }
   return null;
 }
