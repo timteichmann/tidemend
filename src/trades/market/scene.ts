@@ -5,6 +5,10 @@
  * the heap of goods tiles in the middle, the seven-slot tray and the helper
  * buttons below.
  *
+ * Crates sit in the heap like tiles and fly into the right end of the tray,
+ * where they shed an iron band per set sold and burst open when the last one
+ * comes off. Heap items are numbered like the rules: tile i, crate k as ~k.
+ *
  * The rules live in logic.ts and change instantly; everything here only
  * animates the result. The tray is drawn from its own list of entries so
  * tiles can fly in, slide aside and clear in their own time, tiles flying back
@@ -26,8 +30,8 @@ import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
-  GOODS, GW, MAX_Z, TRAY_SLOTS, freeTiles, newMarket, parseMarket, restart, shuffle, take, undo, type MarketState,
-  type Tile,
+  GOODS, GW, MAX_Z, TRAY_SLOTS, freeCrates, freeTiles, newMarket, parseMarket, restart, shuffle, take, undo, type MarketState,
+  type Spot,
 } from "./logic";
 import { GOOD_COLORS, goodSprite } from "./sprites";
 import * as topBar from "../topbar";
@@ -54,7 +58,7 @@ interface Floater {
   color: PaletteKey;
 }
 
-/** Something travelling along an arc: a tile (kind) or a sprite; `land` runs on arrival. */
+/** Something travelling along an arc: a tile (kind, or ~bands for a crate) or a sprite; `land` runs on arrival. */
 interface Flyer {
   kind?: number;
   sprite?: string;
@@ -66,6 +70,8 @@ interface Flyer {
   delay: number;
   /** The tray entry this tile is flying into, if any. */
   entry?: TrayEntry;
+  /** The same for a crate. */
+  crate?: CrateEntry;
   land?: () => void;
 }
 
@@ -84,6 +90,20 @@ interface TrayEntry {
   clearTo?: number;
 }
 
+/** A crate as shown in the tray, at the right end. */
+interface CrateEntry {
+  uid: number;
+  crate: number;
+  round: number;
+  /** Iron bands shown; one comes off per set sold. */
+  bands: number;
+  x: number;
+  arriving: boolean;
+  squash?: number;
+  /** Opening animation time, once the last band is off. */
+  open?: number;
+}
+
 interface CardAnim {
   old: { patron: string; occasion: string; reward: Bundle };
   t: number;
@@ -95,15 +115,59 @@ export function loadMarket(game: Game): MarketState {
   return s;
 }
 
-/** A tile's opaque body: the stacked edge, the face with its bevel, and the good on it. */
+/**
+ * A crate's face: boards with dark seams in a lit frame, a diagonal brace,
+ * and an iron band with rivets for each set still to sell.
+ */
+function paintCrateFace(g: Gfx, X: number, Y: number, w: number, h: number, bands: number, white: boolean): void {
+  g.rect(X, Y, w, h, "0");
+  if (white) {
+    g.rect(X + 1, Y + 1, w - 2, h - 2, "6");
+    return;
+  }
+  // Pale boards so crates stand out against the stall's dark back wall.
+  g.rect(X + 1, Y + 1, w - 2, h - 2, "d");
+  for (let k = 1; k < 4; k++) g.rect(X + Math.round((w * k) / 4), Y + 1, 1, h - 2, "c");
+  g.rect(X + 1, Y + h - 3, w - 2, 2, "c");
+  g.rect(X + w - 3, Y + 1, 2, h - 2, "c");
+  g.rect(X + 1, Y + 1, w - 2, 2, "e");
+  g.rect(X + 1, Y + 1, 2, h - 2, "e");
+  g.rect(X + 1, Y + 1, w - 2, 1, "f");
+  g.rect(X + 1, Y + 1, 1, h - 2, "f");
+  if (w < 8 || h < 8) return;
+  // The brace climbs from the bottom left corner to the top right one.
+  const n = h - 6;
+  for (let r = 0; r < n; r++) {
+    const bx = X + 3 + Math.round((r * (w - 9)) / n);
+    g.rect(bx, Y + h - 4 - r, 3, 1, "e");
+    g.rect(bx + 3, Y + h - 4 - r, 1, 1, "c");
+  }
+  const at = bands >= 3 ? [0.24, 0.5, 0.76] : bands === 2 ? [0.33, 0.67] : bands === 1 ? [0.5] : [];
+  for (const f of at) {
+    const by = Y + Math.round(h * f) - 1;
+    g.rect(X + 1, by - 1, w - 2, 1, "0");
+    g.rect(X + 1, by, w - 2, 1, "v");
+    g.rect(X + 1, by + 1, w - 2, 1, "u");
+    g.rect(X + 1, by + 2, w - 2, 1, "t");
+    g.rect(X + 3, by + 1, 1, 1, "6");
+    g.rect(X + w - 4, by + 1, 1, 1, "6");
+  }
+}
+
+/**
+ * A tile's opaque body: the stacked edge, the face with its bevel, and the
+ * good on it. A negative kind is a crate with ~kind bands.
+ */
 function paintTileBody(g: Gfx, X: number, Y: number, w: number, h: number, T: number, kind: number, side: boolean, face: boolean, white: boolean): void {
+  const crate = kind < 0;
   if (side) {
     for (let k = 0; k <= T; k++) g.rect(X + k, Y + k, w, h, "0");
-    for (let k = 1; k < T; k++) g.rect(X + k + 1, Y + k + 1, w - 2, h - 2, "d");
-    g.rect(X + T, Y + h - 1, w - 1, 1, "c");
-    g.rect(X + w - 1, Y + T, 1, h - 1, "c");
+    for (let k = 1; k < T; k++) g.rect(X + k + 1, Y + k + 1, w - 2, h - 2, crate ? "c" : "d");
+    g.rect(X + T, Y + h - 1, w - 1, 1, crate ? "b" : "c");
+    g.rect(X + w - 1, Y + T, 1, h - 1, crate ? "b" : "c");
   }
   if (!face) return;
+  if (crate) return paintCrateFace(g, X, Y, w, h, ~kind, white);
   g.rect(X, Y, w, h, "0");
   g.rect(X + 1, Y + 1, w - 2, h - 2, white ? "6" : "f");
   if (!white) {
@@ -160,8 +224,11 @@ export class MarketScene implements Scene {
   private floaters: Floater[] = [];
   private flyers: Flyer[] = [];
   private tray: TrayEntry[] = [];
+  private crateTray: CrateEntry[] = [];
+  /** The crate rule is explained once per visit, on the first crate taken. */
+  private crateHinted = false;
   private uid = 0;
-  /** Darkness shown per heap tile (0 free .. 1 blocked); eases toward the truth. */
+  /** Per heap item (tile i, crate ~k) from here on. Darkness shown (0 free .. 1 blocked); eases toward the truth. */
   private dark = new Map<number, number>();
   /** Shine sweeping across a tile: time since start (negative = waiting) and strength. */
   private shine = new Map<number, { t: number; a: number }>();
@@ -191,6 +258,9 @@ export class MarketScene implements Scene {
     this.layout();
     this.unsubscribe = this.game.display.onResize(() => this.layout());
     this.ms.tray.forEach((tile, k) => this.tray.push(this.entry(tile, this.ms.tiles[tile]!.kind, this.slotX(k), false)));
+    this.ms.crates.forEach((c, k) => {
+      if (c.at === "tray") this.crateTray.push(this.crateEntry(k, c.hits, this.crateSlotX(this.crateTray.length), false));
+    });
     this.dropHeap(0.1, 0.12);
     this.progress = this.cleared();
   }
@@ -227,7 +297,7 @@ export class MarketScene implements Scene {
   /** Centre the current heap in the space between the card and the tray. */
   private fitHeap(): void {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const t of this.ms.tiles) {
+    for (const t of [...this.ms.tiles, ...this.ms.crates]) {
       const x = (t.x * STEP_X) / 2 - t.z * LAYER;
       const y = (t.y * STEP_Y) / 2 - t.z * LAYER;
       x0 = Math.min(x0, x);
@@ -247,7 +317,7 @@ export class MarketScene implements Scene {
 
   // ---- geometry ----
 
-  private tilePos(t: Tile): Point {
+  private tilePos(t: Spot): Point {
     return { x: this.hx + (t.x * STEP_X) / 2 - t.z * LAYER, y: this.hy + (t.y * STEP_Y) / 2 - t.z * LAYER };
   }
 
@@ -255,25 +325,41 @@ export class MarketScene implements Scene {
     return this.trayX + k * SLOT;
   }
 
+  /** Crates fill the tray from the right. */
+  private crateSlotX(j: number): number {
+    return this.slotX(TRAY_SLOTS - 1 - j);
+  }
+
+  /** A heap item: tile i, or crate ~i. */
+  private spot(i: number): Spot {
+    return i >= 0 ? this.ms.tiles[i]! : this.ms.crates[~i]!;
+  }
+
+  /** Free heap items, tiles and crates. */
+  private freeIds(): Set<number> {
+    return new Set([...freeTiles(this.ms), ...freeCrates(this.ms).map((k) => ~k)]);
+  }
+
   private slotY(): number {
     return this.trayY + 5;
   }
 
-  /** Heap tiles in drawing order: bottom layer first, then row by row. */
+  /** Heap items in drawing order: bottom layer first, then row by row. */
   private heapOrder(): number[] {
-    return this.ms.tiles
-      .flatMap((t, i) => (t.at === "heap" ? [i] : []))
-      .sort((a, b) => {
-        const ta = this.ms.tiles[a]!, tb = this.ms.tiles[b]!;
-        return ta.z - tb.z || ta.y - tb.y || ta.x - tb.x;
-      });
+    return [
+      ...this.ms.tiles.flatMap((t, i) => (t.at === "heap" ? [i] : [])),
+      ...this.ms.crates.flatMap((c, k) => (c.at === "heap" ? [~k] : [])),
+    ].sort((a, b) => {
+      const ta = this.spot(a), tb = this.spot(b);
+      return ta.z - tb.z || ta.y - tb.y || ta.x - tb.x;
+    });
   }
 
   private tileAt(p: Point): number | null {
     const order = this.heapOrder();
     for (let k = order.length - 1; k >= 0; k--) {
       const i = order[k]!;
-      const q = this.tilePos(this.ms.tiles[i]!);
+      const q = this.tilePos(this.spot(i));
       if (p.x >= q.x && p.x < q.x + FW + 1 && p.y >= q.y && p.y < q.y + FH + 1) return i;
     }
     return null;
@@ -303,12 +389,22 @@ export class MarketScene implements Scene {
     return { uid: ++this.uid, tile, round: this.ms.roundId, kind, x, arriving };
   }
 
+  private crateEntry(crate: number, bands: number, x: number, arriving: boolean): CrateEntry {
+    return { uid: ++this.uid, crate, round: this.ms.roundId, bands, x, arriving };
+  }
+
   /** Tray layout target for each entry, by its position in the list. */
   private relayoutTray(dt: number): void {
     this.tray.forEach((e, k) => {
       if (e.clearTo !== undefined) return;
       e.x = lerp(e.x, this.slotX(k), Math.min(1, dt * 16));
       if (Math.abs(e.x - this.slotX(k)) < 0.3) e.x = this.slotX(k);
+    });
+    this.crateTray.forEach((e, j) => {
+      if (e.open !== undefined) return;
+      const to = this.crateSlotX(j);
+      e.x = lerp(e.x, to, Math.min(1, dt * 16));
+      if (Math.abs(e.x - to) < 0.3) e.x = to;
     });
   }
 
@@ -356,12 +452,13 @@ export class MarketScene implements Scene {
   // ---- actions ----
 
   private tapTile(i: number): void {
-    const before = new Set(freeTiles(this.ms));
+    const before = this.freeIds();
     if (!before.has(i)) {
       this.nudges.set(i, 0);
       audio.sfx("invalid");
       return;
     }
+    if (i < 0) return this.tapCrate(~i, before);
     const t = this.ms.tiles[i]!;
     const kind = t.kind;
     const from = this.tilePos(t);
@@ -379,11 +476,7 @@ export class MarketScene implements Scene {
     this.tray.splice(at, 0, e);
     this.dark.delete(i);
 
-    if (!r.won) {
-      for (const f of freeTiles(this.ms)) {
-        if (!before.has(f)) this.shine.set(f, { t: -0.15, a: 0.9 });
-      }
-    }
+    if (!r.won) this.shineFreed(before);
     this.puff(from.x + FW / 2, from.y + FH, ["f", "e"], 3);
     audio.sfx("pick");
     this.flyers.push({
@@ -404,8 +497,13 @@ export class MarketScene implements Scene {
             g.clearTo = mid.x;
             g.squash = undefined;
           }
+          this.knockBands(round, r.lidded, r.opened);
         }
-        if (r.won) this.celebrate(r.won);
+        if (r.won) {
+          // Crates still waiting open with the last sale.
+          for (const c of this.crateTray) if (c.round === round && c.open === undefined) c.open = 0;
+          this.celebrate(r.won);
+        }
         if (r.lost) this.lostT = 0.0001;
       },
     });
@@ -418,6 +516,56 @@ export class MarketScene implements Scene {
       this.progress = 1;
     }
     this.persist();
+  }
+
+  /** Take a free crate: it flies to the right end of the tray and holds that slot. */
+  private tapCrate(k: number, before: Set<number>): void {
+    const c = this.ms.crates[k]!;
+    const from = this.tilePos(c);
+    const r = take(this.ms, ~k);
+    if (!r) return;
+    const e = this.crateEntry(k, c.hits, this.crateSlotX(this.crateTray.filter((x) => x.open === undefined).length), true);
+    this.crateTray.push(e);
+    this.dark.delete(~k);
+    this.shineFreed(before);
+    this.puff(from.x + FW / 2, from.y + FH, ["c", "d"], 4);
+    audio.sfx("pick");
+    this.flyers.push({
+      kind: ~c.hits, from: { x: from.x, y: from.y - 3 }, to: { x: e.x, y: this.slotY() }, t: 0, dur: 0.3, arc: 12, delay: 0, crate: e,
+      land: () => {
+        e.arriving = false;
+        e.squash = 0;
+        audio.sfx(r.lost ? "invalid" : "drop");
+        if (r.lost) this.lostT = 0.0001;
+      },
+    });
+    if (!this.crateHinted && !r.lost) {
+      this.crateHinted = true;
+      this.game.toasts.show(`SELL ${c.hits} SET${c.hits > 1 ? "S" : ""} TO OPEN THE CRATE`);
+    }
+    this.persist();
+  }
+
+  /** Newly free heap items catch the light. */
+  private shineFreed(before: Set<number>): void {
+    for (const f of this.freeIds()) {
+      if (!before.has(f)) this.shine.set(f, { t: -0.15, a: 0.9 });
+    }
+  }
+
+  /** A set sold: each waiting crate sheds a band, and those with none left burst open. */
+  private knockBands(round: number, lidded: number[], opened: number[]): void {
+    let any = false;
+    for (const e of this.crateTray) {
+      if (e.round !== round || e.open !== undefined || !lidded.includes(e.crate)) continue;
+      any = true;
+      e.bands = Math.max(0, e.bands - 1);
+      e.squash = 0;
+      const x = e.x + FW / 2;
+      this.fx.burst(x, this.slotY() + FH / 2, 5, 34, { g: 120, drag: 0.08, size: 1 }, ["u", "v", "t"]);
+      if (opened.includes(e.crate)) e.open = 0;
+    }
+    if (any) audio.sfx("tick");
   }
 
   private doUndo(): void {
@@ -433,6 +581,7 @@ export class MarketScene implements Scene {
       return;
     }
     audio.sfx("undo");
+    if (i < 0) return this.undoCrate(~i);
     const k = this.tray.findIndex((e) => e.tile === i && e.round === this.ms.roundId && e.clear === undefined);
     const e = this.tray[k];
     const to = this.tilePos(this.ms.tiles[i]!);
@@ -449,6 +598,29 @@ export class MarketScene implements Scene {
         if (n <= 0) this.inFlight.delete(i);
         else this.inFlight.set(i, n);
         this.squashes.set(i, 0);
+      },
+    });
+    this.persist();
+  }
+
+  private undoCrate(k: number): void {
+    const j = this.crateTray.findIndex((e) => e.crate === k && e.round === this.ms.roundId && e.open === undefined);
+    const e = this.crateTray[j];
+    if (j >= 0) this.crateTray.splice(j, 1);
+    // Still on its way to the tray: turn it around from where it is now.
+    const going = e ? this.flyers.find((f) => f.crate === e) : undefined;
+    if (going) this.flyers = this.flyers.filter((f) => f !== going);
+    const id = ~k;
+    this.lostT = 0;
+    this.inFlight.set(id, (this.inFlight.get(id) ?? 0) + 1);
+    this.flyers.push({
+      kind: ~this.ms.crates[k]!.hits, from: going ? this.flyerPos(going) : { x: e?.x ?? this.crateSlotX(0), y: this.slotY() },
+      to: this.tilePos(this.ms.crates[k]!), t: 0, dur: 0.3, arc: 16, delay: 0,
+      land: () => {
+        const n = (this.inFlight.get(id) ?? 1) - 1;
+        if (n <= 0) this.inFlight.delete(id);
+        else this.inFlight.set(id, n);
+        this.squashes.set(id, 0);
       },
     });
     this.persist();
@@ -482,7 +654,9 @@ export class MarketScene implements Scene {
       if (e.clear !== undefined) continue;
       this.puff(e.x + FW / 2, this.slotY() + FH / 2, ["f", "e", "6"], 4);
     }
+    for (const e of this.crateTray) if (e.open === undefined) this.puff(e.x + FW / 2, this.slotY() + FH / 2, ["c", "d", "b"], 4);
     this.tray = [];
+    this.crateTray = [];
     this.lostT = 0;
     this.resetHeapVisuals();
     this.dropHeap(0.05, 0.12);
@@ -500,11 +674,12 @@ export class MarketScene implements Scene {
     this.drops.clear();
   }
 
-  /** Heap tiles fall in layer by layer. */
+  /** Heap tiles and crates fall in layer by layer. */
   private dropHeap(delay: number, perLayer: number): void {
-    this.ms.tiles.forEach((t, i) => {
-      if (t.at === "heap") this.drops.set(i, -(delay + t.z * perLayer + (t.y + Math.abs(t.x - GW / 2)) * 0.008));
-    });
+    for (const i of this.heapOrder()) {
+      const t = this.spot(i);
+      this.drops.set(i, -(delay + t.z * perLayer + (t.y + Math.abs(t.x - GW / 2)) * 0.008));
+    }
   }
 
   private celebrate(reward: Bundle): void {
@@ -574,13 +749,12 @@ export class MarketScene implements Scene {
       if (s.t > 0.5) this.shine.delete(i);
     }
     for (const m of [this.squashes, this.nudges]) for (const [i, t] of m) (t + dt > 0.35 ? m.delete(i) : m.set(i, t + dt));
-    const free = new Set(freeTiles(this.ms));
-    this.ms.tiles.forEach((t, i) => {
-      if (t.at !== "heap") return;
+    const free = this.freeIds();
+    for (const i of this.heapOrder()) {
       const want = free.has(i) ? 0 : 1;
       const cur = this.dark.get(i) ?? want;
       this.dark.set(i, Math.abs(cur - want) < 0.05 ? want : lerp(cur, want, Math.min(1, dt * 8)));
-    });
+    }
 
     // Tray: slide, squash and clear.
     this.relayoutTray(dt);
@@ -599,6 +773,17 @@ export class MarketScene implements Scene {
       }
     }
     this.tray = this.tray.filter((e) => e.clear === undefined || e.clear < 0.32);
+    for (const e of this.crateTray) {
+      if (e.squash !== undefined) {
+        e.squash += dt;
+        if (e.squash > 0.35) e.squash = undefined;
+      }
+      if (e.open !== undefined) {
+        e.open += dt;
+        if (e.open >= 0.34) this.burstCrate(e);
+      }
+    }
+    this.crateTray = this.crateTray.filter((e) => e.open === undefined || e.open < 0.34);
     const fill = this.ms.lost ? 1 : this.ms.tray.length >= TRAY_SLOTS - 1 ? 0.8 : this.ms.tray.length >= TRAY_SLOTS - 2 ? 0.45 : 0;
     this.trayGlow = lerp(this.trayGlow, fill, Math.min(1, dt * 4));
 
@@ -636,12 +821,21 @@ export class MarketScene implements Scene {
     }
   }
 
+  /** A crate bursts open: boards fly and the goods inside twinkle. */
+  private burstCrate(e: CrateEntry): void {
+    const x = e.x + FW / 2;
+    const y = this.slotY() + FH / 2;
+    this.fx.burst(x, y, 10, 60, { g: 140, drag: 0.06, size: 2 }, ["c", "d", "b", "a"]);
+    this.fx.burst(x, y - 2, 5, 28, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
+    this.floaters.push({ text: "OPEN!", x, y: y - 14, t: 0, color: "e" });
+  }
+
   /** Little bits of life: an occasional glint across a free tile. */
   private ambient(dt: number, free: Set<number>): void {
     this.glintT -= dt;
     if (this.glintT <= 0) {
       this.glintT = rand(3, 6);
-      const cands = [...free].filter((i) => this.visible(i) && !this.shine.has(i));
+      const cands = [...free].filter((i) => i >= 0 && this.visible(i) && !this.shine.has(i));
       if (cands.length) this.shine.set(pickOne(cands), { t: 0, a: 0.55 });
     }
     // Per second, so a fast screen doesn't sparkle more.
@@ -716,12 +910,11 @@ export class MarketScene implements Scene {
   }
 
   private tileLook(i: number): { dx: number; dy: number; sx: number; sy: number; kind: number; show: boolean } {
-    const t = this.ms.tiles[i]!;
     let dy = 0;
     let dx = 0;
     let sx = 1;
     let sy = 1;
-    let kind = t.kind;
+    let kind = i >= 0 ? this.ms.tiles[i]!.kind : ~this.ms.crates[~i]!.hits;
     const drop = this.drops.get(i);
     if (drop !== undefined) {
       if (drop < 0) return { dx, dy, sx, sy, kind, show: false };
@@ -748,13 +941,13 @@ export class MarketScene implements Scene {
     const order = this.heapOrder().filter((i) => !this.inFlight.has(i));
     // Ground shadow under the whole heap.
     for (const i of order) {
-      const t = this.ms.tiles[i]!;
+      const t = this.spot(i);
       if (t.z !== 0 || (this.drops.get(i) ?? 1) < 0.3) continue;
       const p = this.tilePos(t);
       g.rectA(p.x + 2, p.y + FH + THICK - 1, FW + 1, 3, "0", 0.12);
     }
     for (let z = 0; z <= MAX_Z; z++) {
-      const layer = order.filter((i) => this.ms.tiles[i]!.z === z);
+      const layer = order.filter((i) => this.spot(i).z === z);
       if (layer.length === 0) continue;
       const looks = layer.map((i) => this.tileLook(i));
       // Soft shadows cast on the layer below.
@@ -762,7 +955,7 @@ export class MarketScene implements Scene {
         layer.forEach((i, k) => {
           const l = looks[k]!;
           if (!l.show) return;
-          const p = this.tilePos(this.ms.tiles[i]!);
+          const p = this.tilePos(this.spot(i));
           g.rectA(p.x + THICK + 2 + l.dx, p.y + THICK + 2 + l.dy, FW - 1, FH - 1, "0", 0.16);
         });
       }
@@ -770,7 +963,7 @@ export class MarketScene implements Scene {
         layer.forEach((i, k) => {
           const l = looks[k]!;
           if (!l.show) return;
-          const p = this.tilePos(this.ms.tiles[i]!);
+          const p = this.tilePos(this.spot(i));
           this.drawTile(g, p.x + l.dx, p.y + l.dy, l.kind, {
             sx: l.sx, sy: l.sy, side, face: !side, dark: this.dark.get(i), shine: this.shine.get(i),
           });
@@ -812,6 +1005,18 @@ export class MarketScene implements Scene {
         dy = -Math.round(Math.sin(k * Math.PI) * 3);
       }
       this.drawTile(g, e.x, this.slotY() + dy, e.kind, { sx, sy, white, thick: 2 });
+    }
+    for (const e of this.crateTray) {
+      if (e.arriving) continue;
+      let [sx, sy] = e.squash !== undefined ? wobble(e.squash / 0.35, 0.14) : [1, 1];
+      let white = false;
+      if (e.open !== undefined) {
+        // Swells, flashes, and bursts (see burstCrate).
+        const k = clamp01(e.open / 0.34);
+        sx = sy = 1 + 0.15 * easeOutQuad(k);
+        white = Math.floor(e.open * 30) % 2 === 0;
+      }
+      this.drawTile(g, e.x, this.slotY(), ~e.bands, { sx, sy, white, thick: 2 });
     }
   }
 

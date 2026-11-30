@@ -56,7 +56,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       const render = () => { scenes.draw(g); toasts.draw(g); };
       const inner = scene as unknown as Internals;
       const tap = (i: number) => {
-        const p = inner.tilePos(inner.ms.tiles[i]);
+        const p = inner.tilePos(i >= 0 ? inner.ms.tiles[i] : inner.ms.crates[~i]);
         const q = { x: p.x + 10, y: p.y + 11 };
         scenes.pointerDown(q);
         scenes.pointerUp(q);
@@ -126,6 +126,37 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       s.step(1);
       pressBtn("shuffleBtn");
       strip("market_shuffle", s, 6, 0.06);
+    }
+
+    // Crates: play the solution up to a crate, take it, then sell sets until it opens.
+    {
+      let sol: number[] = [];
+      const s = setup(H, 9, (ms) => { ms.stocked = 6; sol = L.startRound(ms); });
+      s.step(2);
+      s.render();
+      save("market_crates", s.canvas);
+      // Zoomed: the heap's middle, where crates sit.
+      const z = new FakeCanvas();
+      z.width = 120;
+      z.height = 110;
+      z.getContext().drawImage(s.canvas, 30, 110, 120, 110, 0, 0, 120, 110);
+      save("market_crates_zoom", z, 5);
+      const at = sol.findIndex((i) => i < 0);
+      for (const i of sol.slice(0, at)) {
+        s.tap(i);
+        s.step(0.4);
+      }
+      s.tap(sol[at]!);
+      strip("market_crate_take", s, 6, 0.06);
+      const k = ~sol[at]!;
+      let n = at + 1;
+      for (; n < sol.length && s.inner.ms.crates[k]!.at === "tray"; n++) {
+        const before = s.inner.ms.crates[k]!.hits;
+        s.tap(sol[n]!);
+        if (s.inner.ms.crates[k]!.hits !== before) break;
+        s.step(0.4);
+      }
+      strip("market_crate_band", s, 8, 0.05, { y: H - 110, h: 70 });
     }
 
     // Win: play the solution to the end.

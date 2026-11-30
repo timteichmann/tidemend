@@ -3,18 +3,19 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  GH, GOODS, GW, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, freeTiles, goodsFor, heapCount, insertIndex, isFree, makeLayout,
-  newMarket, overlaps, parseMarket, restart, shuffle, startRound, take, undo, type MarketState, type Tile,
+  GH, GOODS, GW, MAX_CRATES, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, crateCount, freeCrates, freeTiles, goodsFor, heapCount, insertIndex, isFree, makeLayout,
+  maxHits, newMarket, overlaps, parseMarket, restart, shuffle, startRound, take, trayCount, undo, type MarketState, type Tile,
 } from "./logic";
 import { goodSprite } from "./sprites";
 
 const clone = (s: MarketState): MarketState => JSON.parse(JSON.stringify(s));
 
-/** A hand-made round: tiles given as [x, y, z, kind]. */
-function handmade(tiles: [number, number, number, number][]): MarketState {
+/** A hand-made round: tiles given as [x, y, z, kind], crates as [x, y, z, lids]. */
+function handmade(tiles: [number, number, number, number][], crates: [number, number, number, number][] = []): MarketState {
   const s = newMarket(1);
   s.tiles = tiles.map(([x, y, z, kind]): Tile => ({ x, y, z, kind, at: "heap" }));
   s.startKinds = s.tiles.map((t) => t.kind);
+  s.crates = crates.map(([x, y, z, hits]) => ({ x, y, z, at: "heap", hits, start: hits }));
   s.tray = [];
   s.undo = [];
   s.lost = false;
@@ -39,14 +40,15 @@ function solvable(start: MarketState, budget = 200_000): boolean | "unknown" {
   const go = (s: MarketState): boolean | "unknown" => {
     if (++steps > budget) return "unknown";
     if (s.tiles.every((t) => t.at === "gone")) return true;
-    const key = s.tiles.map((t) => (t.at === "heap" ? "h" : t.at === "tray" ? "t" : "g")).join("");
+    const key = [...s.tiles, ...s.crates].map((t) => (t.at === "heap" ? "h" : t.at === "tray" ? "t" : "g")).join("") +
+      s.crates.map((c) => c.hits).join("");
     if (seen.has(key)) return false;
     seen.add(key);
     const counts = new Map<number, number>();
     for (const id of s.tray) counts.set(s.tiles[id]!.kind, (counts.get(s.tiles[id]!.kind) ?? 0) + 1);
     // Try tiles that complete or extend a tray group first.
     const free = freeTiles(s).sort((a, b) => (counts.get(s.tiles[b]!.kind) ?? 0) - (counts.get(s.tiles[a]!.kind) ?? 0));
-    for (const i of free) {
+    for (const i of [...free, ...freeCrates(s).map((k) => ~k)]) {
       const n = clone(s);
       const r = take(n, i)!;
       if (r.won) return true;
@@ -346,12 +348,118 @@ describe("market", () => {
     old.shufflesLeft = 99;
     expect(parseMarket(old)).toMatchObject({ undosLeft: UNDOS, shufflesLeft: SHUFFLES, tray: s.tray });
 
+    // Saves from before crates play on without them.
+    const noCrates = clone(s) as unknown as Record<string, unknown>;
+    delete noCrates.crates;
+    expect(parseMarket(noCrates)).toMatchObject({ crates: [], tray: s.tray, tiles: s.tiles });
+    const crate = clone(s);
+    crate.crates[0]!.hits = 7;
+    expect(parseMarket(crate)!.tray).toEqual([]);
+    const inTray = clone(s);
+    take(inTray, ~freeCrates(inTray)[0]!);
+    expect(parseMarket(clone(inTray))).toEqual(inTray);
+
     const lost = clone(s);
     lost.undo = [12345, ...lost.tray];
     lost.reward = { goods: -4, iron: 2.5 } as never;
     const p = parseMarket(lost)!;
     expect(p.tiles.length).toBeGreaterThan(0);
     expect(p.reward.goods ?? 0).toBeGreaterThan(0);
+  });
+
+  it("crates block like tiles, then hold a tray slot until enough sets sell", () => {
+    // A crate on top of tile 0, one wedging tile 2 between itself and tile 3.
+    const s = handmade(
+      [[0, 0, 0, 0], [0, 4, 0, 0], [6, 4, 0, 0], [8, 0, 0, 1], [10, 4, 0, 1], [12, 4, 0, 1]],
+      [[0, 0, 1, 2], [4, 0, 0, 1]],
+    );
+    expect(isFree(s, 0)).toBe(false);
+    expect(freeCrates(s)).toEqual([0, 1]);
+    expect(take(s, ~0)!.slot).toBe(0);
+    expect(s.crates[0]!.at).toBe("tray");
+    expect(trayCount(s)).toBe(1);
+    expect(isFree(s, 0)).toBe(true);
+    expect(take(s, ~0)).toBeNull(); // already taken
+    // Undo puts it back on the heap.
+    expect(undo(s)).toBe(~0);
+    expect(s.crates[0]!.at).toBe("heap");
+    expect(isFree(s, 0)).toBe(false);
+    take(s, ~0);
+    take(s, ~1);
+    expect(trayCount(s)).toBe(2);
+    take(s, 0);
+    take(s, 1);
+    const r = take(s, 2)!;
+    expect(r.cleared).toEqual([0, 1, 2]);
+    expect(r.lidded).toEqual([0, 1]);
+    expect(r.opened).toEqual([1]);
+    expect(s.crates.map((c) => [c.at, c.hits])).toEqual([["tray", 1], ["gone", 0]]);
+    expect(trayCount(s)).toBe(1);
+    // Try again puts every crate back with all its lids.
+    restart(s);
+    expect(s.crates.map((c) => [c.at, c.hits])).toEqual([["heap", 2], ["heap", 1]]);
+    expect(trayCount(s)).toBe(0);
+  });
+
+  it("loses when crates and tiles fill the tray, and finishes with crates still standing", () => {
+    const s = handmade(
+      [[0, 4, 0, 0], [4, 4, 0, 1], [8, 4, 0, 2], [12, 4, 0, 3], [0, 8, 0, 0], [4, 8, 0, 0], [8, 8, 0, 1], [12, 8, 0, 1],
+        [0, 12, 0, 2], [4, 12, 0, 2], [8, 12, 0, 3], [12, 12, 0, 3]],
+      [[0, 0, 0, 3], [4, 0, 0, 3]],
+    );
+    take(s, ~0);
+    take(s, ~1);
+    take(s, 0);
+    take(s, 1);
+    const r = take(s, 2)!;
+    expect(r.lost).toBe(true);
+    expect(s.lost).toBe(true);
+    expect(take(s, 3)).toBeNull();
+    undo(s);
+    expect(s.lost).toBe(false);
+    // Without the crates the heap sells out; the one still standing doesn't hold up the order.
+    restart(s);
+    const reward = s.reward;
+    play(s, [0, 4, 5, 1, 6, 7, 2, 8, 9, 3, 10]);
+    expect(take(s, 11)!.won).toEqual(reward);
+  });
+
+  it("deals more crates with more lids as orders go on, all taken by the dealing order", () => {
+    expect(crateCount(0)).toBeGreaterThanOrEqual(1);
+    for (let k = 1; k < 30; k++) {
+      expect(crateCount(k)).toBeGreaterThanOrEqual(crateCount(k - 1));
+      expect(maxHits(k)).toBeGreaterThanOrEqual(maxHits(k - 1));
+    }
+    expect(crateCount(40)).toBe(MAX_CRATES);
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = newMarket(seed);
+      s.stocked = seed % 20;
+      startRound(s);
+      expect(s.crates).toHaveLength(crateCount(s.stocked));
+      for (const c of s.crates) {
+        expect(c.hits).toBeGreaterThanOrEqual(1);
+        expect(c.hits).toBeLessThanOrEqual(maxHits(s.stocked));
+      }
+    }
+  });
+
+  it("shuffle keeps rounds with crates in the tray solvable", () => {
+    let tested = 0;
+    for (let seed = 1; seed <= 300 && tested < 60; seed++) {
+      const s = newMarket(seed);
+      s.stocked = 6 + (seed % 10);
+      const order = startRound(s);
+      // Play the deal up to just after its first crate, then shuffle.
+      const at = order.findIndex((i) => i < 0);
+      if (at < 0) continue;
+      play(s, order.slice(0, at + 1 + (seed % 3)));
+      if (s.lost || !s.crates.some((c) => c.at === "tray")) continue;
+      const sol = shuffle(s);
+      if (sol === null) continue;
+      tested++;
+      expect(play(s, sol)!.won).not.toBeNull();
+    }
+    expect(tested).toBeGreaterThan(30);
   });
 
   it("has a 16x16 sprite for every good", () => {

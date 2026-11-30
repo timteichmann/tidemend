@@ -10,8 +10,7 @@
  * (one open side is enough). Tapping a free tile
  * moves it into a tray of five slots, next to identical tiles. Three
  * identical tiles in the tray clear. Clearing the whole heap fills the order;
- * filling the tray without a triple loses the round, which can simply be
- * tried again from the same layout.
+ * filling the tray without a triple loses the round, which can simply be tried again from the same layout.
  *
  * Every heap is solvable by construction: the generator first builds the
  * shape, then simulates a removal order in which each step takes a currently
@@ -19,6 +18,16 @@
  * triples interleaved). That order is a solution that never holds more than
  * five tiles in the tray, so it fits the tray exactly: the fifth tile always
  * completes a triple.
+ *
+ * Crates: a few spots of the heap hold a crate of stock instead of a tile.
+ * A crate covers and wedges tiles like any other, and is taken the same way
+ * once free, but in the tray it doesn't match anything: it holds its slot
+ * until 1-3 more sets have sold (one iron band each), then opens and leaves. A heap is
+ * filled when its last tile is sold; crates still standing open on their own
+ * then. The generator's solution takes crates too: it only takes one when no
+ * set is half-gathered and at most one other crate is in the tray, and while
+ * a crate is in the tray it deals one triple at a time, so a solution never
+ * needs more than five slots.
  *
  * Helpers are limited per order (UNDOS and SHUFFLES); a new order and "try
  * again" refill them:
@@ -45,6 +54,8 @@ export const UNDOS = 3;
 export const SHUFFLES = 1;
 export const MIN_TILES = 24;
 export const MAX_TILES = 60;
+export const MAX_CRATES = 9;
+export const MAX_HITS = 3;
 
 export const GOODS = [
   "jam", "cheese", "bread", "shell", "candle", "teapot", "soap", "buttons", "ribbon", "ink",
@@ -80,6 +91,18 @@ export interface Tile {
   at: Place;
 }
 
+/** A crate of stock: taken from the heap like a tile, it sits in the tray until enough sets sell. */
+export interface Crate {
+  x: number;
+  y: number;
+  z: number;
+  at: Place;
+  /** Sets still to sell while it is in the tray before it opens (its iron bands). */
+  hits: number;
+  /** Lids as dealt, for "try again". */
+  start: number;
+}
+
 export interface MarketState extends RngState {
   /** Orders filled so far; drives the heap size. */
   stocked: number;
@@ -89,6 +112,7 @@ export interface MarketState extends RngState {
   occasion: string;
   reward: Bundle;
   tiles: Tile[];
+  crates: Crate[];
   /** Kinds as originally dealt, for "try again". */
   startKinds: number[];
   /** Tile indices in the tray, left to right. */
@@ -133,15 +157,42 @@ export function freeAmong(t: Spot, others: readonly Spot[]): boolean {
   return !(left && right);
 }
 
+/** Everything still on the heap: tiles and crates. */
+export function heapSpots(s: MarketState): Spot[] {
+  const out: Spot[] = s.tiles.filter((o) => o.at === "heap");
+  for (const c of s.crates) if (c.at === "heap") out.push(c);
+  return out;
+}
+
 /** A heap tile is free when nothing above covers it and it has an open side. */
 export function isFree(s: MarketState, i: number): boolean {
   const t = s.tiles[i];
   if (!t || t.at !== "heap") return false;
-  return freeAmong(t, s.tiles.filter((o) => o.at === "heap"));
+  return freeAmong(t, heapSpots(s));
+}
+
+/** A crate on the heap is free on the same terms as a tile. */
+export function crateFree(s: MarketState, k: number): boolean {
+  const c = s.crates[k];
+  return !!c && c.at === "heap" && freeAmong(c, heapSpots(s));
 }
 
 export function freeTiles(s: MarketState): number[] {
   return s.tiles.flatMap((t, i) => (t.at === "heap" && isFree(s, i) ? [i] : []));
+}
+
+export function freeCrates(s: MarketState): number[] {
+  return s.crates.flatMap((_, k) => (crateFree(s, k) ? [k] : []));
+}
+
+/** Slots taken in the tray: tiles and crates. */
+export function trayCount(s: MarketState): number {
+  return s.tray.length + s.crates.filter((c) => c.at === "tray").length;
+}
+
+/** The round is lost when the tray is full after a take (and any clear). */
+export function isLost(s: MarketState): boolean {
+  return trayCount(s) >= TRAY_SLOTS;
 }
 
 export function heapCount(s: MarketState): number {
@@ -154,6 +205,16 @@ export function roundSize(stocked: number, s: RngState): number {
   // 24 tiles at first, then 6 more per order, so heaps reach the maximum by the seventh order.
   const base = MIN_TILES + 6 * stocked + (stocked > 0 ? 3 * randInt(s, 0, 1) : 0);
   return Math.min(MAX_TILES, base);
+}
+
+/** Crates in a heap: one at first, one more every second order, up to MAX_CRATES. */
+export function crateCount(stocked: number): number {
+  return Math.min(MAX_CRATES, 2 + Math.floor(stocked / 2));
+}
+
+/** Most hits a crate may need: one for the first three orders, then two, then three from the seventh on. */
+export function maxHits(stocked: number): number {
+  return stocked < 2 ? 1 : stocked < 4 ? 2 : MAX_HITS;
 }
 
 /**
@@ -318,6 +379,63 @@ export function removalOrder(s: RngState, spots: Spot[]): number[] {
   return order;
 }
 
+export interface Plan {
+  /** Spots in the order taken, crates included. */
+  order: number[];
+  /** Tiles taken (crates not counted) when each crate went into the tray. */
+  entries: number[];
+  /** Per tile taken: whether a crate sat in the tray at the time. */
+  squeezed: boolean[];
+}
+
+export interface PlanRules {
+  /** Lids of crates already in the tray. */
+  inTray: number[];
+  /** Whether a set clears once this many tiles are taken. */
+  clearsAt: (taken: number) => boolean;
+  /** Whether a crate may go into the tray now, with `crates` already there. */
+  room: (taken: number, crates: number) => boolean;
+  /** Whether the tray holds out after a tile is taken (and any clear). */
+  fits?: (taken: number, crates: number) => boolean;
+}
+
+/**
+ * Like removalOrder, with crates among the spots: `lids[k]` is a crate's
+ * lids (0 for tiles). Crates are taken now and then when the rules leave
+ * room for one, and always when nothing else is free. Returns null when the
+ * plan got stuck.
+ */
+export function planOrder(s: RngState, spots: readonly Spot[], lids: readonly number[], rules: PlanRules): Plan | null {
+  const left = new Set(spots.map((_, i) => i));
+  const tiles = spots.length - lids.filter((h) => h > 0).length;
+  let inTray = rules.inTray.slice();
+  const plan: Plan = { order: [], entries: [], squeezed: [] };
+  let taken = 0;
+  while (taken < tiles) {
+    const rest = [...left].map((j) => spots[j]!);
+    const free = [...left].filter((i) => freeAmong(spots[i]!, rest));
+    const freeT = free.filter((i) => !lids[i]);
+    const freeC = rules.room(taken, inTray.length) ? free.filter((i) => lids[i]) : [];
+    if (freeT.length === 0 && freeC.length === 0) return null;
+    if (freeC.length && (freeT.length === 0 || nextRandom(s) < 0.2)) {
+      const k = pick(s, freeC);
+      left.delete(k);
+      inTray.push(lids[k]!);
+      plan.order.push(k);
+      plan.entries.push(taken);
+      continue;
+    }
+    const i = pick(s, freeT);
+    left.delete(i);
+    plan.order.push(i);
+    plan.squeezed.push(inTray.length > 0);
+    taken++;
+    if (rules.clearsAt(taken)) inTray = inTray.map((h) => h - 1).filter((h) => h > 0);
+    if (rules.fits && !rules.fits(taken, inTray.length)) return null;
+  }
+  return plan;
+}
+
 /** Kinds for `triples` triples using `kinds` different goods, each at least once. */
 function tripleKinds(s: RngState, triples: number, kinds: number): number[] {
   const chosen = shuffleInPlace(s, GOODS.map((_, i) => i)).slice(0, Math.min(kinds, triples));
@@ -330,13 +448,19 @@ function tripleKinds(s: RngState, triples: number, kinds: number): number[] {
  * Kinds in solution order for the given triples. Up to two triples are "open"
  * at a time, so twins aren't always dealt side by side; playing this order
  * never holds more than five tiles in the tray, so it stays a valid solution.
+ * At each count in `closeAt` no triple is left open, and where `squeezed` is
+ * set only one triple is open at a time (it holds two tiles at most).
  */
-export function dealAlong(s: RngState, triples: number[]): number[] {
+export function dealAlong(s: RngState, triples: number[], closeAt: readonly number[] = [], squeezed: readonly boolean[] = []): number[] {
   const out: number[] = [];
   const open: { kind: number; left: number }[] = [];
   let next = 0;
   while (out.length < triples.length * 3) {
-    const canOpen = next < triples.length && open.length < 2 && !open.some((o) => o.kind === triples[next]);
+    // Every triple opened before a checkpoint in `closeAt` (multiples of 3) is complete by then.
+    const cp = closeAt.find((c) => c > out.length) ?? Infinity;
+    const openLeft = open.reduce((a, o) => a + o.left, 0);
+    const canOpen = next < triples.length && open.length < (squeezed[out.length] ? 1 : 2) &&
+      !open.some((o) => o.kind === triples[next]) && openLeft + 3 <= cp - out.length;
     if (canOpen && (open.length === 0 || nextRandom(s) < 0.45)) open.push({ kind: triples[next++]!, left: 3 });
     if (open.length === 0) open.push({ kind: triples[next++]!, left: 3 });
     const k = Math.floor(nextRandom(s) * open.length);
@@ -349,15 +473,63 @@ export function dealAlong(s: RngState, triples: number[]): number[] {
 
 // ---- rounds ----
 
-/** Deal a fresh heap for the next order. Returns the solution used to deal it (tile indices). */
-export function startRound(s: MarketState): number[] {
-  const n = roundSize(s.stocked, s);
+/**
+ * Where crates go: spots that hold up the most, so they have to be taken. A
+ * crate scores for each spot it overlaps in another layer and for each
+ * neighbour it wedges beside it, plus a little noise for variety.
+ */
+function crateSpots(s: RngState, spots: readonly Spot[], c: number): number[] {
+  const score = spots.map((p) => {
+    let v = nextRandom(s) * 2;
+    for (const q of spots) {
+      if (q.z !== p.z && overlaps(p, q)) v += 2;
+      if (q.z === p.z && Math.abs(q.x - p.x) === 2 && Math.abs(q.y - p.y) < 2) v += 1.5;
+    }
+    return v;
+  });
+  return spots.map((_, i) => i).sort((a, b) => score[b]! - score[a]!).slice(0, c);
+}
+
+/**
+ * A heap of `n` tiles and up to `crates` crates, with a plan that takes each
+ * crate when every set so far is complete and at most one other crate waits.
+ */
+function planHeap(s: RngState, n: number, crates: number, lidsUpTo: number): { spots: Spot[]; lids: number[]; plan: Plan } {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    // Fewer crates when a layout keeps refusing them; the last tries go without.
+    const c = attempt < 40 ? crates : attempt < 55 ? Math.floor(crates / 2) : 0;
+    const spots = makeLayout(s, n + c);
+    const lids = new Array<number>(spots.length).fill(0);
+    for (const k of crateSpots(s, spots, c)) lids[k] = randInt(s, 1, lidsUpTo);
+    const rules: PlanRules = { inTray: [], clearsAt: (taken) => taken % 3 === 0, room: (taken, inTray) => taken % 3 === 0 && inTray < 2 };
+    for (let tries = 0; tries < 4; tries++) {
+      const plan = planOrder(s, spots, lids, rules);
+      if (plan) return { spots, lids, plan };
+    }
+  }
   const spots = makeLayout(s, n);
   const order = removalOrder(s, spots);
-  const seq = dealAlong(s, tripleKinds(s, n / 3, kindCount(s.stocked)));
+  return { spots, lids: new Array<number>(n).fill(0), plan: { order, entries: [], squeezed: order.map(() => false) } };
+}
+
+/**
+ * Deal a fresh heap for the next order. Returns the solution used to deal it:
+ * tile indices, with crate k written as ~k (see take).
+ */
+export function startRound(s: MarketState): number[] {
+  const n = roundSize(s.stocked, s);
+  const { spots, lids, plan } = planHeap(s, n, crateCount(s.stocked), maxHits(s.stocked));
+  // Tiles come first in the state, crates after; renumber the plan to match.
+  const ids = new Array<number>(spots.length).fill(0);
+  let t = 0;
+  let c = 0;
+  spots.forEach((_, i) => (ids[i] = lids[i] ? ~c++ : t++));
+  const order = plan.order.map((i) => ids[i]!);
+  const seq = dealAlong(s, tripleKinds(s, n / 3, kindCount(s.stocked)), plan.entries.filter((e) => e > 0), plan.squeezed);
   const kinds = new Array<number>(n).fill(0);
-  order.forEach((i, k) => (kinds[i] = seq[k]!));
-  s.tiles = spots.map((p, i) => ({ x: p.x, y: p.y, z: p.z, kind: kinds[i]!, at: "heap" }));
+  order.filter((i) => i >= 0).forEach((i, k) => (kinds[i] = seq[k]!));
+  s.tiles = spots.flatMap((p, i) => (lids[i] ? [] : [{ x: p.x, y: p.y, z: p.z, kind: kinds[ids[i]!]!, at: "heap" as Place }]));
+  s.crates = spots.flatMap((p, i) => (lids[i] ? [{ x: p.x, y: p.y, z: p.z, at: "heap" as Place, hits: lids[i]!, start: lids[i]! }] : []));
   s.startKinds = kinds;
   s.tray = [];
   s.undo = [];
@@ -375,7 +547,7 @@ export function startRound(s: MarketState): number[] {
 
 export function newMarket(seed: number): MarketState {
   const s: MarketState = {
-    rngState: seed, stocked: 0, roundId: 0, patron: "", occasion: "", reward: {}, tiles: [], startKinds: [], tray: [], undo: [], lost: false,
+    rngState: seed, stocked: 0, roundId: 0, patron: "", occasion: "", reward: {}, tiles: [], crates: [], startKinds: [], tray: [], undo: [], lost: false,
     undosLeft: UNDOS, shufflesLeft: SHUFFLES,
   };
   startRound(s);
@@ -383,11 +555,16 @@ export function newMarket(seed: number): MarketState {
 }
 
 export interface TakeResult {
+  /** The tile taken, or ~k for crate k. */
   tile: number;
-  /** Where the tile went in the tray, before any clear. */
+  /** Where a tile went among the tray's tiles, before any clear. */
   slot: number;
   /** The three tiles that cleared, if any. */
   cleared: number[] | null;
+  /** Crates in the tray that lost a lid to the clear. */
+  lidded: number[];
+  /** Those of them that opened and left the tray. */
+  opened: number[];
   /** Reward for a finished order; the state already holds the next round. */
   won: Bundle | null;
   lost: boolean;
@@ -402,41 +579,67 @@ export function insertIndex(s: MarketState, kind: number): number {
   return at;
 }
 
-/** Tap a heap tile. Returns null if it can't be taken (blocked, gone, or the round is lost). */
+/**
+ * Tap a heap tile `i`, or crate k as `~k`. Returns null if it can't be taken
+ * (blocked, gone, or the round is lost).
+ */
 export function take(s: MarketState, i: number): TakeResult | null {
-  if (s.lost || !isFree(s, i)) return null;
+  if (s.lost) return null;
+  if (i < 0) {
+    if (!crateFree(s, ~i)) return null;
+    s.crates[~i]!.at = "tray";
+    s.undo.push(i);
+    s.lost = isLost(s);
+    return { tile: i, slot: s.tray.length, cleared: null, lidded: [], opened: [], won: null, lost: s.lost };
+  }
+  if (!isFree(s, i)) return null;
   const t = s.tiles[i]!;
   const slot = insertIndex(s, t.kind);
   s.tray.splice(slot, 0, i);
   t.at = "tray";
   s.undo.push(i);
   let cleared: number[] | null = null;
+  const lidded: number[] = [];
+  const opened: number[] = [];
   const same = s.tray.filter((id) => s.tiles[id]!.kind === t.kind);
   if (same.length >= 3) {
     cleared = same.slice(0, 3);
     for (const id of cleared) s.tiles[id]!.at = "gone";
     s.tray = s.tray.filter((id) => !cleared!.includes(id));
     s.undo = [];
+    s.crates.forEach((c, k) => {
+      if (c.at !== "tray") return;
+      lidded.push(k);
+      if (--c.hits > 0) return;
+      c.at = "gone";
+      opened.push(k);
+    });
   }
   if (s.tiles.every((x) => x.at === "gone")) {
     const won = s.reward;
     s.stocked++;
     startRound(s);
-    return { tile: i, slot, cleared, won, lost: false };
+    return { tile: i, slot, cleared, lidded, opened, won, lost: false };
   }
-  s.lost = s.tray.length >= TRAY_SLOTS;
-  return { tile: i, slot, cleared, won: null, lost: s.lost };
+  s.lost = isLost(s);
+  return { tile: i, slot, cleared, lidded, opened, won: null, lost: s.lost };
 }
 
-/** Put the last placed tile back on the heap. Returns its index, or null if there is nothing to undo or no undos left. */
+/**
+ * Put the last placed tile (or crate, as ~k) back on the heap. Returns it, or
+ * null if there is nothing to undo or no undos left.
+ */
 export function undo(s: MarketState): number | null {
   if (s.undosLeft <= 0) return null;
   const i = s.undo.pop();
   if (i === undefined) return null;
   s.undosLeft--;
-  s.tray = s.tray.filter((id) => id !== i);
-  s.tiles[i]!.at = "heap";
-  s.lost = false;
+  if (i < 0) s.crates[~i]!.at = "heap";
+  else {
+    s.tray = s.tray.filter((id) => id !== i);
+    s.tiles[i]!.at = "heap";
+  }
+  s.lost = isLost(s);
   return i;
 }
 
@@ -446,6 +649,10 @@ export function restart(s: MarketState): void {
     t.at = "heap";
     t.kind = s.startKinds[i]!;
   });
+  for (const c of s.crates) {
+    c.at = "heap";
+    c.hits = c.start;
+  }
   s.tray = [];
   s.undo = [];
   s.lost = false;
@@ -455,8 +662,9 @@ export function restart(s: MarketState): void {
 
 /**
  * Re-deal the kinds of the heap tiles so the round stays solvable with the
- * current tray. Returns the solution order used (heap tile indices), or null
- * when no shuffles are left or the tray is too full for any deal to work.
+ * current tray, crates included. Returns the solution order used (heap tile
+ * indices, crates as ~k), or null when no shuffles are left or the tray is too
+ * full for any deal to work.
  */
 export function shuffle(s: MarketState): number[] | null {
   if (s.lost || s.shufflesLeft <= 0) return null;
@@ -464,9 +672,8 @@ export function shuffle(s: MarketState): number[] | null {
   if (heap.length === 0) return null;
   const inTray = new Map<number, number>();
   for (const id of s.tray) inTray.set(s.tiles[id]!.kind, (inTray.get(s.tiles[id]!.kind) ?? 0) + 1);
+  // Completing the most-filled kind first keeps the tray smallest.
   const pending = [...inTray.entries()].sort((a, b) => b[1] - a[1]);
-  // Taking the most-filled kind first keeps the tray smallest; it peaks right at that first triple.
-  if (pending.length && s.tray.length + 3 - pending[0]![1] > TRAY_SLOTS) return null;
 
   // The heap's goods, minus what completes the tray, come in whole triples.
   const pool = new Map<number, number>();
@@ -483,9 +690,33 @@ export function shuffle(s: MarketState): number[] | null {
   }
   for (const kind of shuffleInPlace(s, triples)) seq.push(kind, kind, kind);
 
-  const spots = heap.map((i) => s.tiles[i]!);
-  const order = removalOrder(s, spots).map((k) => heap[k]!);
-  order.forEach((i, k) => (s.tiles[i]!.kind = seq[k]!));
+  // Tiles held in the tray after each take of the new deal, and where sets clear.
+  const held = [s.tray.length];
+  const clears = new Set<number>();
+  const count = new Map(inTray);
+  seq.forEach((kind, k) => {
+    const c = (count.get(kind) ?? 0) + 1;
+    count.set(kind, c % 3);
+    if (c === 3) clears.add(k + 1);
+    held.push(held[k]! + (c === 3 ? -2 : 1));
+  });
+
+  // Crates on the heap may need taking on the way; those in the tray hold slots until they open.
+  const crateIdx = s.crates.flatMap((c, k) => (c.at === "heap" ? [k] : []));
+  const spots: Spot[] = [...heap.map((i) => s.tiles[i]!), ...crateIdx.map((k) => s.crates[k]!)];
+  const lids = [...heap.map(() => 0), ...crateIdx.map((k) => s.crates[k]!.hits)];
+  const rules: PlanRules = {
+    inTray: s.crates.filter((c) => c.at === "tray").map((c) => c.hits),
+    clearsAt: (taken) => clears.has(taken),
+    room: (taken, crates) => held[taken]! + crates + 1 < TRAY_SLOTS,
+    fits: (taken, crates) => held[taken]! + crates < TRAY_SLOTS,
+  };
+  if (held[0]! + rules.inTray.length >= TRAY_SLOTS) return null;
+  let plan: Plan | null = null;
+  for (let tries = 0; tries < 12 && !plan; tries++) plan = planOrder(s, spots, lids, rules);
+  if (!plan) return null;
+  const order = plan.order.map((k) => (k < heap.length ? heap[k]! : ~crateIdx[k - heap.length]!));
+  order.filter((i) => i >= 0).forEach((i, k) => (s.tiles[i]!.kind = seq[k]!));
   s.undo = [];
   s.shufflesLeft--;
   return order;
@@ -513,6 +744,14 @@ function parseTile(v: unknown): Tile | null {
   return { x: t.x, y: t.y, z: t.z, kind: t.kind, at: t.at };
 }
 
+function parseCrate(v: unknown): Crate | null {
+  if (typeof v !== "object" || v === null) return null;
+  const c = v as Record<string, unknown>;
+  if (!isInt(c.x, 0, GW - 2) || !isInt(c.y, 0, GH - 2) || !isInt(c.z, 0, MAX_Z) || !isInt(c.start, 1, MAX_HITS) || !isInt(c.hits, 0, c.start)) return null;
+  if ((c.at !== "heap" && c.at !== "tray" && c.at !== "gone") || (c.at !== "gone" && c.hits === 0)) return null;
+  return { x: c.x, y: c.y, z: c.z, at: c.at, hits: c.hits, start: c.start };
+}
+
 /** The round part of a save is consistent: whole triples, a sane tray, valid undo. */
 function roundOk(s: MarketState): boolean {
   const n = s.tiles.length;
@@ -523,15 +762,16 @@ function roundOk(s: MarketState): boolean {
   const left = new Map<number, number>();
   for (const t of s.tiles) if (t.at !== "gone") left.set(t.kind, (left.get(t.kind) ?? 0) + 1);
   if ([...left.values()].some((c) => c % 3 !== 0)) return false;
-  if (s.tray.length > TRAY_SLOTS || new Set(s.tray).size !== s.tray.length) return false;
+  if (trayCount(s) > TRAY_SLOTS || new Set(s.tray).size !== s.tray.length) return false;
   if (s.tiles.filter((t) => t.at === "tray").length !== s.tray.length) return false;
   if (!s.tray.every((id) => s.tiles[id]?.at === "tray")) return false;
   const inTray = new Map<number, number>();
   for (const id of s.tray) inTray.set(s.tiles[id]!.kind, (inTray.get(s.tiles[id]!.kind) ?? 0) + 1);
   if ([...inTray.values()].some((c) => c >= 3)) return false;
   if (!s.tiles.some((t) => t.at !== "gone")) return false;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) if (s.tiles[i]!.z === s.tiles[j]!.z && overlaps(s.tiles[i]!, s.tiles[j]!)) return false;
+  const all: Spot[] = [...s.tiles, ...s.crates];
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) if (all[i]!.z === all[j]!.z && overlaps(all[i]!, all[j]!)) return false;
   }
   return true;
 }
@@ -552,6 +792,7 @@ export function parseMarket(raw: unknown): MarketState | null {
     occasion: typeof r.occasion === "string" && r.occasion ? r.occasion.slice(0, 20) : OCCASIONS[0],
     reward: parseReward(r.reward),
     tiles: [],
+    crates: [],
     startKinds: [],
     tray: [],
     undo: [],
@@ -560,16 +801,20 @@ export function parseMarket(raw: unknown): MarketState | null {
     shufflesLeft: isInt(r.shufflesLeft, 0, SHUFFLES) ? r.shufflesLeft : SHUFFLES,
   };
   const tiles = Array.isArray(r.tiles) ? r.tiles.map(parseTile) : [];
-  const ok = tiles.length > 0 && tiles.every((t) => t !== null) && tiles.length <= 2 * MAX_TILES &&
+  // Saves from before crates have none; that heap simply plays without.
+  const crates = r.crates === undefined ? [] : Array.isArray(r.crates) ? r.crates.map(parseCrate) : [null];
+  const ok = crates.length <= MAX_CRATES && crates.every((c) => c !== null) && tiles.length > 0 && tiles.every((t) => t !== null) && tiles.length <= 2 * MAX_TILES &&
     Array.isArray(r.startKinds) && r.startKinds.every((k) => isInt(k, 0, GOODS.length - 1)) &&
     Array.isArray(r.tray) && r.tray.every((k) => isInt(k, 0, tiles.length - 1)) &&
-    Array.isArray(r.undo) && r.undo.every((k) => isInt(k, 0, tiles.length - 1));
+    Array.isArray(r.undo) && r.undo.every((k) => isInt(k, -crates.length, tiles.length - 1));
   if (ok) {
     s.tiles = tiles as Tile[];
     s.startKinds = r.startKinds as number[];
     s.tray = r.tray as number[];
-    s.undo = (r.undo as number[]).filter((id, k, a) => s.tray.includes(id) && a.indexOf(id) === k);
-    s.lost = s.tray.length >= TRAY_SLOTS;
+    s.crates = crates as Crate[];
+    const placed = (id: number) => (id < 0 ? s.crates[~id]!.at === "tray" : s.tray.includes(id));
+    s.undo = (r.undo as number[]).filter((id, k, a) => placed(id) && a.indexOf(id) === k);
+    s.lost = isLost(s);
   }
   if (!ok || !roundOk(s) || !s.reward.goods) startRound(s);
   return s;
