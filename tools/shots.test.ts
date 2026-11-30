@@ -207,6 +207,38 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       strip("workshop_unlock", u, 5, 0.12, { y: by + 100, h: 110 });
     }
 
+    // Workshop flotsam: plain and banded crates, then a merge between them knocks both.
+    {
+      const s = setup();
+      const ws = newWorkshop(31);
+      ws.dust.fill(false);
+      ws.delivered = 14;
+      ws.cells[idx(1, 2)] = { kind: "flotsam", hits: 1 };
+      ws.cells[idx(3, 2)] = { kind: "flotsam", hits: 2 };
+      ws.cells[idx(4, 4)] = { kind: "flotsam", hits: 1 };
+      ws.cells[idx(2, 2)] = { kind: "item", chain: "iron", level: 3 };
+      ws.cells[idx(2, 0)] = { kind: "item", chain: "iron", level: 3 };
+      s.game.state.trades.workshop = ws;
+      s.game.openTrade("workshop");
+      const CELL = 24;
+      const bx = (180 - COLS * CELL) / 2;
+      const by = 76 + Math.floor((H - 320) / 2);
+      const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
+      s.step(1);
+      s.scenes.pointerDown(center(idx(3, 2)));
+      s.scenes.pointerUp(center(idx(3, 2)));
+      s.step(0.3);
+      s.render();
+      save("workshop_flotsam", s.canvas);
+      const from = center(idx(2, 0));
+      const to = center(idx(2, 2));
+      s.scenes.pointerDown(from);
+      s.scenes.pointerMove({ x: from.x, y: from.y + 10 });
+      s.scenes.pointerMove(to);
+      s.scenes.pointerUp(to);
+      strip("workshop_flotsam_knock", s, 6, 0.06, { y: by + 30, h: 80 });
+    }
+
     // Workshop items on board tiles, larger: one row per chain, generator last.
     {
       const { ALL_CHAINS, maxLevel } = await import("../src/trades/workshop/logic");

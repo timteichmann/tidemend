@@ -25,7 +25,8 @@ import { Layer } from "../../engine/layer";
 import { ButtonGroup } from "../../engine/ui";
 import {
   CHAIN_DEFS, COLS, HAUL, ORDER_SLOTS, RARE, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems, itemName,
-  maxLevel, newWorkshop, packItem, parseWorkshop, placeGenerators, spawnFrom, spriteFor, type ChainId, type Order, type WorkshopState,
+  maxLevel, neighbours, newWorkshop, packItem, parseWorkshop, placeGenerators, spawnFrom, spriteFor, washIn, type ChainId, type Order,
+  type WorkshopState,
 } from "./logic";
 import "./sprites";
 import * as topBar from "../topbar";
@@ -46,6 +47,9 @@ const CHAIN_FX: Record<ChainId, { colors: PaletteKey[]; g: number; windy: number
   rope: { colors: ["e", "d", "s"], g: 50, windy: 4 },
   beach: { colors: ["e", "5", "6", "g"], g: 70, windy: 0 },
 };
+/** Splinters and bands flying off a flotsam crate. */
+const SPLINTERS: PaletteKey[] = ["d", "c", "b", "e"];
+const BANDS: PaletteKey[] = ["u", "t", "v"];
 /** Colours of the glitter around beach finds. */
 const RARE_GLINT: PaletteKey[] = ["6", "g", "5"];
 
@@ -327,6 +331,7 @@ export class WorkshopScene implements Scene {
     }
     const to = this.cellAt(p);
     const dustBefore = this.ws.dust.slice();
+    const cellsBefore = this.ws.cells.slice();
     const r = to === null || this.hidden.has(to) ? "none" : drop(this.ws, from, to);
     if (to === null || r === "none") {
       // Snap back home; a refused drop onto another cell gets a soft "no".
@@ -342,9 +347,13 @@ export class WorkshopScene implements Scene {
         this.sheetsOff.set(i, -0.1);
         if (this.ws.cells[i]) this.anims.set(i, { t: -0.3, dur: 0.4, amount: 0.12, flash: 0.06 });
       }
+      // Crates next to the merge take a knock; one that breaks may hold a find.
+      const knocked = neighbours(to).filter((i) => cellsBefore[i]?.kind === "flotsam");
+      for (const i of knocked) if (this.ws.cells[i]?.kind === "item") this.anims.set(i, { t: -0.25, dur: 0.4, amount: 0.12, flash: 0.06 });
       this.flyInto(to, lifted, 0.07, 0, () => {
         this.mergeFx(to);
         for (const i of uncovered) this.pullSheet(i);
+        for (const i of knocked) this.knockFx(i);
       });
       this.unlockGenerators();
     } else if (r === "move") {
@@ -413,6 +422,39 @@ export class WorkshopScene implements Scene {
     }
   }
 
+  /** A crate takes a knock: its bands spring off, or it bursts into splinters. */
+  private knockFx(i: number): void {
+    const p = this.cellCenter(i);
+    const c = this.ws.cells[i];
+    if (c?.kind === "flotsam") {
+      audio.sfx("tick", 2);
+      this.squash(i, 0.35, 0.14, 0.06);
+      this.fx.burst(p.x, p.y, 10, 55, { g: 160, size: 2 }, BANDS);
+      this.floaters.push({ text: "CRACK!", x: p.x, y: p.y - 10, t: 0, color: "7" });
+      return;
+    }
+    audio.sfx("drop");
+    audio.sfx("slide");
+    this.shake = Math.max(this.shake, 0.05);
+    this.fx.burst(p.x, p.y, 18, 70, { g: 180, size: 2 }, SPLINTERS);
+    this.puff(p.x, p.y + 6, ["7", "s"], 6);
+    if (c) this.fx.burst(p.x, p.y, 8, 30, { life: 0.6, twinkle: true, drag: 0.05 }, c.kind === "item" && c.chain === RARE ? RARE_GLINT : ["6", "g"]);
+    if (this.selected === i && !c) this.selected = null;
+  }
+
+  /** A crate drifts in from the side of the board and lands with a splash. */
+  private washInFx(at: number): void {
+    const p = this.cellCenter(at);
+    const fromLeft = at % COLS < COLS / 2;
+    const from = { x: fromLeft ? this.bx - 20 : this.bx + COLS * CELL + 20, y: p.y - 6 };
+    this.flyInto(at, from, 0.5, 18, () => {
+      audio.sfx("splash");
+      this.squash(at, 0.45, 0.18);
+      this.fx.burst(p.x, p.y + 8, 12, 45, { g: 140, size: 2 }, ["5", "4", "6"]);
+      this.floaters.push({ text: "WASHED IN!", x: p.x, y: p.y - 10, t: 0, color: "5" });
+    });
+  }
+
   private squash(i: number, dur: number, amount: number, flash?: number): void {
     this.anims.set(i, { t: 0, dur, amount, flash });
   }
@@ -449,8 +491,14 @@ export class WorkshopScene implements Scene {
         this.puff(p.x, p.y + 7, ["f", "e"], 3);
       });
       if (rare) this.selected = at;
+      const box = washIn(this.ws);
+      if (box !== null) this.washInFx(box);
       this.persist();
       if (rare) return;
+    } else if (c.kind === "flotsam") {
+      this.squash(i, 0.3, 0.1);
+      audio.sfx("invalid");
+      this.game.toasts.show(c.hits > 1 ? "MERGE NEXT TO IT TWICE TO BREAK IT" : "MERGE NEXT TO IT TO BREAK IT");
     } else {
       this.squash(i, 0.3, 0.08);
       audio.sfx("tick");
@@ -809,6 +857,8 @@ export class WorkshopScene implements Scene {
         // Generators hop now and then to invite a tap.
         const hop = Math.sin(this.time * 1.1 + i) > 0.99 ? -1 : 0;
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1 + hop, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+      } else if (c.kind === "flotsam") {
+        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       } else {
         if (c.level === maxLevel(c.chain)) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 1.8 + i) * 0.1);
         else if (c.chain === RARE) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "5", 0.2 + Math.sin(this.time * 1.8 + i) * 0.08);
@@ -889,6 +939,9 @@ export class WorkshopScene implements Scene {
       const next = sel.level < top ? `MERGE TWO FOR: ${itemName(sel.chain, sel.level + 1)}` : "FINEST OF ITS KIND!";
       const crate = sel.chain === RARE ? `. CRATE PAYS ${HAUL[sel.level]}.` : "";
       lines = [`${itemName(sel.chain, sel.level)}`, `${CHAIN_DEFS[sel.chain].name} ${sel.level}/${top}`, ...wrapText(next + crate, tw)];
+    } else if (sel?.kind === "flotsam") {
+      const how = sel.hits > 1 ? "IRON BANDS: MERGE NEXT TO IT TWICE." : "MERGE NEXT TO IT TO BREAK IT OPEN.";
+      lines = [sel.hits > 1 ? "Banded Crate" : "Flotsam Crate", ...wrapText(`WASHED IN BY THE TIDE. ${how}`, tw)];
     } else if (sel?.kind === "gen") {
       lines = [CHAIN_DEFS[sel.chain].generator!, ...wrapText(`TAP FOR ${CHAIN_DEFS[sel.chain].items[0]}. SOMETIMES A RARE BEACH FIND!`, tw)];
     } else {

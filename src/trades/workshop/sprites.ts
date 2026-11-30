@@ -1115,3 +1115,41 @@ defineSprite("ws_gen_rope", [
   "..................",
   "..................",
 ]);
+
+// ---- Flotsam: crates the tide washes onto the board (not merge items) ----
+defineSprite("ws_flotsam", [
+  "................",
+  "................",
+  ".00000000000000.",
+  "0ddddcddddddcdd0",
+  "0c0000000000000c",
+  "0cd0dddcdddd0dc0",
+  "0dcd0ddddcd0dcd0",
+  "0ddcd0ddd0dcddc0",
+  "0dcddd0d0dcdcdd0",
+  "0cdddc0d0ddddc60",
+  "0ddc0dddd0dcd780",
+  "0do0dcddddd0d6c0",
+  "0op000000000000o",
+  "0nobbbbbbbbbbbon",
+  ".0n00000000000n.",
+  "................",
+]);
+defineSprite("ws_flotsam_banded", [
+  "................",
+  "................",
+  ".00000000000000.",
+  "0ddddcddddddcdd0",
+  "0tvuuuuuuuuuuut0",
+  "0cdu0ddcddd0ud60",
+  "0dcu0ddddcd0u780",
+  "0ddudddddd0dudc0",
+  "0dcu0ddddcd0udd0",
+  "0cdudddcdddduuc0",
+  "0ddu0dddd0ddudc0",
+  "0dou0dcdddd0udc0",
+  "0optuuuuuuuuuuto",
+  "0nobbbbbbbbbbbon",
+  ".0n00000000000n.",
+  "................",
+]);

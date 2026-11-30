@@ -5,7 +5,8 @@ import { getSprite } from "../../engine/sprites";
 import {
   ALL_CHAINS, CHAIN_DEFS, CHAINS, COLS, HAUL, LEVEL7_AT, LEVEL8_AT, MAX_LEVEL, ORDER_SLOTS, RARE, RARE_CHANCE, ROWS, FIND_CHANCE,
   canMerge, deliver, drop, findMergePair, findOrderItems, genSpot, idx, maxLevel, nearestEmpty, newWorkshop, packItem,
-  parseWorkshop, placeGenerators, spawnFrom, spriteFor, unlockedChains, type WorkshopState,
+  parseWorkshop, placeGenerators, spawnFrom, spriteFor, unlockedChains, washIn, knockAround, flotsamChance,
+  BANDED_AT, FLOTSAM_AT, MAX_FLOTSAM, type WorkshopState,
 } from "./logic";
 import "./sprites";
 
@@ -292,5 +293,97 @@ describe("workshop", () => {
         expect(d.h).toBeLessThanOrEqual(16);
       }
     }
+  });
+
+  it("brings no crates at first, then more as orders go out", () => {
+    expect(flotsamChance(0)).toBe(0);
+    expect(flotsamChance(FLOTSAM_AT - 1)).toBe(0);
+    expect(flotsamChance(FLOTSAM_AT)).toBeGreaterThan(0);
+    expect(flotsamChance(40)).toBeGreaterThan(flotsamChance(FLOTSAM_AT));
+    expect(flotsamChance(1000)).toBeLessThanOrEqual(1 / 6);
+    const s = newWorkshop(4);
+    const rng = s.rngState;
+    for (let k = 0; k < 200; k++) expect(washIn(s)).toBeNull();
+    expect(s.rngState).toBe(rng); // early taps play exactly as before
+  });
+
+  it("washes crates onto free cells, at most four, never the last free cell", () => {
+    const s = newWorkshop(9);
+    s.dust.fill(false);
+    s.delivered = 40;
+    let banded = 0;
+    for (let k = 0; k < 2000; k++) {
+      s.cells.forEach((c, i) => c?.kind === "flotsam" && (s.cells[i] = null));
+      const before = s.cells.slice();
+      const at = washIn(s);
+      if (at === null) continue;
+      expect(before[at]).toBeNull();
+      if ((s.cells[at] as { hits: number }).hits === 2) banded++;
+    }
+    expect(banded).toBeGreaterThan(0);
+    for (let k = 0; k < 500; k++) washIn(s);
+    expect(s.cells.filter((c) => c?.kind === "flotsam")).toHaveLength(MAX_FLOTSAM);
+    // A nearly full board keeps its last free cell.
+    s.cells = s.cells.map((c) => c ?? { kind: "item", chain: "wood", level: 1 });
+    s.cells[0] = null;
+    s.cells.forEach((c, i) => c?.kind === "flotsam" && (s.cells[i] = { kind: "item", chain: "iron", level: 1 }));
+    for (let k = 0; k < 500; k++) expect(washIn(s)).toBeNull();
+  });
+
+  it("brings only plain crates before banded ones are due", () => {
+    const s = newWorkshop(11);
+    s.dust.fill(false);
+    s.delivered = BANDED_AT - 1;
+    for (let k = 0; k < 1000; k++) {
+      const at = washIn(s);
+      if (at !== null) {
+        expect(s.cells[at]).toEqual({ kind: "flotsam", hits: 1 });
+        s.cells[at] = null;
+      }
+    }
+  });
+
+  it("can't move, merge or pack a crate, and a merge next to it knocks it open", () => {
+    const s = newWorkshop(3);
+    s.cells.fill(null);
+    s.dust.fill(false);
+    s.cells[idx(2, 2)] = { kind: "flotsam", hits: 2 };
+    s.cells[idx(0, 0)] = { kind: "item", chain: "wood", level: 1 };
+    expect(drop(s, idx(2, 2), idx(4, 4))).toBe("none");
+    expect(drop(s, idx(0, 0), idx(2, 2))).toBe("none");
+    expect(packItem(s, idx(2, 2))).toBeNull();
+    s.cells[idx(1, 2)] = { kind: "item", chain: "wood", level: 1 };
+    expect(drop(s, idx(0, 0), idx(1, 2))).toBe("merge");
+    expect(s.cells[idx(2, 2)]).toEqual({ kind: "flotsam", hits: 1 });
+    s.cells[idx(0, 0)] = { kind: "item", chain: "wood", level: 2 };
+    expect(drop(s, idx(0, 0), idx(1, 2))).toBe("merge");
+    expect(s.cells[idx(2, 2)]?.kind).not.toBe("flotsam");
+  });
+
+  it("leaves a find in some broken crates", () => {
+    let finds = 0;
+    const s = newWorkshop(21);
+    for (let k = 0; k < 1000; k++) {
+      s.cells[idx(2, 2)] = { kind: "flotsam", hits: 1 };
+      expect(knockAround(s, idx(1, 2))).toEqual([idx(2, 2)]);
+      const c = s.cells[idx(2, 2)];
+      if (c) {
+        expect(c.kind).toBe("item");
+        finds++;
+      }
+    }
+    expect(finds).toBeGreaterThan(300);
+    expect(finds).toBeLessThan(500);
+  });
+
+  it("saves and restores crates", () => {
+    const s = newWorkshop(2);
+    s.dust[0] = s.dust[1] = false;
+    s.cells[0] = { kind: "flotsam", hits: 2 };
+    s.cells[1] = { kind: "flotsam", hits: 1 };
+    const p = parseWorkshop(JSON.parse(JSON.stringify(s)))!;
+    expect(p.cells[0]).toEqual({ kind: "flotsam", hits: 2 });
+    expect(p.cells[1]).toEqual({ kind: "flotsam", hits: 1 });
+    for (const hits of [1, 2]) expect(getSprite(spriteFor({ kind: "flotsam", hits })).w).toBe(16);
   });
 });

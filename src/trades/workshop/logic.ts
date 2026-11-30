@@ -17,6 +17,11 @@
  * A new board starts partly under dust sheets. Nothing can be put on a dusty
  * cell; merging next to one pulls the sheet off (sometimes revealing a small
  * find), so space is earned as you play.
+ *
+ * After the first few orders the tide starts washing flotsam crates onto the
+ * board: now and then a generator tap brings one to a random free cell. A
+ * crate can't be moved, merged or packed; merging next to it knocks it open.
+ * Later crates come iron-banded and take two knocks. Some hold a find.
  */
 import { addBundle } from "../../core/economy";
 import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
@@ -82,7 +87,28 @@ export interface Generator {
   kind: "gen";
   chain: GenChainId;
 }
-export type Cell = Item | Generator | null;
+/** A crate washed in by the tide; `hits` knocks are left before it breaks. */
+export interface Flotsam {
+  kind: "flotsam";
+  hits: number;
+}
+export type Cell = Item | Generator | Flotsam | null;
+
+/** Orders delivered before the tide starts bringing crates. */
+export const FLOTSAM_AT = 3;
+/** Orders delivered before iron-banded crates (two knocks) turn up. */
+export const BANDED_AT = 10;
+export const BANDED_CHANCE = 0.35;
+/** Most crates on the board at once. */
+export const MAX_FLOTSAM = 4;
+/** Chance that a broken crate holds a find (now and then a beach find). */
+export const CRATE_FIND_CHANCE = 0.4;
+
+/** Chance per generator tap that a crate washes in: none at first, then rising to one in six. */
+export function flotsamChance(delivered: number): number {
+  if (delivered < FLOTSAM_AT) return 0;
+  return Math.min(1 / 6, 0.06 + (delivered - FLOTSAM_AT) * 0.005);
+}
 
 export interface Want {
   chain: GenChainId;
@@ -109,7 +135,8 @@ export function itemName(chain: ChainId, level: number): string {
   return CHAIN_DEFS[chain].items[level - 1] ?? "?";
 }
 
-export function spriteFor(c: Item | Generator): string {
+export function spriteFor(c: Item | Generator | Flotsam): string {
+  if (c.kind === "flotsam") return c.hits > 1 ? "ws_flotsam_banded" : "ws_flotsam";
   return c.kind === "gen" ? `ws_gen_${c.chain}` : `ws_${c.chain}_${c.level}`;
 }
 
@@ -218,6 +245,40 @@ export function spawnFrom(s: WorkshopState, genIdx: number): number | null {
   return at;
 }
 
+/**
+ * After a generator tap: maybe the tide washes a crate onto a random free
+ * cell. It never takes the last free cell. Returns where it landed, or null.
+ */
+export function washIn(s: WorkshopState): number | null {
+  const p = flotsamChance(s.delivered);
+  if (p <= 0 || nextRandom(s) >= p) return null;
+  if (s.cells.filter((c) => c?.kind === "flotsam").length >= MAX_FLOTSAM) return null;
+  const free = s.cells.flatMap((c, i) => (c || s.dust[i] ? [] : [i]));
+  if (free.length < 2) return null;
+  const at = pick(s, free);
+  s.cells[at] = { kind: "flotsam", hits: s.delivered >= BANDED_AT && nextRandom(s) < BANDED_CHANCE ? 2 : 1 };
+  return at;
+}
+
+/** Knock the crates next to `i`; returns the cells knocked. A crate that breaks may leave a find. */
+export function knockAround(s: WorkshopState, i: number): number[] {
+  const out: number[] = [];
+  for (const n of neighbours(i)) {
+    const c = s.cells[n];
+    if (c?.kind !== "flotsam") continue;
+    out.push(n);
+    if (c.hits > 1) {
+      s.cells[n] = { kind: "flotsam", hits: c.hits - 1 };
+      continue;
+    }
+    s.cells[n] = null;
+    if (nextRandom(s) < CRATE_FIND_CHANCE) {
+      s.cells[n] = nextRandom(s) < 0.15 ? { kind: "item", chain: RARE, level: 1 } : { kind: "item", chain: pick(s, unlockedChains(s)), level: randInt(s, 1, 3) };
+    }
+  }
+  return out;
+}
+
 export function canMerge(a: Cell, b: Cell): boolean {
   return !!a && !!b && a.kind === "item" && b.kind === "item" && a.chain === b.chain && a.level === b.level && a.level < maxLevel(a.chain);
 }
@@ -229,11 +290,12 @@ export function drop(s: WorkshopState, from: number, to: number): DropResult {
   if (from === to || s.dust[to] || s.dust[from]) return "none";
   const a = s.cells[from] ?? null;
   const b = s.cells[to] ?? null;
-  if (!a) return "none";
+  if (!a || a.kind === "flotsam" || b?.kind === "flotsam") return "none";
   if (canMerge(a, b)) {
     s.cells[to] = { kind: "item", chain: a.chain, level: (a as Item).level + 1 };
     s.cells[from] = null;
     uncoverAround(s, to);
+    knockAround(s, to);
     return "merge";
   }
   s.cells[to] = a;
@@ -385,6 +447,7 @@ function parseCell(v: unknown): Cell {
   if (typeof v !== "object" || v === null) return null;
   const c = v as Record<string, unknown>;
   if (c.kind === "gen") return isGenChain(c.chain) ? { kind: "gen", chain: c.chain } : null;
+  if (c.kind === "flotsam") return { kind: "flotsam", hits: c.hits === 2 ? 2 : 1 };
   if (!isChain(c.chain)) return null;
   if (c.kind === "item" && typeof c.level === "number" && c.level >= 1 && c.level <= maxLevel(c.chain)) {
     return { kind: "item", chain: c.chain, level: Math.floor(c.level) };
