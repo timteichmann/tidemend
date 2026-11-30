@@ -12,8 +12,18 @@ import { defineSpriteFromGrid } from "../engine/sprites";
 
 type K = PaletteKey | null;
 
+/** A patch of a building that is lit from inside after dark. */
+export interface Glow {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export class Grid {
   px: K[];
+  /** Lit glass and lamps, shown through the dark at night. */
+  glows: Glow[] = [];
   constructor(
     readonly w: number,
     readonly h: number,
@@ -31,6 +41,9 @@ export class Grid {
   }
   rect(x: number, y: number, w: number, h: number, k: K) {
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.set(i, j, k);
+  }
+  glow(x: number, y: number, w: number, h: number) {
+    this.glows.push({ x, y, w, h });
   }
   box(x: number, y: number, w: number, h: number, fill: K, line: K) {
     this.rect(x, y, w, h, line);
@@ -85,6 +98,7 @@ function window(g: Grid, x: number, y: number, o: { ruined: boolean; boarded?: b
     g.set(x + 4, y + 5, "b");
     g.set(x + 3, y + 3, "b");
   } else {
+    g.glow(x + 1, y + 1, 5, 5);
     // Warm light inside; the deep frame shades the top of the glass.
     g.rect(x + 1, y + 1, 5, 1, "h");
     g.rect(x + 1, y + 5, 5, 1, "f");
@@ -248,6 +262,7 @@ function house(a: Extract<BuildingArt, { style: "house" }>, ruined: boolean, rng
     g.rect(doorX + 1, dy + 2, 1, 8, "c");
     g.rect(doorX + 3, dy + 4, 1, 6, "a");
     g.rect(doorX + 2, dy + 2, 3, 2, "g");
+    g.glow(doorX + 2, dy + 2, 3, 2);
     g.set(doorX + 2, dy + 2, "f");
     g.set(doorX + doorW - 2, dy + 6, "g");
     g.rect(doorX - 1, a.h - 2, doorW + 2, 1, "7");
@@ -261,6 +276,7 @@ function house(a: Extract<BuildingArt, { style: "house" }>, ruined: boolean, rng
     g.set(doorX - 2, dy + 1, "0");
     g.set(doorX - 2, dy + 2, "g");
     g.set(doorX - 2, dy + 3, "h");
+    g.glow(doorX - 2, dy + 2, 1, 2);
   }
   if (ruined) ruinHouse(g, a, rng);
   return g;
@@ -391,6 +407,7 @@ function tower(a: Extract<BuildingArt, { style: "tower" }>, ruined: boolean, rng
   // Lamp room: glass in an iron frame, glowing when lit.
   g.box(cx - 5, 5, 10, 8, ruined ? "9" : "g", "t");
   if (!ruined) {
+    g.glow(cx - 4, 6, 8, 6);
     g.rect(cx - 4, 6, 8, 1, "h");
     g.rect(cx - 1, 7, 2, 4, "6");
     g.set(cx - 2, 8, "f");
@@ -731,7 +748,25 @@ function castShadow(g: Grid): Grid {
   return out;
 }
 
-/** Generate and register "bld_<id>" (restored) and "bld_<id>_ruin" sprites, each with a "_shadow". */
+/** Lit patches of each restored building, by id (only buildings that have any). */
+export const GLOWS = new Map<string, Glow[]>();
+
+/** Colours that shine after dark; window crossbars and lamp frames stay dark. */
+const SHINES = new Set<K>(["g", "h", "f", "6"]);
+
+/** The lit pixels of `g` alone, on a transparent grid. */
+function litPixels(g: Grid): Grid {
+  const out = new Grid(g.w, g.h);
+  for (const r of g.glows) {
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (SHINES.has(g.get(x, y))) out.set(x, y, g.get(x, y));
+  }
+  return out;
+}
+
+/**
+ * Generate and register "bld_<id>" (restored) and "bld_<id>_ruin" sprites, each with a "_shadow".
+ * A restored building with windows or lamps also gets "bld_<id>_lit": its lit pixels alone.
+ */
 export function registerBuildingArt(id: string, art: BuildingArt): void {
   for (const ruined of [false, true]) {
     const rng = seedOf(id);
@@ -746,5 +781,10 @@ export function registerBuildingArt(id: string, art: BuildingArt): void {
     defineSpriteFromGrid(name, g.w, g.h, g.px);
     const sh = castShadow(g);
     defineSpriteFromGrid(`${name}_shadow`, sh.w, sh.h, sh.px);
+    if (!ruined && g.glows.length) {
+      const lit = litPixels(g);
+      defineSpriteFromGrid(`${name}_lit`, lit.w, lit.h, lit.px);
+      GLOWS.set(id, g.glows);
+    }
   }
 }
