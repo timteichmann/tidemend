@@ -229,7 +229,7 @@ describe("net generation", () => {
     expect(newNets(77)).not.toEqual(newNets(78));
   });
 
-  it("starts at 5x5 with 4 pairs, grows to 9x9, and pays 3-8 fish plus a trickle", () => {
+  it("starts at 5x5 with 4 pairs, grows to 9x9, and pays 15-40 fish plus a trickle", () => {
     const s = newNets(9);
     expect(s.net.size).toBe(5);
     expect(s.net.ends).toHaveLength(4);
@@ -240,8 +240,8 @@ describe("net generation", () => {
       expect(s.net.ends.length).toBeLessThanOrEqual(MAX_PAIRS);
       for (const p of s.net.solution) commitStroke(s, { pair: s.net.solution.indexOf(p), path: [...p] });
       const r = finishNet(s)!;
-      expect(r.fish).toBeGreaterThanOrEqual(3);
-      expect(r.fish).toBeLessThanOrEqual(8);
+      expect(r.fish).toBeGreaterThanOrEqual(15);
+      expect(r.fish).toBeLessThanOrEqual(40);
       if (Object.keys(r).length > 1) trickle++;
     }
     expect(s.mended).toBe(60);

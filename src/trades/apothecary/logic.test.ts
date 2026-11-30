@@ -122,7 +122,7 @@ describe("apothecary brews", () => {
     expect(newApothecary(77)).toEqual(newApothecary(77));
   });
 
-  it("grows from 3 colours to 7 and pays 3-8 tinctures plus a trickle", () => {
+  it("grows from 3 colours to 7 and pays 15-40 tinctures plus a trickle", () => {
     const s = newApothecary(9);
     expect(s.brew.colors).toBe(MIN_COLORS);
     const seen: number[] = [];
@@ -132,8 +132,8 @@ describe("apothecary brews", () => {
       expect(s.brew.colors).toBeLessThanOrEqual(MAX_COLORS);
       for (const m of solve(s.bottles)!) pour(s, m[0], m[1]);
       const r = finishBrew(s)!;
-      expect(r.tincture).toBeGreaterThanOrEqual(3);
-      expect(r.tincture).toBeLessThanOrEqual(8);
+      expect(r.tincture).toBeGreaterThanOrEqual(15);
+      expect(r.tincture).toBeLessThanOrEqual(40);
       if (Object.keys(r).length > 1) trickle++;
     }
     expect(s.brewed).toBe(60);

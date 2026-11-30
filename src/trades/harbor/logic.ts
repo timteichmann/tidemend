@@ -16,7 +16,7 @@
  * and the "best" move count shown to the player is the true optimum. There
  * are no timers or move limits; undo and restart are free.
  */
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 
 export const SIZE = 6;
@@ -490,13 +490,13 @@ export function generateBasin(rng: RngState, solved: number): Layout {
   return runToEnd(searchBasin(rng, solved));
 }
 
-/** Timber paid for a charter: 3 for the shortest, 8 from 20 moves up. */
+/** Timber paid for a charter: 15 for the shortest, 40 from 20 moves up. */
 export function timberFor(optimal: number): number {
-  return Math.round(3 + 5 * Math.max(0, Math.min(1, (optimal - 4) / 16)));
+  return Math.round(3 + 5 * Math.max(0, Math.min(1, (optimal - 4) / 16))) * REWARD_SCALE;
 }
 
 /** Extra timber for matching the shortest way out. */
-export const bonusFor = (optimal: number): number => (optimal >= 12 ? 2 : 1);
+export const bonusFor = (optimal: number): number => (optimal >= 12 ? 2 : 1) * REWARD_SCALE;
 
 /** Set out the next charter for `s.solved`, a slice at a time (see searchBasin). */
 function* setOut(s: HarborState): Generator<void, void> {
@@ -505,7 +505,7 @@ function* setOut(s: HarborState): Generator<void, void> {
   if (solved > 8 && nextRandom(s) < 0.15) solved -= 6;
   const layout = yield* searchBasin(s, solved);
   const reward: Bundle = { timber: timberFor(layout.optimal) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, layout.optimal >= 12 ? 2 : 1);
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, layout.optimal >= 12 ? 2 : 1) * REWARD_SCALE;
   const last = s.charter?.skipper;
   const skipper = pick(s, SKIPPERS.filter((p) => p !== last));
   const ship = pick(s, SHIPS);
@@ -621,7 +621,7 @@ function parseReward(v: unknown): Bundle {
   if (typeof v !== "object" || v === null) return out;
   for (const id of RESOURCE_IDS) {
     const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
   }
   return out;
 }

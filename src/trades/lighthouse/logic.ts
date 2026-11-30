@@ -16,7 +16,7 @@
  * generated from the RNG kept inside the state by laying a beam path first
  * and are always checked with the solver, so every puzzle can be solved.
  */
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 
 /** 0 up, 1 right, 2 down, 3 left. */
@@ -140,9 +140,9 @@ export function tierFor(s: LighthouseState): number {
   return base;
 }
 
-/** Iron paid for a puzzle of a tier: 3 for the easiest, 8 for the hardest. */
+/** Iron paid for a puzzle of a tier: 15 for the easiest, 40 for the hardest. */
 export function ironFor(tier: number): number {
-  return Math.round(3 + (Math.max(0, Math.min(MAX_TIER, tier)) * 5) / MAX_TIER);
+  return Math.round(3 + (Math.max(0, Math.min(MAX_TIER, tier)) * 5) / MAX_TIER) * REWARD_SCALE;
 }
 
 // ---- beam tracing ----
@@ -553,7 +553,7 @@ export function generateBay(rng: RngState, tier: number): Bay {
 export function makePuzzle(s: LighthouseState): void {
   const tier = tierFor(s);
   const reward: Bundle = { iron: ironFor(tier) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1);
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
   const last = s.puzzle?.vessel;
   const vessel = pick(s, VESSELS.filter((v) => v !== last));
   const ask = pick(s, ASKS);
@@ -597,7 +597,7 @@ function parseReward(v: unknown): Bundle {
   if (typeof v !== "object" || v === null) return out;
   for (const id of RESOURCE_IDS) {
     const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
   }
   return out;
 }

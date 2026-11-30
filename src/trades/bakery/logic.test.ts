@@ -222,12 +222,12 @@ describe("bakery batches", () => {
     expect(newBakery(77)).toEqual(newBakery(77));
   });
 
-  it("ramps up gently and pays 3-8 goods plus a trickle", () => {
+  it("ramps up gently and pays 15-40 goods plus a trickle", () => {
     expect(tierFor(0)).toBe(0);
     expect(tierFor(1)).toBe(1);
     expect(tierFor(100)).toBe(MAX_TIER);
-    expect(goodsFor(0)).toBe(3);
-    expect(goodsFor(MAX_TIER)).toBe(8);
+    expect(goodsFor(0)).toBe(15);
+    expect(goodsFor(MAX_TIER)).toBe(40);
     const s = newBakery(9);
     expect(s.batch.tier).toBe(0);
     const sizes: number[] = [];
@@ -236,8 +236,8 @@ describe("bakery batches", () => {
       sizes.push(s.batch.pieces.length);
       solveByHand(s);
       const r = finishBatch(s)!;
-      expect(r.goods).toBeGreaterThanOrEqual(3);
-      expect(r.goods).toBeLessThanOrEqual(8);
+      expect(r.goods).toBeGreaterThanOrEqual(15);
+      expect(r.goods).toBeLessThanOrEqual(40);
       if (Object.keys(r).length > 1) trickle++;
     }
     expect(s.baked).toBe(40);

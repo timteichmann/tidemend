@@ -22,6 +22,9 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
   fish: { id: "fish", name: "Fish", icon: "res_fish" },
 };
 
+/** Every trade but the workshop pays this many times its base amounts. */
+export const REWARD_SCALE = 5;
+
 export type Bundle = Partial<Record<ResourceId, number>>;
 export type Wallet = Record<ResourceId, number>;
 

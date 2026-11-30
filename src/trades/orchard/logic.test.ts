@@ -349,7 +349,7 @@ describe("orchard baskets", () => {
     }
   });
 
-  it("pays 3-12 fruit and herbs in proportion, plus an occasional trickle, growing quickly", () => {
+  it("pays 15-60 fruit and herbs in proportion, plus an occasional trickle, growing quickly", () => {
     let trickles = 0;
     const N = 400;
     for (let seed = 1; seed <= N; seed++) {
@@ -358,8 +358,8 @@ describe("orchard baskets", () => {
       const b = makeBasket(s);
       const total = b.wants.reduce((a, w) => a + (isTask(w.kind) ? TASK_DEFS[w.kind].worth * w.n : w.n), 0);
       const main = (b.reward.fruit ?? 0) + (b.reward.herbs ?? 0);
-      expect(main).toBeGreaterThanOrEqual(3);
-      expect(main).toBeLessThanOrEqual(12);
+      expect(main).toBeGreaterThanOrEqual(15);
+      expect(main).toBeLessThanOrEqual(60);
       expect(new Set(b.wants.map((w) => w.kind)).size).toBe(b.wants.length);
       if (b.wants.every((w) => !isTask(w.kind) && KIND_DEFS[w.kind].resource === "fruit")) expect(b.reward.herbs ?? 0).toBe(0);
       if (b.wants.every((w) => !isTask(w.kind) && KIND_DEFS[w.kind].resource === "herbs")) expect(b.reward.fruit ?? 0).toBe(0);

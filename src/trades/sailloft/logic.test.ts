@@ -260,19 +260,19 @@ describe("sail loft orders", () => {
     expect(new Set(seen).size).toBe(seen.length);
   });
 
-  it("pays 3 to 8 canvas by size, with an occasional small trickle of something else", () => {
-    expect(clothFor(5)).toBe(3);
-    expect(clothFor(10)).toBe(8);
+  it("pays 15 to 40 canvas by size, with an occasional small trickle of something else", () => {
+    expect(clothFor(5)).toBe(15);
+    expect(clothFor(10)).toBe(40);
     let trickles = 0;
     const n = 400;
     for (let seed = 0; seed < n; seed++) {
       const r = newSailloft(seed).puzzle.reward;
-      expect(r.cloth).toBe(3);
+      expect(r.cloth).toBe(15);
       const others = Object.entries(r).filter(([id]) => id !== "cloth");
       expect(others.length).toBeLessThanOrEqual(1);
       if (others.length) {
         trickles++;
-        expect(others[0]![1]).toBe(1);
+        expect(others[0]![1]).toBe(5);
       }
     }
     expect(trickles / n).toBeGreaterThan(0.25);

@@ -300,12 +300,12 @@ describe("market", () => {
   });
 
   it("pays more goods for bigger heaps and sometimes a trickle of other resources", () => {
-    expect(goodsFor(MIN_TILES)).toBe(3);
-    expect(goodsFor(MAX_TILES)).toBe(8);
+    expect(goodsFor(MIN_TILES)).toBe(15);
+    expect(goodsFor(MAX_TILES)).toBe(40);
     let trickle = 0;
     for (let seed = 1; seed <= 200; seed++) {
       const r = newMarket(seed).reward;
-      expect(r.goods).toBeGreaterThanOrEqual(3);
+      expect(r.goods).toBeGreaterThanOrEqual(15);
       if (Object.keys(r).length > 1) trickle++;
     }
     expect(trickle).toBeGreaterThan(40);

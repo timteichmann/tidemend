@@ -32,7 +32,7 @@
  * Coordinates are in half tiles: a tile at (x, y) covers the cells x..x+1 and
  * y..y+1, so tiles in upper layers can sit across two tiles below them.
  */
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 
 /** Heap grid size in half tiles (8 x 7 tiles). */
@@ -166,13 +166,14 @@ export function kindCount(stocked: number): number {
   return Math.min(GOODS.length, 4 + stocked);
 }
 
+/** Goods paid for a heap of `n` tiles: 15 for the smallest, 40 for the biggest. */
 export function goodsFor(n: number): number {
-  return Math.max(3, Math.min(8, 3 + Math.round(((n - MIN_TILES) * 5) / (MAX_TILES - MIN_TILES))));
+  return Math.max(3, Math.min(8, 3 + Math.round(((n - MIN_TILES) * 5) / (MAX_TILES - MIN_TILES)))) * REWARD_SCALE;
 }
 
 function makeReward(s: RngState, n: number): Bundle {
   const r: Bundle = { goods: goodsFor(n) };
-  if (nextRandom(s) < 0.35) r[pick(s, TRICKLE)] = n >= 42 && nextRandom(s) < 0.5 ? 2 : 1;
+  if (nextRandom(s) < 0.35) r[pick(s, TRICKLE)] = (n >= 42 && nextRandom(s) < 0.5 ? 2 : 1) * REWARD_SCALE;
   return r;
 }
 

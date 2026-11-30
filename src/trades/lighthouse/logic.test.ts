@@ -191,7 +191,7 @@ describe("lamp room generation", () => {
     expect(newLighthouse(77)).toEqual(newLighthouse(77));
   });
 
-  it("ramps from one boat to four and pays 3-8 iron plus a trickle", () => {
+  it("ramps from one boat to four and pays 15-40 iron plus a trickle", () => {
     const s = newLighthouse(9);
     const tiers: number[] = [];
     let trickle = 0;
@@ -202,15 +202,15 @@ describe("lamp room generation", () => {
         if (o >= 0 && isTurnable(s.puzzle.cells[c]) && s.orient[c] !== o) turn(s, c);
       });
       const r = finishPuzzle(s)!;
-      expect(r.iron).toBeGreaterThanOrEqual(3);
-      expect(r.iron).toBeLessThanOrEqual(8);
+      expect(r.iron).toBeGreaterThanOrEqual(15);
+      expect(r.iron).toBeLessThanOrEqual(40);
       if (Object.keys(r).length > 1) trickle++;
     }
     expect(s.solved).toBe(40);
     expect(tiers.slice(0, 4)).toEqual([0, 1, 2, 3]);
     expect(tiers.slice(-10).filter((t) => t === MAX_TIER).length).toBeGreaterThan(5);
-    expect(ironFor(0)).toBe(3);
-    expect(ironFor(MAX_TIER)).toBe(8);
+    expect(ironFor(0)).toBe(15);
+    expect(ironFor(MAX_TIER)).toBe(40);
     expect(trickle).toBeGreaterThan(5);
     expect(trickle).toBeLessThan(25);
   });

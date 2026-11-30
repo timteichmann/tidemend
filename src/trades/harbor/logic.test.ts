@@ -145,7 +145,7 @@ describe("harbor charters", () => {
     expect(newHarbor(77)).toEqual(newHarbor(77));
   });
 
-  it("starts easy and ramps up; pays 3-8 timber plus a trickle", () => {
+  it("starts easy and ramps up; pays 15-40 timber plus a trickle", () => {
     const s = newHarbor(9);
     const seen: number[] = [];
     let trickle = 0;
@@ -158,8 +158,8 @@ describe("harbor charters", () => {
       const r = finishCharter(s)!;
       expect(best).toBe(true);
       expect(r.timber).toBe(reward.timber! + bonus);
-      expect(reward.timber).toBeGreaterThanOrEqual(3);
-      expect(reward.timber).toBeLessThanOrEqual(8);
+      expect(reward.timber).toBeGreaterThanOrEqual(15);
+      expect(reward.timber).toBeLessThanOrEqual(40);
       if (Object.keys(r).length > 1) trickle++;
     }
     expect(s.solved).toBe(24);
@@ -208,8 +208,8 @@ describe("harbor charters", () => {
     expect(targetFor(0).lo).toBe(4);
     expect(targetFor(10).lo).toBeGreaterThan(targetFor(4).lo);
     expect(targetFor(100).hi).toBeGreaterThanOrEqual(20);
-    expect(timberFor(4)).toBe(3);
-    expect(timberFor(30)).toBe(8);
+    expect(timberFor(4)).toBe(15);
+    expect(timberFor(30)).toBe(40);
   });
 });
 
@@ -269,7 +269,7 @@ describe("harbor saves", () => {
     raw.charter.reward = { timber: 1e9, iron: -3, bogus: 4 };
     const fixed = parseHarbor(raw)!;
     expect(fixed.charter.optimal).toBe(s.charter.optimal);
-    expect(fixed.charter.reward).toEqual({ timber: 20 });
+    expect(fixed.charter.reward).toEqual({ timber: 100 });
   });
 });
 describe("harbor art", () => {

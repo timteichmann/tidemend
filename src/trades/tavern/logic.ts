@@ -23,7 +23,7 @@
  * shuffled in as slack. Harder deals are re-rolled until a naive "play the
  * first card that fits" strategy fails on them, so they need some thought.
  */
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 
 export const SUITS = 4;
@@ -491,10 +491,10 @@ export function buildDeal(rng: RngState, layoutIndex: number, run: readonly [num
   return { table, stock, start, solution };
 }
 
-/** Tinctures for a deal of this tier (3 for the easiest, 8 for the hardest), and how many are the clear bonus. */
+/** Tinctures for a deal of this tier (15 for the easiest, 40 for the hardest), and how many are the clear bonus. */
 export function tinctureFor(tier: number): { tincture: number; bonus: number } {
   const tincture = TIERS[Math.max(0, Math.min(TIERS.length - 1, tier))]!.tincture;
-  return { tincture, bonus: Math.ceil(tincture * 0.4) };
+  return { tincture: tincture * REWARD_SCALE, bonus: Math.ceil(tincture * 0.4) * REWARD_SCALE };
 }
 
 /** What a round pays when it ends with `cleared` of `total` cards gone, without a clear. */
@@ -527,7 +527,7 @@ export function makeDeal(s: TavernState): void {
   built = best;
   const { tincture, bonus } = tinctureFor(tier);
   const reward: Bundle = { tincture };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 4 ? 2 : 1);
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 4 ? 2 : 1) * REWARD_SCALE;
   const last = s.deal?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const order = pick(s, ORDERS);
@@ -581,7 +581,7 @@ function parseReward(v: unknown): Bundle {
   if (typeof v !== "object" || v === null) return out;
   for (const id of RESOURCE_IDS) {
     const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
   }
   return out;
 }

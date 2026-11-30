@@ -14,7 +14,7 @@
  * player never has to guess and the hint can always explain the next step.
  * There are no timers or mistakes counted; undo and clearing are free.
  */
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { isPaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { MOTIFS, type Motif } from "./motifs";
@@ -345,9 +345,9 @@ export function sizeFor(s: SailloftState): number {
   return base;
 }
 
-/** Canvas paid for a sail of `size` squares across: 3 for 5x5 up to 8 for 10x10. */
+/** Canvas paid for a sail of `size` squares across: 15 for 5x5 up to 40 for 10x10. */
 export function clothFor(size: number): number {
-  return Math.round(3 + ((size - MIN_SIZE) * 5) / (MAX_SIZE - MIN_SIZE));
+  return Math.round(3 + ((size - MIN_SIZE) * 5) / (MAX_SIZE - MIN_SIZE)) * REWARD_SCALE;
 }
 
 export const flipRows = (rows: readonly string[]): string[] => rows.map((r) => [...r].reverse().join(""));
@@ -418,7 +418,7 @@ export function makePuzzle(s: SailloftState): void {
     rows = m.mirror !== false && nextRandom(s) < 0.5 ? flipRows(m.rows) : [...m.rows];
   }
   const reward: Bundle = { cloth: clothFor(size) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 8 ? 2 : 1);
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 8 ? 2 : 1) * REWARD_SCALE;
   const last = s.puzzle?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const boat = pick(s, BOATS);
@@ -461,7 +461,7 @@ function parseReward(v: unknown): Bundle {
   if (typeof v !== "object" || v === null) return out;
   for (const id of RESOURCE_IDS) {
     const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
   }
   return out;
 }

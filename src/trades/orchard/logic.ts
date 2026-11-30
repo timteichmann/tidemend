@@ -21,7 +21,7 @@
  * sunbeams set off, brambles cut or stones broken.
  */
 import { addBundle } from "../../core/economy";
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 
 export const COLS = 7;
@@ -594,9 +594,9 @@ export function basketSize(delivered: number): number {
   return 10 + Math.min(38, delivered * 4);
 }
 
-/** Fruit/herbs paid for a basket of `total` produce: 3 to 12. */
+/** Fruit/herbs paid for a basket of `total` produce: 15 to 60. */
 export function basketValue(total: number): number {
-  return Math.max(3, Math.min(12, Math.round(total / 4)));
+  return Math.max(3, Math.min(12, Math.round(total / 4))) * REWARD_SCALE;
 }
 
 /** A task a basket might ask for after `s.delivered` baskets, or null. Obstacle tasks never ask for more than the board holds. */
@@ -651,7 +651,7 @@ export function makeBasket(s: OrchardState): Basket {
   const fruit = Math.round((value * fruitN) / sum);
   const reward: Bundle = {};
   addBundle(reward, { fruit, herbs: value - fruit });
-  if (nextRandom(s) < 0.35) addBundle(reward, { [pick(s, TRICKLE)]: sum >= 24 ? 2 : 1 });
+  if (nextRandom(s) < 0.35) addBundle(reward, { [pick(s, TRICKLE)]: (sum >= 24 ? 2 : 1) * REWARD_SCALE });
 
   const busy = new Set(s.baskets.map((b) => b.patron));
   const free = PATRONS.filter((p) => !busy.has(p));
@@ -681,7 +681,7 @@ function parseReward(v: object): Bundle {
   const out: Bundle = {};
   for (const id of RESOURCE_IDS) {
     const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(99, Math.floor(n));
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
   }
   return out;
 }

@@ -29,7 +29,7 @@
  * sensible-but-short-sighted playouts is closest to the target difficulty
  * for the player's progress (see `stageFor`).
  */
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { MOTIFS, type Motif } from "../sailloft/motifs";
@@ -484,9 +484,9 @@ export function randomDeal(rng: RngState, spools: readonly Spool[], columns: num
   return cols;
 }
 
-/** Canvas for a picture of `size` stitches across, more for harder stages: 3 for the first 7x7, up to 12. */
+/** Canvas for a picture of `size` stitches across, more for harder stages: 15 for the first 7x7, up to 60. */
 export function clothFor(size: number, slots: number): number {
-  return Math.min(12, size - 4 + (slots <= 3 ? 2 : slots === 4 ? 1 : 0));
+  return Math.min(12, size - 4 + (slots <= 3 ? 2 : slots === 4 ? 1 : 0)) * REWARD_SCALE;
 }
 
 /** Random deals tried per picture, then swaps tried to bring the best one closer to the target. */
@@ -540,7 +540,7 @@ export function makePuzzle(s: CroftState): void {
     }
     const size = rows.length;
     const reward: Bundle = { cloth: clothFor(size, st.slots) };
-    if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 11 ? 2 : 1);
+    if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 11 ? 2 : 1) * REWARD_SCALE;
     const last = s.puzzle?.patron;
     s.puzzle = {
       motif: motif.id,
@@ -614,7 +614,7 @@ function parseReward(v: unknown): Bundle {
   if (typeof v !== "object" || v === null) return out;
   for (const id of RESOURCE_IDS) {
     const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
   }
   return out;
 }

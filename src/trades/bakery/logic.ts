@@ -14,7 +14,7 @@
  * so every batch can be finished by construction; the solver double-checks it
  * and, further along, picks the cut with the fewest ways to finish.
  */
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 
 export const MIN_SIZE = 2;
@@ -559,9 +559,9 @@ function batchOf(tier: Tier, blocked: number[], cut: readonly Cell[][]): Batch {
   };
 }
 
-/** Goods paid for a batch of `tier`: 3 for the easiest, 8 for the hardest. */
+/** Goods paid for a batch of `tier`: 15 for the easiest, 40 for the hardest. */
 export function goodsFor(tier: number): number {
-  return Math.round(3 + (tier * 5) / MAX_TIER);
+  return Math.round(3 + (tier * 5) / MAX_TIER) * REWARD_SCALE;
 }
 
 export function makeBatch(s: BakeryState): void {
@@ -569,7 +569,7 @@ export function makeBatch(s: BakeryState): void {
   // Now and then an easier batch for a breather.
   if (tier >= 5 && nextRandom(s) < 0.15) tier -= 2;
   const reward: Bundle = { goods: goodsFor(tier) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1);
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
   const last = s.batch?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const order = pick(s, ORDERS);
@@ -650,7 +650,7 @@ function parseReward(v: unknown): Bundle {
   if (typeof v !== "object" || v === null) return out;
   for (const id of RESOURCE_IDS) {
     const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
   }
   return out;
 }

@@ -12,7 +12,7 @@
  * Brews are generated from the RNG kept inside the state and are always
  * checked with the solver, so every brew can be finished.
  */
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 
 export const CAPACITY = 4;
@@ -231,15 +231,15 @@ export function generateShelf(rng: RngState, colors: number): Bottle[] {
   }
 }
 
-/** Tinctures paid for a brew of `colors` colours: 3 for the easiest, 8 for the hardest. */
+/** Tinctures paid for a brew of `colors` colours: 15 for the easiest, 40 for the hardest. */
 export function tinctureFor(colors: number): number {
-  return Math.round(3 + ((colors - MIN_COLORS) * 5) / (MAX_COLORS - MIN_COLORS));
+  return Math.round(3 + ((colors - MIN_COLORS) * 5) / (MAX_COLORS - MIN_COLORS)) * REWARD_SCALE;
 }
 
 export function makeBrew(s: ApothecaryState): void {
   const colors = colorsFor(s);
   const reward: Bundle = { tincture: tinctureFor(colors) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, colors >= 5 ? 2 : 1);
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, colors >= 5 ? 2 : 1) * REWARD_SCALE;
   const last = s.brew?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const remedy = pick(s, REMEDIES);
@@ -286,7 +286,7 @@ function parseReward(v: unknown): Bundle {
   if (typeof v !== "object" || v === null) return out;
   for (const id of RESOURCE_IDS) {
     const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
   }
   return out;
 }

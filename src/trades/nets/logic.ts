@@ -16,7 +16,7 @@
  * construction (it is kept in the state for hints). The generator prefers
  * nets the solver proves to have exactly one solution.
  */
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 
 export const MIN_SIZE = 5;
@@ -561,15 +561,15 @@ export function planFor(s: NetsState): { size: number; pairs: number } {
   return { size, pairs };
 }
 
-/** Fish paid for a net: 3 for 5x5, 8 for 9x9. */
+/** Fish paid for a net: 15 for 5x5, 40 for 9x9. */
 export function fishFor(size: number): number {
-  return Math.round(3 + ((size - MIN_SIZE) * 5) / (MAX_SIZE - MIN_SIZE));
+  return Math.round(3 + ((size - MIN_SIZE) * 5) / (MAX_SIZE - MIN_SIZE)) * REWARD_SCALE;
 }
 
 export function makeNet(s: NetsState): void {
   const { size, pairs } = planFor(s);
   const reward: Bundle = { fish: fishFor(size) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 7 ? 2 : 1);
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 7 ? 2 : 1) * REWARD_SCALE;
   const last = s.net?.fisher;
   const fisher = pick(s, FISHERS.filter((f) => f !== last));
   const job = pick(s, JOBS);
@@ -661,7 +661,7 @@ function parseReward(v: unknown): Bundle {
   if (typeof v !== "object" || v === null) return out;
   for (const id of RESOURCE_IDS) {
     const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20, Math.floor(n));
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
   }
   return out;
 }

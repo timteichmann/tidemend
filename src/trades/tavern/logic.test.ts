@@ -192,9 +192,9 @@ describe("tavern generation", () => {
     expect(avg(last, (d) => (greedyClears(d) || greedyClears(d, true) ? 1 : 0))).toBe(0);
   });
 
-  it("pays 3 to 8 tinctures, with an occasional small trickle of something else", () => {
-    expect(tinctureFor(0).tincture).toBe(3);
-    expect(tinctureFor(TIERS.length - 1).tincture).toBe(8);
+  it("pays 15 to 40 tinctures, with an occasional small trickle of something else", () => {
+    expect(tinctureFor(0).tincture).toBe(15);
+    expect(tinctureFor(TIERS.length - 1).tincture).toBe(40);
     let trickles = 0;
     const n = 400;
     for (let seed = 1; seed <= n; seed++) {
@@ -203,7 +203,7 @@ describe("tavern generation", () => {
       expect(others.length).toBeLessThanOrEqual(1);
       if (others.length) {
         trickles++;
-        expect(others[0]![1]).toBeLessThanOrEqual(2);
+        expect(others[0]![1]).toBeLessThanOrEqual(10);
       }
       expect(s.deal.bonus).toBeLessThan(s.deal.reward.tincture!);
     }
@@ -304,6 +304,6 @@ describe("tavern saves", () => {
     const p2 = parseTavern({ ...raw, solved: -3, rounds: "lots", deal: { ...raw.deal, reward: { tincture: 1e9, junk: 4, fish: -1 } } })!;
     expect(p2.solved).toBe(0);
     expect(p2.rounds).toBe(0);
-    expect(p2.deal.reward).toEqual({ tincture: 20 });
+    expect(p2.deal.reward).toEqual({ tincture: 100 });
   });
 });
