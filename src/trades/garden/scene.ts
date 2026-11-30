@@ -1,0 +1,1117 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Kitchen Garden screen: the neighbour's order on top, the plot of raised
+ * beds in the middle, a tray of seed packets under it, and undo / the
+ * plant-or-mark switch / numbers / hint at the bottom.
+ *
+ * Tap a patch to pick it, then a seed packet to plant that herb there (or
+ * set a seed marker, in marking mode). The rules live in logic.ts and change
+ * instantly; everything here only animates the result. When a plot is
+ * finished the order has already been paid and replaced, so the finished
+ * plot is kept as a snapshot for the celebration until the player moves on.
+ * Resource counters lag behind until the reward icons arrive.
+ */
+import { entries } from "../../core/economy";
+import type { Game } from "../../core/game";
+import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import { Critters, isTap } from "../../art/critters";
+import { audio } from "../../engine/audio";
+import { contentX, type Point } from "../../engine/display";
+import { textWidth } from "../../engine/font";
+import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
+import type { Gfx } from "../../engine/gfx";
+import { Layer } from "../../engine/layer";
+import type { PaletteKey } from "../../engine/palette";
+import { freshSeed, hash2 } from "../../engine/rng";
+import type { Scene } from "../../engine/scene";
+import { Button, ButtonGroup } from "../../engine/ui";
+import {
+  bitOf, conflicts, countPlanted, finishPuzzle, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
+  undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
+} from "./logic";
+import { HERBS } from "./sprites";
+import * as topBar from "../topbar";
+
+const TOP_RESOURCES: ResourceId[] = ["herbs"];
+/** Card at the top: position and height. */
+const CARD_Y = 22;
+const CARD_H = 30;
+/** Bottom area, from the screen's bottom edge: buttons, the info line, the seed tray. */
+const BUTTONS_UP = 19;
+const INFO_UP = 30;
+const TRAY_H = 22;
+const TRAY_UP = INFO_UP + 4 + TRAY_H;
+/** Plot edge: plank and path around the beds; plank, path and plank between beds; a furrow between patches. */
+const BORDER = 3;
+const GAP = 3;
+const FURROW = 1;
+const MIN_CELL = 13;
+const MAX_CELL = 40;
+/** Free height above the plot from which the garden fence and shed are shown. */
+const SHED_ROOM = 70;
+
+const SLIDE_OUT = 0.35;
+const SLIDE_IN = 0.5;
+/** Seconds per diagonal of the harvest wave. */
+const WAVE = 0.05;
+
+/** Soil: bare patches, patches that were growing from the start, the furrows and the plank edges. */
+const SOIL = { bare: "c", set: "b", furrow: "a", plank: "d", plankDark: "c", path: "e" } as const;
+
+/** Plot geometry for one size at the current screen size. */
+export interface Geo {
+  n: number;
+  shape: Shape;
+  cell: number;
+  /** Top-left of the plot's outer edge, and its size. */
+  px: number;
+  py: number;
+  pw: number;
+  ph: number;
+  /** Left edge of each column, top edge of each row. */
+  xs: number[];
+  ys: number[];
+  /** Plant sprite scale. */
+  scale: number;
+  /** Seed tray: left edge, top and packet width. */
+  tx: number;
+  ty: number;
+  tw: number;
+}
+
+interface Floater {
+  text: string;
+  icon?: string;
+  x: number;
+  y: number;
+  t: number;
+  color: PaletteKey;
+}
+
+interface Flyer {
+  sprite: string;
+  from: Point;
+  to: Point;
+  t: number;
+  dur: number;
+  arc: number;
+  delay: number;
+  land?: () => void;
+}
+
+/** A finished plot on display. `t` counts from the moment of finishing. */
+interface Celebration {
+  t: number;
+  puzzle: Puzzle;
+  cells: number[];
+  reward: Bundle;
+  /** When the harvest wave has reached the last patch. */
+  done: number;
+  burst: boolean;
+  /** Set when the player moves on: time the slide-out started. */
+  leaving: number | null;
+}
+
+interface Butterfly {
+  ph: number;
+  k: PaletteKey;
+  /** Home spot it flutters around, as a share of the screen. */
+  hx: number;
+  hy: number;
+}
+
+export function loadGarden(game: Game): GardenState {
+  const s = parseGarden(game.state.trades.garden) ?? newGarden(freshSeed());
+  game.state.trades.garden = s;
+  return s;
+}
+
+export class GardenScene implements Scene {
+  private gd: GardenState;
+  private ui = new ButtonGroup();
+  private time = 0;
+  private calm = new CalmClock();
+  /** Planting herbs, or setting seed markers. */
+  private marking = false;
+  private selected: number | null = null;
+  private geoCache: { key: string; geo: Geo } | null = null;
+
+  // ---- visual-only state ----
+  private fx = new Particles();
+  /** A hare in the grass, a butterfly from the flowers, when tapped (art/critters.ts). */
+  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private downAt: Point | null = null;
+  /** Per-cell pop timers (seconds since the patch changed). */
+  private pops = new Map<number, number>();
+  /** Rows, columns and beds that were just completed (unit index), with time since. */
+  private glints = new Map<number, number>();
+  private floaters: Floater[] = [];
+  private flyers: Flyer[] = [];
+  private pending = new Map<ResourceId, number>();
+  private bumps = new Map<ResourceId, number>();
+  private party: Celebration | null = null;
+  private enterT = 10;
+  private cardT = 10;
+  private shownHint: Hint | null = null;
+  private hintT = 0;
+  private shake = 0;
+  private butterflies: Butterfly[] = [];
+  private unsubscribe: (() => void) | null = null;
+
+  constructor(private game: Game) {
+    this.gd = loadGarden(game);
+    // A plot saved in its finished state is handed in right away.
+    if (isSolved(this.gd)) {
+      const r = finishPuzzle(this.gd);
+      if (r) this.game.grant(r);
+      this.persist();
+    }
+  }
+
+  enter(): void {
+    this.layout();
+    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    this.enterT = 0;
+    this.cardT = 0;
+  }
+
+  exit(): void {
+    this.unsubscribe?.();
+  }
+
+  private layout(): void {
+    const { w, h } = this.game.display;
+    this.geoCache = null;
+    this.ui.clear();
+    topBar.addButtons(this.ui, this.game);
+    const by = h - BUTTONS_UP;
+    if (this.party) {
+      if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
+        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "NEXT PLOT", () => this.next(), { style: "primary" }));
+      }
+    } else {
+      const ox = contentX(w);
+      this.ui.add(new Button(ox + 3, by, 38, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+      const tb = this.ui.add(new Button(ox + 44, by, 54, 14, "", () => this.toggleMarking()));
+      tb.icon = (g) => this.drawToggle(g, tb);
+      const nb = this.ui.add(new Button(ox + 101, by, 38, 14, "", () => this.toggleNumbers()));
+      nb.icon = (g, _x, ty) => {
+        // Lit while numbers are shown.
+        if (this.gd.numbers) {
+          g.rect(nb.x + 2, ty - 1, nb.w - 4, nb.h - 4, "g");
+          g.rect(nb.x + 2, ty - 1, nb.w - 4, 1, "h");
+        }
+        g.text("123", nb.x + nb.w / 2, ty + 1, "a", { align: "center" });
+      };
+      this.ui.add(new Button(ox + 142, by, 35, 14, "HINT", () => this.doHint(), { style: "primary" }));
+      const geo = this.geo();
+      for (let v = 1; v <= geo.n; v++) {
+        const b = this.ui.add(new Button(geo.tx + (v - 1) * geo.tw, geo.ty, geo.tw - 1, TRAY_H, "", () => this.onSeed(v), { style: "plain" }));
+        b.icon = (g) => this.drawPacket(g, b, v);
+      }
+    }
+    const bk: PaletteKey[] = ["6", "q", "k", "g"];
+    this.butterflies = Array.from({ length: 3 }, (_, k) => ({ ph: rand(0, 10), k: bk[k % bk.length]!, hx: rand(0.15, 0.85), hy: rand(0, 1) }));
+  }
+
+  private arrowIcon(g: Gfx, x: number, y: number): void {
+    g.rect(x + 1, y + 2, 1, 3, "a");
+    g.rect(x + 2, y + 1, 1, 5, "a");
+    g.rect(x + 3, y + 3, 3, 1, "a");
+    g.rect(x + 5, y + 4, 1, 2, "a");
+  }
+
+  /** The plant / mark switch: two halves, the active one pressed in and lit. */
+  private drawToggle(g: Gfx, b: Button): void {
+    const half = Math.floor(b.w / 2);
+    const y = b.y + 2;
+    for (const mark of [false, true]) {
+      const x = b.x + (mark ? half : 2);
+      const w = half - 2;
+      if (this.marking === mark) {
+        g.rect(x, y, w, b.h - 4, "g");
+        g.rect(x, y, w, 1, "h");
+      }
+      const cx = x + Math.floor(w / 2) - 3;
+      if (!mark) {
+        // A sprout.
+        g.rect(cx + 3, y + 5, 1, 5, "n");
+        g.rect(cx + 1, y + 3, 2, 2, "o");
+        g.pixel(cx + 1, y + 3, "p");
+        g.rect(cx + 4, y + 2, 2, 2, "o");
+        g.pixel(cx + 4, y + 2, "p");
+        g.rect(cx + 1, y + 9, 5, 1, "b");
+      } else {
+        // Seed markers: four little dots.
+        for (const [dx, dy, c] of [[0, 2, "i"], [4, 2, "l"], [0, 6, "4"], [4, 6, "o"]] as const) g.rect(cx + dx, y + dy, 2, 2, c);
+      }
+    }
+    g.rect(b.x + half - 1, y, 1, b.h - 4, "d");
+  }
+
+  /** A seed packet: the herb on it, dimmed once all of that herb is planted; with markers on in marking mode. */
+  private drawPacket(g: Gfx, b: Button, v: number): void {
+    const herb = HERBS[v - 1]!;
+    const geo = this.geo();
+    const full = countPlanted(this.gd, v) >= geo.n;
+    const sel = this.selected;
+    const here = sel !== null && this.gd.cells[sel] === v;
+    if (here) {
+      g.rect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, "g");
+      g.rect(b.x + 2, b.y + 2, b.w - 4, 1, "h");
+    }
+    const x = b.x + Math.floor((b.w - 12) / 2);
+    const y = b.y + Math.floor((b.h - 12) / 2) - (this.gd.numbers ? 2 : 0);
+    g.sprite(herb.sprite, x, y, full ? { alpha: 0.35 } : {});
+    if (this.marking) {
+      g.rect(b.x + b.w - 5, b.y + 2, 3, 3, "0");
+      g.pixel(b.x + b.w - 4, b.y + 3, herb.color);
+    }
+    if (this.gd.numbers) g.text(String(v), b.x + Math.floor(b.w / 2), b.y + b.h - 7, full ? "7" : "a", { align: "center" });
+  }
+
+  private persist(): void {
+    this.game.state.trades.garden = this.gd;
+    this.game.save();
+  }
+
+  // ---- geometry ----
+
+  /** The plot being shown: the finished one while it is on display, otherwise the live one. */
+  private viewPuzzle(): Puzzle {
+    return this.party ? this.party.puzzle : this.gd.puzzle;
+  }
+
+  private viewCells(): number[] {
+    return this.party ? this.party.cells : this.gd.cells;
+  }
+
+  geo(): Geo {
+    const n = this.viewPuzzle().size;
+    const { w, h } = this.game.display;
+    const key = `${n}|${w}x${h}`;
+    if (this.geoCache?.key === key) return this.geoCache.geo;
+    const shape = shapeOf(n);
+    const across = n / shape.boxW;
+    const down = n / shape.boxH;
+    const extraW = 2 * BORDER + (n - across) * FURROW + (across - 1) * GAP;
+    const extraH = 2 * BORDER + (n - down) * FURROW + (down - 1) * GAP;
+    const top = CARD_Y + CARD_H + 6;
+    const bottom = h - TRAY_UP - 4;
+    const cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor((w - 6 - extraW) / n), Math.floor((bottom - top - extraH) / n)));
+    const pw = n * cell + extraW;
+    const ph = n * cell + extraH;
+    const px = Math.round((w - pw) / 2);
+    // Slightly below the middle of the free space; tall screens show the garden shed above.
+    const free = Math.max(0, bottom - top - ph);
+    const py = top + Math.round(free * (free > SHED_ROOM ? 0.6 : 0.45));
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let k = 0; k < n; k++) {
+      xs.push(px + BORDER + k * (cell + FURROW) + Math.floor(k / shape.boxW) * (GAP - FURROW));
+      ys.push(py + BORDER + k * (cell + FURROW) + Math.floor(k / shape.boxH) * (GAP - FURROW));
+    }
+    const scale = cell >= 40 ? 3 : cell >= 26 ? 2 : 1;
+    // Seed packets, as wide as fits under the plot (at most 30).
+    const tw = Math.min(30, Math.floor((Math.min(w, 180) - 4) / n));
+    const tx = Math.round((w - tw * n) / 2);
+    const ty = h - TRAY_UP;
+    const geo: Geo = { n, shape, cell, px, py, pw, ph, xs, ys, scale, tx, ty, tw };
+    this.geoCache = { key, geo };
+    return geo;
+  }
+
+  /** Top-left of cell `i`. */
+  private cellPos(i: number, g = this.geo()): Point {
+    return { x: g.xs[i % g.n]!, y: g.ys[Math.floor(i / g.n)]! };
+  }
+
+  /** Centre of cell `i`, for tests and effects. */
+  cellCenter(i: number): Point {
+    const g = this.geo();
+    const p = this.cellPos(i, g);
+    return { x: p.x + Math.floor(g.cell / 2), y: p.y + Math.floor(g.cell / 2) };
+  }
+
+  /** Centre of the seed packet for herb `v`, for tests. */
+  seedCenter(v: number): Point {
+    const g = this.geo();
+    return { x: g.tx + (v - 1) * g.tw + Math.floor(g.tw / 2), y: g.ty + Math.floor(TRAY_H / 2) };
+  }
+
+  /** Cell under `p`, or null. Taps on a furrow or plank count for the nearest patch. */
+  private cellAt(p: Point): number | null {
+    const g = this.geo();
+    if (p.x < g.px || p.y < g.py || p.x >= g.px + g.pw || p.y >= g.py + g.ph) return null;
+    const near = (edges: number[], v: number) => {
+      let best = 0;
+      for (let k = 0; k < edges.length; k++) {
+        const mid = edges[k]! + g.cell / 2;
+        if (Math.abs(v - mid) < Math.abs(v - (edges[best]! + g.cell / 2))) best = k;
+      }
+      return best;
+    };
+    return near(g.ys, p.y) * g.n + near(g.xs, p.x);
+  }
+
+  private counterPos(id: ResourceId): Point {
+    return topBar.counterPos(this.game.display.w, this.counters(), id);
+  }
+
+  private counters(): topBar.Counter[] {
+    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
+  }
+
+  private shownAmount(id: ResourceId): number {
+    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
+  }
+
+  // ---- input ----
+
+  pointerDown(p: Point): void {
+    this.downAt = null;
+    if (this.ui.down(p)) return;
+    this.downAt = p;
+  }
+
+  pointerMove(p: Point): void {
+    this.ui.move(p);
+  }
+
+  pointerUp(p: Point): void {
+    if (this.ui.up(p)) return;
+    if (!isTap(this.downAt, p)) return;
+    if (this.party || this.enterT < SLIDE_IN) return;
+    const i = this.cellAt(p);
+    if (i === null) return this.tapBackdrop(p);
+    this.select(i);
+  }
+
+  pointerCancel(): void {
+    this.ui.cancel();
+  }
+
+  private select(i: number): void {
+    if (this.selected === i) return;
+    this.selected = i;
+    if (this.shownHint && this.shownHint.cell !== i) this.shownHint = null;
+    this.pops.set(i, 0);
+    audio.sfx("pick");
+  }
+
+  /** The grass around the plot. */
+  private tapBackdrop(p: Point): void {
+    const g = this.geo();
+    const { h } = this.game.display;
+    if (p.y < CARD_Y + CARD_H + 4 || p.y > h - TRAY_UP - 3) return;
+    if (p.x >= g.px - 3 && p.x < g.px + g.pw + 3 && p.y >= g.py - 3 && p.y < g.py + g.ph + 3) return;
+    this.critters.play(Math.random() < 0.5 ? "butterfly" : "hare", p.x, p.y);
+  }
+
+  private toggleMarking(): void {
+    this.marking = !this.marking;
+  }
+
+  private toggleNumbers(): void {
+    this.gd.numbers = !this.gd.numbers;
+    this.persist();
+  }
+
+  /** Rows, columns and beds that hold every herb once right now. */
+  private doneUnits(): Set<number> {
+    const shape = shapeOf(this.gd.puzzle.size);
+    const out = new Set<number>();
+    for (let u = 0; u < shape.units.length; u++) if (unitDone(shape, this.gd.cells, u)) out.add(u);
+    return out;
+  }
+
+  private onSeed(v: number): void {
+    if (this.party) return;
+    const i = this.selected;
+    if (i === null) {
+      this.game.toasts.show("TAP A PATCH FIRST");
+      audio.sfx("invalid");
+      return;
+    }
+    if (isGiven(this.gd, i)) {
+      this.game.toasts.show("THIS ONE IS ALREADY GROWING");
+      audio.sfx("invalid");
+      return;
+    }
+    const before = this.doneUnits();
+    const had = this.gd.cells[i]!;
+    if (this.marking && !had) {
+      if (!toggleNote(this.gd, i, v)) return;
+      audio.sfx("tick", v % 7);
+      this.pops.set(i, 0);
+      this.shownHint = null;
+      this.persist();
+      return;
+    }
+    if (!plant(this.gd, i, v)) return;
+    this.shownHint = null;
+    this.pops.set(i, 0);
+    const c = this.cellCenter(i);
+    const herb = HERBS[v - 1]!;
+    if (this.gd.cells[i]) {
+      audio.sfx("drop", v % 7);
+      // A puff of soil and a few leaves.
+      for (let k = 0; k < 5; k++) this.fx.add({ x: c.x + rand(-3, 3), y: c.y + 3, vx: rand(-18, 18), vy: rand(-30, -12), g: 90, drag: 0.1, life: rand(0.25, 0.4), color: pickOne(["c", "b", herb.color]) });
+    } else {
+      audio.sfx("slide");
+      for (let k = 0; k < 3; k++) this.fx.add({ x: c.x + rand(-3, 3), y: c.y + 3, vx: rand(-12, 12), vy: rand(-20, -8), g: 80, drag: 0.1, life: 0.3, color: "c" });
+    }
+    this.glintNew(before);
+    if (isSolved(this.gd)) this.solved();
+    this.persist();
+  }
+
+  /** A short shine along rows, columns and beds a step has just completed. */
+  private glintNew(before: Set<number>): void {
+    const shape = shapeOf(this.gd.puzzle.size);
+    let fresh = 0;
+    const now = this.doneUnits();
+    for (const u of now) {
+      if (before.has(u)) continue;
+      this.glints.set(u, 0);
+      for (const i of shape.units[u]!) {
+        if (Math.random() < 0.4) continue;
+        const c = this.cellCenter(i);
+        this.fx.add({ x: c.x + rand(-3, 3), y: c.y + rand(-3, 3), vx: rand(-8, 8), vy: rand(-22, -8), life: rand(0.3, 0.5), twinkle: true, color: pickOne(["6", "g", "q"]) });
+      }
+      fresh++;
+    }
+    // A chime when a line or bed is complete, higher as more of the plot is done.
+    if (fresh > 0 && !isSolved(this.gd)) audio.sfx("match", Math.min(6, Math.floor((now.size / shape.units.length) * 6)));
+  }
+
+  private solved(): void {
+    const puzzle = this.gd.puzzle;
+    const cells = [...this.gd.cells];
+    const reward = finishPuzzle(this.gd)!;
+    const done = 0.3 + (2 * puzzle.size - 2) * WAVE + 0.2;
+    this.party = { t: 0, puzzle, cells, reward, done, burst: false, leaving: null };
+    this.shownHint = null;
+    this.selected = null;
+    this.marking = false;
+    this.layout();
+    // Pay now; the counters wait for the icons.
+    this.reward(reward, this.game.display.w - 30, CARD_Y + 12, done + 0.2);
+  }
+
+  /** Move on from a finished plot: it slides away and the next one comes in. */
+  private next(): void {
+    const p = this.party;
+    if (!p || p.leaving !== null) return;
+    p.leaving = p.t;
+    this.layout();
+  }
+
+  private doUndo(): void {
+    if (this.party) return;
+    this.shownHint = null;
+    const before = this.doneUnits();
+    const cells = undo(this.gd);
+    if (!cells) {
+      this.game.toasts.show("NOTHING TO UNDO");
+      audio.sfx("invalid");
+      return;
+    }
+    audio.sfx("undo");
+    // Show where the step was undone: its first patch is the one that was planted or marked.
+    this.selected = cells[cells.length - 1]!;
+    for (const i of cells) this.pops.set(i, 0);
+    this.glintNew(before);
+    this.persist();
+  }
+
+  private doHint(): void {
+    if (this.party) return;
+    const h = hint(this.gd);
+    this.shownHint = h;
+    this.hintT = 0;
+    if (!h) {
+      this.game.toasts.show("ALL PLANTED!");
+      return;
+    }
+    this.selected = h.cell;
+    audio.sfx("ping", 2);
+  }
+
+  // ---- effects ----
+
+  private reward(b: Bundle, x: number, y: number, delay = 0): void {
+    b = this.game.grant(b);
+    entries(b).forEach(([id, n], k) => {
+      const icon = RESOURCES[id].icon;
+      const shown = Math.min(n, 6);
+      const per = n / shown;
+      for (let m = 0; m < shown; m++) {
+        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
+        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
+        this.flyers.push({
+          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
+          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
+          land: () => {
+            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
+            this.bumps.set(id, 0.2);
+          },
+        });
+      }
+      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 22 + k * 9, t: -delay, color: "f" });
+    });
+  }
+
+  private celebrate(p: Celebration): void {
+    audio.sfx("win");
+    const g = this.geo();
+    const n = g.n;
+    // Petals and leaves in the plants' own colours.
+    for (let k = 0; k < 20; k++) {
+      const i = Math.floor(rand(0, n * n));
+      const herb = HERBS[p.cells[i]! - 1];
+      if (!herb) continue;
+      const pos = this.cellCenter(i);
+      this.fx.burst(pos.x, pos.y, 3, 30, { g: 40, life: 0.6, drag: 0.1 }, [herb.color, herb.light, "6"]);
+    }
+    const w = this.game.display.w;
+    for (let k = 0; k < 24; k++) {
+      this.fx.add({ x: rand(20, w - 20), y: g.py + rand(0, 10), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "q", "p", "6", "l"]), size: 2 });
+    }
+    this.shake = 0.06;
+  }
+
+  // ---- frame ----
+
+  update(dt: number): void {
+    // Background animation steps on the calm clock (see engine/fx.ts).
+    this.calm.tick(dt);
+    this.time = this.calm.t;
+    this.enterT += dt;
+    this.cardT += dt;
+    this.hintT += dt;
+    this.shake = Math.max(0, this.shake - dt);
+    for (const [k, v] of this.pops) (v > 0.35 ? this.pops.delete(k) : this.pops.set(k, v + dt));
+    for (const [k, v] of this.glints) (v > 0.5 ? this.glints.delete(k) : this.glints.set(k, v + dt));
+    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
+
+    const p = this.party;
+    if (p) {
+      const before = p.t;
+      p.t += dt;
+      // A soft tick as each diagonal of plants bobs.
+      const d0 = Math.floor((before - 0.3) / WAVE);
+      const d1 = Math.floor((p.t - 0.3) / WAVE);
+      if (d1 > d0 && d1 >= 0 && d1 <= 2 * p.puzzle.size - 2) this.waveFx(p, d1);
+      if (!p.burst && p.t >= p.done) {
+        p.burst = true;
+        this.celebrate(p);
+      }
+      if (before < p.done + 0.5 && p.t >= p.done + 0.5) this.layout();
+      if (p.leaving !== null && p.t >= p.leaving + SLIDE_OUT) {
+        // The next plot slides in.
+        this.party = null;
+        this.pops.clear();
+        this.glints.clear();
+        this.enterT = 0;
+        this.cardT = 0;
+        this.layout();
+      }
+    }
+
+    for (const f of this.floaters) f.t += dt;
+    this.floaters = this.floaters.filter((f) => f.t < 1.2);
+    const landed: Flyer[] = [];
+    for (const f of this.flyers) {
+      if (f.delay > 0) f.delay -= dt;
+      else f.t += dt / f.dur;
+      if (f.t >= 1) landed.push(f);
+    }
+    this.flyers = this.flyers.filter((f) => f.t < 1);
+    for (const f of landed) f.land?.();
+    this.fx.update(dt, this.time);
+    this.critters.update(dt);
+  }
+
+  /** Sparkles along the diagonal of plants that has just bobbed. */
+  private waveFx(p: Celebration, d: number): void {
+    const n = p.puzzle.size;
+    for (let r = 0; r < n; r++) {
+      const c = d - r;
+      if (c < 0 || c >= n || Math.random() > 0.35) continue;
+      const pos = this.cellCenter(r * n + c);
+      this.fx.add({ x: pos.x, y: pos.y - 3, vx: rand(-10, 10), vy: rand(-20, -8), life: 0.3, twinkle: true, color: pickOne(["6", "g"]) });
+    }
+  }
+
+  // ---- drawing ----
+
+  draw(g: Gfx): void {
+    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
+    if (sh) {
+      g.ctx.save();
+      g.ctx.translate(sh, 0);
+    }
+    this.drawBackdrop(g);
+    this.critters.draw(g);
+    this.drawCard(g);
+    this.drawBoard(g);
+    this.drawButterflies(g);
+    this.fx.draw(g);
+    for (const f of this.flyers) this.drawFlyer(g, f);
+    if (sh) g.ctx.restore();
+    this.drawTopBar(g);
+    this.drawInfo(g);
+    for (const f of this.floaters) {
+      if (f.t < 0) continue;
+      const k = easeOutQuad(clamp01(f.t / 1.2));
+      const y = Math.round(f.y - k * 14);
+      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
+      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
+      g.text(f.text, f.x, y, f.color, { shadow: "0" });
+    }
+    this.ui.draw(g);
+  }
+
+  private drawFlyer(g: Gfx, f: Flyer): void {
+    if (f.delay > 0) return;
+    const t = clamp01(f.t);
+    const x = lerp(f.from.x, f.to.x, easeInOut(t));
+    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
+    g.sprite(f.sprite, x, y, { center: true });
+  }
+
+  /** Grass, the fence, the shed and the path to the bottom, painted once (see engine/layer.ts). */
+  private backLayer = new Layer();
+
+  private drawBackdrop(g: Gfx): void {
+    const geo = this.geo();
+    this.backLayer.draw(g, `${geo.py}`, (lg) => this.paintGarden(lg, geo));
+  }
+
+  private paintGarden(g: Gfx, geo: Geo): void {
+    g.clear("o");
+    // Tufts of grass, scattered the same way every time.
+    for (let y = 20; y < g.h; y += 5) {
+      for (let x = -4; x < g.w; x += 7) {
+        const hsh = hash2(x * 3 + 11, y * 7 + 5);
+        const tx = x + (hsh % 5);
+        if (hsh % 3 === 0) {
+          g.pixel(tx, y, "p");
+          g.pixel(tx + 1, y - 1, "p");
+        } else if (hsh % 3 === 1) {
+          g.pixel(tx, y, "n");
+          g.pixel(tx + 2, y + 1, "n");
+        }
+      }
+    }
+    // Little flowers in the grass.
+    for (let k = 0; k < 24; k++) {
+      const hsh = hash2(k, 77);
+      const x = hsh % g.w;
+      const y = 60 + ((hsh >>> 8) % Math.max(1, g.h - 90));
+      if (x >= geo.px - 4 && x < geo.px + geo.pw + 4 && y >= geo.py - 4 && y < geo.py + geo.ph + 6) continue;
+      const c = (["6", "k", "g", "q"] as const)[(hsh >>> 4) % 4]!;
+      g.pixel(x, y - 1, c);
+      g.pixel(x - 1, y, c);
+      g.pixel(x + 1, y, c);
+      g.pixel(x, y + 1, c);
+      g.pixel(x, y, "g");
+    }
+    // A gravel path from the plot down to the bottom.
+    const pathX = Math.round(g.w / 2) - 12;
+    const pathTop = geo.py + geo.ph;
+    // It ends at a stepping stone before the seed tray, so the info line stays on grass.
+    const pathEnd = geo.ty - 4;
+    if (pathEnd - pathTop >= 6) {
+      g.rect(pathX, pathTop, 24, pathEnd - pathTop, "e");
+      g.rect(pathX - 1, pathTop, 1, pathEnd - pathTop, "d");
+      g.rect(pathX + 24, pathTop, 1, pathEnd - pathTop, "d");
+      g.rect(pathX - 1, pathEnd, 26, 1, "d");
+      g.rectA(pathX, pathEnd + 1, 25, 1, "0", 0.2);
+    }
+    for (let y = pathTop + 2; y < pathEnd - 1; y += 3) {
+      const hsh = hash2(y, 3);
+      g.pixel(pathX + 2 + (hsh % 20), y, "d");
+      g.pixel(pathX + 2 + ((hsh >>> 5) % 20), y + 1, "f");
+    }
+    this.paintFence(g, geo);
+    this.paintBorder(g, geo);
+    this.paintShed(g, geo);
+  }
+
+  /** A picket fence along the top of the garden. */
+  private paintFence(g: Gfx, geo: Geo): void {
+    const y = CARD_Y + CARD_H + 2;
+    if (geo.py - y < 16) return;
+    g.rect(0, y + 3, g.w, 1, "c");
+    g.rect(0, y + 8, g.w, 1, "c");
+    for (let x = 1; x < g.w; x += 4) {
+      g.rect(x, y, 2, 12, "0");
+      g.rect(x, y + 1, 1, 10, "f");
+      g.rect(x + 1, y + 1, 1, 10, "e");
+    }
+    g.rectA(0, y + 12, g.w, 2, "0", 0.2);
+  }
+
+  /** Hollyhocks along the fence, where there is room under it. */
+  private paintBorder(g: Gfx, geo: Geo): void {
+    const fy = CARD_Y + CARD_H + 2;
+    if (geo.py - fy < 60) return;
+    const base = fy + 22;
+    const tones = [["k", "j"], ["6", "7"], ["g", "h"], ["l", "m"]] as const;
+    for (let x = 3, k = 0; x < g.w - 2; x += 7, k++) {
+      const hsh = hash2(k, 31);
+      const tall = 12 + (hsh % 6);
+      const [c, d] = tones[(hsh >>> 4) % tones.length]!;
+      g.rect(x + 1, base - tall, 1, tall, "n");
+      g.pixel(x, base - 4, "o");
+      g.pixel(x + 2, base - 6, "o");
+      for (let f = 0; f < tall - 4; f += 3) {
+        const y = base - tall + f;
+        g.rect(x, y, 3, 2, c);
+        g.pixel(x + 2, y + 1, d);
+        g.pixel(x + 1, y, "g");
+      }
+    }
+    g.rectA(0, base, g.w, 1, "0", 0.2);
+  }
+
+  /** A small shed with a water butt, where tall screens leave room above the plot. */
+  private paintShed(g: Gfx, geo: Geo): void {
+    const top = CARD_Y + CARD_H + 16;
+    const room = geo.py - 6 - top;
+    if (room < 40) return;
+    const h = Math.min(44, room);
+    const w = 40;
+    const x = 12;
+    const y = geo.py - 6 - h;
+    const roof = 10;
+    // Shadow, walls with boards, a door and a little window.
+    g.rectA(x + 3, y + h, w, 3, "0", 0.25);
+    g.rect(x, y + roof - 1, w, h - roof + 1, "0");
+    g.rect(x + 1, y + roof, w - 2, h - roof - 1, "3");
+    for (let bx = x + 4; bx < x + w - 2; bx += 5) g.rect(bx, y + roof, 1, h - roof - 1, "2");
+    g.rect(x + 1, y + roof, w - 2, 1, "4");
+    g.rect(x + 22, y + roof + 6, 12, h - roof - 7, "0");
+    g.rect(x + 23, y + roof + 7, 10, h - roof - 8, "c");
+    g.rect(x + 23, y + roof + 7, 10, 1, "d");
+    g.pixel(x + 31, y + roof + 16, "g");
+    g.rect(x + 6, y + roof + 6, 10, 8, "0");
+    g.rect(x + 7, y + roof + 7, 8, 6, "4");
+    g.rect(x + 7, y + roof + 7, 3, 2, "5");
+    g.rect(x + 10, y + roof + 7, 1, 6, "0");
+    g.rect(x + 7, y + roof + 9, 8, 1, "0");
+    // Roof: dark boards with a lit edge.
+    for (let r = 0; r < roof; r++) {
+      const inset = roof - 1 - r;
+      g.rect(x - 2 + inset, y + r, w + 4 - inset * 2, 1, r === 0 ? "0" : r < 3 ? "j" : "a");
+    }
+    g.rect(x - 3, y + roof - 1, w + 6, 1, "0");
+    // Water butt and a rake leaning on the wall.
+    const bx = x + w + 4;
+    const by = y + h - 14;
+    g.ellipse(bx + 6, y + h + 1, 7, 1.5, "0", 0.25);
+    g.rect(bx, by, 12, 14, "0");
+    g.rect(bx + 1, by + 1, 10, 12, "c");
+    g.rect(bx + 1, by + 1, 3, 12, "d");
+    g.rect(bx + 1, by + 4, 10, 1, "t");
+    g.rect(bx + 1, by + 10, 10, 1, "t");
+    g.rect(bx + 1, by + 1, 10, 1, "3");
+    for (let k = 0; k < 14; k++) g.pixel(x + w - 3 - Math.floor(k / 4), y + h - 2 - k * 2, "d");
+  }
+
+  /** Butterflies fluttering around the garden, on the calm clock. */
+  private drawButterflies(g: Gfx): void {
+    const geo = this.geo();
+    const top = CARD_Y + CARD_H + 4;
+    const bottom = g.h - TRAY_UP - 6;
+    for (const b of this.butterflies) {
+      const t = this.time * 0.35 + b.ph;
+      const x = Math.round(b.hx * g.w + Math.sin(t * 1.3) * 22 + Math.sin(t * 3.1) * 4);
+      const y = Math.round(top + b.hy * (bottom - top) + Math.sin(t * 0.9) * 14 + Math.cos(t * 2.3) * 3);
+      if (y < top || y > bottom) continue;
+      // They keep off the plot, so they never hide a plant.
+      if (x >= geo.px - 2 && x < geo.px + geo.pw + 2 && y >= geo.py - 2 && y < geo.py + geo.ph + 2) continue;
+      const open = Math.floor(this.time * 4 + b.ph) % 2 === 0;
+      g.pixel(x, y, "0");
+      if (open) {
+        g.pixel(x - 1, y - 1, b.k);
+        g.pixel(x + 1, y - 1, b.k);
+        g.pixel(x - 1, y, b.k);
+        g.pixel(x + 1, y, b.k);
+      } else {
+        g.pixel(x - 1, y - 1, b.k);
+        g.pixel(x + 1, y - 1, b.k);
+      }
+    }
+  }
+
+  private drawTopBar(g: Gfx): void {
+    topBar.draw(g, "KITCHEN GARDEN", "p", this.counters());
+  }
+
+  private drawCard(g: Gfx): void {
+    const p = this.party;
+    const x = 4;
+    const w = g.w - 8;
+    const h = CARD_H;
+    let y = CARD_Y;
+    const puzzle = this.viewPuzzle();
+    let thanks = false;
+    if (p) {
+      if (p.t >= p.done) {
+        thanks = true;
+        const k = p.t - p.done;
+        // A small happy hop, then up and away when moving on.
+        y -= k < 0.3 ? Math.round(Math.sin((k / 0.3) * Math.PI) * 3) : 0;
+        if (p.leaving !== null) y -= Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * 70);
+      }
+    } else if (this.cardT < 0.5) {
+      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
+    }
+    g.rectA(x + 2, y + h + 1, w - 4, 2, "0", 0.35);
+    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+    if (thanks) {
+      g.text(`${puzzle.patron}:`, x + 8, y + 7, "n");
+      g.text("SMELLS WONDERFUL!", x + 8, y + 16, "n");
+      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
+      return;
+    }
+    // The neighbour's order on the left, the payment on the right.
+    g.sprite("gd_sign", x + 3, y + 7);
+    const tx = x + 22;
+    g.text(puzzle.patron, tx, y + 5, "a");
+    g.text(`${puzzle.size}X${puzzle.size}`, x + w - 38, y + 5, "d", { align: "right" });
+    g.text("HERBS FOR", tx, y + 13, "c");
+    g.text(puzzle.dish, tx, y + 20, "c");
+    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
+    const items = entries(puzzle.reward);
+    items.forEach(([id, amount], k) => {
+      const ry = y + (items.length === 1 ? 11 : 6 + k * 10);
+      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
+      g.text(String(amount), x + w - 18, ry + 1, "a");
+    });
+  }
+
+  /** Horizontal offset of the plot for sliding in and out. */
+  private boardOffset(): number {
+    const p = this.party;
+    if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * 220);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 220);
+    return 0;
+  }
+
+  private drawBoard(g: Gfx): void {
+    const geo = this.geo();
+    const off = this.boardOffset();
+    if (off !== 0) {
+      g.ctx.save();
+      g.ctx.translate(off, 0);
+    }
+    g.rectA(geo.px + 2, geo.py + geo.ph + 1, geo.pw - 1, 3, "0", 0.3);
+    this.plotLayer.draw(g, `${this.viewPuzzle().givens.join("")}|${geo.px},${geo.py},${geo.cell}`, (lg) => this.paintPlot(lg, geo));
+    this.drawPatches(g, geo);
+    if (off !== 0) g.ctx.restore();
+  }
+
+  /** The empty plot: path, plank edges, soil and furrows, painted once per plot. */
+  private plotLayer = new Layer();
+
+  private paintPlot(g: Gfx, geo: Geo): void {
+    const { n, shape, cell, px, py, pw, ph, xs, ys } = geo;
+    const givens = this.viewPuzzle().givens;
+    // Gravel all round (the shadow is translucent, so it is drawn outside the layer, in drawBoard).
+    g.rect(px - 1, py - 1, pw + 2, ph + 2, "0");
+    g.rect(px, py, pw, ph, SOIL.path);
+    for (let k = 0; k < (pw * ph) / 12; k++) {
+      const hsh = hash2(k, n);
+      g.pixel(px + (hsh % pw), py + ((hsh >>> 8) % ph), (hsh >>> 16) % 2 ? "d" : "f");
+    }
+    // Raised beds: a plank edge around soil with furrows between the patches.
+    for (let b = 0; b < n; b++) {
+      const cells = shape.units[2 * n + b]!;
+      const first = cells[0]!;
+      const last = cells[cells.length - 1]!;
+      const x0 = xs[first % n]! - 1;
+      const y0 = ys[Math.floor(first / n)]! - 1;
+      const x1 = xs[last % n]! + cell + 1;
+      const y1 = ys[Math.floor(last / n)]! + cell + 1;
+      g.rect(x0, y0, x1 - x0, y1 - y0, SOIL.furrow);
+      g.rect(x0, y0, x1 - x0, 1, SOIL.plank);
+      g.rect(x0, y0, 1, y1 - y0, SOIL.plank);
+      g.rect(x0, y1 - 1, x1 - x0, 1, SOIL.plankDark);
+      g.rect(x1 - 1, y0, 1, y1 - y0, SOIL.plankDark);
+    }
+    for (let i = 0; i < n * n; i++) {
+      const { x, y } = this.cellPos(i, geo);
+      const set = givens[i]! > 0;
+      g.rect(x, y, cell, cell, set ? SOIL.set : SOIL.bare);
+      // Clods of soil, lit from the top left.
+      for (let k = 0; k < Math.max(2, cell / 4); k++) {
+        const hsh = hash2(i * 13 + k, 5);
+        const cx = x + 1 + (hsh % (cell - 3));
+        const cy = y + 1 + ((hsh >>> 8) % (cell - 3));
+        g.pixel(cx, cy, set ? "c" : "d");
+        g.pixel(cx + 1, cy + 1, set ? "a" : "b");
+      }
+      if (set) {
+        // A little ring of stones marks the plants that were already growing.
+        g.rect(x, y + cell - 1, cell, 1, "a");
+        g.pixel(x + 1, y + cell - 2, "8");
+        g.pixel(x + cell - 2, y + cell - 2, "8");
+      }
+    }
+  }
+
+  private drawPatches(g: Gfx, geo: Geo): void {
+    const { n, shape, cell } = geo;
+    const cells = this.viewCells();
+    const p = this.party;
+    const sel = p ? null : this.selected;
+    const bad = p ? new Set<number>() : conflicts(shape, cells);
+    const h = this.shownHint;
+    const pulse = Math.sin(this.hintT * 8) > -0.3;
+    const selHerb = sel !== null ? cells[sel]! : 0;
+    // Shade the row, column and bed of the picked patch, and light up its herb wherever it grows.
+    if (sel !== null) {
+      const [r, c, b] = shape.unitsOf[sel]!;
+      for (let i = 0; i < n * n; i++) {
+        const u = shape.unitsOf[i]!;
+        const pos = this.cellPos(i, geo);
+        if (selHerb && cells[i] === selHerb) g.rectA(pos.x, pos.y, cell, cell, "g", 0.35);
+        else if (u[0] === r || u[1] === c || u[2] === b) g.rectA(pos.x, pos.y, cell, cell, "6", 0.12);
+      }
+    }
+    // The hint's row, column or bed glows.
+    if (h?.kind === "step" && !h.deep && h.why !== "cell" && pulse) {
+      for (const i of shape.units[h.unit]!) {
+        const pos = this.cellPos(i, geo);
+        g.rectA(pos.x, pos.y, cell, cell, "g", 0.2);
+      }
+    }
+    // Completed rows, columns and beds flash.
+    for (const [u, t] of this.glints) {
+      if (t > 0.3) continue;
+      for (const i of shape.units[u]!) {
+        const pos = this.cellPos(i, geo);
+        g.rectA(pos.x, pos.y, cell, cell, "6", 0.45 * (1 - t / 0.3));
+      }
+    }
+    for (let i = 0; i < n * n; i++) {
+      const pos = this.cellPos(i, geo);
+      const v = cells[i]!;
+      if (bad.has(i)) g.rectA(pos.x, pos.y, cell, cell, "i", 0.45);
+      if (v) this.drawPlant(g, geo, i, v, pos, p);
+      else if (!p && this.gd.notes[i]) this.drawNotes(g, geo, this.gd.notes[i]!, pos);
+    }
+    if (sel !== null) {
+      const pos = this.cellPos(sel, geo);
+      const pop = this.pops.get(sel);
+      const grow = pop !== undefined && pop < 0.08 ? 1 : 0;
+      g.frame(pos.x - 1 - grow, pos.y - 1 - grow, cell + 2 + grow * 2, cell + 2 + grow * 2, "0");
+      g.frame(pos.x - grow, pos.y - grow, cell + grow * 2, cell + grow * 2, this.marking ? "6" : "g");
+    }
+    this.drawHintMark(g, geo);
+  }
+
+  /** A plant in its patch: bobbing when just planted and in the harvest wave. */
+  private drawPlant(g: Gfx, geo: Geo, i: number, v: number, pos: Point, p: Celebration | null): void {
+    const { cell, scale, n } = geo;
+    const herb = HERBS[v - 1]!;
+    const size = 12 * scale;
+    const cx = pos.x + Math.floor(cell / 2);
+    const base = pos.y + cell - 1 - Math.max(0, Math.floor((cell - size - 2) / 3));
+    let sx = 1;
+    let sy = 1;
+    let lift = 0;
+    const pop = this.pops.get(i);
+    if (pop !== undefined && !isGiven(this.gd, i)) [sx, sy] = wobble(pop / 0.35, 0.3);
+    if (p) {
+      const k = p.t - 0.3 - (Math.floor(i / n) + (i % n)) * WAVE;
+      if (k > 0 && k < 0.3) {
+        lift = Math.round(Math.sin((k / 0.3) * Math.PI) * 3);
+        [sx, sy] = wobble(k / 0.3, 0.25);
+      }
+    }
+    g.ellipse(cx + 1, base, Math.max(3, size / 3), 1, "0", 0.25);
+    g.sprite(herb.sprite, cx, base - size / 2 - lift, { center: true, scale, sx, sy });
+    if (this.gd.numbers) g.text(String(v), pos.x + 1, pos.y + 1, "6", { shadow: "0" });
+  }
+
+  /** Seed markers: a small dot (or number) per herb, each in its own place in the patch. */
+  private drawNotes(g: Gfx, geo: Geo, mask: number, pos: Point): void {
+    const { n, shape, cell } = geo;
+    const cols = shape.boxW;
+    const rows = Math.ceil(n / cols);
+    const step = Math.floor((cell - 2) / cols);
+    const vstep = Math.floor((cell - 2) / rows);
+    const dot = Math.max(2, Math.min(4, step - 2));
+    for (let v = 1; v <= n; v++) {
+      if (!(mask & bitOf(v))) continue;
+      const herb = HERBS[v - 1]!;
+      const cx = pos.x + 1 + ((v - 1) % cols) * step + Math.floor(step / 2);
+      const cy = pos.y + 1 + Math.floor((v - 1) / cols) * vstep + Math.floor(vstep / 2);
+      if (this.gd.numbers) {
+        g.text(String(v), cx - 1, cy - 2, herb.light === "6" ? "6" : herb.light, { shadow: "0" });
+        continue;
+      }
+      const x = cx - Math.floor(dot / 2);
+      const y = cy - Math.floor(dot / 2);
+      g.rect(x, y, dot, dot, herb.color);
+      g.rect(x, y + dot - 1, dot, 1, herb.dark);
+      g.rect(x + dot - 1, y, 1, dot, herb.dark);
+      g.pixel(x, y, herb.light);
+    }
+  }
+
+  private drawHintMark(g: Gfx, geo: Geo): void {
+    const h = this.shownHint;
+    if (!h || this.party) return;
+    const pos = this.cellPos(h.cell, geo);
+    const cs = geo.cell;
+    const on = Math.sin(this.hintT * 8) > -0.3;
+    if (h.kind === "mistake") {
+      // A gentle shake around the plant that does not belong.
+      const dx = this.hintT < 0.4 ? Math.round(Math.sin(this.hintT * 45) * 1.5 * (1 - this.hintT / 0.4)) : 0;
+      g.frame(pos.x - 3 + dx, pos.y - 3, cs + 6, cs + 6, "0");
+      g.frame(pos.x - 2 + dx, pos.y - 2, cs + 4, cs + 4, on ? "i" : "k");
+      return;
+    }
+    // A ghost of the herb that goes here, framed in gold.
+    if (on && !this.gd.cells[h.cell]) {
+      const herb = HERBS[h.herb - 1]!;
+      const size = 12 * geo.scale;
+      const base = pos.y + cs - 1 - Math.max(0, Math.floor((cs - size - 2) / 3));
+      g.sprite(herb.sprite, pos.x + Math.floor(cs / 2), base - size / 2, { center: true, scale: geo.scale, alpha: 0.55 });
+    }
+    g.frame(pos.x - 3, pos.y - 3, cs + 6, cs + 6, "0");
+    g.frame(pos.x - 2, pos.y - 2, cs + 4, cs + 4, on ? "g" : "h");
+  }
+
+  private drawInfo(g: Gfx): void {
+    const y = g.h - INFO_UP;
+    const p = this.party;
+    const h = this.shownHint;
+    const sel = this.selected;
+    const shape = shapeOf(this.gd.puzzle.size);
+    let text: string;
+    if (p) text = p.t >= p.done ? "A FINE CROP!" : "";
+    else if (h?.kind === "mistake") text = "THIS HERB DOESN'T BELONG HERE";
+    else if (h?.kind === "step") {
+      const name = HERBS[h.herb - 1]!.name;
+      if (h.deep) text = `THINK IT THROUGH: ${name} GOES HERE`;
+      else if (h.why === "cell") text = `ONLY ${name} CAN GROW HERE`;
+      else text = `ONLY SPOT FOR ${name} IN THIS ${h.why === "row" ? "ROW" : h.why === "col" ? "COLUMN" : "BED"}`;
+    } else if (sel !== null && conflicts(shape, this.gd.cells).has(sel)) text = "SAME HERB TWICE IN A LINE OR BED";
+    else if (this.marking) text = "SEED MARKERS: NOTE WHAT COULD GROW";
+    else if (this.gd.solved < 2 && this.gd.history.length === 0) text = sel === null ? "ONE OF EACH IN EVERY ROW, COLUMN, BED" : "NOW PICK A SEED BELOW";
+    else if (sel !== null && this.gd.cells[sel]) text = HERBS[this.gd.cells[sel]! - 1]!.name;
+    else if (sel === null) text = "TAP A PATCH, THEN A SEED";
+    else text = `PLOT ${this.gd.solved + 1}`;
+    // Keep it on screen on the narrowest phones.
+    while (textWidth(text) > g.w - 4 && text.includes(" ")) text = text.slice(0, text.lastIndexOf(" "));
+    g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+  }
+}
