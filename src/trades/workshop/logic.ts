@@ -54,11 +54,11 @@ export interface ChainDef {
 }
 
 export const CHAIN_DEFS: Record<ChainId, ChainDef> = {
-  wood: { name: "Wood", resource: "timber", generator: "Woodpile", unlockAt: 0, items: ["Twig", "Driftwood", "Plank", "Plank Stack", "Oar", "Dinghy", "Fishing Boat", "Sailboat"] },
+  wood: { name: "Wood", resource: "timber", generator: "Woodpile", unlockAt: 0, items: ["Twig", "Driftwood", "Plank", "Plank Stack", "Stool", "Barrel", "Wheelbarrow", "Sailboat"] },
   iron: { name: "Iron", resource: "iron", generator: "Scrap Bucket", unlockAt: 0, items: ["Scrap", "Nail", "Hinge", "Hook", "Lantern", "Ship Bell", "Anchor", "Stove"] },
-  cloth: { name: "Cloth", resource: "cloth", generator: "Mending Basket", unlockAt: 0, items: ["Wool Tuft", "Yarn", "Swatch", "Canvas Roll", "Pennant", "Sail", "Hammock", "Quilt"] },
-  carving: { name: "Carving", resource: "timber", generator: "Whittling Stump", unlockAt: 5, items: ["Wood Chip", "Peg", "Spoon", "Bowl", "Duck Decoy", "Carved Gull", "Birdhouse", "Ship's Wheel"] },
-  brass: { name: "Brass", resource: "iron", generator: "Tinker's Tray", unlockAt: 12, items: ["Filings", "Rivet", "Button", "Key", "Pocket Watch", "Compass", "Spyglass", "Diving Helmet"] },
+  cloth: { name: "Cloth", resource: "cloth", generator: "Mending Basket", unlockAt: 0, items: ["Wool Tuft", "Yarn", "Swatch", "Canvas Roll", "Pennant", "Kite", "Hammock", "Quilt"] },
+  carving: { name: "Carving", resource: "timber", generator: "Whittling Stump", unlockAt: 5, items: ["Wood Chip", "Spinning Top", "Spoon", "Bowl", "Duck Decoy", "Carved Gull", "Birdhouse", "Ship's Wheel"] },
+  brass: { name: "Brass", resource: "iron", generator: "Tinker's Tray", unlockAt: 12, items: ["Filings", "Thimble", "Button", "Key", "Pocket Watch", "Bugle", "Spyglass", "Diving Helmet"] },
   beach: { name: "Beach Find", resource: null, generator: null, unlockAt: Infinity, items: ["Cockle", "Conch", "Amber", "Pearl", "Gold Coin", "Treasure Chest"] },
 };
 
