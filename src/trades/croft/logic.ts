@@ -144,19 +144,22 @@ export function isFree(play: Play, i: number): boolean {
   return grid[i - 1] === null || grid[i + 1] === null || grid[i - size] === null || grid[i + size] === null;
 }
 
+/** Cells of a picture `size` across, outermost ring first, in reading order within a ring. */
+const ringOrders = new Map<number, number[]>();
+function ringOrder(size: number): number[] {
+  let order = ringOrders.get(size);
+  if (!order) {
+    order = Array.from({ length: size * size }, (_, i) => i);
+    order.sort((a, b) => depthOf(size, a) - depthOf(size, b) || a - b);
+    ringOrders.set(size, order);
+  }
+  return order;
+}
+
 /** The free stitch of colour `c` a spool would pull next (outermost, then reading order), or -1. */
 export function nextStitch(play: Play, c: PaletteKey): number {
-  let best = -1;
-  let bestD = Infinity;
-  for (let i = 0; i < play.grid.length; i++) {
-    if (play.grid[i] !== c || !isFree(play, i)) continue;
-    const d = depthOf(play.size, i);
-    if (d < bestD) {
-      best = i;
-      bestD = d;
-    }
-  }
-  return best;
+  for (const i of ringOrder(play.size)) if (play.grid[i] === c && isFree(play, i)) return i;
+  return -1;
 }
 
 /** Colours with at least one free stitch. */
