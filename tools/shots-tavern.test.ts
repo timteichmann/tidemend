@@ -7,6 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -86,7 +87,7 @@ describe.runIf(process.env.SHOTS)("tavern screenshots", () => {
 
     const dealAt = (solved: number, seed = 5) => {
       const tv = logic.newTavern(seed);
-      tv.solved = solved;
+      tv.solved = solved; tv.stage = stageReached(logic.STAGE_AT, solved);
       tv.rounds = solved;
       logic.makeDeal(tv);
       return tv;

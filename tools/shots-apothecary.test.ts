@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -82,7 +83,7 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
 
     const brewAt = (brewed: number, seed = 5) => {
       const ap = logic.newApothecary(seed);
-      ap.brewed = brewed;
+      ap.brewed = brewed; ap.stage = stageReached(logic.STAGE_AT, brewed);
       logic.makeBrew(ap);
       return ap;
     };

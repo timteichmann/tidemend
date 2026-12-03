@@ -7,6 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -86,7 +87,7 @@ describe.runIf(process.env.SHOTS)("net mender screenshots", () => {
 
     const netAt = (mended: number, seed = 5) => {
       const st = logic.newNets(seed);
-      st.mended = mended;
+      st.mended = mended; st.stage = stageReached(logic.STAGE_AT, mended);
       logic.makeNet(st);
       return st;
     };

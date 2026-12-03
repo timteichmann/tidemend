@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -82,7 +83,7 @@ describe.runIf(process.env.SHOTS)("sail loft screenshots", () => {
 
     const sailAt = (solved: number, seed = 5) => {
       const sl = logic.newSailloft(seed);
-      sl.solved = solved;
+      sl.solved = solved; sl.stage = stageReached(logic.STAGE_AT, solved);
       logic.makePuzzle(sl);
       return sl;
     };
@@ -114,7 +115,7 @@ describe.runIf(process.env.SHOTS)("sail loft screenshots", () => {
     for (const [id, solved] of [["anchor", 6], ["lighthouse", 10], ["ship", 20]] as const) {
       for (const h of [320, 640]) {
         const sl = withMotif(id);
-        sl.solved = solved;
+        sl.solved = solved; sl.stage = stageReached(logic.STAGE_AT, solved);
         halfway(sl, 0.5);
         const t = setup(sl, h);
         t.step(1.5);

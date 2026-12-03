@@ -194,6 +194,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       const ws = newWorkshop(77);
       ws.dust.fill(false);
       ws.delivered = 22;
+      s.game.state.stages.workshop = 4;
       s.game.state.trades.workshop = ws;
       s.game.openTrade("workshop");
       const live = (s.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
@@ -216,6 +217,8 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       const u = setup();
       const w2 = newWorkshop(5);
       w2.delivered = 4;
+      // Upgraded in town: the Whittling Stump arrives on opening, its spot taken.
+      u.game.state.stages.workshop = 2;
       w2.cells[genSpot("carving")] = { kind: "item", chain: "wood", level: 2 };
       u.game.state.trades.workshop = w2;
       u.game.openTrade("workshop");
@@ -234,6 +237,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       const ws = newWorkshop(31);
       ws.dust.fill(false);
       ws.delivered = 14;
+      s.game.state.stages.workshop = 3;
       ws.cells[idx(1, 2)] = { kind: "flotsam", hits: 1 };
       ws.cells[idx(3, 2)] = { kind: "flotsam", hits: 2 };
       ws.cells[idx(4, 4)] = { kind: "flotsam", hits: 1 };
@@ -266,6 +270,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       const ws = newWorkshop(32);
       ws.dust.fill(false);
       ws.delivered = 14;
+      s.game.state.stages.workshop = 3;
       ws.cells[idx(1, 2)] = { kind: "item", chain: "wood", level: 3, stuck: true };
       ws.cells[idx(3, 2)] = { kind: "item", chain: "cloth", level: 2, stuck: true };
       ws.cells[idx(4, 4)] = { kind: "item", chain: "iron", level: 4, stuck: true };

@@ -7,6 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -77,7 +78,7 @@ describe.runIf(process.env.SHOTS)("wool croft screenshots", () => {
 
     const at = (solved: number, seed = 5) => {
       const cs = logic.newCroft(seed);
-      cs.solved = solved;
+      cs.solved = solved; cs.stage = stageReached(logic.STAGE_AT, solved);
       logic.makePuzzle(cs);
       return cs;
     };

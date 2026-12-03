@@ -7,6 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -83,7 +84,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
 
     // The stall at three heights, early and late rounds.
     for (const [h, stocked, seed] of [[320, 0, 3], [380, 8, 7], [640, 30, 11]] as const) {
-      const s = setup(h, seed, (ms) => { ms.stocked = stocked; L.startRound(ms); });
+      const s = setup(h, seed, (ms) => { ms.stocked = stocked; ms.stage = stageReached(L.STAGE_AT, stocked); L.startRound(ms); });
       s.step(2);
       s.render();
       save(`market_${h}`, s.canvas);
@@ -95,7 +96,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       out.width = 184 * 4;
       out.height = 2 * 204;
       [0, 2, 6, 10, 14, 20, 26, 34].forEach((stocked, k) => {
-        const s = setup(H, 100 + k, (ms) => { ms.stocked = stocked; L.startRound(ms); });
+        const s = setup(H, 100 + k, (ms) => { ms.stocked = stocked; ms.stage = stageReached(L.STAGE_AT, stocked); L.startRound(ms); });
         s.step(2);
         s.render();
         out.getContext().drawImage(s.canvas, 0, 70, 180, 200, (k % 4) * 184, Math.floor(k / 4) * 204, 180, 200);
@@ -131,7 +132,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
     // Crates: play the solution up to a crate, take it, then sell sets until it opens.
     {
       let sol: number[] = [];
-      const s = setup(H, 9, (ms) => { ms.stocked = 6; sol = L.startRound(ms); });
+      const s = setup(H, 9, (ms) => { ms.stocked = 6; ms.stage = stageReached(L.STAGE_AT, 6); sol = L.startRound(ms); });
       s.step(2);
       s.render();
       save("market_crates", s.canvas);

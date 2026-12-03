@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -85,7 +86,7 @@ describe.runIf(process.env.SHOTS)("lighthouse screenshots", () => {
 
     const at = (solved: number, seed = 5) => {
       const lh = logic.newLighthouse(seed);
-      lh.solved = solved;
+      lh.solved = solved; lh.stage = stageReached(logic.STAGE_AT, solved);
       logic.makePuzzle(lh);
       return lh;
     };

@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -79,7 +80,7 @@ describe.runIf(process.env.SHOTS)("kitchen garden screenshots", () => {
 
     const plotAt = (solved: number, seed = 5) => {
       const gd = logic.newGarden(seed);
-      gd.solved = solved;
+      gd.solved = solved; gd.stage = stageReached(logic.STAGE_AT, solved);
       logic.makePuzzle(gd);
       return gd;
     };

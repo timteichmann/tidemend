@@ -7,6 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -85,7 +86,7 @@ describe.runIf(process.env.SHOTS)("bell tower screenshots", () => {
 
     const at = (solved: number, seed = 5) => {
       const bt = logic.newBellTower(seed);
-      bt.solved = solved;
+      bt.solved = solved; bt.stage = stageReached(logic.STAGE_AT, solved);
       logic.makePuzzle(bt);
       return bt;
     };

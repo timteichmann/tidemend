@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -112,7 +113,7 @@ describe.runIf(process.env.SHOTS)("bakery screenshots", () => {
 
     const batchAt = (baked: number, seed = 5) => {
       const bk = logic.newBakery(seed);
-      bk.baked = baked;
+      bk.baked = baked; bk.stage = stageReached(logic.STAGE_AT, baked);
       logic.makeBatch(bk);
       return bk;
     };

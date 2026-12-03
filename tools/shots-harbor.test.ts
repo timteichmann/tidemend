@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { FakeCanvas, toPng } from "./fakeCanvas";
+import { stageReached } from "../src/trades/stage";
 
 const OUT = new URL("../shots/", import.meta.url);
 
@@ -98,7 +99,7 @@ describe.runIf(process.env.SHOTS)("harbor screenshots", () => {
 
     const charterAt = (solved: number, seed = 5) => {
       const hs = logic.newHarbor(seed);
-      hs.solved = solved;
+      hs.solved = solved; hs.stage = stageReached(logic.STAGE_AT, solved);
       logic.makeCharter(hs);
       return hs;
     };

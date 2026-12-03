@@ -153,6 +153,8 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       const s = setup();
       const st = newOrchard(13);
       st.delivered = 14;
+      s.game.state.restored.push("orchard");
+      s.game.state.stages.orchard = 5;
       st.tiles = newBoard(st);
       sprout(st);
       st.baskets[0] = { id: 60, patron: "Fern", wants: [{ kind: "bee", n: 2, have: 0 }, { kind: "mint", n: 9, have: 3 }], reward: { herbs: 6, fruit: 2 } };
@@ -174,6 +176,8 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       const s = setup();
       const st = newOrchard(5);
       st.delivered = 3;
+      s.game.state.restored.push("orchard");
+      s.game.state.stages.orchard = 2;
       s.game.state.trades.orchard = st;
       const mv = findMove(st.tiles)!;
       const kind = st.tiles[mv[0]]!.kind;
