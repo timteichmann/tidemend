@@ -4,7 +4,8 @@
  * Screen-fit check: opens the town and every trade in headless Chromium at
  * several real screen sizes and saves a screenshot of each to shots/fit/
  * (named <scene>-<screen>.png), so you can see how the game fills phones,
- * tablets and desktop windows. Run with `npm run fit`, optionally
+ * tablets and desktop windows. "guide" shows the Workshop's introduction
+ * over its trade. Run with `npm run fit`, optionally
  * `-- --only town,bakery` or `-- --screens iphone,pixel`.
  *
  * Needs the dev-only window.__game hook from src/main.ts. Exits non-zero only
@@ -30,7 +31,8 @@ const SCREENS: Record<string, [number, number, number]> = {
   ipad: [820, 1180, 2],
   desktop: [1440, 860, 1],
 };
-const SCENES = ["town", "workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower"];
+const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower"];
+const SCENES = ["town", ...TRADES, "guide"];
 
 const screens = list("screens") ?? Object.keys(SCREENS);
 const scenes = list("only") ?? SCENES;
@@ -43,14 +45,19 @@ await withGame(async (browser, url) => {
     const page = await browser.newPage(w, h, dpr);
     await page.goto(url);
     await page.waitFor(`window.__game && document.getElementById("game")?.width >= 180`);
-    // Skip the intro letter.
-    await page.eval(`(() => { const g = window.__game; g.state.seenIntro = true; g.goTown(); })()`);
+    // Skip the intro letter and the trades' introductions.
+    await page.eval(`(() => { const g = window.__game; g.state.seenIntro = true; g.state.seenGuides = ${JSON.stringify(TRADES)}; g.goTown(); })()`);
     await page.wait(600);
     const size = await page.gameSize();
     console.log(`${name} (${w}x${h} @${dpr}): game ${size.w} x ${size.h}`);
     for (const scene of scenes) {
-      await page.eval(scene === "town" ? `window.__game.goTown()` : `window.__game.openTrade(${JSON.stringify(scene)})`);
-      await page.wait(900);
+      if (scene === "guide") {
+        await page.eval(`(() => { window.__game.openTrade("workshop"); window.__game.guide.open("workshop"); })()`);
+        await page.wait(3500); // till the first page has typed out
+      } else {
+        await page.eval(scene === "town" ? `window.__game.goTown()` : `window.__game.openTrade(${JSON.stringify(scene)})`);
+        await page.wait(900);
+      }
       await page.screenshot(`${OUT}${scene}-${name}.png`);
     }
     for (const e of page.errors()) {

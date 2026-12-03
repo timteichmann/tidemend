@@ -46,6 +46,14 @@ await withGame(async (browser, url) => {
   const oy = Math.floor((h - 320) / 3);
   await page.tap(84, 141 + oy);
   await page.wait(2500);
+  // Old Hobb introduces the Workshop the first time: read it, then close it with its X.
+  await page.screenshot(`${OUT}workshop_guide.png`);
+  const x = await page.eval<[number, number] | undefined>(`(() => { const b = window.__game.guide.ui.buttons.find((b) => b.label === "X"); return b && [b.x + 6, b.y + 5]; })()`);
+  if (!Array.isArray(x)) {
+    failed = true;
+    console.log("the Workshop's introduction did not show");
+  } else await page.tap(x[0], x[1]);
+  await page.wait(600);
   await page.screenshot(`${OUT}workshop.png`);
   await page.audioLevels();
   await page.wait(3000);

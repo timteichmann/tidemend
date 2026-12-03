@@ -38,6 +38,7 @@ await withGame(async (browser, url) => {
     const g = window.__game;
     g.state.seenIntro = true;
     g.state.works.seenLetter = true;
+    g.state.seenGuides.push(${JSON.stringify(scene)});
     ${scene === "town" ? "" : `g.openTrade(${JSON.stringify(scene)});`}
     ${scene === "town" ? "g.goTown();" : ""}
   })()`);

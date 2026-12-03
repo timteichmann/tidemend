@@ -7,7 +7,7 @@ import { save, shotKit } from "./shotkit";
 
 describe.runIf(process.env.SHOTS)("guide screenshots", () => {
   it("renders", async () => {
-    await shotKit();
+    const kit = await shotKit();
     const { CHARACTERS } = await import("../src/core/characters");
     const { PORTRAIT_W, PORTRAIT_H, portraitSprite } = await import("../src/art/portraits");
     const { Gfx } = await import("../src/engine/gfx");
@@ -29,6 +29,38 @@ describe.runIf(process.env.SHOTS)("guide screenshots", () => {
         g.text(p.name.toUpperCase(), x, y + PORTRAIT_H + 2, "a");
       });
       save("portraits", c, 6);
+    }
+
+    // Each trade's introduction over its screen: the first page as it types, then every page in full.
+    {
+      const { TRADES } = await import("../src/trades/registry");
+      const { getTrade } = await import("../src/trades/registry");
+      for (const t of TRADES) {
+        const s = kit.stage({ dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene?.(g) ?? null });
+        s.state.restored.push(...TRADES.map((d) => d.id));
+        s.game.openTrade(t.id);
+        const pages = t.intro?.length ?? 0;
+        const out = new FakeCanvas();
+        out.width = 184 * (pages + 1);
+        out.height = s.canvas.height;
+        const frame = (k: number) => {
+          s.render();
+          s.game.guide.draw(s.g);
+          out.getContext().drawImage(s.canvas, 0, 0, 180, s.canvas.height, k * 184, 0, 180, s.canvas.height);
+        };
+        const run = (sec: number) => {
+          for (let n = 0; n < sec / 0.05; n++) { s.step(0.05); s.game.guide.update(0.05); }
+        };
+        run(0.6);
+        frame(0);
+        for (let p = 0; p < pages; p++) {
+          run(6);
+          frame(p + 1);
+          s.game.guide.pointerDown({ x: 90, y: s.canvas.height - 60 });
+          s.game.guide.pointerUp({ x: 90, y: s.canvas.height - 60 });
+        }
+        save(`guide_${t.id}`, out, 2);
+      }
     }
   });
 });

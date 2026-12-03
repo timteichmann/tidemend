@@ -103,6 +103,7 @@ await withGame(async (browser, url) => {
   await page.wait(800);
   const { h } = await page.gameSize();
   await page.tap(90, Math.floor(h / 2) + 58); // LET'S BEGIN (and audio on)
+  await page.eval(`window.__game.state.seenGuides.push("workshop")`); // measure the trade, not Old Hobb's introduction
   await page.wait(1500);
   await page.send("Profiler.enable");
   await page.send("Profiler.setSamplingInterval", { interval: 250 });

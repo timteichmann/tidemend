@@ -132,7 +132,10 @@ await withGame(async (browser, url) => {
 
   await event(page, "idle in town (baseline)", `0`);
   const only = process.argv.find((a) => a.startsWith("--trades="))?.slice(9).split(",");
-  for (const id of only ?? ["nets", "bakery", "orchard"]) {
+  const trades = only ?? ["nets", "bakery", "orchard"];
+  // Measure the trades, not their keepers' introductions.
+  await page.eval(`window.__game.state.seenGuides.push(...${JSON.stringify(trades)})`);
+  for (const id of trades) {
     await event(page, `town -> ${id}`, `window.__game.openTrade(${JSON.stringify(id)})`);
     await page.wait(1000);
     if (SOLVE[id]) {
