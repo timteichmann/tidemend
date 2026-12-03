@@ -31,6 +31,7 @@ import {
   turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
 } from "./logic";
 import { pastrySprite } from "./pastry";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
@@ -148,7 +149,9 @@ function packTowel(b: Batch, mini: number, width: number): { boxes: Box[]; h: nu
 }
 
 export function loadBakery(game: Game): BakeryState {
-  const s = parseBakery(game.state.trades.bakery) ?? newBakery(freshSeed());
+  const stage = tradeStage(game, "bakery");
+  const s = parseBakery(game.state.trades.bakery, stage) ?? newBakery(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.bakery = s;
   return s;
 }

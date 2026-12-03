@@ -206,9 +206,9 @@ describe("bakery batches", () => {
 
   it("whole batches can be finished from their counter by the solver", () => {
     for (let seed = 1; seed <= 40; seed++) {
-      for (const baked of [0, 3, 8, 20]) {
+      for (const stage of [1, 2, 3, 4, 5]) {
         const s = newBakery(seed);
-        s.baked = baked;
+        s.stage = stage;
         makeBatch(s);
         expect(s.spots.every((sp) => sp[1] === -1)).toBe(true);
         const r = solve(s.batch);
@@ -228,23 +228,30 @@ describe("bakery batches", () => {
     expect(tierFor(100)).toBe(MAX_TIER);
     expect(goodsFor(0)).toBe(15);
     expect(goodsFor(MAX_TIER)).toBe(40);
-    const s = newBakery(9);
-    expect(s.batch.tier).toBe(0);
-    const sizes: number[] = [];
     let trickle = 0;
-    for (let i = 0; i < 40; i++) {
-      sizes.push(s.batch.pieces.length);
-      solveByHand(s);
-      const r = finishBatch(s)!;
-      expect(r.goods).toBeGreaterThanOrEqual(15);
-      expect(r.goods).toBeLessThanOrEqual(40);
-      if (Object.keys(r).length > 1) trickle++;
+    let last = 0;
+    for (let stage = 1; stage <= 5; stage++) {
+      const s = newBakery(9, stage);
+      const sizes: number[] = [];
+      let paid = 0;
+      for (let i = 0; i < 10; i++) {
+        sizes.push(s.batch.pieces.length);
+        solveByHand(s);
+        const r = finishBatch(s)!;
+        expect(r.goods).toBeGreaterThanOrEqual(15);
+        expect(r.goods).toBeLessThanOrEqual(40);
+        paid += r.goods!;
+        if (Object.keys(r).length > 1) trickle++;
+      }
+      expect(s.baked).toBe(10);
+      if (stage === 1) expect(Math.max(...sizes)).toBeLessThanOrEqual(6);
+      if (stage === 5) expect(sizes.reduce((a, b) => a + b, 0) / 10).toBeGreaterThan(7);
+      // Batches baked don't make it harder: only the stage does.
+      expect(paid).toBeGreaterThan(last);
+      last = paid;
     }
-    expect(s.baked).toBe(40);
-    expect(Math.max(...sizes.slice(0, 2))).toBeLessThanOrEqual(6);
-    expect(sizes.slice(-10).reduce((a, b) => a + b, 0) / 10).toBeGreaterThan(7);
     expect(trickle).toBeGreaterThan(5);
-    expect(trickle).toBeLessThan(25);
+    expect(trickle).toBeLessThan(35);
   });
 
   it("later batches have few ways to finish", () => {
@@ -273,7 +280,7 @@ describe("bakery saves", () => {
     const sol = solve(s.batch).first!;
     turn(s, 0);
     place(s, 1, sol[1]!);
-    const back = parseBakery(JSON.parse(JSON.stringify(s)))!;
+    const back = parseBakery(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
     expect(undo(back)).toBe(1);
     expect(undo(back)).toBe(0);

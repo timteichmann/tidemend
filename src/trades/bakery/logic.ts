@@ -16,6 +16,7 @@
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 export const MIN_SIZE = 2;
 export const MAX_SIZE = 5;
@@ -104,8 +105,10 @@ export interface BakeryState extends RngState {
   spots: Spot[];
   /** Moves made in this batch, for undo. */
   moves: Move[];
-  /** Batches finished so far; difficulty grows with it. */
+  /** Batches finished so far. */
   baked: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
 }
 
 // ---- shapes ----
@@ -408,7 +411,10 @@ export function hint(s: BakeryState): Hint | null {
 
 // ---- generation ----
 
-/** Tier for batch number `baked` (0-based): one step per batch for the first four, then one every two. */
+/** Where on the old progress ramp (batches baked) each building stage plays: tiers 0, 3, 5, 7 and the last. */
+export const STAGE_AT: readonly number[] = [0, 3, 6, 10, 16];
+
+/** Tier after `baked` batches on the old progress ramp: one step per batch for the first four, then one every two. */
 export function tierFor(baked: number): number {
   return Math.min(MAX_TIER, baked < 4 ? baked : 4 + Math.floor((baked - 4) / 2));
 }
@@ -565,7 +571,7 @@ export function goodsFor(tier: number): number {
 }
 
 export function makeBatch(s: BakeryState): void {
-  let tier = tierFor(s.baked);
+  let tier = tierFor(rampAt(STAGE_AT, s.stage));
   // Now and then an easier batch for a breather.
   if (tier >= 5 && nextRandom(s) < 0.15) tier -= 2;
   const reward: Bundle = { goods: goodsFor(tier) };
@@ -593,8 +599,8 @@ export function makeBatch(s: BakeryState): void {
   restart(s);
 }
 
-export function newBakery(seed: number): BakeryState {
-  const s = { rngState: seed, baked: 0, moves: [], spots: [] } as unknown as BakeryState;
+export function newBakery(seed: number, stage = 1): BakeryState {
+  const s = { rngState: seed, stage, baked: 0, moves: [], spots: [] } as unknown as BakeryState;
   makeBatch(s);
   return s;
 }
@@ -675,12 +681,12 @@ function legal(b: Batch, spots: readonly Spot[]): boolean {
  * cleared (or a fresh batch is set out), keeping the player's progress in
  * `baked`. The undo history is kept only if every step back is legal.
  */
-export function parseBakery(raw: unknown): BakeryState | null {
+export function parseBakery(raw: unknown, stage = 1): BakeryState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const baked = typeof r.baked === "number" && Number.isFinite(r.baked) && r.baked >= 0 ? Math.min(1e6, Math.floor(r.baked)) : 0;
-  const s = { rngState: r.rngState | 0, baked, moves: [], spots: [] } as unknown as BakeryState;
+  const s = { rngState: r.rngState | 0, stage, baked, moves: [], spots: [] } as unknown as BakeryState;
   const b = (typeof r.batch === "object" && r.batch !== null ? r.batch : {}) as Record<string, unknown>;
   const shape = parseBatchShape(b);
   const candidate: Batch | null = shape
