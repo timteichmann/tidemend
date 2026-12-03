@@ -32,6 +32,7 @@ import {
   type Hint, type Puzzle, type SmithyState, type Span,
 } from "./logic";
 import { RIVET } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["iron"];
@@ -48,7 +49,9 @@ const DRAG = 7;
 const HEAT = 0.7;
 
 export function loadSmithy(game: Game): SmithyState {
-  const s = parseSmithy(game.state.trades.smithy) ?? newSmithy(freshSeed());
+  const stage = tradeStage(game, "smithy");
+  const s = parseSmithy(game.state.trades.smithy, stage) ?? newSmithy(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.smithy = s;
   return s;
 }

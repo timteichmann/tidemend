@@ -217,7 +217,7 @@ describe("smithy generator", () => {
     expect(s.puzzle.reward.iron).toBe(ironFor(s.puzzle.tier));
   });
 
-  it("hands in a finished order and sets out a harder one", () => {
+  it("hands in a finished order and sets out the next at the same stage", () => {
     const s = newSmithy(11);
     expect(finishPuzzle(s)).toBeNull();
     s.links = reason(s.puzzle).links!;
@@ -225,7 +225,7 @@ describe("smithy generator", () => {
     const reward = finishPuzzle(s);
     expect(reward).toEqual(before.reward);
     expect(s.solved).toBe(1);
-    expect(s.puzzle.tier).toBe(1);
+    expect(s.puzzle.tier).toBe(0);
     expect(s.links.every((l) => l === 0)).toBe(true);
   });
 });
@@ -236,7 +236,7 @@ describe("smithy saves", () => {
     const r = reason(s.puzzle).links!;
     const span = r.findIndex((l) => l > 0);
     work(s, span);
-    const back = parseSmithy(JSON.parse(JSON.stringify(s)))!;
+    const back = parseSmithy(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back.puzzle).toEqual(s.puzzle);
     expect(back.links).toEqual(s.links);
     expect(back.moves).toEqual(s.moves);
