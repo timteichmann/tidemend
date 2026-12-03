@@ -18,6 +18,8 @@ export interface BuildingDef {
   /** Shown once restored. */
   restoredText: string;
   recipes: Bundle[];
+  /** What upgrades are scaled from (see stages.ts), when not the mending recipes: for buildings that start restored. */
+  upgrades?: Bundle[];
   /** Trade unlocked by restoring this building. */
   unlocksTrade?: string;
   startsRestored?: boolean;
@@ -30,6 +32,7 @@ export const BUILDINGS: BuildingDef[] = [
     blurb: "A dusty bench and a box of mismatched tools.",
     restoredText: "Sawdust and whistling. Bring it odds and ends to merge.",
     recipes: [],
+    upgrades: [{ timber: 4, iron: 3, cloth: 3 }, { fruit: 3, goods: 3, fish: 3 }],
     unlocksTrade: "workshop",
     startsRestored: true,
   },

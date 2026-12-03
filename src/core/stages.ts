@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Building stages: every restored building can be upgraded, step by step, up
+ * to the same last stage. A stage sets how demanding its trade's puzzles are
+ * and so how much they pay, and each one dresses the building up a little
+ * more on the map (see town/buildingArt.ts).
+ *
+ * Restoring a building puts it at stage 1. Each upgrade is paid with resources:
+ * any one of the building's mending recipes (or, for buildings that start
+ * restored, its `upgrades`), scaled up for the stage. So the soft
+ * interdependence of the mending recipes carries over: a player who skips any
+ * one trade can still upgrade everything.
+ */
+import { getBuilding, type BuildingDef } from "./buildings";
+import { spend } from "./economy";
+import type { Bundle, Wallet } from "./resources";
+
+/** Stages per building: 1 when restored, then STAGES - 1 upgrades. The same for every building. */
+export const STAGES = 5;
+
+/** How many times its base recipe the upgrade to stage 2, 3, 4 and 5 costs. */
+export const UPGRADE_SCALE: readonly number[] = [5, 10, 20, 35];
+
+/** The state stages live in: which buildings are restored and their stages. */
+export interface StageHost {
+  resources: Wallet;
+  restored: string[];
+  /**
+   * Stage of each restored building (1..STAGES). Saves from before stages
+   * lack entries; a trade fills its building's in from its old progress the
+   * first time it opens (see trades/stage.ts). Until then it counts as 1.
+   */
+  stages: Record<string, number>;
+}
+
+export const clampStage = (n: unknown): number =>
+  typeof n === "number" && Number.isFinite(n) ? Math.max(1, Math.min(STAGES, Math.floor(n))) : 1;
+
+/** A building's stage: 0 while derelict, else 1..STAGES. */
+export function stageOf(h: Pick<StageHost, "restored" | "stages">, id: string): number {
+  if (!h.restored.includes(id)) return 0;
+  return clampStage(h.stages[id]);
+}
+
+/** The recipes an upgrade is scaled from. */
+function baseRecipes(b: BuildingDef): Bundle[] {
+  return b.upgrades ?? b.recipes;
+}
+
+/** Ways to pay for the upgrade to `stage` (2..STAGES); any one will do. */
+export function upgradeRecipes(b: BuildingDef, stage: number): Bundle[] {
+  const k = UPGRADE_SCALE[stage - 2];
+  if (k === undefined) return [];
+  return baseRecipes(b).map((r) => Object.fromEntries(Object.entries(r).map(([id, n]) => [id, n * k])) as Bundle);
+}
+
+/** Recipes for the building's next stage, or [] when it is derelict or at the last stage. */
+export function nextUpgrade(h: Pick<StageHost, "restored" | "stages">, id: string): Bundle[] {
+  const s = stageOf(h, id);
+  return s === 0 ? [] : upgradeRecipes(getBuilding(id), s + 1);
+}
+
+/** Pay recipe `recipe` and raise the building a stage. Returns the new stage, or 0 if that failed. */
+export function upgrade(h: StageHost, id: string, recipe: number): number {
+  const cost = nextUpgrade(h, id)[recipe];
+  if (!cost || !spend(h.resources, cost)) return 0;
+  const s = stageOf(h, id) + 1;
+  h.stages[id] = s;
+  return s;
+}
+
+/** Validated stages from untrusted save data. */
+export function parseStages(raw: unknown, known: ReadonlySet<string>): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return out;
+  for (const [id, n] of Object.entries(raw)) if (known.has(id) && typeof n === "number") out[id] = clampStage(n);
+  return out;
+}

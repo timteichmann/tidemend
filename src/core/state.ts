@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** The whole persistent game state, plus validation and migration of loaded data. */
 import { BUILDINGS } from "./buildings";
+import { parseStages } from "./stages";
 import { RESOURCE_IDS, emptyWallet, type Wallet } from "./resources";
 import { newWorksState, parseWorks, type WorksState } from "./works";
 
@@ -13,6 +14,8 @@ export interface GameState {
   updatedAt: number;
   resources: Wallet;
   restored: string[];
+  /** Stage of each restored building, see stages.ts. */
+  stages: Record<string, number>;
   seenIntro: boolean;
   /** Per-trade state, owned and validated by each trade. */
   trades: Record<string, unknown>;
@@ -27,6 +30,7 @@ export function newGameState(now = Date.now()): GameState {
     updatedAt: now,
     resources: emptyWallet(),
     restored: BUILDINGS.filter((b) => b.startsRestored).map((b) => b.id),
+    stages: Object.fromEntries(BUILDINGS.filter((b) => b.startsRestored).map((b) => [b.id, 1])),
     seenIntro: false,
     trades: {},
     works: newWorksState(),
@@ -66,6 +70,7 @@ export function parseState(raw: unknown): GameState {
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : base.updatedAt,
     resources,
     restored: [...restored],
+    stages: parseStages(raw.stages, known),
     seenIntro: raw.seenIntro === true,
     trades: isObj(raw.trades) ? { ...raw.trades } : {},
     works: parseWorks(raw.works),
