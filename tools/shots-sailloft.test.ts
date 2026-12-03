@@ -5,55 +5,25 @@
  * shots/sailloft_*.png. Run with
  * `SHOTS=1 npx vitest run tools/shots-sailloft.test.ts`.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
-import { FakeCanvas, toPng } from "./fakeCanvas";
+import { FakeCanvas } from "./fakeCanvas";
+import { H, save, shotKit } from "./shotkit";
 import { stageReached } from "../src/trades/stage";
-
-const OUT = new URL("../shots/", import.meta.url);
 
 describe.runIf(process.env.SHOTS)("sail loft screenshots", () => {
   it("renders", async () => {
-    (globalThis as Record<string, unknown>).__APP_VERSION__ = "dev";
-    (globalThis as Record<string, unknown>).document = { createElement: () => new FakeCanvas() };
-    mkdirSync(OUT, { recursive: true });
-
-    await import("../src/art/icons");
-    await import("../src/trades/sailloft/sprites");
-    const { Game } = await import("../src/core/game");
-    const { SaveManager } = await import("../src/core/saves");
-    const { newGameState } = await import("../src/core/state");
-    const { MemoryStore } = await import("../src/core/storage");
+    const kit = await shotKit();
     const { Gfx } = await import("../src/engine/gfx");
-    const { SceneManager } = await import("../src/engine/scene");
-    const { Toasts } = await import("../src/engine/ui");
-    const { TownScene } = await import("../src/town/scene");
+    await import("../src/trades/sailloft/sprites");
     const { SailloftScene } = await import("../src/trades/sailloft/scene");
     const logic = await import("../src/trades/sailloft/logic");
     const { MOTIFS } = await import("../src/trades/sailloft/motifs");
     type State = import("../src/trades/sailloft/logic").SailloftState;
 
-    const H = Number(process.env.SHOT_H ?? 380);
-
     function setup(sl: State, h = H) {
-      const display = { w: 180, h, onResize: () => () => {} };
-      const scenes = new SceneManager();
-      const toasts = new Toasts();
-      const state = newGameState();
-      state.seenIntro = true;
-      state.trades.sailloft = sl;
-      const game = new Game(state, display as never, scenes, toasts, new SaveManager(new MemoryStore(), 0),
-        (g) => new TownScene(g), () => null);
-      const canvas = new FakeCanvas();
-      canvas.width = 180;
-      canvas.height = h;
-      const g = new Gfx(canvas.getContext() as never, 180, h);
+      const { game, scenes, canvas, step, render } = kit.stage({ h, trades: { sailloft: sl } });
       const scene = new SailloftScene(game);
       scenes.go(scene);
-      const step = (t: number) => {
-        for (let n = 0; n < Math.round(t / 0.025); n++) { scenes.update(0.025); toasts.update(0.025); }
-      };
-      const render = () => { scenes.draw(g); toasts.draw(g); };
       const at = (i: number) => scene.cellCenter(i);
       const tap = (i: number) => { scenes.pointerDown(at(i)); scenes.pointerUp(at(i)); };
       const drag = (a: number, b: number) => { scenes.pointerDown(at(a)); scenes.pointerMove(at(b)); };
@@ -61,10 +31,6 @@ describe.runIf(process.env.SHOTS)("sail loft screenshots", () => {
       const press = (x: number, y: number) => { scenes.pointerDown({ x, y }); scenes.pointerUp({ x, y }); };
       const live = () => (scene as unknown as { sl: State }).sl;
       return { game, scenes, scene, canvas, step, render, tap, drag, up, press, live, h };
-    }
-
-    function save(name: string, c: FakeCanvas, scale = 3) {
-      writeFileSync(new URL(`${name}.png`, OUT), toPng(c, scale));
     }
 
     /** Render `n` frames `dt` apart in a grid, four per row. */

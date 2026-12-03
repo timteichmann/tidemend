@@ -5,49 +5,21 @@
  * shots/orchard_*.png. Run with `SHOTS=1 npx vitest run tools/shots-orchard.test.ts`.
  * The scene is built directly, so this works before the trade is registered.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
-import { FakeCanvas, toPng } from "./fakeCanvas";
-
-const OUT = new URL("../shots/", import.meta.url);
+import { FakeCanvas } from "./fakeCanvas";
+import { H, save, shotKit } from "./shotkit";
 
 describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
   it("renders", async () => {
-    (globalThis as Record<string, unknown>).__APP_VERSION__ = "dev";
-    (globalThis as Record<string, unknown>).document = { createElement: () => new FakeCanvas() };
-    mkdirSync(OUT, { recursive: true });
-
-    await import("../src/art/icons");
-    const { Game } = await import("../src/core/game");
-    const { SaveManager } = await import("../src/core/saves");
-    const { newGameState } = await import("../src/core/state");
-    const { MemoryStore } = await import("../src/core/storage");
+    const kit = await shotKit();
     const { Gfx } = await import("../src/engine/gfx");
-    const { SceneManager } = await import("../src/engine/scene");
-    const { Toasts } = await import("../src/engine/ui");
-    const { TownScene } = await import("../src/town/scene");
     const { KINDS, COLS, idx, newOrchard, newBoard, findMove, sprout } = await import("../src/trades/orchard/logic");
     const { OrchardScene } = await import("../src/trades/orchard/scene");
 
-    const H = Number(process.env.SHOT_H ?? 380);
     const CELL = 22;
 
     function setup(h = H) {
-      const display = { w: 180, h, onResize: () => () => {} };
-      const scenes = new SceneManager();
-      const toasts = new Toasts();
-      const state = newGameState();
-      state.seenIntro = true;
-      const game = new Game(state, display as never, scenes, toasts, new SaveManager(new MemoryStore(), 0),
-        (g) => new TownScene(g), () => null);
-      const canvas = new FakeCanvas();
-      canvas.width = 180;
-      canvas.height = h;
-      const g = new Gfx(canvas.getContext() as never, 180, h);
-      const step = (t: number) => {
-        for (let n = 0; n < Math.round(t / 0.05); n++) { scenes.update(0.05); toasts.update(0.05); }
-      };
-      const render = () => { scenes.draw(g); toasts.draw(g); };
+      const { game, scenes, canvas, step, render } = kit.stage({ h, dt: 0.05 });
       const open = () => {
         const scene = new OrchardScene(game);
         scenes.go(scene);
@@ -56,10 +28,6 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       const by = 76 + Math.floor((h - 320) / 2);
       const center = (i: number) => ({ x: 9 + (i % COLS) * CELL + 11, y: by + Math.floor(i / COLS) * CELL + 11 });
       return { game, scenes, canvas, step, render, open, center };
-    }
-
-    function save(name: string, c: FakeCanvas, scale = 3) {
-      writeFileSync(new URL(`${name}.png`, OUT), toPng(c, scale));
     }
 
     /** Render `n` frames `dt` apart side by side. */

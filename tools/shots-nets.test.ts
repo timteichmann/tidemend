@@ -4,54 +4,23 @@
  * Screenshots of the Net Mender, rendered with the software canvas into
  * shots/nets_*.png. Run with `SHOTS=1 npx vitest run tools/shots-nets.test.ts`.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
-import { FakeCanvas, toPng } from "./fakeCanvas";
+import { FakeCanvas } from "./fakeCanvas";
+import { H, save, shotKit } from "./shotkit";
 import { stageReached } from "../src/trades/stage";
-
-const OUT = new URL("../shots/", import.meta.url);
 
 describe.runIf(process.env.SHOTS)("net mender screenshots", () => {
   it("renders", async () => {
-    (globalThis as Record<string, unknown>).__APP_VERSION__ = "dev";
-    (globalThis as Record<string, unknown>).document = { createElement: () => new FakeCanvas() };
-    mkdirSync(OUT, { recursive: true });
-
-    await import("../src/art/icons");
-    const { Game } = await import("../src/core/game");
-    const { SaveManager } = await import("../src/core/saves");
-    const { newGameState } = await import("../src/core/state");
-    const { MemoryStore } = await import("../src/core/storage");
-    const { Gfx } = await import("../src/engine/gfx");
-    const { SceneManager } = await import("../src/engine/scene");
-    const { Toasts } = await import("../src/engine/ui");
-    const { TownScene } = await import("../src/town/scene");
+    const kit = await shotKit();
     const { NetsScene } = await import("../src/trades/nets/scene");
     const logic = await import("../src/trades/nets/logic");
     type State = import("../src/trades/nets/logic").NetsState;
     type Scene = InstanceType<typeof NetsScene>;
 
-    const H = Number(process.env.SHOT_H ?? 380);
-
     function setup(st: State, h = H) {
-      const display = { w: 180, h, onResize: () => () => {} };
-      const scenes = new SceneManager();
-      const toasts = new Toasts();
-      const state = newGameState();
-      state.seenIntro = true;
-      state.trades.nets = st;
-      const game = new Game(state, display as never, scenes, toasts, new SaveManager(new MemoryStore(), 0),
-        (g) => new TownScene(g), () => null);
-      const canvas = new FakeCanvas();
-      canvas.width = 180;
-      canvas.height = h;
-      const g = new Gfx(canvas.getContext() as never, 180, h);
+      const { game, scenes, canvas, step, render } = kit.stage({ h, trades: { nets: st } });
       const scene = new NetsScene(game);
       scenes.go(scene);
-      const step = (t: number) => {
-        for (let n = 0; n < Math.round(t / 0.025); n++) { scenes.update(0.025); toasts.update(0.025); }
-      };
-      const render = () => { scenes.draw(g); toasts.draw(g); };
       const at = (c: number) => (scene as Scene).centre(c);
       const live = () => (scene as unknown as { s: State }).s;
       /** Press on `cells[0]`, drag over the rest; let go unless `hold`. */
@@ -65,10 +34,6 @@ describe.runIf(process.env.SHOTS)("net mender screenshots", () => {
         scenes.pointerUp({ x, y: h - 12 });
       };
       return { game, scenes, canvas, step, render, at, live, drag, button, h, scene: scene as Scene };
-    }
-
-    function save(name: string, c: FakeCanvas, scale = 3) {
-      writeFileSync(new URL(`${name}.png`, OUT), toPng(c, scale));
     }
 
     /** Render `n` frames `dt` apart in a grid, four per row. */

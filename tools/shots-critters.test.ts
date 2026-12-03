@@ -5,16 +5,13 @@
  * fitting backdrop, rendered into shots/critters.png. Run with
  * `SHOTS=1 npx vitest run tools/shots-critters.test.ts`.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
-import { FakeCanvas, toPng } from "./fakeCanvas";
-
-const OUT = new URL("../shots/", import.meta.url);
+import { FakeCanvas } from "./fakeCanvas";
+import { save } from "./shotkit";
 
 describe.runIf(process.env.SHOTS)("critter screenshots", () => {
   it("renders", async () => {
     (globalThis as Record<string, unknown>).document = { createElement: () => new FakeCanvas() };
-    mkdirSync(OUT, { recursive: true });
     const { Critters } = await import("../src/art/critters");
     const { Gfx } = await import("../src/engine/gfx");
     type Kind = import("../src/art/critters").CritterKind;
@@ -45,6 +42,6 @@ describe.runIf(process.env.SHOTS)("critter screenshots", () => {
         c.update(life / (FRAMES - 1));
       }
     });
-    writeFileSync(new URL("critters.png", OUT), toPng(canvas, 4));
+    save("critters", canvas, 4);
   });
 });

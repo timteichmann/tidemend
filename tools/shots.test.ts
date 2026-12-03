@@ -5,58 +5,22 @@
  * art can be reviewed without a browser. Run with `npm run shots`.
  * Filmstrips put several frames of an animation side by side.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
-import { FakeCanvas, toPng } from "./fakeCanvas";
-
-const OUT = new URL("../shots/", import.meta.url);
+import { FakeCanvas } from "./fakeCanvas";
+import { H, save, shotKit } from "./shotkit";
 
 describe.runIf(process.env.SHOTS)("screenshots", () => {
   it("renders", async () => {
-    (globalThis as Record<string, unknown>).__APP_VERSION__ = "dev";
-    (globalThis as Record<string, unknown>).document = { createElement: () => new FakeCanvas() };
-    mkdirSync(OUT, { recursive: true });
-
-    await import("../src/art/icons");
-    const { Game } = await import("../src/core/game");
-    const { SaveManager } = await import("../src/core/saves");
-    const { newGameState } = await import("../src/core/state");
+    const kit = await shotKit();
     const { BUILDINGS } = await import("../src/core/buildings");
-    const { MemoryStore } = await import("../src/core/storage");
     const { Gfx } = await import("../src/engine/gfx");
-    const { SceneManager } = await import("../src/engine/scene");
-    const { Toasts } = await import("../src/engine/ui");
-    const { TownScene } = await import("../src/town/scene");
     const { getTrade } = await import("../src/trades/registry");
     const { newWorkshop, idx, genSpot, COLS, ROWS, CHAINS, MAX_LEVEL } = await import("../src/trades/workshop/logic");
     const { allSprites } = await import("../src/engine/sprites");
     const { pinHour } = await import("../src/town/daylight");
     pinHour(12); // the town at noon unless a shot asks for another hour
 
-    const H = Number(process.env.SHOT_H ?? 380);
-
-    function setup(h = H) {
-      const display = { w: 180, h, onResize: () => () => {} };
-      const scenes = new SceneManager();
-      const toasts = new Toasts();
-      const state = newGameState();
-      state.seenIntro = true;
-      const game = new Game(state, display as never, scenes, toasts, new SaveManager(new MemoryStore(), 0),
-        (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene?.(g) ?? null);
-      const canvas = new FakeCanvas();
-      canvas.width = 180;
-      canvas.height = h;
-      const g = new Gfx(canvas.getContext() as never, 180, h);
-      const step = (t: number) => {
-        for (let n = 0; n < Math.round(t / 0.05); n++) { scenes.update(0.05); toasts.update(0.05); }
-      };
-      const render = () => { scenes.draw(g); toasts.draw(g); };
-      return { game, scenes, canvas, step, render };
-    }
-
-    function save(name: string, c: FakeCanvas) {
-      writeFileSync(new URL(`${name}.png`, OUT), toPng(c, 3));
-    }
+    const setup = (h = H) => kit.stage({ h, dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene?.(g) ?? null });
 
     /** Render `n` frames `dt` apart side by side. */
     function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number, crop = { y: 0, h: s.canvas.height }) {
@@ -313,7 +277,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
         g.rect(8 * 24 + 1, r * 24 + 1, 22, 22, "e");
         g.sprite(`ws_gen_${ch}`, 8 * 24 + 12, r * 24 + 12, { center: true });
       });
-      writeFileSync(new URL("items.png", OUT), toPng(c, 6));
+      save("items", c, 6);
     }
 
     // Every sprite on one sheet, at 1x on a light and a dark background.
@@ -351,7 +315,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
         for (let stage = 0; stage <= STAGES; stage++) g.sprite(buildingSprite(p.id, stage), x, 62 + stage * 64 - p.art.h);
         x += p.art.w + 4;
       }
-      writeFileSync(new URL("buildings.png", OUT), toPng(c, 4));
+      save("buildings", c, 4);
     }
   });
 });
