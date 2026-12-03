@@ -29,6 +29,7 @@ import {
   type WorkshopState,
 } from "./logic";
 import "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const CELL = 24;
@@ -90,7 +91,9 @@ interface CardAnim {
 }
 
 export function loadWorkshop(game: Game): WorkshopState {
-  const s = parseWorkshop(game.state.trades.workshop) ?? newWorkshop(freshSeed());
+  const stage = tradeStage(game, "workshop");
+  const s = parseWorkshop(game.state.trades.workshop, stage) ?? newWorkshop(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.workshop = s;
   return s;
 }

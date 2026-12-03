@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  ALL_CHAINS, CHAIN_DEFS, CHAINS, COLS, HAUL, LEVEL7_AT, LEVEL8_AT, MAX_LEVEL, ORDER_SLOTS, RARE, RARE_CHANCE, ROWS, FIND_CHANCE,
+  ALL_CHAINS, CHAINS, COLS, HAUL, MAX_LEVEL, STAGE_AT, topLevel, ORDER_SLOTS, RARE, RARE_CHANCE, ROWS, FIND_CHANCE,
   canMerge, deliver, drop, findMergePair, findOrderItems, genSpot, idx, maxLevel, nearestEmpty, newWorkshop, packItem,
   parseWorkshop, placeGenerators, spawnFrom, spriteFor, unlockedChains, washIn, knockAround, flotsamChance,
   BANDED_AT, FLOTSAM_AT, MAX_FLOTSAM, BARNACLE_AT, BARNACLE_MAX_LEVEL, MAX_STUCK, barnacleChance, encrust, type WorkshopState,
@@ -96,11 +96,12 @@ describe("workshop", () => {
     expect(s.orders[0]!.id).not.toBe(order.id);
   });
 
-  it("orders get harder over time and sometimes pay other trades' resources", () => {
+  it("orders get harder with the workshop's stage and sometimes pay other trades' resources", () => {
     const s = newWorkshop(99);
     let trickle = 0;
     let maxLevel = 0;
     for (let i = 0; i < 60; i++) {
+      s.stage = 1 + Math.floor(i / 12);
       const o = s.orders[0]!;
       o.wants.forEach((w, n) => (s.cells[n] = { kind: "item", chain: w.chain, level: w.level }));
       maxLevel = Math.max(maxLevel, ...o.wants.map((w) => w.level));
@@ -111,20 +112,26 @@ describe("workshop", () => {
     expect(trickle).toBeGreaterThan(5);
   });
 
-  it("asks for level 3 from the start, reaches level 6 by the 6th order and asks for several items", () => {
+  it("asks for level 3 at first, a level more with the second stage, and for several items", () => {
     const s = newWorkshop(4);
     expect(s.orders.every((o) => o.wants.every((w) => w.level <= 3))).toBe(true);
-    const sizes = new Map<number, number>();
-    let top6At = -1;
-    for (let i = 0; i < 80; i++) {
-      const o = s.orders[0]!;
-      sizes.set(o.wants.length, (sizes.get(o.wants.length) ?? 0) + 1);
-      if (top6At < 0 && o.wants.some((w) => w.level === 6)) top6At = s.delivered;
-      o.wants.forEach((w, n) => (s.cells[n] = { kind: "item", chain: w.chain, level: w.level }));
-      deliver(s, 0);
-    }
-    expect(top6At).toBeGreaterThanOrEqual(4);
-    expect(top6At).toBeLessThan(12);
+    const play = (n: number) => {
+      const sizes = new Map<number, number>();
+      let top = 0;
+      for (let i = 0; i < n; i++) {
+        const o = s.orders[0]!;
+        sizes.set(o.wants.length, (sizes.get(o.wants.length) ?? 0) + 1);
+        top = Math.max(top, ...o.wants.map((w) => w.level));
+        o.wants.forEach((w, n) => (s.cells[n] = { kind: "item", chain: w.chain, level: w.level }));
+        deliver(s, 0);
+      }
+      return { sizes, top };
+    };
+    // Orders delivered don't make it harder past the first few: only upgrades do.
+    expect(play(40).top).toBe(4);
+    s.stage = 2;
+    const { sizes, top } = play(80);
+    expect(top).toBe(5);
     expect(sizes.get(2) ?? 0).toBeGreaterThan(15);
     expect(sizes.get(3) ?? 0).toBeGreaterThan(5);
   });
@@ -139,7 +146,7 @@ describe("workshop", () => {
 
   it("round-trips through JSON and repairs damaged saves", () => {
     const s = newWorkshop(11);
-    expect(parseWorkshop(JSON.parse(JSON.stringify(s)))).toEqual(s);
+    expect(parseWorkshop(JSON.parse(JSON.stringify(s)), s.stage)).toEqual(s);
     const broken = JSON.parse(JSON.stringify(s));
     broken.cells = broken.cells.map(() => ({ kind: "item", chain: "gold", level: 99 }));
     broken.orders = [{ id: 1, patron: "X", wants: [], reward: {} }];
@@ -154,7 +161,7 @@ describe("workshop", () => {
     const cells = old.cells as unknown[];
     cells[50] = { kind: "gen", chain: "wood" };
     for (let i = 0; i < 50; i++) cells[i] = { kind: "item", chain: "cloth", level: 1 + (i % 6) };
-    const s = parseWorkshop(old)!;
+    const s = parseWorkshop(old, 3)!;
     expect(s.cells).toHaveLength(COLS * ROWS);
     expect(s.dust.every((d) => !d)).toBe(true);
     expect(s.delivered).toBe(12);
@@ -175,20 +182,22 @@ describe("workshop", () => {
     expect(canMerge({ kind: "item", chain: RARE, level: 1 }, { kind: "item", chain: "wood", level: 1 })).toBe(false);
   });
 
-  it("unlocks the Whittling Stump, Tinker's Tray and Hemp Bale as orders are delivered", () => {
+  it("unlocks the Whittling Stump, Tinker's Tray and Hemp Bale as the workshop is upgraded", () => {
     const s = newWorkshop(8);
     expect(s.cells.filter((c) => c?.kind === "gen")).toHaveLength(3);
     expect(unlockedChains(s)).toEqual(["wood", "iron", "cloth"]);
     // Something stands on the stump's spot: it hops aside.
     s.cells[genSpot("carving")] = { kind: "item", chain: "iron", level: 2 };
-    s.delivered = CHAIN_DEFS.carving.unlockAt;
+    s.delivered = 2;
+    expect(unlockedChains(s)).toEqual(["wood", "iron", "cloth"]);
+    s.stage = 2;
     const placed = placeGenerators(s);
     expect(placed).toHaveLength(1);
     expect(placed[0]).toMatchObject({ at: genSpot("carving"), chain: "carving" });
     expect(s.cells[placed[0]!.moved!]).toEqual({ kind: "item", chain: "iron", level: 2 });
     expect(placeGenerators(s)).toEqual([]); // only once
     // A full board makes the tray wait until a cell is free.
-    s.delivered = CHAIN_DEFS.brass.unlockAt;
+    s.stage = 3;
     const free = s.cells.flatMap((c, i) => (!c && !s.dust[i] ? [i] : []));
     for (const i of free) s.cells[i] = { kind: "item", chain: "wood", level: 1 };
     s.cells[genSpot("brass")] = { kind: "item", chain: "wood", level: 3 };
@@ -196,7 +205,7 @@ describe("workshop", () => {
     s.cells[free[0]!] = null;
     expect(placeGenerators(s)).toEqual([{ at: genSpot("brass"), chain: "brass", moved: free[0] }]);
     // The hemp bale comes last, onto the free end of the shelf.
-    s.delivered = CHAIN_DEFS.rope.unlockAt;
+    s.stage = 4;
     s.cells[genSpot("rope")] = null;
     expect(placeGenerators(s)).toEqual([{ at: genSpot("rope"), chain: "rope" }]);
     expect(new Set(s.cells.flatMap((c) => (c?.kind === "gen" ? [c.chain] : [])))).toEqual(new Set(CHAINS));
@@ -206,6 +215,7 @@ describe("workshop", () => {
     const s = newWorkshop(21);
     const seen = new Set<string>();
     for (let i = 0; i < 60; i++) {
+      s.stage = 1 + Math.floor(i / 12);
       const o = s.orders[0]!;
       for (const w of o.wants) {
         expect(unlockedChains(s)).toContain(w.chain);
@@ -217,22 +227,23 @@ describe("workshop", () => {
     expect(seen).toEqual(new Set(CHAINS));
   });
 
-  it("asks for level 7 and 8 items only later, and at most one of them per order", () => {
+  it("asks for level 7 and 8 items only at later stages, and at most one of them per order", () => {
     const s = newWorkshop(13);
     let first7 = -1;
     let first8 = -1;
     for (let i = 0; i < 150; i++) {
+      s.stage = 1 + Math.floor(i / 30);
       const o = s.orders[0]!;
       const big = o.wants.filter((w) => w.level > 6);
       expect(big.length).toBeLessThanOrEqual(1);
-      if (first7 < 0 && big.some((w) => w.level === 7)) first7 = s.delivered;
-      if (first8 < 0 && big.some((w) => w.level === 8)) first8 = s.delivered;
+      if (first7 < 0 && big.some((w) => w.level === 7)) first7 = s.stage;
+      if (first8 < 0 && big.some((w) => w.level === 8)) first8 = s.stage;
       o.wants.forEach((w, n) => (s.cells[n] = { kind: "item", chain: w.chain, level: w.level }));
       deliver(s, 0);
     }
-    expect(first7).toBeGreaterThanOrEqual(LEVEL7_AT);
-    expect(first8).toBeGreaterThanOrEqual(LEVEL8_AT);
-    expect(first8).toBeLessThan(LEVEL8_AT + 20);
+    expect(topLevel(STAGE_AT[2]!)).toBe(7);
+    expect(first7).toBe(3);
+    expect(first8).toBe(5);
   });
 
   it("drops a rare beach find about once in twenty taps", () => {
@@ -311,6 +322,7 @@ describe("workshop", () => {
     const s = newWorkshop(9);
     s.dust.fill(false);
     s.delivered = 40;
+    s.stage = 5;
     let banded = 0;
     for (let k = 0; k < 2000; k++) {
       s.cells.forEach((c, i) => c?.kind === "flotsam" && (s.cells[i] = null));
@@ -334,6 +346,7 @@ describe("workshop", () => {
     const s = newWorkshop(11);
     s.dust.fill(false);
     s.delivered = BANDED_AT - 1;
+    s.stage = 2;
     for (let k = 0; k < 1000; k++) {
       const at = washIn(s);
       if (at !== null) {
@@ -381,7 +394,7 @@ describe("workshop", () => {
     s.dust[0] = s.dust[1] = false;
     s.cells[0] = { kind: "flotsam", hits: 2 };
     s.cells[1] = { kind: "flotsam", hits: 1 };
-    const p = parseWorkshop(JSON.parse(JSON.stringify(s)))!;
+    const p = parseWorkshop(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(p.cells[0]).toEqual({ kind: "flotsam", hits: 2 });
     expect(p.cells[1]).toEqual({ kind: "flotsam", hits: 1 });
     for (const hits of [1, 2]) expect(getSprite(spriteFor({ kind: "flotsam", hits })).w).toBe(16);
@@ -398,6 +411,7 @@ describe("workshop", () => {
     s.cells.fill(null);
     s.dust.fill(false);
     s.delivered = 30;
+    s.stage = 5;
     s.cells[0] = { kind: "item", chain: "wood", level: BARNACLE_MAX_LEVEL + 1 };
     s.cells[1] = { kind: "item", chain: RARE, level: 1 };
     s.cells[2] = { kind: "item", chain: "iron", level: 1 }; // just spawned
@@ -442,7 +456,7 @@ describe("workshop", () => {
     s.dust[0] = s.dust[1] = false;
     s.cells[0] = { kind: "item", chain: "iron", level: 3, stuck: true };
     s.cells[1] = { kind: "item", chain: "iron", level: MAX_LEVEL, stuck: true };
-    const p = parseWorkshop(JSON.parse(JSON.stringify(s)))!;
+    const p = parseWorkshop(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(p.cells[0]).toEqual({ kind: "item", chain: "iron", level: 3, stuck: true });
     expect(p.cells[1]).toEqual({ kind: "item", chain: "iron", level: MAX_LEVEL });
     expect(() => getSprite("ws_barnacles")).not.toThrow();

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { countOf, stageReached } from "../stage";
 import type { TradeDef } from "../types";
+import { STAGE_AT } from "./logic";
 import { WorkshopScene } from "./scene";
 
 export const workshop: TradeDef = {
@@ -9,5 +11,6 @@ export const workshop: TradeDef = {
   kind: "Merge",
   produces: ["timber", "iron", "cloth"],
   icon: "ws_wood_3",
+  legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "delivered")),
   createScene: (game) => new WorkshopScene(game),
 };

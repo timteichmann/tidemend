@@ -30,6 +30,7 @@
 import { addBundle } from "../../core/economy";
 import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 export const COLS = 6;
 export const ROWS = 7;
@@ -148,6 +149,8 @@ export interface WorkshopState extends RngState {
   orders: Order[];
   nextOrderId: number;
   delivered: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
 }
 
 export function itemName(chain: ChainId, level: number): string {
@@ -175,11 +178,11 @@ const GEN_SPOTS: Record<GenChainId, [number, number]> = {
 export const genSpot = (chain: GenChainId) => idx(...GEN_SPOTS[chain]);
 export const xy = (i: number) => ({ x: i % COLS, y: Math.floor(i / COLS) });
 
-export function newWorkshop(seed: number): WorkshopState {
+export function newWorkshop(seed: number, stage = 1): WorkshopState {
   const s: WorkshopState = {
     cells: new Array<Cell>(COLS * ROWS).fill(null),
     dust: new Array<boolean>(COLS * ROWS).fill(false),
-    orders: [], nextOrderId: 1, delivered: 0, rngState: seed,
+    orders: [], nextOrderId: 1, delivered: 0, stage, rngState: seed,
   };
   for (const chain of unlockedChains(s)) s.cells[genSpot(chain)] = { kind: "gen", chain };
   // The top three rows and the outer cells below them start dusty.
@@ -211,9 +214,22 @@ export function nearestEmpty(s: WorkshopState, from: number): number | null {
   return best;
 }
 
-/** Generator chains unlocked by the orders delivered so far. */
-export function unlockedChains(s: Pick<WorkshopState, "delivered">): GenChainId[] {
-  return CHAINS.filter((c) => s.delivered >= CHAIN_DEFS[c].unlockAt);
+/**
+ * Where on the old progress ramp (orders delivered) each building stage
+ * plays: bigger orders and the Whittling Stump, then the Tinker's Tray,
+ * the Hemp Bale and level 8 items. Crates and barnacles come along the way.
+ */
+export const STAGE_AT: readonly number[] = [2, 5, 12, 20, 24];
+
+/** The ramp point the workshop plays at: its stage's, except for the very first, gentler orders. */
+export function rampOf(s: Pick<WorkshopState, "delivered" | "stage">): number {
+  return s.delivered < STAGE_AT[0]! ? s.delivered : rampAt(STAGE_AT, s.stage);
+}
+
+/** Generator chains unlocked at the workshop's stage. */
+export function unlockedChains(s: Pick<WorkshopState, "delivered" | "stage">): GenChainId[] {
+  const at = rampOf(s);
+  return CHAINS.filter((c) => at >= CHAIN_DEFS[c].unlockAt);
 }
 
 /** A generator put on the board; `moved` is where the item that stood on its spot went. */
@@ -269,13 +285,13 @@ export function spawnFrom(s: WorkshopState, genIdx: number): number | null {
  * cell. It never takes the last free cell. Returns where it landed, or null.
  */
 export function washIn(s: WorkshopState): number | null {
-  const p = flotsamChance(s.delivered);
+  const p = flotsamChance(rampOf(s));
   if (p <= 0 || nextRandom(s) >= p) return null;
   if (s.cells.filter((c) => c?.kind === "flotsam").length >= MAX_FLOTSAM) return null;
   const free = s.cells.flatMap((c, i) => (c || s.dust[i] ? [] : [i]));
   if (free.length < 2) return null;
   const at = pick(s, free);
-  s.cells[at] = { kind: "flotsam", hits: s.delivered >= BANDED_AT && nextRandom(s) < BANDED_CHANCE ? 2 : 1 };
+  s.cells[at] = { kind: "flotsam", hits: rampOf(s) >= BANDED_AT && nextRandom(s) < BANDED_CHANCE ? 2 : 1 };
   return at;
 }
 
@@ -285,7 +301,7 @@ export function washIn(s: WorkshopState): number | null {
  * Returns the item's cell, or null.
  */
 export function encrust(s: WorkshopState, except: number | null = null): number | null {
-  const p = barnacleChance(s.delivered);
+  const p = barnacleChance(rampOf(s));
   if (p <= 0 || nextRandom(s) >= p) return null;
   if (s.cells.filter((c) => c?.kind === "item" && c.stuck).length >= MAX_STUCK) return null;
   const open = s.cells.flatMap((c, i) =>
@@ -391,7 +407,7 @@ export function findOrderItems(s: WorkshopState, order: Order): number[] | null 
 export const LEVEL7_AT = 12;
 export const LEVEL8_AT = 24;
 
-/** Highest level an order may ask for after `delivered` orders. */
+/** Highest level an order may ask for at point `delivered` of the old progress ramp. */
 export function topLevel(delivered: number): number {
   // One step every two orders, starting at 3, up to 6; the last two take longer.
   if (delivered >= LEVEL8_AT) return 8;
@@ -400,10 +416,11 @@ export function topLevel(delivered: number): number {
 }
 
 export function makeOrder(s: WorkshopState): Order {
-  const top = topLevel(s.delivered);
+  const at = rampOf(s);
+  const top = topLevel(at);
   const low = Math.max(2, Math.min(5, top - 2));
   const r = nextRandom(s);
-  const count = s.delivered >= 4 && r < 0.25 ? 3 : s.delivered >= 1 && r < 0.55 ? 2 : 1;
+  const count = at >= 4 && r < 0.25 ? 3 : at >= 1 && r < 0.55 ? 2 : 1;
   const chains = unlockedChains(s);
   const wants: Want[] = [];
   for (let n = 0; n < count; n++) {
@@ -508,7 +525,8 @@ function parseReward(v: object): Bundle {
 }
 
 /** Restore saved workshop state, or null if it is unusable. Missing generators are put back. */
-export function parseWorkshop(raw: unknown): WorkshopState | null {
+/** Validates saved data; generators and orders are set out for `stage`. */
+export function parseWorkshop(raw: unknown, stage = 1): WorkshopState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (!Array.isArray(r.cells) || !Array.isArray(r.orders)) return null;
@@ -529,6 +547,7 @@ export function parseWorkshop(raw: unknown): WorkshopState | null {
     orders: [],
     nextOrderId: typeof r.nextOrderId === "number" ? r.nextOrderId : 1,
     delivered: typeof r.delivered === "number" ? r.delivered : 0,
+    stage,
     rngState: typeof r.rngState === "number" ? r.rngState | 0 : 1,
   };
   s.cells.forEach((c, i) => {
