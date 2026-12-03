@@ -18,6 +18,14 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      changes, and pay out with `game.grant(bundle)`. It returns the bundle
      actually granted, with Cove Works perks added (`src/core/works.ts`):
      show that one, not the bundle you passed in.
+   - **Difficulty follows the building's stage** (1 to 5, `src/core/stages.ts`),
+     not the number of puzzles played: puzzles only get harder, and pay
+     more, when the player upgrades the building. Give the state an optional
+     `stage`, let `new<Trade>(seed, stage)` and `parse<Trade>(raw, stage)` take
+     it, and set it in the scene from `tradeStage(game, "<id>")`
+     (`src/trades/stage.ts`). Export a `STAGE_AT` table and read the
+     difficulty from `rampAt(STAGE_AT, s.stage)`, so the first stage is gentle
+     and the last one is the hardest the trade gets.
    - `index.ts`: exports the `TradeDef` (`id`, `name`, `kind`, `produces`,
      `icon`, `createScene`).
    - `logic.test.ts`: rules tests. Speed budgets only warn (`warnIfSlow` in
@@ -33,7 +41,9 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
    stub if there is one.
 3. **Building:** add or reuse a building in `src/core/buildings.ts` with
    `unlocksTrade: "<id>"`, and place it with its art spec in
-   `src/town/layout.ts`.
+   `src/town/layout.ts`. Its mending recipes, scaled up, also pay for its
+   upgrades, and its art is dressed up at every stage by
+   `src/town/dressing.ts` (check new styles there and in `npm run shots`).
 4. **Keep it optional.** Each trade should also pay out a small trickle of
    other trades' resources. `src/trades/registry.test.ts` checks that every
    building can still be restored when any single trade is skipped.

@@ -30,6 +30,13 @@ Restored buildings unlock new trades, characters and items. Every building can
 be reached through more than one combination of trades, so you never have to
 play a game you don't enjoy.
 
+Every restored building can then be upgraded four times, up to stage 5. Each
+upgrade costs resources, makes its trade's puzzles harder and better paid, and
+dresses the building up a little more: flowers, a trade sign, bunting and
+lanterns, and at last climbing roses and gold trim. A green arrow on a
+building's sign means you can afford its next upgrade; tap it, or press and
+hold any restored building, to see its stage and what the next one costs.
+
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and
 finally the cove's old ship) that each need thousands of every resource: the
