@@ -18,7 +18,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -33,6 +33,7 @@ import {
 import { HULLS, LANTERN } from "./sprites";
 import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
+import { Rewards } from "../rewards";
 
 const TOP_RESOURCES: ResourceId[] = ["iron"];
 /** Beam speed while it is being revealed, in cells per second. */
@@ -57,26 +58,6 @@ interface View {
   puzzle: Puzzle;
   orient: number[];
   tr: Trace;
-}
-
-interface Floater {
-  text: string;
-  icon?: string;
-  x: number;
-  y: number;
-  t: number;
-  color: PaletteKey;
-}
-
-interface Flyer {
-  sprite: string;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  arc: number;
-  delay: number;
-  land?: () => void;
 }
 
 /** A solved bay on its way out. `t` counts from the moment of solving. */
@@ -125,10 +106,7 @@ export class LighthouseScene implements Scene {
   private hops = new Map<number, number>();
   /** Boats whose lantern is shown lit, with the time since it lit (for the pop). */
   private lanterns = new Map<number, number>();
-  private floaters: Floater[] = [];
-  private flyers: Flyer[] = [];
-  private pending = new Map<ResourceId, number>();
-  private bumps = new Map<ResourceId, number>();
+  private rewards: Rewards;
   private party: Celebration | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -141,6 +119,7 @@ export class LighthouseScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
+    this.rewards = new Rewards(game, TOP_RESOURCES);
     this.lh = loadLighthouse(game);
     // A bay saved in its solved state is handed in right away.
     if (isSolved(this.lh)) {
@@ -241,18 +220,6 @@ export class LighthouseScene implements Scene {
     const r = Math.floor((p.y - this.by) / this.cell);
     if (c < 0 || r < 0 || c >= cols || r >= rows) return null;
     return r * cols + c;
-  }
-
-  private counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
-  }
-
-  private counters(): topBar.Counter[] {
-    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
-  }
-
-  private shownAmount(id: ResourceId): number {
-    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
   }
 
   private busy(): boolean {
@@ -359,7 +326,7 @@ export class LighthouseScene implements Scene {
     const at = Math.max(0, far - this.reveal) / BEAM_SPEED + 0.45;
     this.party = { t: 0, at, view, vessel, reward, burst: false };
     // Pay now; the counters wait for the icons.
-    this.reward(reward, this.game.display.w - 30, CARD_Y + 14, at + 0.35);
+    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, at + 0.35);
   }
 
   private doUndo(): void {
@@ -402,28 +369,6 @@ export class LighthouseScene implements Scene {
 
   // ---- effects ----
 
-  private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    b = this.game.grant(b);
-    entries(b).forEach(([id, n], k) => {
-      const icon = RESOURCES[id].icon;
-      const shown = Math.min(n, 6);
-      const per = n / shown;
-      for (let m = 0; m < shown; m++) {
-        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
-        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
-        this.flyers.push({
-          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
-          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
-          land: () => {
-            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
-            this.bumps.set(id, 0.2);
-          },
-        });
-      }
-      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 26 + k * 9, t: -delay, color: "f" });
-    });
-  }
-
   private lanternFx(i: number): void {
     const c = this.cellPos(i);
     const x = c.x + Math.floor((this.cell - 16) / 2) + LANTERN.x + 1;
@@ -456,7 +401,6 @@ export class LighthouseScene implements Scene {
     this.reveal += dt * BEAM_SPEED;
     for (const [k, v] of this.turning) (v.t + dt > TURN_TIME ? this.turning.delete(k) : (v.t += dt));
     for (const m of [this.shakes, this.hops]) for (const [k, v] of m) (v + dt > 0.35 ? m.delete(k) : m.set(k, v + dt));
-    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
 
     // Lanterns light as the beam reaches them.
     const v = this.view();
@@ -491,16 +435,7 @@ export class LighthouseScene implements Scene {
       if (p.t >= p.at + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
 
-    for (const f of this.floaters) f.t += dt;
-    this.floaters = this.floaters.filter((f) => f.t < 1.2);
-    const landed: Flyer[] = [];
-    for (const f of this.flyers) {
-      if (f.delay > 0) f.delay -= dt;
-      else f.t += dt / f.dur;
-      if (f.t >= 1) landed.push(f);
-    }
-    this.flyers = this.flyers.filter((f) => f.t < 1);
-    for (const f of landed) f.land?.();
+    this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
     // Sparks drift off the beam now and then.
@@ -543,28 +478,13 @@ export class LighthouseScene implements Scene {
     this.drawBay(g);
     if (off) g.ctx.restore();
     this.fx.draw(g);
-    for (const f of this.flyers) this.drawFlyer(g, f);
+    this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawCard(g);
     this.drawTopBar(g);
     this.drawInfo(g);
-    for (const f of this.floaters) {
-      if (f.t < 0) continue;
-      const k = easeOutQuad(clamp01(f.t / 1.2));
-      const y = Math.round(f.y - k * 14);
-      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
-      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
-      g.text(f.text, f.x, y, f.color, { shadow: "0" });
-    }
+    this.rewards.drawFloaters(g);
     this.ui.draw(g);
-  }
-
-  private drawFlyer(g: Gfx, f: Flyer): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const x = lerp(f.from.x, f.to.x, easeInOut(t));
-    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
-    g.sprite(f.sprite, x, y, { center: true });
   }
 
   /** Open water at dusk around the bay, with starlight glinting on the swell. */
@@ -668,7 +588,7 @@ export class LighthouseScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    topBar.draw(g, "LAMP ROOM", "g", this.counters());
+    this.rewards.drawTopBar(g, "LAMP ROOM", "g");
   }
 
   private drawCard(g: Gfx): void {

@@ -35,6 +35,7 @@ import {
 import { ballSprite } from "./sprites";
 import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
+import { CALM, Rewards } from "../rewards";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 const CARD_Y = 22;
@@ -115,25 +116,6 @@ interface Leaver {
   from: Point;
   spool: Wound;
   t: number;
-}
-
-interface Floater {
-  text: string;
-  icon?: string;
-  x: number;
-  y: number;
-  t: number;
-}
-
-interface Flyer {
-  sprite: string;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  arc: number;
-  delay: number;
-  land?: () => void;
 }
 
 /** A finished picture on display. `t` counts from the last stitch being pulled. */
@@ -256,10 +238,7 @@ export class CroftScene implements Scene {
   private fx = new Particles();
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
   private downAt: Point | null = null;
-  private floaters: Floater[] = [];
-  private flyers: Flyer[] = [];
-  private pending = new Map<ResourceId, number>();
-  private bumps = new Map<ResourceId, number>();
+  private rewards: Rewards;
   private enterT = 10;
   private cardT = 10;
   private shake = 0;
@@ -270,6 +249,7 @@ export class CroftScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
+    this.rewards = new Rewards(game, TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     this.cs = loadCroft(game);
     // A picture saved in its finished state is handed in right away.
     if (isDone(currentPlay(this.cs))) {
@@ -415,14 +395,6 @@ export class CroftScene implements Scene {
     return null;
   }
 
-  private counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
-  }
-
-  private counters(): topBar.Counter[] {
-    return TOP_RESOURCES.map((id) => ({ id, amount: this.game.state.resources[id] - (this.pending.get(id) ?? 0), bump: this.bumps.has(id) }));
-  }
-
   // ---- input ----
 
   /** The animation has caught up with the rules. */
@@ -558,7 +530,7 @@ export class CroftScene implements Scene {
     this.undoBtn = null;
     this.layout();
     // Pay now; the counters wait for the icons.
-    this.reward(reward, this.game.display.w - 30, CARD_Y + 12, wait + 0.4);
+    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 12, wait + 0.4);
   }
 
   /** Move on from a finished picture: it slides away and the next one comes in. */
@@ -620,28 +592,6 @@ export class CroftScene implements Scene {
   }
 
   // ---- effects ----
-
-  private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    b = this.game.grant(b);
-    entries(b).forEach(([id, n], k) => {
-      const icon = RESOURCES[id].icon;
-      const shown = Math.min(n, 6);
-      const per = n / shown;
-      for (let m = 0; m < shown; m++) {
-        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
-        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
-        this.flyers.push({
-          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
-          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
-          land: () => {
-            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
-            this.bumps.set(id, 0.2);
-          },
-        });
-      }
-      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 22 + k * 9, t: -delay });
-    });
-  }
 
   private celebrate(p: Party): void {
     audio.sfx("win");
@@ -709,7 +659,6 @@ export class CroftScene implements Scene {
     this.enterT += dt;
     this.cardT += dt;
     this.shake = Math.max(0, this.shake - dt);
-    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
     for (const [k, v] of this.pulled) if (this.now - v > 0.2) this.pulled.delete(k);
     this.runEvents();
 
@@ -747,16 +696,7 @@ export class CroftScene implements Scene {
       }
     }
 
-    for (const f of this.floaters) f.t += dt;
-    this.floaters = this.floaters.filter((f) => f.t < 1.2);
-    const landed: Flyer[] = [];
-    for (const f of this.flyers) {
-      if (f.delay > 0) f.delay -= dt;
-      else f.t += dt / f.dur;
-      if (f.t >= 1) landed.push(f);
-    }
-    this.flyers = this.flyers.filter((f) => f.t < 1);
-    for (const f of landed) f.land?.();
+    this.rewards.update(dt);
     // Fluff drifting off the picture while yarn is being pulled.
     if (this.strands.length > 0 && chance(dt * 6)) {
       const s = pickOne(this.strands);
@@ -788,19 +728,12 @@ export class CroftScene implements Scene {
     this.drawMoving(g);
     if (off) g.ctx.restore();
     this.fx.draw(g);
-    for (const f of this.flyers) this.drawFlyer(g, f);
+    this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
-    topBar.draw(g, "WOOL CROFT", "k", this.counters());
+    this.rewards.drawTopBar(g, "WOOL CROFT", "k");
     this.drawInfo(g);
     if (this.stuckShown()) this.drawStuck(g);
-    for (const f of this.floaters) {
-      if (f.t < 0) continue;
-      const k = easeOutQuad(clamp01(f.t / 1.2));
-      const y = Math.round(f.y - k * 14);
-      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
-      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
-      g.text(f.text, f.x, y, "f", { shadow: "0" });
-    }
+    this.rewards.drawFloaters(g);
     this.ui.draw(g);
   }
 
@@ -810,14 +743,6 @@ export class CroftScene implements Scene {
     if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * 200);
     if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 200);
     return 0;
-  }
-
-  private drawFlyer(g: Gfx, f: Flyer): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const x = lerp(f.from.x, f.to.x, easeInOut(t));
-    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
-    g.sprite(f.sprite, x, y, { center: true });
   }
 
   /** Limewashed walls under a beam, and floorboards; painted once. */

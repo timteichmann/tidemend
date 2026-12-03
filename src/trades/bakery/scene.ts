@@ -18,7 +18,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -33,6 +33,7 @@ import {
 import { pastrySprite } from "./pastry";
 import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
+import { Rewards } from "../rewards";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 /** Tin rim around the tray cells. */
@@ -43,26 +44,6 @@ const LIFT = 6;
 const SLIDE_OUT = 0.35;
 const SLIDE_IN = 0.5;
 const THANKS = 1.5;
-
-interface Floater {
-  text: string;
-  icon?: string;
-  x: number;
-  y: number;
-  t: number;
-  color: PaletteKey;
-}
-
-interface Flyer {
-  sprite: string;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  arc: number;
-  delay: number;
-  land?: () => void;
-}
 
 /** A piece gliding home from where it was last seen (top-left and cell size). */
 interface Glide {
@@ -172,10 +153,7 @@ export class BakeryScene implements Scene {
   private glides = new Map<number, Glide>();
   private squash = new Map<number, number>();
   private shakes = new Map<number, number>();
-  private floaters: Floater[] = [];
-  private flyers: Flyer[] = [];
-  private pending = new Map<ResourceId, number>();
-  private bumps = new Map<ResourceId, number>();
+  private rewards: Rewards;
   private party: Celebration | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -186,6 +164,7 @@ export class BakeryScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
+    this.rewards = new Rewards(game, TOP_RESOURCES);
     this.bk = loadBakery(game);
     // A tray saved full is handed in right away.
     if (isSolved(this.bk)) {
@@ -320,18 +299,6 @@ export class BakeryScene implements Scene {
       if (r && p.x >= r.x && p.x < r.x + r.size && p.y >= r.y && p.y < r.y + r.size) return i;
     }
     return null;
-  }
-
-  private counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
-  }
-
-  private counters(): topBar.Counter[] {
-    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
-  }
-
-  private shownAmount(id: ResourceId): number {
-    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
   }
 
   private busy(): boolean {
@@ -488,7 +455,7 @@ export class BakeryScene implements Scene {
     const reward = finishBatch(this.bk)!;
     const at = 0.45;
     this.party = { t: 0, at, batch, spots, reward, burst: false };
-    this.reward(reward, this.game.display.w - 30, 40, at + 0.35);
+    this.rewards.pay(reward, this.game.display.w - 30, 40, at + 0.35);
   }
 
   private doUndo(): void {
@@ -556,28 +523,6 @@ export class BakeryScene implements Scene {
     }
   }
 
-  private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    b = this.game.grant(b);
-    entries(b).forEach(([id, n], k) => {
-      const icon = RESOURCES[id].icon;
-      const shown = Math.min(n, 6);
-      const per = n / shown;
-      for (let m = 0; m < shown; m++) {
-        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
-        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
-        this.flyers.push({
-          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
-          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
-          land: () => {
-            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
-            this.bumps.set(id, 0.2);
-          },
-        });
-      }
-      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 26 + k * 9, t: -delay, color: "f" });
-    });
-  }
-
   private celebrate(p: Celebration): void {
     audio.sfx("win");
     const L = this.lay;
@@ -611,7 +556,6 @@ export class BakeryScene implements Scene {
     for (const m of [this.squash, this.shakes]) for (const [k, v] of m) m.set(k, v + dt);
     for (const [k, v] of this.squash) if (v > 0.35) this.squash.delete(k);
     for (const [k, v] of this.shakes) if (v > 0.35) this.shakes.delete(k);
-    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
     for (const [i, gl] of this.glides) {
       if (gl.delay > 0) gl.delay -= dt;
       else gl.t += dt / gl.dur;
@@ -649,16 +593,7 @@ export class BakeryScene implements Scene {
       if (p.t >= p.at + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
 
-    for (const f of this.floaters) f.t += dt;
-    this.floaters = this.floaters.filter((f) => f.t < 1.2);
-    const landed: Flyer[] = [];
-    for (const f of this.flyers) {
-      if (f.delay > 0) f.delay -= dt;
-      else f.t += dt / f.dur;
-      if (f.t >= 1) landed.push(f);
-    }
-    this.flyers = this.flyers.filter((f) => f.t < 1);
-    for (const f of landed) f.land?.();
+    this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
   }
@@ -683,29 +618,14 @@ export class BakeryScene implements Scene {
     this.critters.draw(g);
     this.drawBatch(g);
     this.fx.draw(g);
-    for (const f of this.flyers) this.drawFlyer(g, f);
+    this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawTopBar(g);
     this.drawCard(g);
     this.drawInfo(g);
-    for (const f of this.floaters) {
-      if (f.t < 0) continue;
-      const k = easeOutQuad(clamp01(f.t / 1.2));
-      const y = Math.round(f.y - k * 14);
-      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
-      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
-      g.text(f.text, f.x, y, f.color, { shadow: "0" });
-    }
+    this.rewards.drawFloaters(g);
     this.ui.draw(g);
     this.drawDragged(g);
-  }
-
-  private drawFlyer(g: Gfx, f: Flyer): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const x = lerp(f.from.x, f.to.x, easeInOut(t));
-    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
-    g.sprite(f.sprite, x, y, { center: true });
   }
 
   /** Tiled back wall with a shelf of bread where tall screens leave room. */
@@ -998,7 +918,7 @@ export class BakeryScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    topBar.draw(g, "BAKERY", "g", this.counters());
+    this.rewards.drawTopBar(g, "BAKERY", "g");
   }
 
   private drawCard(g: Gfx): void {

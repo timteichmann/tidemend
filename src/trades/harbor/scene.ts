@@ -23,7 +23,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -37,6 +37,7 @@ import {
 import { BOAT_W, CELL, ROCK_SPRITES, boatLen, boatSprite } from "./sprites";
 import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
+import { Rewards } from "../rewards";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
 const BOARD = SIZE * CELL;
@@ -50,26 +51,6 @@ const FADE_OUT = 0.35;
 const ARRIVE = 0.7;
 /** Milliseconds per frame spent planning the next charter. */
 const PLAN_BUDGET = 4;
-
-interface Floater {
-  text: string;
-  icon?: string;
-  x: number;
-  y: number;
-  t: number;
-  color: PaletteKey;
-}
-
-interface Flyer {
-  sprite: string;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  arc: number;
-  delay: number;
-  land?: () => void;
-}
 
 interface Drag {
   boat: number;
@@ -132,10 +113,7 @@ export class HarborScene implements Scene {
   private lands = new Map<number, number>();
   private nudges = new Map<number, number>();
   private arriveT = 10;
-  private floaters: Floater[] = [];
-  private flyers: Flyer[] = [];
-  private pending = new Map<ResourceId, number>();
-  private bumps = new Map<ResourceId, number>();
+  private rewards: Rewards;
   private party: Celebration | null = null;
   private cardT = 10;
   private hintMove: Move | null = null;
@@ -146,6 +124,7 @@ export class HarborScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
+    this.rewards = new Rewards(game, TOP_RESOURCES);
     this.hs = loadHarbor(game);
     // A basin saved with the barge already out is handed in right away.
     if (isSolved(this.hs.pos)) {
@@ -246,18 +225,6 @@ export class HarborScene implements Scene {
     return null;
   }
 
-  private counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
-  }
-
-  private counters(): topBar.Counter[] {
-    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
-  }
-
-  private shownAmount(id: ResourceId): number {
-    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
-  }
-
   private busy(): boolean {
     return this.party !== null;
   }
@@ -347,7 +314,7 @@ export class HarborScene implements Scene {
     this.plan = null;
     this.planned = null;
     // Pay now; the counters wait for the icons.
-    this.reward(reward, this.game.display.w - 30, 40, SAIL + 0.3);
+    this.rewards.pay(reward, this.game.display.w - 30, 40, SAIL + 0.3);
   }
 
   private doUndo(): void {
@@ -385,28 +352,6 @@ export class HarborScene implements Scene {
     for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-3, 3), y: y + rand(-2, 2), vx: rand(-14, 14), vy: rand(-14, 14), drag: 0.02, life: rand(0.3, 0.55), color: pickOne(["5", "6", "4"]) });
   }
 
-  private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    b = this.game.grant(b);
-    entries(b).forEach(([id, n], k) => {
-      const icon = RESOURCES[id].icon;
-      const shown = Math.min(n, 6);
-      const per = n / shown;
-      for (let m = 0; m < shown; m++) {
-        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
-        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
-        this.flyers.push({
-          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
-          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
-          land: () => {
-            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
-            this.bumps.set(id, 0.2);
-          },
-        });
-      }
-      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 26 + k * 9, t: -delay, color: "f" });
-    });
-  }
-
   private celebrate(p: Celebration): void {
     audio.sfx("win");
     const w = this.game.display.w;
@@ -442,7 +387,6 @@ export class HarborScene implements Scene {
       if (next === p) this.landed(i, v.charter.boats[i]!, Math.sign(p - s));
     });
     for (const m of [this.lands, this.nudges]) for (const [k, t] of m) (t + dt > 0.4 ? m.delete(k) : m.set(k, t + dt));
-    for (const [k, t] of this.bumps) (t - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, t - dt));
 
     const p = this.party;
     if (p) {
@@ -465,16 +409,7 @@ export class HarborScene implements Scene {
       if (p.t >= swap + ARRIVE) this.party = null;
     }
 
-    for (const f of this.floaters) f.t += dt;
-    this.floaters = this.floaters.filter((f) => f.t < 1.2);
-    const landed: Flyer[] = [];
-    for (const f of this.flyers) {
-      if (f.delay > 0) f.delay -= dt;
-      else f.t += dt / f.dur;
-      if (f.t >= 1) landed.push(f);
-    }
-    this.flyers = this.flyers.filter((f) => f.t < 1);
-    for (const f of landed) f.land?.();
+    this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
     for (const gl of this.gulls) {
@@ -539,28 +474,13 @@ export class HarborScene implements Scene {
     this.drawQuay(g);
     this.critters.draw(g);
     this.fx.draw(g);
-    for (const f of this.flyers) this.drawFlyer(g, f);
+    this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawCard(g);
     this.drawTopBar(g);
     this.drawInfo(g);
-    for (const f of this.floaters) {
-      if (f.t < 0) continue;
-      const k = easeOutQuad(clamp01(f.t / 1.2));
-      const y = Math.round(f.y - k * 14);
-      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
-      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
-      g.text(f.text, f.x, y, f.color, { shadow: "0" });
-    }
+    this.rewards.drawFloaters(g);
     this.ui.draw(g);
-  }
-
-  private drawFlyer(g: Gfx, f: Flyer): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const x = lerp(f.from.x, f.to.x, easeInOut(t));
-    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
-    g.sprite(f.sprite, x, y, { center: true });
   }
 
   /** Open water everywhere, with glints that drift with the wind. */
@@ -935,7 +855,7 @@ export class HarborScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    topBar.draw(g, "HARBOR", "5", this.counters());
+    this.rewards.drawTopBar(g, "HARBOR", "5");
   }
 
   private drawCard(g: Gfx): void {

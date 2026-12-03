@@ -18,11 +18,11 @@
 import { Critters, isTap } from "../../art/critters";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
-import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCES, type ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
-import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand } from "../../engine/fx";
+import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -36,6 +36,7 @@ import {
 import { BELL_H, BELL_INK, BELL_W, DOT } from "./sprites";
 import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
+import { Rewards } from "../rewards";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 const SLIDE_OUT = 0.35;
@@ -65,26 +66,6 @@ interface View {
   draft: number[];
   known: number[];
   ruled: number[];
-}
-
-interface Floater {
-  text: string;
-  icon?: string;
-  x: number;
-  y: number;
-  t: number;
-  color: PaletteKey;
-}
-
-interface Flyer {
-  sprite: string;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  arc: number;
-  delay: number;
-  land?: () => void;
 }
 
 /** A try being rung: its bells play, then its answer appears. `t` counts from the press. */
@@ -131,10 +112,7 @@ export class BellTowerScene implements Scene {
   /** The finished view waiting for its ringing to end before the party starts. */
   private pendingParty: Celebration | null = null;
   private party: Celebration | null = null;
-  private floaters: Floater[] = [];
-  private flyers: Flyer[] = [];
-  private pending = new Map<ResourceId, number>();
-  private bumps = new Map<ResourceId, number>();
+  private rewards: Rewards;
   private enterT = 10;
   private cardT = 10;
   private note: { text: string; t: number; warn: boolean } | null = null;
@@ -143,6 +121,7 @@ export class BellTowerScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
+    this.rewards = new Rewards(game, TOP_RESOURCES);
     this.bt = loadBellTower(game);
     // A board saved in its finished state is handed in right away.
     if (isSolved(this.bt)) {
@@ -221,18 +200,6 @@ export class BellTowerScene implements Scene {
     if (p.y < this.draftY - 3 || p.y > this.draftY + SOCKET + 3) return null;
     const i = this.socketXs().findIndex((x) => p.x >= x - 2 && p.x < x + SOCKET + 2);
     return i < 0 ? null : i;
-  }
-
-  private counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
-  }
-
-  private counters(): topBar.Counter[] {
-    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
-  }
-
-  private shownAmount(id: ResourceId): number {
-    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
   }
 
   private busy(): boolean {
@@ -357,7 +324,7 @@ export class BellTowerScene implements Scene {
       const reward = finishPuzzle(this.bt)!;
       this.pendingParty = { t: 0, view, who, burst: false };
       // Pay now; the counters wait for the icons.
-      this.reward(reward, this.game.display.w - 30, CARD_Y + 14, this.ringLength(this.ringing) + 0.35);
+      this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, this.ringLength(this.ringing) + 0.35);
     }
     this.persist();
   }
@@ -377,28 +344,6 @@ export class BellTowerScene implements Scene {
     for (const side of [-1, 1]) {
       this.fx.add({ x: x + side * 8, y, vx: side * 16, vy: rand(-6, 2), drag: 0.2, life: 0.4, color: "6" });
     }
-  }
-
-  private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    b = this.game.grant(b);
-    entries(b).forEach(([id, n], k) => {
-      const icon = RESOURCES[id].icon;
-      const shown = Math.min(n, 6);
-      const per = n / shown;
-      for (let m = 0; m < shown; m++) {
-        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
-        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
-        this.flyers.push({
-          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
-          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
-          land: () => {
-            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
-            this.bumps.set(id, 0.2);
-          },
-        });
-      }
-      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 26 + k * 9, t: -delay, color: "f" });
-    });
   }
 
   private celebrate(p: Celebration): void {
@@ -422,7 +367,6 @@ export class BellTowerScene implements Scene {
     if (this.note && this.note.t > 2.6) this.note = null;
     for (const [k, v] of this.swings) (v + dt > SWING ? this.swings.delete(k) : this.swings.set(k, v + dt));
     for (const [k, v] of this.pops) (v + dt > 0.3 ? this.pops.delete(k) : this.pops.set(k, v + dt));
-    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
 
     const r = this.ringing;
     if (r) {
@@ -465,16 +409,7 @@ export class BellTowerScene implements Scene {
       if (p.t >= THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
 
-    for (const f of this.floaters) f.t += dt;
-    this.floaters = this.floaters.filter((f) => f.t < 1.2);
-    const landed: Flyer[] = [];
-    for (const f of this.flyers) {
-      if (f.delay > 0) f.delay -= dt;
-      else f.t += dt / f.dur;
-      if (f.t >= 1) landed.push(f);
-    }
-    this.flyers = this.flyers.filter((f) => f.t < 1);
-    for (const f of landed) f.land?.();
+    this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
   }
@@ -502,27 +437,12 @@ export class BellTowerScene implements Scene {
     if (off) g.ctx.restore();
     this.drawBells(g);
     this.fx.draw(g);
-    for (const f of this.flyers) this.drawFlyer(g, f);
+    this.rewards.drawIcons(g);
     this.drawCard(g);
-    topBar.draw(g, "BELL TOWER", "g", this.counters());
+    this.rewards.drawTopBar(g, "BELL TOWER", "g");
     this.drawInfo(g);
-    for (const f of this.floaters) {
-      if (f.t < 0) continue;
-      const k = easeOutQuad(clamp01(f.t / 1.2));
-      const y = Math.round(f.y - k * 14);
-      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
-      if (f.icon) g.sprite(f.icon, f.x - 9, y - 1);
-      g.text(f.text, f.x, y, f.color, { shadow: "0" });
-    }
+    this.rewards.drawFloaters(g);
     this.ui.draw(g);
-  }
-
-  private drawFlyer(g: Gfx, f: Flyer): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const x = lerp(f.from.x, f.to.x, easeInOut(t));
-    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
-    g.sprite(f.sprite, x, y, { center: true });
   }
 
   /** Pale stone courses inside the tower, the bell beam with its ropes, and the floorboards. Painted once. */

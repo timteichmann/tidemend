@@ -1,0 +1,243 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * How a trade shows a payout: the resources are granted (and saved) at once,
+ * their icons fly up to the counters in the top bar, and each counter holds
+ * back the amount still in the air, so it ticks up as the icons land. A "+n"
+ * label rises from where the reward came from.
+ *
+ * Also the arcing `Flyer` and rising `Floater` labels that trades use for
+ * their own effects.
+ */
+import { entries } from "../core/economy";
+import type { Game } from "../core/game";
+import { RESOURCES, type Bundle, type ResourceId } from "../core/resources";
+import type { Point } from "../engine/display";
+import { clamp01, easeInOut, easeOutQuad, lerp, rand } from "../engine/fx";
+import type { Gfx } from "../engine/gfx";
+import type { PaletteKey } from "../engine/palette";
+import * as topBar from "./topbar";
+
+// ---- flyers ----
+
+/** A flight from `from` to `to` in an arc, after `delay` seconds; `land` runs when it arrives. */
+export interface Arc {
+  from: Point;
+  to: Point;
+  /** Progress, 0 to 1. */
+  t: number;
+  dur: number;
+  arc: number;
+  delay: number;
+  land?: () => void;
+}
+
+/** A sprite in flight. */
+export interface Flyer extends Arc {
+  sprite: string;
+}
+
+export function flyerPos(f: Arc): Point {
+  const t = clamp01(f.t);
+  return { x: lerp(f.from.x, f.to.x, easeInOut(t)), y: lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc };
+}
+
+/**
+ * Advance flyers by `dt`, calling `each` for every one in the air. Returns the
+ * ones still flying; the landed ones' `land` runs after the list is updated.
+ */
+export function stepFlyers<F extends Arc>(flyers: F[], dt: number, each?: (f: F) => void): F[] {
+  const landed: F[] = [];
+  for (const f of flyers) {
+    if (f.delay > 0) {
+      f.delay -= dt;
+      continue;
+    }
+    f.t += dt / f.dur;
+    each?.(f);
+    if (f.t >= 1) landed.push(f);
+  }
+  const flying = landed.length ? flyers.filter((f) => f.t < 1) : flyers;
+  for (const f of landed) f.land?.();
+  return flying;
+}
+
+/** Draw a flyer's sprite; `stretch` pulls it long in mid-flight. */
+export function drawFlyer(g: Gfx, f: Flyer, stretch = false): void {
+  if (f.delay > 0) return;
+  const { x, y } = flyerPos(f);
+  if (!stretch) return g.sprite(f.sprite, x, y, { center: true });
+  const s = 1 + Math.sin(clamp01(f.t) * Math.PI) * 0.05;
+  g.sprite(f.sprite, x, y, { center: true, sx: 1 / s, sy: s });
+}
+
+// ---- floaters ----
+
+/** A label that rises and blinks out; `t` counts up from 0 (negative waits). */
+export interface Floater {
+  text: string;
+  /** Drawn left of the text, which then starts at `x` instead of centring on it. */
+  icon?: string;
+  x: number;
+  y: number;
+  t: number;
+  /** Defaults to "f". */
+  color?: PaletteKey;
+  scale?: number;
+}
+
+const FLOAT_TIME = 1.2;
+
+export class Floaters {
+  list: Floater[] = [];
+
+  /** `pop`: rise a little further, starting with a one-pixel hop. */
+  constructor(private pop = false) {}
+
+  add(f: Floater): void {
+    this.list.push(f);
+  }
+
+  /** A centred label at (x, y). */
+  say(text: string, x: number, y: number, color: PaletteKey, scale?: number): void {
+    this.list.push({ text, x, y, t: 0, color, scale });
+  }
+
+  update(dt: number): void {
+    for (const f of this.list) f.t += dt;
+    this.list = this.list.filter((f) => f.t < FLOAT_TIME);
+  }
+
+  draw(g: Gfx): void {
+    for (const f of this.list) {
+      if (f.t < 0) continue;
+      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
+      const k = easeOutQuad(clamp01(f.t / FLOAT_TIME));
+      const hop = this.pop && f.t < 0.1 ? 1 : 0;
+      const y = Math.round(f.y - k * (this.pop ? 16 : 14)) - hop;
+      const color = f.color ?? "f";
+      if (f.icon) {
+        g.sprite(f.icon, f.x - 9, y - 1);
+        g.text(f.text, f.x, y, color, { shadow: "0" });
+      } else {
+        g.text(f.text, f.x, y, color, { align: "center", shadow: "0", scale: f.scale });
+      }
+    }
+  }
+}
+
+// ---- rewards ----
+
+export interface RewardStyle {
+  /** Icons start up to this far left or right of the reward's spot. */
+  spread: number;
+  /** Flight time of the first icon of a kind; each next one takes 0.02 s longer. */
+  dur: number;
+  /** Highest arc an icon flies in. */
+  arc: number;
+  /** Pause between kinds of resources, and between icons of one kind. */
+  kindGap: number;
+  iconGap: number;
+  /** Icons stretch in flight and labels pop (see Floaters). */
+  lively: boolean;
+  /** Where the label of the `k`th resource of a reward from (x, y) goes. */
+  label: (x: number, y: number, k: number) => Point;
+  /** Labels wait for the reward's delay, like the icons. */
+  labelWaits: boolean;
+}
+
+/** The default: an unhurried flight, labels stacked below the reward's spot. */
+export const CALM: RewardStyle = {
+  spread: 8, dur: 0.5, arc: 22, kindGap: 0.12, iconGap: 0.07, lively: false,
+  label: (x, y, k) => ({ x: x - 8, y: y + 26 + k * 9 }), labelWaits: true,
+};
+
+/** Quicker, bouncier flights, labels stacked upwards from the reward's spot. */
+export const LIVELY: RewardStyle = {
+  spread: 6, dur: 0.45, arc: 25, kindGap: 0.1, iconGap: 0.06, lively: true,
+  label: (x, y, k) => ({ x, y: y - k * 9 }), labelWaits: false,
+};
+
+/** At most this many icons fly per resource; each carries a share of the amount. */
+const MAX_ICONS = 6;
+const BUMP = 0.2;
+
+export class Rewards {
+  readonly floaters: Floaters;
+  private icons: Flyer[] = [];
+  /** Amounts granted but still in the air, held back from the counters. */
+  private pending = new Map<ResourceId, number>();
+  /** Counters lit up by a landing icon, with the time left. */
+  private bumps = new Map<ResourceId, number>();
+
+  /** `shown`: the resources the top bar counts. */
+  constructor(private game: Game, private shown: readonly ResourceId[], private style: RewardStyle = CALM) {
+    this.floaters = new Floaters(style.lively);
+  }
+
+  /** Grant `b` (perks added, see Game.grant) and show it flying up from (x, y) after `delay`. Returns what was granted. */
+  pay(b: Bundle, x: number, y: number, delay = 0): Bundle {
+    const got = this.game.grant(b);
+    this.fly(got, x, y, delay, false);
+    return got;
+  }
+
+  /** Keep the counters from showing `b` (already granted) until it is flown in with `fly(..., true)`. */
+  hold(b: Bundle): void {
+    for (const [id, n] of entries(b)) this.pending.set(id, (this.pending.get(id) ?? 0) + n);
+  }
+
+  /**
+   * Fly an already granted bundle up to the counters from (x, y). Unless it
+   * is `held` already, each icon holds back its share as it sets off (so the
+   * counter, and the spot icons aim at, shift as they are sent).
+   */
+  fly(b: Bundle, x: number, y: number, delay = 0, held = true): void {
+    const s = this.style;
+    entries(b).forEach(([id, n], k) => {
+      const icon = RESOURCES[id].icon;
+      const at = s.label(x, y, k);
+      this.floaters.add({ text: `+${n}`, icon, x: at.x, y: at.y, t: s.labelWaits ? -delay : 0 });
+      const count = Math.min(n, MAX_ICONS);
+      const per = n / count;
+      for (let m = 0; m < count; m++) {
+        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
+        if (!held) this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
+        this.icons.push({
+          sprite: icon, from: { x: x + rand(-s.spread, s.spread), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0,
+          dur: s.dur + m * 0.02, arc: rand(10, s.arc), delay: delay + 0.12 + k * s.kindGap + m * s.iconGap,
+          land: () => {
+            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
+            this.bumps.set(id, BUMP);
+          },
+        });
+      }
+    });
+  }
+
+  counters(): topBar.Counter[] {
+    return this.shown.map((id) => ({ id, amount: this.game.state.resources[id] - (this.pending.get(id) ?? 0), bump: this.bumps.has(id) }));
+  }
+
+  counterPos(id: ResourceId): Point {
+    return topBar.counterPos(this.game.display.w, this.counters(), id);
+  }
+
+  update(dt: number): void {
+    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
+    this.floaters.update(dt);
+    this.icons = stepFlyers(this.icons, dt);
+  }
+
+  drawIcons(g: Gfx): void {
+    for (const f of this.icons) drawFlyer(g, f, this.style.lively);
+  }
+
+  drawFloaters(g: Gfx): void {
+    this.floaters.draw(g);
+  }
+
+  drawTopBar(g: Gfx, title: string, color: PaletteKey): void {
+    topBar.draw(g, title, color, this.counters());
+  }
+}

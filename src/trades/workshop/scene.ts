@@ -12,11 +12,11 @@
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCES, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -31,6 +31,7 @@ import {
 import "./sprites";
 import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
+import { LIVELY, Rewards, drawFlyer, stepFlyers, type Flyer } from "../rewards";
 
 const CELL = 24;
 const DRAG_START = 3;
@@ -55,27 +56,6 @@ const BANDS: PaletteKey[] = ["u", "t", "v"];
 const SHELLS: PaletteKey[] = ["6", "7", "8", "o"];
 /** Colours of the glitter around beach finds. */
 const RARE_GLINT: PaletteKey[] = ["6", "g", "5"];
-
-interface Floater {
-  text: string;
-  icon?: string;
-  x: number;
-  y: number;
-  t: number;
-  color: PaletteKey;
-}
-
-/** A sprite travelling along an arc; `land` runs on arrival. */
-interface Flyer {
-  sprite: string;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  arc: number;
-  delay: number;
-  land?: () => void;
-}
 
 /** Short squash-and-stretch on a cell, plus an optional white flash. */
 interface CellAnim {
@@ -119,17 +99,14 @@ export class WorkshopScene implements Scene {
   private fx = new Particles();
   /** Mice that scurry off when the bench is tapped (art/critters.ts). */
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
-  private floaters: Floater[] = [];
   private flyers: Flyer[] = [];
+  private rewards: Rewards;
   private anims = new Map<number, CellAnim>();
   /** Cells whose item is still on its way there. */
   private hidden = new Map<number, number>();
   private cards = new Map<number, CardAnim>();
   /** Dust sheets being pulled off: cell index -> seconds since. */
   private sheetsOff = new Map<number, number>();
-  /** Reward icons still flying, per resource; counters show the total minus these. */
-  private pending = new Map<ResourceId, number>();
-  private bumps = new Map<ResourceId, number>();
   private shake = 0;
   /** Generators about to pop up: cell -> seconds until they do. */
   private unlocking = new Map<number, number>();
@@ -145,6 +122,7 @@ export class WorkshopScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
+    this.rewards = new Rewards(game, TOP_RESOURCES, LIVELY);
     this.ws = loadWorkshop(game);
   }
 
@@ -221,19 +199,6 @@ export class WorkshopScene implements Scene {
   private inCrate(p: Point): boolean {
     const c = this.crate;
     return p.x >= c.x - 2 && p.x < c.x + c.w + 2 && p.y >= c.y - 2 && p.y < c.y + c.h + 2;
-  }
-
-  /** Where a resource counter sits in the top bar (falls back to the title for off-trade resources). */
-  private counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
-  }
-
-  private counters(): topBar.Counter[] {
-    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
-  }
-
-  private shownAmount(id: ResourceId): number {
-    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
   }
 
   // ---- input ----
@@ -328,7 +293,7 @@ export class WorkshopScene implements Scene {
         this.fx.burst(cr.x + cr.w / 2, cr.y + 2, 8, 35, { life: 0.7, twinkle: true, drag: 0.05 }, RARE_GLINT);
         if (c.level >= 4) this.shake = 0.08;
       }
-      this.reward(refund, cr.x + cr.w / 2, cr.y);
+      this.rewards.pay(refund, cr.x + cr.w / 2, cr.y);
       this.selected = null;
       this.unlockGenerators();
       this.persist();
@@ -399,7 +364,7 @@ export class WorkshopScene implements Scene {
       for (let k = 0; k < 18; k++) this.fx.add({ x: x + rand(-8, 8), y, vx: rand(-40, 40), vy: rand(-120, -60), g: 160, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
     const label = itemName(c.chain, c.level).toUpperCase() + (this.combo > 1 ? ` x${this.combo}` : "");
-    this.floaters.push({ text: label, x, y: y - 10, t: 0, color: this.combo > 1 ? "g" : "6" });
+    this.rewards.floaters.say(label, x, y - 10, this.combo > 1 ? "g" : "6");
   }
 
   /** Expanding ring of sparkles (drawn as particles). */
@@ -437,7 +402,7 @@ export class WorkshopScene implements Scene {
       audio.sfx("tick", 2);
       this.squash(i, 0.35, 0.14, 0.06);
       this.fx.burst(p.x, p.y, 10, 55, { g: 160, size: 2 }, BANDS);
-      this.floaters.push({ text: "CRACK!", x: p.x, y: p.y - 10, t: 0, color: "7" });
+      this.rewards.floaters.say("CRACK!", p.x, p.y - 10, "7");
       return;
     }
     audio.sfx("drop");
@@ -454,7 +419,7 @@ export class WorkshopScene implements Scene {
     const p = this.cellCenter(i);
     audio.sfx("scuttle");
     this.fx.burst(p.x, p.y, 14, 60, { g: 170, size: 2 }, SHELLS);
-    this.floaters.push({ text: "SCRAPED CLEAN!", x: p.x, y: p.y - 18, t: 0, color: "5" });
+    this.rewards.floaters.say("SCRAPED CLEAN!", p.x, p.y - 18, "5");
   }
 
   /** Barnacles crust onto an item with a wet crunch. */
@@ -463,7 +428,7 @@ export class WorkshopScene implements Scene {
     audio.sfx("scuttle");
     this.squash(i, 0.4, 0.14, 0.06);
     this.fx.burst(p.x, p.y + 4, 10, 35, { g: 120, size: 2 }, ["5", "4", "7"]);
-    this.floaters.push({ text: "BARNACLES!", x: p.x, y: p.y - 10, t: 0, color: "7" });
+    this.rewards.floaters.say("BARNACLES!", p.x, p.y - 10, "7");
   }
 
   /** A crate drifts in from the side of the board and lands with a splash. */
@@ -475,7 +440,7 @@ export class WorkshopScene implements Scene {
       audio.sfx("splash");
       this.squash(at, 0.45, 0.18);
       this.fx.burst(p.x, p.y + 8, 12, 45, { g: 140, size: 2 }, ["5", "4", "6"]);
-      this.floaters.push({ text: "WASHED IN!", x: p.x, y: p.y - 10, t: 0, color: "5" });
+      this.rewards.floaters.say("WASHED IN!", p.x, p.y - 10, "5");
     });
   }
 
@@ -508,7 +473,7 @@ export class WorkshopScene implements Scene {
           audio.sfx("merge", 4);
           this.fx.burst(p.x, p.y, 14, 40, { life: 0.8, twinkle: true, drag: 0.05 }, RARE_GLINT);
           this.ring(p.x, p.y, 12);
-          this.floaters.push({ text: "RARE FIND!", x: p.x, y: p.y - 10, t: 0, color: "g" });
+          this.rewards.floaters.say("RARE FIND!", p.x, p.y - 10, "g");
         } else {
           this.squash(at, 0.35, 0.12);
         }
@@ -559,7 +524,7 @@ export class WorkshopScene implements Scene {
           this.fx.burst(target.x, target.y, 10, 60, { g: 80, size: 2 }, ["g", "k", "6", "p"]);
           if (k === leaving.length - 1) {
             audio.sfx("reward");
-            this.reward(reward, target.x, target.y + 10, 0.15);
+            this.rewards.pay(reward, target.x, target.y + 10, 0.15);
           } else audio.sfx("tick", k);
         },
       });
@@ -582,29 +547,6 @@ export class WorkshopScene implements Scene {
     }
   }
 
-  /** Grant resources and fly their icons to the counters in the top bar. */
-  private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    b = this.game.grant(b);
-    entries(b).forEach(([id, n], k) => {
-      const icon = RESOURCES[id].icon;
-      this.floaters.push({ text: `+${n}`, icon, x, y: y - k * 9, t: 0, color: "f" });
-      const shown = Math.min(n, 6);
-      const per = n / shown;
-      for (let m = 0; m < shown; m++) {
-        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
-        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
-        this.flyers.push({
-          sprite: icon, from: { x: x + rand(-6, 6), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.45 + m * 0.02,
-          arc: rand(10, 25), delay: delay + 0.12 + k * 0.1 + m * 0.06,
-          land: () => {
-            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
-            this.bumps.set(id, 0.2);
-          },
-        });
-      }
-    });
-  }
-
   // ---- frame ----
 
   update(dt: number): void {
@@ -620,7 +562,6 @@ export class WorkshopScene implements Scene {
       if (a.t > a.dur) this.anims.delete(k);
     }
     for (const [k, v] of this.sheetsOff) (v + dt > 0.5 ? this.sheetsOff.delete(k) : this.sheetsOff.set(k, v + dt));
-    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
     for (const [k, v] of this.unlocking) {
       if (v - dt > 0) {
         this.unlocking.set(k, v - dt);
@@ -634,23 +575,15 @@ export class WorkshopScene implements Scene {
       this.fx.burst(p.x, p.y, 20, 60, { g: 80, size: 2 }, CHAIN_FX[c.chain].colors);
       this.fx.burst(p.x, p.y, 10, 35, { life: 0.8, twinkle: true, drag: 0.05 }, ["6", "g"]);
       this.ring(p.x, p.y, 14);
-      this.floaters.push({ text: CHAIN_DEFS[c.chain].generator!.toUpperCase(), x: p.x, y: p.y - 12, t: 0, color: "g" });
+      this.rewards.floaters.say(CHAIN_DEFS[c.chain].generator!.toUpperCase(), p.x, p.y - 12, "g");
       this.selected = k;
     }
     for (const [k, c] of this.cards) {
       c.t += dt;
       if (c.t > 1.1) this.cards.delete(k);
     }
-    for (const f of this.floaters) f.t += dt;
-    this.floaters = this.floaters.filter((f) => f.t < 1.2);
-    const landed: Flyer[] = [];
-    for (const f of this.flyers) {
-      if (f.delay > 0) f.delay -= dt;
-      else f.t += dt / f.dur;
-      if (f.t >= 1) landed.push(f);
-    }
-    this.flyers = this.flyers.filter((f) => f.t < 1);
-    for (const f of landed) f.land?.();
+    this.rewards.update(dt);
+    this.flyers = stepFlyers(this.flyers, dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
     this.ambient(dt);
@@ -695,33 +628,14 @@ export class WorkshopScene implements Scene {
     this.drawBottom(g);
     this.critters.draw(g);
     this.fx.draw(g);
-    for (const f of this.flyers) this.drawFlyer(g, f);
+    for (const f of this.flyers) drawFlyer(g, f, true);
+    this.rewards.drawIcons(g);
     this.drawDragged(g);
     if (sh || sv) g.ctx.restore();
 
     this.drawTopBar(g);
-    for (const f of this.floaters) {
-      const k = easeOutQuad(clamp01(f.t / 1.2));
-      const y = Math.round(f.y - k * 16);
-      const pop = f.t < 0.1 ? 1 : 0;
-      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
-      if (f.icon) {
-        g.sprite(f.icon, f.x - 9, y - 1 - pop);
-        g.text(f.text, f.x, y - pop, f.color, { shadow: "0" });
-      } else {
-        g.text(f.text, f.x, y - pop, f.color, { align: "center", shadow: "0" });
-      }
-    }
+    this.rewards.drawFloaters(g);
     this.ui.draw(g);
-  }
-
-  private drawFlyer(g: Gfx, f: Flyer): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const x = lerp(f.from.x, f.to.x, easeInOut(t));
-    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
-    const stretch = 1 + Math.sin(t * Math.PI) * 0.05;
-    g.sprite(f.sprite, x, y, { center: true, sx: 1 / stretch, sy: stretch });
   }
 
   private drawBackdrop(g: Gfx): void {
@@ -745,7 +659,7 @@ export class WorkshopScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    topBar.draw(g, "WORKSHOP", "g", this.counters());
+    this.rewards.drawTopBar(g, "WORKSHOP", "g");
   }
 
   private drawOrder(g: Gfx, slot: number): void {

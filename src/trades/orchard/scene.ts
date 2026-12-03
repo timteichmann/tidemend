@@ -18,7 +18,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wind, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed, hash2 } from "../../engine/rng";
@@ -33,6 +33,7 @@ import {
 import "./sprites";
 import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
+import { LIVELY, Rewards, flyerPos, stepFlyers, type Flyer } from "../rewards";
 
 const CELL = 22;
 /** Pointer travel (px) that turns a press into a swipe. */
@@ -84,27 +85,11 @@ interface Pop {
   fired: boolean;
 }
 
-interface Flyer {
-  sprite: string;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  arc: number;
-  delay: number;
+interface OrchardFlyer extends Flyer {
   scale?: number;
+  /** Sparkle colours left behind in flight. */
   trail?: PaletteKey[];
   flipX?: boolean;
-  land?: () => void;
-}
-
-interface Floater {
-  text: string;
-  icon?: string;
-  x: number;
-  y: number;
-  t: number;
-  color: PaletteKey;
 }
 
 interface CellAnim {
@@ -158,8 +143,8 @@ export class OrchardScene implements Scene {
   private fx = new Particles();
   /** Hares and butterflies in the meadow, when it is tapped (art/critters.ts). */
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
-  private flyers: Flyer[] = [];
-  private floaters: Floater[] = [];
+  private flyers: OrchardFlyer[] = [];
+  private rewards: Rewards;
   private anims = new Map<number, CellAnim>();
   private nudges = new Map<number, Nudge>();
   private cards = new Map<number, CardAnim>();
@@ -167,9 +152,6 @@ export class OrchardScene implements Scene {
   private pendingWant = new Map<string, number>();
   private pendingSlot = new Map<number, number>();
   private cardBump = new Map<number, number>();
-  /** Reward icons still flying, per resource; counters show the total minus these. */
-  private pending = new Map<ResourceId, number>();
-  private bumps = new Map<ResourceId, number>();
   private shake = 0;
   private idle = 0;
   private phases: number[] = Array.from({ length: COLS * ROWS }, () => rand(0, Math.PI * 2));
@@ -180,6 +162,7 @@ export class OrchardScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
+    this.rewards = new Rewards(game, TOP_RESOURCES, LIVELY);
     this.os = loadOrchard(game);
   }
 
@@ -257,18 +240,6 @@ export class OrchardScene implements Scene {
     const r = this.cardRect(slot);
     const step = n === 3 ? 17 : 22;
     return { x: Math.round(r.x + r.w / 2 + (k - (n - 1) / 2) * step), y: r.y + 18 };
-  }
-
-  private counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
-  }
-
-  private counters(): topBar.Counter[] {
-    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
-  }
-
-  private shownAmount(id: ResourceId): number {
-    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
   }
 
   private shownHave(slot: number, kind: Goal, have: number): number {
@@ -392,7 +363,7 @@ export class OrchardScene implements Scene {
       // Paid right away (and saved); the counters catch up when the icons land.
       const got = this.game.grant(d.reward);
       this.cards.set(d.slot, { old, reward: got, t: -1, armed: false });
-      for (const [id, n] of entries(got)) this.pending.set(id, (this.pending.get(id) ?? 0) + n);
+      this.rewards.hold(got);
     }
     // Every collected tile is "in flight" until it lands, so cards don't fill up early.
     for (const step of res.steps) {
@@ -544,7 +515,7 @@ export class OrchardScene implements Scene {
     if (k >= 1 && centres.length) {
       const cx = centres.reduce((a, p) => a + p.x, 0) / centres.length;
       const cy = Math.min(...centres.map((p) => p.y));
-      this.floaters.push({ text: `x${k + 1}`, x: cx, y: cy - 6, t: 0, color: k >= 2 ? "g" : "6" });
+      this.rewards.floaters.say(`x${k + 1}`, cx, cy - 6, k >= 2 ? "g" : "6", 2);
       if (k >= 3) this.shake = Math.max(this.shake, 0.06);
     }
   }
@@ -645,27 +616,6 @@ export class OrchardScene implements Scene {
     });
   }
 
-  /** Fly reward icons from a card to the counters (already granted). */
-  private payOut(b: Bundle, x: number, y: number): void {
-    entries(b).forEach(([id, n], k) => {
-      const icon = RESOURCES[id].icon;
-      this.floaters.push({ text: `+${n}`, icon, x, y: y - k * 9, t: 0, color: "f" });
-      const shown = Math.min(n, 6);
-      const per = n / shown;
-      for (let m = 0; m < shown; m++) {
-        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
-        this.flyers.push({
-          sprite: icon, from: { x: x + rand(-6, 6), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.45 + m * 0.02,
-          arc: rand(10, 25), delay: 0.12 + k * 0.1 + m * 0.06,
-          land: () => {
-            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
-            this.bumps.set(id, 0.2);
-          },
-        });
-      }
-    });
-  }
-
   /** Expanding ring of sparkles. */
   private ring(x: number, y: number, r: number, color: PaletteKey): void {
     for (let k = 0; k < 14; k++) {
@@ -725,7 +675,6 @@ export class OrchardScene implements Scene {
       a.t += dt;
       if (a.t > a.dur) this.anims.delete(k);
     }
-    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
     for (const [k, v] of this.cardBump) (v - dt <= 0 ? this.cardBump.delete(k) : this.cardBump.set(k, v - dt));
     for (const [slot, c] of this.cards) {
       if (c.t < 0) {
@@ -733,7 +682,7 @@ export class OrchardScene implements Scene {
           c.t = 0;
           const r = this.cardRect(slot);
           this.fx.burst(r.x + r.w / 2, r.y + 20, 12, 55, { g: 80, size: 2 }, ["g", "k", "6", "p"]);
-          this.payOut(c.reward, r.x + r.w / 2, r.y + 30);
+          this.rewards.fly(c.reward, r.x + r.w / 2, r.y + 30);
           audio.sfx("reward");
         }
         continue;
@@ -741,23 +690,12 @@ export class OrchardScene implements Scene {
       c.t += dt;
       if (c.t > 1.1) this.cards.delete(slot);
     }
-    for (const f of this.floaters) f.t += dt;
-    this.floaters = this.floaters.filter((f) => f.t < 1.2);
-    const landed: Flyer[] = [];
-    for (const f of this.flyers) {
-      if (f.delay > 0) {
-        f.delay -= dt;
-        continue;
-      }
-      f.t += dt / f.dur;
-      if (f.trail && chance(0.7)) {
-        const p = this.flyerPos(f);
-        this.fx.add({ x: p.x + rand(-1, 1), y: p.y + rand(-1, 1), vy: rand(-4, 4), life: 0.3, color: pickOne(f.trail), twinkle: chance(0.3) });
-      }
-      if (f.t >= 1) landed.push(f);
-    }
-    this.flyers = this.flyers.filter((f) => f.t < 1);
-    for (const f of landed) f.land?.();
+    this.rewards.update(dt);
+    this.flyers = stepFlyers(this.flyers, dt, (f) => {
+      if (!f.trail || !chance(0.7)) return;
+      const p = flyerPos(f);
+      this.fx.add({ x: p.x + rand(-1, 1), y: p.y + rand(-1, 1), vy: rand(-4, 4), life: 0.3, color: pickOne(f.trail), twinkle: chance(0.3) });
+    });
     this.fx.update(dt, this.time);
     this.critters.update(dt);
     this.ambient(dt);
@@ -781,11 +719,6 @@ export class OrchardScene implements Scene {
     }
   }
 
-  private flyerPos(f: Flyer): Point {
-    const t = clamp01(f.t);
-    return { x: lerp(f.from.x, f.to.x, easeInOut(t)), y: lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc };
-  }
-
   draw(g: Gfx): void {
     const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
     const sv = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 6) : 0;
@@ -800,27 +733,17 @@ export class OrchardScene implements Scene {
     this.critters.draw(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
+    this.rewards.drawIcons(g);
     if (sh || sv) g.ctx.restore();
 
     this.drawTopBar(g);
-    for (const f of this.floaters) {
-      const k = easeOutQuad(clamp01(f.t / 1.2));
-      const y = Math.round(f.y - k * 16);
-      const pop = f.t < 0.1 ? 1 : 0;
-      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
-      if (f.icon) {
-        g.sprite(f.icon, f.x - 9, y - 1 - pop);
-        g.text(f.text, f.x, y - pop, f.color, { shadow: "0" });
-      } else {
-        g.text(f.text, f.x, y - pop, f.color, { align: "center", shadow: "0", scale: f.text.startsWith("x") ? 2 : 1 });
-      }
-    }
+    this.rewards.drawFloaters(g);
     this.ui.draw(g);
   }
 
-  private drawFlyer(g: Gfx, f: Flyer): void {
+  private drawFlyer(g: Gfx, f: OrchardFlyer): void {
     if (f.delay > 0) return;
-    const { x, y } = this.flyerPos(f);
+    const { x, y } = flyerPos(f);
     const stretch = 1 + Math.sin(clamp01(f.t) * Math.PI) * 0.05;
     g.sprite(f.sprite, x, y, { center: true, sx: 1 / stretch, sy: stretch, flipX: f.flipX, scale: f.scale });
   }
@@ -872,7 +795,7 @@ export class OrchardScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    topBar.draw(g, "ORCHARD", "g", this.counters());
+    this.rewards.drawTopBar(g, "ORCHARD", "g");
   }
 
   private drawCard(g: Gfx, slot: number): void {

@@ -21,7 +21,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -36,6 +36,7 @@ import {
 import { GOOD_COLORS, goodSprite } from "./sprites";
 import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
+import { CALM, Rewards, flyerPos, stepFlyers, type Arc } from "../rewards";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
 const FW = 21;
@@ -50,30 +51,13 @@ const SLOT = 22;
 const BUTTON_ROW = 153;
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 
-interface Floater {
-  text: string;
-  icon?: string;
-  x: number;
-  y: number;
-  t: number;
-  color: PaletteKey;
-}
-
-/** Something travelling along an arc: a tile (kind, or ~bands for a crate) or a sprite; `land` runs on arrival. */
-interface Flyer {
-  kind?: number;
-  sprite?: string;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  arc: number;
-  delay: number;
+/** A tile (kind, or ~bands for a crate) travelling along an arc. */
+interface TileFlyer extends Arc {
+  kind: number;
   /** The tray entry this tile is flying into, if any. */
   entry?: TrayEntry;
   /** The same for a crate. */
   crate?: CrateEntry;
-  land?: () => void;
 }
 
 /** A tile as shown in the tray. */
@@ -224,8 +208,8 @@ export class MarketScene implements Scene {
   /** A spider on the back wall, a mouse on the counter, when tapped (art/critters.ts). */
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
   private downAt: Point | null = null;
-  private floaters: Floater[] = [];
-  private flyers: Flyer[] = [];
+  private flyers: TileFlyer[] = [];
+  private rewards: Rewards;
   private tray: TrayEntry[] = [];
   private crateTray: CrateEntry[] = [];
   /** The crate rule is explained once per visit, on the first crate taken. */
@@ -244,8 +228,6 @@ export class MarketScene implements Scene {
   /** Heap tiles still flying back from the tray. */
   private inFlight = new Map<number, number>();
   private card: CardAnim | null = null;
-  private pending = new Map<ResourceId, number>();
-  private bumps = new Map<ResourceId, number>();
   private progress = 0;
   private lostT = 0;
   private glintT = 2;
@@ -254,6 +236,9 @@ export class MarketScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
+    this.rewards = new Rewards(game, TOP_RESOURCES, {
+      ...CALM, dur: 0.45, arc: 25, kindGap: 0.1, iconGap: 0.06, label: (x, y, k) => ({ x: x - 6 + k * 24, y: y + 8 }),
+    });
     this.ms = loadMarket(game);
   }
 
@@ -374,18 +359,6 @@ export class MarketScene implements Scene {
 
   private cleared(): number {
     return this.ms.tiles.filter((t) => t.at === "gone").length / this.ms.tiles.length;
-  }
-
-  private counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
-  }
-
-  private counters(): topBar.Counter[] {
-    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
-  }
-
-  private shownAmount(id: ResourceId): number {
-    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
   }
 
   private entry(tile: number, kind: number, x: number, arriving: boolean): TrayEntry {
@@ -595,7 +568,7 @@ export class MarketScene implements Scene {
     this.lostT = 0;
     this.inFlight.set(i, (this.inFlight.get(i) ?? 0) + 1);
     this.flyers.push({
-      kind: this.ms.tiles[i]!.kind, from: going ? this.flyerPos(going) : { x: e?.x ?? this.slotX(0), y: this.slotY() }, to, t: 0, dur: 0.3, arc: 16, delay: 0,
+      kind: this.ms.tiles[i]!.kind, from: going ? flyerPos(going) : { x: e?.x ?? this.slotX(0), y: this.slotY() }, to, t: 0, dur: 0.3, arc: 16, delay: 0,
       land: () => {
         const n = (this.inFlight.get(i) ?? 1) - 1;
         if (n <= 0) this.inFlight.delete(i);
@@ -617,7 +590,7 @@ export class MarketScene implements Scene {
     this.lostT = 0;
     this.inFlight.set(id, (this.inFlight.get(id) ?? 0) + 1);
     this.flyers.push({
-      kind: ~this.ms.crates[k]!.hits, from: going ? this.flyerPos(going) : { x: e?.x ?? this.crateSlotX(0), y: this.slotY() },
+      kind: ~this.ms.crates[k]!.hits, from: going ? flyerPos(going) : { x: e?.x ?? this.crateSlotX(0), y: this.slotY() },
       to: this.tilePos(this.ms.crates[k]!), t: 0, dur: 0.3, arc: 16, delay: 0,
       land: () => {
         const n = (this.inFlight.get(id) ?? 1) - 1;
@@ -695,30 +668,7 @@ export class MarketScene implements Scene {
     }
     this.fx.burst(cx, cy, 14, 40, { life: 0.7, twinkle: true, drag: 0.1 }, ["6", "g"]);
     this.shake = 0.06;
-    this.reward(reward, this.game.display.w / 2, this.cardY + 40, 0.5);
-  }
-
-  /** Grant resources and fly their icons to the counters in the top bar. */
-  private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    b = this.game.grant(b);
-    entries(b).forEach(([id, n], k) => {
-      const icon = RESOURCES[id].icon;
-      this.floaters.push({ text: `+${n}`, icon, x: x - 6 + k * 24, y: y + 8, t: -delay, color: "f" });
-      const shown = Math.min(n, 6);
-      const per = n / shown;
-      for (let m = 0; m < shown; m++) {
-        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
-        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
-        this.flyers.push({
-          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.45 + m * 0.02,
-          arc: rand(10, 25), delay: delay + 0.12 + k * 0.1 + m * 0.06,
-          land: () => {
-            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
-            this.bumps.set(id, 0.2);
-          },
-        });
-      }
-    });
+    this.rewards.pay(reward, this.game.display.w / 2, this.cardY + 40, 0.5);
   }
 
   private puff(x: number, y: number, colors: PaletteKey[], n: number): void {
@@ -737,9 +687,7 @@ export class MarketScene implements Scene {
       if (this.card.t > 1.7) this.card = null;
     }
     if (this.ms.lost && this.lostT > 0) this.lostT += dt;
-    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
-    for (const f of this.floaters) f.t += dt;
-    this.floaters = this.floaters.filter((f) => f.t < 1.2);
+    this.rewards.update(dt);
 
     // Heap tiles: drops, flips, shines, darkness.
     for (const [i, t] of this.drops) (t + dt > 0.45 ? this.drops.delete(i) : this.drops.set(i, t + dt));
@@ -793,14 +741,7 @@ export class MarketScene implements Scene {
     const target = this.card && this.card.t < 1.15 ? 1 : this.cleared();
     this.progress = lerp(this.progress, target, Math.min(1, dt * 6));
 
-    const landed: Flyer[] = [];
-    for (const f of this.flyers) {
-      if (f.delay > 0) f.delay -= dt;
-      else f.t += dt / f.dur;
-      if (f.t >= 1) landed.push(f);
-    }
-    this.flyers = this.flyers.filter((f) => f.t < 1);
-    for (const f of landed) f.land?.();
+    this.flyers = stepFlyers(this.flyers, dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
     this.ambient(dt, free);
@@ -820,7 +761,7 @@ export class MarketScene implements Scene {
     this.fx.burst(x, y, 7, 50, { g: 90, drag: 0.08, size: 2 }, colors);
     this.fx.burst(x, y - 2, 4, 26, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
     if (this.tray.filter((o) => o.clear !== undefined && o.clear < 1 && o.clearTo === e.clearTo).length === 0) {
-      this.floaters.push({ text: "SOLD!", x, y: y - 14, t: 0, color: "6" });
+      this.rewards.floaters.say("SOLD!", x, y - 14, "6");
     }
   }
 
@@ -830,7 +771,7 @@ export class MarketScene implements Scene {
     const y = this.slotY() + FH / 2;
     this.fx.burst(x, y, 10, 60, { g: 140, drag: 0.06, size: 2 }, ["c", "d", "b", "a"]);
     this.fx.burst(x, y - 2, 5, 28, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
-    this.floaters.push({ text: "OPEN!", x, y: y - 14, t: 0, color: "e" });
+    this.rewards.floaters.say("OPEN!", x, y - 14, "e");
   }
 
   /** Little bits of life: an occasional glint across a free tile. */
@@ -860,23 +801,13 @@ export class MarketScene implements Scene {
     if (this.ms.lost && this.lostT > 0.25) this.drawLost(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
+    this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
 
     this.drawAwning(g);
     this.drawCard(g);
     this.drawTopBar(g);
-    for (const f of this.floaters) {
-      if (f.t < 0) continue;
-      const k = easeOutQuad(clamp01(f.t / 1.2));
-      const y = Math.round(f.y - k * 14);
-      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
-      if (f.icon) {
-        g.sprite(f.icon, f.x - 9, y - 1);
-        g.text(f.text, f.x, y, f.color, { shadow: "0" });
-      } else {
-        g.text(f.text, f.x, y, f.color, { align: "center", shadow: "0" });
-      }
-    }
+    this.rewards.drawFloaters(g);
     this.ui.draw(g);
     if (this.ms.lost && this.lostT > 0.25) this.lostUi.draw(g);
   }
@@ -1023,22 +954,13 @@ export class MarketScene implements Scene {
     }
   }
 
-  private flyerPos(f: Flyer): Point {
-    const t = clamp01(f.t);
-    return { x: lerp(f.from.x, f.to.x, easeInOut(t)), y: lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc };
-  }
-
-  private drawFlyer(g: Gfx, f: Flyer): void {
+  private drawFlyer(g: Gfx, f: TileFlyer): void {
     if (f.delay > 0) return;
     const t = clamp01(f.t);
-    const { x, y } = this.flyerPos(f);
-    if (f.kind !== undefined) {
-      const lift = Math.sin(t * Math.PI);
-      g.rectA(x + 4, lerp(f.from.y, f.to.y, t) + FH + 2, FW - 4, 2, "0", 0.15 + lift * 0.05);
-      this.drawTile(g, x, y, f.kind, { thick: 3, sx: 1 + lift * 0.04, sy: 1 + lift * 0.04 });
-    } else if (f.sprite) {
-      g.sprite(f.sprite, x, y, { center: true });
-    }
+    const { x, y } = flyerPos(f);
+    const lift = Math.sin(t * Math.PI);
+    g.rectA(x + 4, lerp(f.from.y, f.to.y, t) + FH + 2, FW - 4, 2, "0", 0.15 + lift * 0.05);
+    this.drawTile(g, x, y, f.kind, { thick: 3, sx: 1 + lift * 0.04, sy: 1 + lift * 0.04 });
   }
 
   private drawBackdrop(g: Gfx): void {
@@ -1082,7 +1004,7 @@ export class MarketScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    topBar.draw(g, "MARKET STALL", "g", this.counters());
+    this.rewards.drawTopBar(g, "MARKET STALL", "g");
   }
 
   private drawCard(g: Gfx): void {

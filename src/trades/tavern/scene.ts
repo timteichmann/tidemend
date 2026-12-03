@@ -14,11 +14,11 @@
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import { RESOURCES, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -33,6 +33,7 @@ import {
 import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
 import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
+import { Rewards } from "../rewards";
 
 // ---- table geometry ----
 
@@ -63,26 +64,6 @@ interface Flight {
   /** +1 turns face up on the way, -1 face down, 0 stays face up. */
   flip: number;
   dest: Dest;
-}
-
-interface Floater {
-  text: string;
-  icon?: string;
-  x: number;
-  y: number;
-  t: number;
-  color: PaletteKey;
-}
-
-interface Flyer {
-  sprite: string;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  arc: number;
-  delay: number;
-  land?: () => void;
 }
 
 /** A cleared table on its way out. `t` counts from the last card played. */
@@ -128,10 +109,7 @@ export class TavernScene implements Scene {
   private shakes = new Map<number, number>();
   private landT = new Map<number | "pile", number>();
   private stockHop = 10;
-  private floaters: Floater[] = [];
-  private flyers: Flyer[] = [];
-  private pending = new Map<ResourceId, number>();
-  private bumps = new Map<ResourceId, number>();
+  private rewards: Rewards;
   private party: Celebration | null = null;
   private cardT = 10;
   private hintMove: number | null = null;
@@ -142,6 +120,7 @@ export class TavernScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
+    this.rewards = new Rewards(game, TOP_RESOURCES);
     this.tv = loadTavern(game);
     // A table saved already cleared is handed in right away.
     const r = finishDeal(this.tv);
@@ -257,18 +236,6 @@ export class TavernScene implements Scene {
   private onStock(p: Point): boolean {
     const s = this.stockPos(0);
     return p.x >= s.x - 4 && p.x < s.x + CW + 4 && p.y >= s.y - 6 && p.y < s.y + CH + 4;
-  }
-
-  private counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
-  }
-
-  private counters(): topBar.Counter[] {
-    return TOP_RESOURCES.map((id) => ({ id, amount: this.shownAmount(id), bump: this.bumps.has(id) }));
-  }
-
-  private shownAmount(id: ResourceId): number {
-    return this.game.state.resources[id] - (this.pending.get(id) ?? 0);
   }
 
   private slotHidden(i: number): boolean {
@@ -397,7 +364,7 @@ export class TavernScene implements Scene {
     this.party = { t: 0, deal, board: b, burst: false };
     this.outShown = false;
     // Pay now; the counters wait for the icons.
-    this.reward(reward, this.game.display.w - 30, 40, AT + 0.35);
+    this.rewards.pay(reward, this.game.display.w - 30, 40, AT + 0.35);
   }
 
   private doUndo(): void {
@@ -461,7 +428,7 @@ export class TavernScene implements Scene {
     this.layout();
     if (entries(r).length) {
       audio.sfx("reward");
-      this.reward(r, p.x + p.w / 2, p.y + 20, 0);
+      this.rewards.pay(r, p.x + p.w / 2, p.y + 20, 0);
     }
     this.cardT = 0;
     this.dealIn(0.2);
@@ -487,28 +454,6 @@ export class TavernScene implements Scene {
 
   private puff(x: number, y: number, colors: PaletteKey[], n: number): void {
     for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-4, 4), y: y + rand(-2, 2), vx: rand(-15, 15), vy: rand(-25, -8), drag: 0.05, life: rand(0.3, 0.5), color: pickOne(colors) });
-  }
-
-  private reward(b: Bundle, x: number, y: number, delay = 0): void {
-    b = this.game.grant(b);
-    entries(b).forEach(([id, n], k) => {
-      const icon = RESOURCES[id].icon;
-      const shown = Math.min(n, 6);
-      const per = n / shown;
-      for (let m = 0; m < shown; m++) {
-        const amount = Math.round(per * (m + 1)) - Math.round(per * m);
-        this.pending.set(id, (this.pending.get(id) ?? 0) + amount);
-        this.flyers.push({
-          sprite: icon, from: { x: x + rand(-8, 8), y: y + rand(-4, 4) }, to: this.counterPos(id), t: 0, dur: 0.5 + m * 0.02,
-          arc: rand(10, 22), delay: delay + 0.12 + k * 0.12 + m * 0.07,
-          land: () => {
-            this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
-            this.bumps.set(id, 0.2);
-          },
-        });
-      }
-      this.floaters.push({ text: `+${n}`, icon, x: x - 8, y: y + 26 + k * 9, t: -delay, color: "f" });
-    });
   }
 
   private landFx(f: Flight): void {
@@ -544,7 +489,6 @@ export class TavernScene implements Scene {
     this.shake = Math.max(0, this.shake - dt);
     for (const [k, v] of this.shakes) (v + dt > 0.3 ? this.shakes.delete(k) : this.shakes.set(k, v + dt));
     for (const [k, v] of this.landT) (v + dt > 0.4 ? this.landT.delete(k) : this.landT.set(k, v + dt));
-    for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
 
     const done: Flight[] = [];
     for (const f of this.flights) {
@@ -575,16 +519,7 @@ export class TavernScene implements Scene {
       }
     }
 
-    for (const f of this.floaters) f.t += dt;
-    this.floaters = this.floaters.filter((f) => f.t < 1.2);
-    const landed: Flyer[] = [];
-    for (const f of this.flyers) {
-      if (f.delay > 0) f.delay -= dt;
-      else f.t += dt / f.dur;
-      if (f.t >= 1) landed.push(f);
-    }
-    this.flyers = this.flyers.filter((f) => f.t < 1);
-    for (const f of landed) f.land?.();
+    this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
     if (calmStep > 0 && chance(calmStep * 4)) this.flame = Math.floor(rand(0, 4));
@@ -606,33 +541,14 @@ export class TavernScene implements Scene {
     for (const f of this.flights) this.drawFlight(g, f);
     if (this.hintMove !== null && this.flights.length === 0) this.drawHint(g, this.hintMove);
     this.fx.draw(g);
-    for (const f of this.flyers) this.drawFlyer(g, f);
+    this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawOrder(g);
     this.drawTopBar(g);
     this.drawInfo(g);
     if (this.outShown) this.drawOut(g);
-    for (const f of this.floaters) {
-      if (f.t < 0) continue;
-      const k = easeOutQuad(clamp01(f.t / 1.2));
-      const y = Math.round(f.y - k * 14);
-      if (f.t > 0.9 && Math.floor(f.t * 20) % 2 === 0) continue;
-      if (f.icon) {
-        g.sprite(f.icon, f.x - 9, y - 1);
-        g.text(f.text, f.x, y, f.color, { shadow: "0" });
-      } else {
-        g.text(f.text, f.x, y, f.color, { shadow: "0", align: "center" });
-      }
-    }
+    this.rewards.drawFloaters(g);
     this.ui.draw(g);
-  }
-
-  private drawFlyer(g: Gfx, f: Flyer): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const x = lerp(f.from.x, f.to.x, easeInOut(t));
-    const y = lerp(f.from.y, f.to.y, t) - Math.sin(t * Math.PI) * f.arc;
-    g.sprite(f.sprite, x, y, { center: true });
   }
 
   /** Back wall: panelling, lanterns, the chalkboard with the house rules and shelves of the tavern's stock. */
@@ -891,7 +807,7 @@ export class TavernScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    topBar.draw(g, "TAVERN", "g", this.counters());
+    this.rewards.drawTopBar(g, "TAVERN", "g");
   }
 
   private drawOrder(g: Gfx): void {

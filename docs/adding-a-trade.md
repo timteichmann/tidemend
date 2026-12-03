@@ -14,10 +14,12 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      counters and the MENU button that opens the game menu over the scene).
      Lay it out for any screen size, not just 180 x 320 (see "Canvas and
      palette" in `docs/art-style.md`), and check it with `npm run fit`.
-     Store state in `game.state.trades.<id>`, call `game.save()` after
-     changes, and pay out with `game.grant(bundle)`. It returns the bundle
-     actually granted, with Cove Works perks added (`src/core/works.ts`):
-     show that one, not the bundle you passed in.
+     Store state in `game.state.trades.<id>` and call `game.save()` after
+     changes. Pay out through a `Rewards` (`src/trades/rewards.ts`):
+     `rewards.pay(bundle, x, y)` grants the bundle with Cove Works perks
+     added (`src/core/works.ts`), flies its icons up to the top bar's
+     counters and returns what was actually granted. Draw the bar with
+     `rewards.drawTopBar(...)` so the counters wait for the icons.
    - **Difficulty follows the building's stage** (1 to 5, `src/core/stages.ts`),
      not the number of puzzles played: puzzles only get harder, and pay
      more, when the player upgrades the building. Give the state an optional
