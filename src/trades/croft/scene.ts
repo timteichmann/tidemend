@@ -33,6 +33,7 @@ import {
   undo, type CroftState, type Play, type Puzzle, type WindStep, type Wound,
 } from "./logic";
 import { ballSprite } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
@@ -147,7 +148,9 @@ interface Party {
 }
 
 export function loadCroft(game: Game): CroftState {
-  const s = parseCroft(game.state.trades.croft) ?? newCroft(freshSeed());
+  const stage = tradeStage(game, "croft");
+  const s = parseCroft(game.state.trades.croft, stage) ?? newCroft(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.croft = s;
   return s;
 }

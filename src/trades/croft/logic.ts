@@ -37,6 +37,7 @@
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt, rampBelow } from "../stage";
 import { MOTIFS, type Motif } from "../sailloft/motifs";
 
 export const MIN_SIZE = 7;
@@ -90,8 +91,10 @@ export interface CroftState extends RngState {
   /** Columns tapped so far on this picture. */
   moves: number[];
   undosLeft: number;
-  /** Pictures finished so far; difficulty grows with it. */
+  /** Pictures finished so far. */
   solved: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
   /** Recently used motif ids, newest last. */
   recent: string[];
 }
@@ -321,15 +324,14 @@ export interface Stage {
 }
 
 /**
- * Stage of picture number `solved` (0-based). A few gentle pictures to learn
- * on, then it grows on all fronts: bigger pictures, patterned grounds and
- * borders in more wools, more and smaller spools, fewer slots, deals that
- * trap a careless player more often, and more tight baskets that trap a
- * thoughtful one. Three columns at most: more choice only makes it easier.
- * Every fourth picture past the start is a breather from a few steps back.
+ * How a picture is made at point `t` of the old progress ramp (pictures
+ * finished). A few gentle pictures to learn on, then it grows on all fronts:
+ * bigger pictures, patterned grounds and borders in more wools, more and
+ * smaller spools, fewer slots, deals that trap a careless player more often,
+ * and more tight baskets that trap a thoughtful one. Three columns at most:
+ * more choice only makes it easier.
  */
-export function stageFor(solved: number): Stage {
-  const t = solved >= 6 && solved % 4 === 3 ? solved - 4 : solved;
+export function stageFor(t: number): Stage {
   const at = <T>(ladder: readonly T[]) => ladder[Math.min(t, ladder.length - 1)]!;
   return {
     motif: at([5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10]),
@@ -346,6 +348,14 @@ export function stageFor(solved: number): Stage {
     tight: at([0, 0, 0, 0.3, 0.4, 0.5, 0.5, 0.6, 0.6, 0.7, 0.7, 0.8]),
     trap: at([0, 0, 0, 0.2, 0.2, 0.25, 0.3, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5]),
   };
+}
+
+/** Where on the old progress ramp each building stage plays. */
+export const STAGE_AT: readonly number[] = [0, 3, 6, 10, 17];
+
+/** The ramp point of the next picture: the croft's stage, and every fourth picture a breather from the stage below. */
+export function rampFor(s: CroftState): number {
+  return s.solved % 4 === 3 ? rampBelow(STAGE_AT, s.stage) : rampAt(STAGE_AT, s.stage);
 }
 
 // ---- pictures ----
@@ -712,7 +722,7 @@ export function makeBasket(rng: RngState, rows: readonly string[], st: Stage, ti
 }
 
 export function makePuzzle(s: CroftState): void {
-  const st = stageFor(s.solved);
+  const st = stageFor(rampFor(s));
   for (let attempt = 0; ; attempt++) {
     const { rows, motif } = makePicture(s, st);
     const basket = makeBasket(s, rows, st, nextRandom(s) < st.tight);
@@ -743,8 +753,8 @@ export function makePuzzle(s: CroftState): void {
   }
 }
 
-export function newCroft(seed: number): CroftState {
-  const s = { rngState: seed, solved: 0, moves: [], undosLeft: UNDOS, recent: [] } as unknown as CroftState;
+export function newCroft(seed: number, stage = 1): CroftState {
+  const s = { rngState: seed, stage, solved: 0, moves: [], undosLeft: UNDOS, recent: [] } as unknown as CroftState;
   makePuzzle(s);
   return s;
 }
@@ -812,13 +822,13 @@ const intList = (v: unknown, max: number): number[] =>
  * moves are kept up to the first one that cannot be made. Progress in
  * `solved` is kept either way.
  */
-export function parseCroft(raw: unknown): CroftState | null {
+export function parseCroft(raw: unknown, stage = 1): CroftState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
   const recent = Array.isArray(r.recent) ? r.recent.filter((id): id is string => shortString(id, 24)).slice(-RECENT) : [];
-  const s = { rngState: r.rngState | 0, solved, moves: [], undosLeft: UNDOS, recent } as unknown as CroftState;
+  const s = { rngState: r.rngState | 0, stage, solved, moves: [], undosLeft: UNDOS, recent } as unknown as CroftState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const rows = parseRows(p.rows);
   const columns = rows && parseColumns(p.columns, rows);

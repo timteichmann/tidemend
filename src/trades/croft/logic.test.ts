@@ -5,7 +5,7 @@ import { warnIfSlow } from "../../slow";
 import type { PaletteKey } from "../../engine/palette";
 import {
   MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, currentPlay, cutSpools, finishPuzzle, fitsFewerSlots, groundAt, isDone, isFree,
-  isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor, twoTone,
+  isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor, rampFor, twoTone,
   startPlay, take, tapColumn, trapRate, undo, type CroftState, type Ground, type Puzzle, type Spool,
 } from "./logic";
 
@@ -236,13 +236,14 @@ describe("croft moves, undo and restart", () => {
 describe("croft generation", () => {
   it("makes solvable pictures with fitting baskets at every stage", () => {
     const s = newCroft(11);
-    for (let solved = 0; solved < 24; solved++) {
-      s.solved = solved;
+    for (let k = 0; k < 20; k++) {
+      s.stage = 1 + Math.floor(k / 4);
+      s.solved = k;
       const t0 = performance.now();
       makePuzzle(s);
-      warnIfSlow(`croft puzzle ${solved}`, performance.now() - t0, 400);
+      warnIfSlow(`croft puzzle at stage ${s.stage}`, performance.now() - t0, 400);
       const p = s.puzzle;
-      const st = stageFor(solved);
+      const st = stageFor(rampFor(s));
       expect(p.rows.length).toBeGreaterThanOrEqual(MIN_SIZE);
       expect(p.rows.length).toBeLessThanOrEqual(MAX_SIZE);
       expect(p.columns).toHaveLength(st.columns);
@@ -264,14 +265,13 @@ describe("croft generation", () => {
     expect(late.columns).toBeGreaterThan(first.columns);
     expect(late.slots).toBeLessThan(first.slots);
     expect(late.target).toBeGreaterThan(0.6);
-    // Never harder than the picture before, except for the breathers.
-    for (let k = 1; k < 30; k++) {
-      const a = stageFor(k - 1);
-      const b = stageFor(k);
-      const breather = k >= 6 && (k % 4 === 3 || (k - 1) % 4 === 3);
-      if (!breather) expect(b.target, `stage ${k}`).toBeGreaterThanOrEqual(a.target);
-    }
-    expect(stageFor(11).target).toBeLessThan(stageFor(10).target);
+    // Never easier further up the ramp.
+    for (let k = 1; k < 30; k++) expect(stageFor(k).target, `point ${k}`).toBeGreaterThanOrEqual(stageFor(k - 1).target);
+    // Each building stage plays further up; every fourth picture is a breather from the stage below.
+    const at = (stage: number, solved: number) => stageFor(rampFor({ stage, solved } as CroftState));
+    for (let stage = 2; stage <= 5; stage++) expect(at(stage, 0).target).toBeGreaterThan(at(stage - 1, 0).target);
+    expect(at(4, 3)).toEqual(at(3, 0));
+    expect(at(4, 30)).toEqual(at(4, 0));
   });
 
   it("a tight basket needs every slot, and traps a player who thinks two spools ahead", () => {
