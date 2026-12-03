@@ -358,26 +358,47 @@ export class Scenery {
       const y = ty(70 + (hash(n, 5) % 140));
       for (let j = 0; j < 3; j++) for (let i = 0; i < 9 - j * 3; i++) if ((i + j) % 2 === 0) g.pixel(x + i + j * 2, y + j, "p");
     }
-    // Sandy paths: shaded by the grass bank on top, ragged edges, a few pebbles.
-    const path = (x: number, y: number, w: number, h: number) => {
-      g.rect(x, y, w, h, "e");
-      g.rect(x, y, w, 1, "d");
-      for (let i = x; i < x + w; i++) {
-        const r = hash(i, y);
-        if (r % 5 === 0) g.pixel(i, y, "o");
-        if (r % 7 === 0) g.pixel(i, y + h - 1, "o");
-        if (r % 11 === 0) g.pixel(i, y + 1 + (r % (h - 2)), "f");
-        if (r % 13 === 0) g.pixel(i, y + 1 + (r % (h - 2)), "d");
-      }
+    // Sandy lanes that wander: a broad bend, a small wobble and a width that
+    // comes and goes. Shaded by the grass bank on top, ragged edges, a few pebbles.
+    const wander = (v: number, seed: number) => Math.round(Math.sin(v / 13 + seed) * 2 + Math.sin(v / 5.7 + seed * 2) * 0.7);
+    const laneTop = (base: number, seed: number, x: number) => base + wander(x, seed);
+    const laneH = (seed: number, x: number) => 5 + (Math.sin(x / 9 + seed * 3) > 0.55 ? 1 : 0);
+    const sand = (x: number, y: number, h: number, r: number) => {
+      if (r % 11 === 0) g.pixel(x, y + 1 + (r % (h - 2)), "f");
+      if (r % 13 === 0) g.pixel(x, y + 1 + (r % (h - 2)), "d");
     };
-    path(left, ty(100), span, 5);
-    path(left, ty(165), span, 5);
-    g.rect(84, ty(100), 6, shore - ty(100), "e");
-    g.rect(84, ty(101), 1, shore - ty(101), "d");
-    for (let y = ty(105); y < shore - 10; y++) {
+    const lanes = [{ base: ty(100), seed: 1.3 }, { base: ty(165), seed: 4.1 }];
+    // The path down to the beach, drawn first so the lanes run over it. It
+    // starts inside the upper lane and drifts from side to side.
+    const pathX = (y: number) => 84 + Math.round(Math.sin(y / 11 + 2) * 1.5 + Math.sin(y / 4.3) * 0.5);
+    for (let y = ty(102); y < shore - 9; y++) {
+      const x = pathX(y);
+      g.rect(x, y, 6, 1, "e");
+      g.pixel(x, y, "d");
       const r = hash(y, 84);
-      if (r % 6 === 0) g.pixel(89, y, "o");
-      if (r % 9 === 0) g.pixel(86 + (r % 3), y, "f");
+      if (r % 6 === 0) g.pixel(x + 5, y, "o");
+      if (r % 9 === 0) g.pixel(x + 2 + (r % 3), y, "f");
+    }
+    for (const { base, seed } of lanes) {
+      for (let x = left; x < right; x++) {
+        const y = laneTop(base, seed, x);
+        const h = laneH(seed, x);
+        g.rect(x, y, 1, h, "e");
+        g.pixel(x, y, "d");
+        const r = hash(x, base);
+        if (r % 5 === 0) g.pixel(x, y, "o");
+        if (r % 7 === 0) g.pixel(x, y + h - 1, "o");
+        sand(x, y, h, r);
+      }
+    }
+    // Worn corners where the path leaves a lane and where it joins the next.
+    for (const [i, { base, seed }] of lanes.entries()) {
+      const below = laneTop(base, seed, 87) + laneH(seed, 87);
+      for (let j = 0; j < 2; j++) g.rect(pathX(below + j) - 2 + j, below + j, 10 - j * 2, 1, "e");
+      if (i === 0) continue;
+      const above = laneTop(base, seed, 87);
+      g.rect(pathX(above - 1) - 1, above - 1, 8, 1, "e");
+      g.pixel(pathX(above - 1) - 1, above - 1, "d");
     }
     // Beach: dry sand catching the sun, a shaded strip under the grass, wet sand at the water.
     g.rect(left, shore - 10, span, 10, "e");
