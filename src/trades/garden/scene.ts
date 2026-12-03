@@ -18,7 +18,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { Critters, isTap } from "../../art/critters";
 import { audio } from "../../engine/audio";
 import { contentX, type Point } from "../../engine/display";
-import { textWidth } from "../../engine/font";
+import { GLYPH_H, textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -30,7 +30,7 @@ import {
   bitOf, conflicts, countPlanted, finishPuzzle, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
 } from "./logic";
-import { HERBS } from "./sprites";
+import { HERBS, blurredHerb } from "./sprites";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["herbs"];
@@ -48,6 +48,14 @@ const GAP = 3;
 const FURROW = 1;
 const MIN_CELL = 13;
 const MAX_CELL = 40;
+/** How strongly the blurred plant shows behind its number: stronger when small, where the blur eats more of it. */
+const blurAlpha = (scale: number) => (scale === 1 ? 0.9 : 0.6);
+/** Ink around the big numbers, so they read on any plant. */
+const OUTLINE: readonly (readonly [number, number])[] = [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+/** Size of the numbers in the patches: as large as a patch comfortably holds. */
+export function numberScale(cell: number): number {
+  return Math.max(2, Math.floor(cell / 9));
+}
 /** Free height above the plot from which the garden fence and shed are shown. */
 const SHED_ROOM = 70;
 
@@ -1035,9 +1043,35 @@ export class GardenScene implements Scene {
         [sx, sy] = wobble(k / 0.3, 0.25);
       }
     }
+    if (this.gd.numbers) {
+      // The plant stays, soft and faint, behind a big number in the middle.
+      this.drawBlurredHerb(g, herb.sprite, scale, cx, base - lift, sx, sy, blurAlpha(scale));
+      this.drawNumber(g, geo, v, pos, lift);
+      return;
+    }
     g.ellipse(cx + 1, base, Math.max(3, size / 3), 1, "0", 0.25);
     g.sprite(herb.sprite, cx, base - size / 2 - lift, { center: true, scale, sx, sy });
-    if (this.gd.numbers) g.text(String(v), pos.x + 1, pos.y + 1, "6", { shadow: "0" });
+  }
+
+  /** The blurred plant, standing on `base` and centred on `cx`, squashed by sx / sy like the sharp one. */
+  private drawBlurredHerb(g: Gfx, sprite: string, scale: number, cx: number, base: number, sx: number, sy: number, alpha: number): void {
+    const { img, pad } = blurredHerb(sprite, scale);
+    const w = Math.round(img.width * sx);
+    const h = Math.round(img.height * sy);
+    const ctx = g.ctx;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(img, Math.round(cx - w / 2), Math.round(base + pad * sy - h), w, h);
+    ctx.globalAlpha = 1;
+  }
+
+  /** A patch's number, as large as fits, in the middle of the patch and outlined in ink. */
+  private drawNumber(g: Gfx, geo: Geo, v: number, pos: Point, lift = 0): void {
+    const s = numberScale(geo.cell);
+    const t = String(v);
+    const x = pos.x + Math.round((geo.cell - textWidth(t) * s) / 2);
+    const y = pos.y + Math.round((geo.cell - GLYPH_H * s) / 2) - lift;
+    for (const [dx, dy] of OUTLINE) g.text(t, x + dx, y + dy, "0", { scale: s });
+    g.text(t, x, y, "6", { scale: s });
   }
 
   /** Seed markers: a small dot (or number) per herb, each in its own place in the patch. */
@@ -1084,7 +1118,10 @@ export class GardenScene implements Scene {
       const herb = HERBS[h.herb - 1]!;
       const size = 12 * geo.scale;
       const base = pos.y + cs - 1 - Math.max(0, Math.floor((cs - size - 2) / 3));
-      g.sprite(herb.sprite, pos.x + Math.floor(cs / 2), base - size / 2, { center: true, scale: geo.scale, alpha: 0.55 });
+      if (this.gd.numbers) {
+        this.drawBlurredHerb(g, herb.sprite, geo.scale, pos.x + Math.floor(cs / 2), base, 1, 1, blurAlpha(geo.scale) * 0.55);
+        this.drawNumber(g, geo, h.herb, pos);
+      } else g.sprite(herb.sprite, pos.x + Math.floor(cs / 2), base - size / 2, { center: true, scale: geo.scale, alpha: 0.55 });
     }
     g.frame(pos.x - 3, pos.y - 3, cs + 6, cs + 6, "0");
     g.frame(pos.x - 2, pos.y - 2, cs + 4, cs + 4, on ? "g" : "h");

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Just enough of a 2D canvas, in plain TypeScript, to render the game outside
- * a browser: fillRect, drawImage (nearest neighbour), globalAlpha and a
- * scale/translate transform. Used by the screenshot tool.
+ * a browser: fillRect, drawImage (nearest neighbour), globalAlpha, a
+ * scale/translate transform and whole-canvas get/putImageData. Used by the screenshot tool.
  */
 import { deflateSync } from "node:zlib";
 
@@ -65,6 +65,17 @@ class FakeContext {
   }
 
   clearRect() {}
+
+  /** Untransformed, like the real one; only whole-canvas reads from the origin are needed. */
+  getImageData(x: number, y: number, w: number, h: number) {
+    if (x !== 0 || y !== 0 || w !== this.c.width || h !== this.c.height) throw new Error("FakeContext.getImageData: whole canvas only");
+    return { width: w, height: h, data: new Uint8ClampedArray(this.c.data) };
+  }
+
+  putImageData(img: { width: number; height: number; data: Uint8ClampedArray }, x: number, y: number) {
+    if (x !== 0 || y !== 0 || img.width !== this.c.width || img.height !== this.c.height) throw new Error("FakeContext.putImageData: whole canvas only");
+    this.c.data.set(img.data);
+  }
 
   drawImage(img: FakeCanvas, ...a: number[]) {
     let sx = 0, sy = 0, sw = img.width, sh = img.height, dx: number, dy: number, dw: number, dh: number;

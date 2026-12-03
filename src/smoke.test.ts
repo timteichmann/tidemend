@@ -26,7 +26,11 @@ import { WorkshopScene } from "./trades/workshop/scene";
 
 function stubCtx(): CanvasRenderingContext2D {
   const noop = () => {};
-  return new Proxy({}, { get: (_t, k) => (k === "globalAlpha" || k === "fillStyle" ? 1 : noop), set: () => true }) as never;
+  const blank = (_x: number, _y: number, w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+  return new Proxy({}, {
+    get: (_t, k) => (k === "globalAlpha" || k === "fillStyle" ? 1 : k === "getImageData" ? blank : noop),
+    set: () => true,
+  }) as never;
 }
 
 beforeAll(() => {
