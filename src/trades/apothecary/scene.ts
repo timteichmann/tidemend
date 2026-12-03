@@ -36,12 +36,17 @@ import { Rewards } from "../rewards";
 // ---- bottle geometry ----
 
 /** Bottle size in pixels, and pixels per unit of liquid. */
-export const BW = 14;
-export const BH = 36;
-const UNIT = 6;
-const SLOT = 28;
-const ROW_H = 58;
-const LIFT = 6;
+export const BW = 22;
+export const BH = 60;
+const UNIT = 11;
+const SLOT = 34;
+const ROW_H = 84;
+const LIFT = 7;
+/** First row of the bottle's body, and the last row of its glass highlight stripe. */
+const BODY_TOP = 13;
+const STRIPE_END = 32;
+/** Side of the colour-blind marks (sprites.ts). */
+const MARK = 5;
 const TOP_RESOURCES: ResourceId[] = ["tincture"];
 
 /**
@@ -49,16 +54,17 @@ const TOP_RESOURCES: ResourceId[] = ["tincture"];
  * that liquid can fill. Liquid fills the bottom CAPACITY * UNIT rows of "L".
  */
 const SHAPE = [
-  "....000000....",
-  "...0v66vvu0...",
-  "...00000000...",
-  "....06~~~0....",
-  "....06~~~0....",
-  "....0v~~~0....",
-  "..000~~~~000..",
-  ".0~6~~~~~~~=0.",
-  ...Array.from({ length: 27 }, (_, k) => (k < 13 && k !== 11 ? "0L6LLLLLLLLL=0" : "0LLLLLLLLLLL=0")),
-  ".000000000000.",
+  ".......00000000.......",
+  "......0v666vvvu0......",
+  "......0vvvvvvvu0......",
+  "......0000000000......",
+  ...Array.from({ length: 6 }, (_, k) => (k < 4 ? ".......06~~~~~0......." : ".......0v~~~~~0.......")),
+  "....0000~~~~~~0000....",
+  "..00~6~~~~~~~~~~~=00..",
+  ".0~6~~~~~~~~~~~~~~~=0.",
+  ...Array.from({ length: BH - BODY_TOP - 1 }, (_, k) =>
+    BODY_TOP + k <= STRIPE_END && BODY_TOP + k !== STRIPE_END - 2 ? "0L6LLLLLLLLLLLLLLLLL=0" : "0LLLLLLLLLLLLLLLLLLL=0"),
+  ".00000000000000000000.",
 ];
 const LIQUID_BOTTOM = BH - 2;
 
@@ -95,24 +101,25 @@ function bottleGrid(layers: readonly Layer[]): Cell[] {
     const liq = LIQUIDS[l.c] ?? LIQUIDS[0]!;
     for (let k = 0; k < h; k++) {
       y--;
-      if (y < 8) break;
-      for (let x = 1; x <= 12; x++) {
+      if (y < BODY_TOP) break;
+      for (let x = 1; x <= BW - 2; x++) {
         let c: PaletteKey = liq.base;
-        if (x >= 11 || y === LIQUID_BOTTOM) c = liq.shadow;
+        if (x >= BW - 3 || y === LIQUID_BOTTOM) c = liq.shadow;
         if (x === 1 && y !== LIQUID_BOTTOM) c = liq.hi;
-        if (y === surface) c = x >= 11 ? liq.base : liq.hi;
-        if (x === 2 && y < 21 && y !== 19 && y > surface) c = liq.hi;
+        if (y === surface) c = x >= BW - 3 ? liq.base : liq.hi;
+        if (x === 2 && y <= STRIPE_END && y !== STRIPE_END - 2 && y > surface) c = liq.hi;
         g[y * BW + x] = c;
       }
     }
     // The colour-blind mark sits in the middle of every full-ish layer unit.
-    if (h >= 5) {
+    if (h >= UNIT - 1) {
       const units = Math.round(h / UNIT) || 1;
+      const left = Math.floor((BW - MARK) / 2);
       for (let u = 0; u < units; u++) {
-        const top = y + u * UNIT + Math.floor((h - units * UNIT) / 2) + 1;
+        const top = y + u * UNIT + Math.floor((h - units * UNIT) / 2) + Math.floor((UNIT - MARK) / 2);
         if (top <= surface) continue;
         liq.mark.forEach((row, my) => {
-          for (let mx = 0; mx < 3; mx++) if (row[mx] === "x") g[(top + my) * BW + 6 + mx] = liq.markColor;
+          for (let mx = 0; mx < MARK; mx++) if (row[mx] === "x") g[(top + my) * BW + left + mx] = liq.markColor;
         });
       }
     }
@@ -129,9 +136,9 @@ function shearRotate(x: number, y: number, a: number): [number, number] {
   return [x1 + Math.round(t * y1), y1];
 }
 
-const PIVOT_X = 7;
-const PIVOT_Y = 18;
-const MOUTH: Point = { x: 7, y: 0 };
+const PIVOT_X = BW / 2;
+const PIVOT_Y = BH / 2;
+const MOUTH: Point = { x: BW / 2, y: 0 };
 
 /** Where the mouth ends up, relative to the rotation pivot. */
 function mouthAt(a: number): Point {
@@ -212,13 +219,15 @@ function drawGrid(g: Gfx, grid: readonly Cell[], x: number, y: number, angle = 0
 }
 
 function drawCork(g: Gfx, x: number, y: number): void {
-  g.rect(x + 4, y - 3, 6, 6, "0");
-  g.rect(x + 5, y - 2, 4, 4, "d");
-  g.rect(x + 5, y - 2, 3, 1, "e");
-  g.rect(x + 8, y - 2, 1, 4, "c");
-  g.rect(x + 5, y + 1, 4, 1, "c");
-  g.pixel(x + 8, y + 1, "b");
-  g.pixel(x + 6, y, "c");
+  g.rect(x + 7, y - 4, 8, 8, "0");
+  g.rect(x + 8, y - 3, 6, 6, "d");
+  g.rect(x + 8, y - 3, 5, 1, "e");
+  g.rect(x + 8, y - 2, 1, 2, "e");
+  g.rect(x + 13, y - 3, 1, 6, "c");
+  g.rect(x + 8, y + 2, 6, 1, "c");
+  g.pixel(x + 13, y + 2, "b");
+  g.pixel(x + 10, y, "c");
+  g.pixel(x + 11, y - 1, "c");
 }
 
 // ---- animation records ----
@@ -323,8 +332,8 @@ export class ApothecaryScene implements Scene {
 
   private layout(): void {
     const { w, h } = this.game.display;
-    // Always two shelves; a small brew uses the lower one and props fill the upper.
-    this.shelfTop = Math.max(84, Math.floor((h + 22) / 2) - 62);
+    // Always two shelves, centred between the herbs and the buttons; a small brew uses the lower one and props fill the upper.
+    this.shelfTop = Math.max(96, Math.floor((h + 46) / 2) - Math.floor((ROW_H + BH) / 2));
     this.ui.clear();
     topBar.addButtons(this.ui, this.game, "apothecary");
     const by = h - 19;
@@ -350,6 +359,13 @@ export class ApothecaryScene implements Scene {
   /** The shelf being shown: the solved one while it is still celebrating, otherwise the live one. */
   private view(): Bottle[] {
     return this.party && this.party.t < this.party.at + THANKS + SLIDE_OUT ? this.party.shelf : this.ap.bottles;
+  }
+
+  /** Bottles on each working shelf, upper first. */
+  private rowSizes(n = this.view().length): [number, number] {
+    if (n <= 5) return [0, n];
+    const perRow = Math.ceil(n / 2);
+    return [perRow, n - perRow];
   }
 
   /** Top-left of bottle `i` standing on its shelf. */
@@ -535,7 +551,7 @@ export class ApothecaryScene implements Scene {
 
   update(dt: number): void {
     // A wisp of candle smoke now and then (the candle sits on the lower working shelf).
-    if (chance(dt * 0.8)) this.fx.add({ x: 10, y: this.shelfTop + ROW_H + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9", calm: true });
+    if (this.hasCandle() && chance(dt * 0.8)) this.fx.add({ x: 10, y: this.shelfTop + ROW_H + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9", calm: true });
     // Background animation steps on the calm clock (see engine/fx.ts).
     const calmStep = this.calm.tick(dt);
     this.time = this.calm.t;
@@ -605,12 +621,12 @@ export class ApothecaryScene implements Scene {
     if (chance(dt * 0.8)) {
       const b = Math.floor(rand(0, n));
       const len = shelf[b]?.length ?? 0;
-      if (len > 0 && !this.inPour(b)) this.bubbles.push({ b, x: Math.floor(rand(3, 11)), y: rand(1, 4), v: rand(3, 6) });
+      if (len > 0 && !this.inPour(b)) this.bubbles.push({ b, x: Math.floor(rand(3, BW - 3)), y: rand(1, 4), v: rand(3, 6) });
     }
     for (const bb of this.bubbles) {
       bb.y += bb.v * dt;
       if (chance(dt * 1)) bb.x += pickOne([-1, 1]);
-      bb.x = Math.max(2, Math.min(11, bb.x));
+      bb.x = Math.max(2, Math.min(BW - 3, bb.x));
     }
     this.bubbles = this.bubbles.filter((bb) => !this.inPour(bb.b) && bb.y < this.level(bb.b) * UNIT - 1);
   }
@@ -656,15 +672,15 @@ export class ApothecaryScene implements Scene {
     const h = this.home(a.dst);
     const liq = LIQUIDS[a.color]!;
     const y = h.y + LIQUID_BOTTOM + 1 - Math.round(this.level(a.dst) * UNIT);
-    this.fx.add({ x: h.x + 7 + rand(-2, 2), y, vx: rand(-14, 14), vy: rand(-28, -12), g: 140, life: 0.25, color: pickOne([liq.hi, liq.base]) });
+    this.fx.add({ x: h.x + BW / 2 + rand(-3, 3), y, vx: rand(-14, 14), vy: rand(-28, -12), g: 140, life: 0.25, color: pickOne([liq.hi, liq.base]) });
   }
 
   private corkFx(i: number): void {
     audio.sfx("ping", 3);
     const h = this.home(i);
     const liq = LIQUIDS[this.view()[i]![0]!]!;
-    this.fx.burst(h.x + 7, h.y, 10, 38, { life: 0.45, twinkle: true, drag: 0.05 }, ["6", "g", liq.hi]);
-    for (let k = 0; k < 5; k++) this.bubbles.push({ b: i, x: Math.floor(rand(3, 11)), y: rand(0, 10), v: rand(14, 24) });
+    this.fx.burst(h.x + BW / 2, h.y, 10, 38, { life: 0.45, twinkle: true, drag: 0.05 }, ["6", "g", liq.hi]);
+    for (let k = 0; k < 7; k++) this.bubbles.push({ b: i, x: Math.floor(rand(3, BW - 3)), y: rand(0, 16), v: rand(14, 24) });
   }
 
   private celebrate(p: Celebration): void {
@@ -673,7 +689,7 @@ export class ApothecaryScene implements Scene {
     for (let i = 0; i < p.shelf.length; i++) {
       if (p.shelf[i]!.length === 0) continue;
       const h = this.home(i);
-      this.fx.burst(h.x + 7, h.y + 12, 8, 45, { g: 40, life: 0.6, drag: 0.1 }, ["6", "g", LIQUIDS[p.shelf[i]![0]!]!.hi]);
+      this.fx.burst(h.x + BW / 2, h.y + 20, 8, 45, { g: 40, life: 0.6, drag: 0.1 }, ["6", "g", LIQUIDS[p.shelf[i]![0]!]!.hi]);
     }
     for (let k = 0; k < 24; k++) {
       this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
@@ -710,16 +726,20 @@ export class ApothecaryScene implements Scene {
       g.rect(x + 1, 18, 1, g.h, "c");
     }
     // Candlelight pooled around the lower shelf.
-    const cx = 14;
-    const cy = this.candleY();
-    const flick = this.flame % 2;
-    for (const [r, al] of [[26, 0.04], [14, 0.05]] as const) g.ellipse(cx, cy, r + flick, r * 0.7 + flick, "g", al);
+    if (this.hasCandle()) this.drawCandlelight(g);
     // Motes of dust drift through the light.
     for (const d of this.dust) {
       const x = Math.round(d.x + Math.sin(this.time * 0.4 + d.ph) * 6);
       const y = Math.round(d.y - ((this.time * 1.2 + d.ph * 10) % 30));
       if (Math.sin(this.time * 0.8 + d.ph) > 0.2) g.pixel(x, y, "d");
     }
+  }
+
+  private drawCandlelight(g: Gfx): void {
+    const cx = 14;
+    const cy = this.candleY();
+    const flick = this.flame % 2;
+    for (const [r, al] of [[26, 0.04], [14, 0.05]] as const) g.ellipse(cx, cy, r + flick, r * 0.7 + flick, "g", al);
   }
 
   private candleY(): number {
@@ -807,10 +827,16 @@ export class ApothecaryScene implements Scene {
     if (this.hintMove && !a) this.drawHint(g, this.hintMove);
   }
 
-  private drawProps(g: Gfx, rows: number): void {
-    const lowY = this.shelfTop + ROW_H + BH;
-    const upY = this.shelfTop + BH;
-    // Candle on the left end of the lowest shelf, a mortar on the right.
+  /** A shelf with `k` bottles leaves room for props at both ends. */
+  private roomAtEnds(k: number): boolean {
+    return k * SLOT <= this.game.display.w - 36;
+  }
+
+  private hasCandle(): boolean {
+    return this.roomAtEnds(this.rowSizes()[1]);
+  }
+
+  private drawCandle(g: Gfx, lowY: number): void {
     g.ellipse(10, lowY, 4, 1, "0", 0.25);
     g.sprite("ap_candle", 7, lowY - 8);
     const fl = this.flame;
@@ -818,10 +844,19 @@ export class ApothecaryScene implements Scene {
     g.rect(10, lowY - 12 - (fl === 3 ? 1 : 0), 1, 3, fl === 1 ? "f" : "g");
     g.pixel(10, lowY - 10, "6");
     if (fl !== 2) g.pixel(fl === 0 ? 9 : 11, lowY - 11, "h");
-    g.sprite("ap_mortar", g.w - 17, lowY - 9);
+  }
+
+  private drawProps(g: Gfx, rows: number): void {
+    const lowY = this.shelfTop + ROW_H + BH;
+    const upY = this.shelfTop + BH;
+    // The end props only stand where a full row of bottles leaves them room.
+    const [upper, lower] = this.rowSizes().map((k) => this.roomAtEnds(k));
+    // Candle on the left end of the lowest shelf, a mortar on the right.
+    if (this.hasCandle()) this.drawCandle(g, lowY);
+    if (lower) g.sprite("ap_mortar", g.w - 17, lowY - 9);
     if (rows > 1) {
-      g.sprite("ap_jar", 6, upY - 8);
-      g.sprite("ap_book", g.w - 15, upY - 6);
+      if (upper) g.sprite("ap_jar", 6, upY - 8);
+      if (upper) g.sprite("ap_book", g.w - 15, upY - 6);
     } else {
       this.drawStock(g, upY, 0);
     }
@@ -894,11 +929,11 @@ export class ApothecaryScene implements Scene {
       return;
     }
     // Shadow on the shelf shrinks a little as the bottle lifts.
-    g.ellipse(h.x + off + 7, h.y + BH, 7 - lift * 2, 1.5, "0", 0.25);
+    g.ellipse(h.x + off + BW / 2, h.y + BH, BW / 2 - lift * 3, 2, "0", 0.25);
     if (lift > 0) {
       // A warm glow behind the picked-up bottle.
       const pulse = 0.16 + Math.sin(this.time * 3) * 0.05;
-      g.rectA(x - 2, y + 5, BW + 4, BH - 3, "g", pulse * lift);
+      g.rectA(x - 2, y + 11, BW + 4, BH - 9, "g", pulse * lift);
       g.rectA(x - 1, y + 2, BW + 2, BH, "g", pulse * lift);
     }
     drawGrid(g, grid, x, y);
@@ -909,7 +944,7 @@ export class ApothecaryScene implements Scene {
       const bounce = k < 1 ? Math.round(Math.sin(k * Math.PI) * 2) : 0;
       drawCork(g, x, y - bounce);
     } else if (cork !== undefined) {
-      drawCork(g, x, y - Math.round((1 - easeInQuad(cork / 0.22)) * 14));
+      drawCork(g, x, y - Math.round((1 - easeInQuad(cork / 0.22)) * 20));
     }
     // Bubbles.
     for (const bb of this.bubbles) {
@@ -936,14 +971,14 @@ export class ApothecaryScene implements Scene {
     const th = this.home(a.dst);
     const angle = 1.0 * a.dir;
     // Where the mouth sits when tipped: just above and beside the target's mouth.
-    const spout = { x: th.x + 7 - a.dir * 2, y: th.y - 14 };
-    const upright = { x: spout.x - a.dir * 9, y: spout.y - 12 };
+    const spout = { x: th.x + BW / 2 - a.dir * 3, y: th.y - 24 };
+    const upright = { x: spout.x - a.dir * 14, y: spout.y - 20 };
     let k: number;
     let ang = 0;
     let mouth: Point;
     if (t < GLIDE) {
       k = easeInOut(t / GLIDE);
-      mouth = { x: lerp(x + MOUTH.x, upright.x, k), y: lerp(y + MOUTH.y, upright.y, k) - Math.sin(k * Math.PI) * 8 };
+      mouth = { x: lerp(x + MOUTH.x, upright.x, k), y: lerp(y + MOUTH.y, upright.y, k) - Math.sin(k * Math.PI) * 12 };
     } else if (t < tm.flowStart) {
       k = easeOutQuad((t - GLIDE) / TIP);
       ang = angle * k;
@@ -957,13 +992,13 @@ export class ApothecaryScene implements Scene {
       mouth = { x: lerp(spout.x, upright.x, k), y: lerp(spout.y, upright.y, k) };
     } else {
       k = easeInOut((t - tm.flowEnd - TIP) / BACK);
-      mouth = { x: lerp(upright.x, x + MOUTH.x, k), y: lerp(upright.y, y + MOUTH.y, k) - Math.sin(k * Math.PI) * 8 };
+      mouth = { x: lerp(upright.x, x + MOUTH.x, k), y: lerp(upright.y, y + MOUTH.y, k) - Math.sin(k * Math.PI) * 12 };
     }
     const m = mouthAt(ang);
     const px = Math.round(mouth.x - PIVOT_X - m.x);
     const py = Math.round(mouth.y - PIVOT_Y - m.y);
     // The shadow follows along on the shelf below.
-    g.ellipse(Math.round(mouth.x), th.y + BH, 5, 1.5, "0", 0.18);
+    g.ellipse(Math.round(mouth.x), th.y + BH, 8, 2, "0", 0.18);
     drawGrid(g, grid, px, py, ang);
     if (t >= tm.flowStart && t < tm.flowEnd) this.drawStream(g, a, spout, th);
   }
@@ -988,8 +1023,8 @@ export class ApothecaryScene implements Scene {
     const bob = Math.round(Math.sin(this.time * 3));
     const f = this.home(from);
     const t = this.home(to);
-    this.drawArrow(g, f.x + 7, f.y - 8 + bob, "6");
-    this.drawArrow(g, t.x + 7, t.y - 8 - bob, "g");
+    this.drawArrow(g, f.x + BW / 2, f.y - 10 + bob, "6");
+    this.drawArrow(g, t.x + BW / 2, t.y - 10 - bob, "g");
   }
 
   private drawArrow(g: Gfx, x: number, y: number, c: PaletteKey): void {

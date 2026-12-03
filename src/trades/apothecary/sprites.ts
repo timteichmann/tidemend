@@ -15,20 +15,20 @@ export interface Liquid {
   hi: PaletteKey;
   base: PaletteKey;
   shadow: PaletteKey;
-  /** A tiny 3x3 symbol on every layer, so colours can be told apart without colour. */
+  /** A small 5x5 symbol on every layer, so colours can be told apart without colour. */
   mark: readonly string[];
   markColor: PaletteKey;
 }
 
 /** Liquid looks by colour index; the first ones are used most, so they are the most distinct. */
 export const LIQUIDS: readonly Liquid[] = [
-  { name: "Ruby", hi: "k", base: "i", shadow: "j", mark: [".x.", "xxx", ".x."], markColor: "k" },
-  { name: "Sea", hi: "5", base: "4", shadow: "3", mark: ["x..", ".x.", "..x"], markColor: "5" },
-  { name: "Leaf", hi: "p", base: "o", shadow: "n", mark: [".x.", "x.x", ".x."], markColor: "p" },
-  { name: "Honey", hi: "f", base: "g", shadow: "h", mark: ["xxx", "x.x", "xxx"], markColor: "h" },
-  { name: "Plum", hi: "k", base: "l", shadow: "m", mark: ["x.x", ".x.", "x.x"], markColor: "k" },
-  { name: "Milk", hi: "6", base: "s", shadow: "r", mark: ["...", "xxx", "..."], markColor: "r" },
-  { name: "Rose", hi: "6", base: "k", shadow: "j", mark: ["x.x", "...", "x.x"], markColor: "6" },
+  { name: "Ruby", hi: "k", base: "i", shadow: "j", mark: ["..x..", "..x..", "xxxxx", "..x..", "..x.."], markColor: "k" },
+  { name: "Sea", hi: "5", base: "4", shadow: "3", mark: ["x....", ".x...", "..x..", "...x.", "....x"], markColor: "5" },
+  { name: "Leaf", hi: "p", base: "o", shadow: "n", mark: ["..x..", ".x.x.", "x...x", ".x.x.", "..x.."], markColor: "p" },
+  { name: "Honey", hi: "f", base: "g", shadow: "h", mark: ["xxxxx", "x...x", "x...x", "x...x", "xxxxx"], markColor: "h" },
+  { name: "Plum", hi: "k", base: "l", shadow: "m", mark: ["x...x", ".x.x.", "..x..", ".x.x.", "x...x"], markColor: "k" },
+  { name: "Milk", hi: "6", base: "s", shadow: "r", mark: [".....", ".....", "xxxxx", ".....", "....."], markColor: "r" },
+  { name: "Rose", hi: "6", base: "k", shadow: "j", mark: ["x...x", ".....", "..x..", ".....", "x...x"], markColor: "6" },
 ];
 
 // ---- Sign icon: a stoppered round flask ----

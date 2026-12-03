@@ -66,6 +66,11 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
         t.render();
         save(`apothecary_hard_${h}`, t.canvas);
       }
+      // The fullest shelf: nine bottles at the middle stage.
+      const full = setup(brewAt(4, 7));
+      full.step(2);
+      full.render();
+      save("apothecary_full", full.canvas);
     }
 
     // Pick up a bottle, then pour it.
@@ -75,9 +80,9 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
       const [from, to] = logic.solve(s.live().bottles)![0]!;
       s.tap(from);
       const top = s.home(0).y - 40;
-      strip("apothecary_select", s, 4, 0.05, { y: top, h: 145 });
+      strip("apothecary_select", s, 4, 0.05, { y: top, h: 200 });
       s.tap(to);
-      strip("apothecary_pour", s, 12, 0.07, { y: top, h: 145 });
+      strip("apothecary_pour", s, 12, 0.07, { y: top, h: 200 });
       // A refused pour: the bottle shakes softly.
       const b = s.live().bottles;
       const bad = (() => {
@@ -90,7 +95,7 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
         s.tap(bad[0]!);
         s.step(0.2);
         s.tap(bad[1]!);
-        strip("apothecary_refuse", s, 6, 0.05, { y: top, h: 145 });
+        strip("apothecary_refuse", s, 6, 0.05, { y: top, h: 200 });
       }
       s.step(1);
       s.scenes.pointerDown({ x: 151, y: s.h - 12 });
@@ -105,6 +110,7 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
       const ap = logic.newApothecary(4);
       const start = [[0, 0, 0], [1, 2, 1, 0], [2, 1, 2, 1], [2], []];
       ap.brew.start = start;
+      ap.brew.colors = 3;
       ap.bottles = logic.cloneShelf(start);
       ap.moves = [];
       const s = setup(ap);
@@ -113,7 +119,7 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
       s.step(0.15);
       s.tap(0);
       const top = s.home(0).y - 40;
-      strip("apothecary_cork", s, 14, 0.07, { y: top, h: 110 });
+      strip("apothecary_cork", s, 14, 0.07, { y: top, h: 115 });
     }
 
     // The last pour solves the brew: thanks, reward, next shelf.
@@ -121,6 +127,7 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
       const ap = logic.newApothecary(6);
       const start = [[0, 0, 0, 0], [1, 1, 1], [2, 2, 2, 2], [1], []];
       ap.brew.start = start;
+      ap.brew.colors = 3;
       ap.bottles = logic.cloneShelf(start);
       ap.moves = [];
       const s = setup(ap);
@@ -129,7 +136,7 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
       s.step(0.15);
       s.tap(1);
       const top = s.home(0).y - 60;
-      strip("apothecary_solve_shelf", s, 8, 0.15, { y: top, h: 110 });
+      strip("apothecary_solve_shelf", s, 8, 0.15, { y: top, h: 135 });
       strip("apothecary_solve", s, 8, 0.3);
     }
 
