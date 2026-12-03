@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import type { PaletteKey } from "../../engine/palette";
 import {
-  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, currentPlay, cutSpools, finishPuzzle, fitsFewerSlots, groundAt, isDone, isFree,
+  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, enlarge, currentPlay, cutSpools, finishPuzzle, fitsFewerSlots, groundAt, isDone, isFree,
   isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor, rampFor, twoTone,
   startPlay, take, tapColumn, trapRate, undo, type CroftState, type Ground, type Puzzle, type Spool,
 } from "./logic";
@@ -272,6 +272,22 @@ describe("croft generation", () => {
     for (let stage = 2; stage <= 5; stage++) expect(at(stage, 0).target).toBeGreaterThan(at(stage - 1, 0).target);
     expect(at(4, 3)).toEqual(at(3, 0));
     expect(at(4, 30)).toEqual(at(4, 0));
+  });
+
+  it("knits bigger pictures at each stage, the motif at double size from the middle stage on", () => {
+    expect(enlarge(["ab", "c."], 2)).toEqual(["aabb", "aabb", "cc..", "cc.."]);
+    const s = newCroft(31);
+    let last = 0;
+    for (let stage = 1; stage <= 5; stage++) {
+      s.stage = stage;
+      s.solved = 0;
+      const st = stageFor(rampFor(s));
+      const { rows } = makePicture(s, st);
+      expect(rows.length, `stage ${stage}`).toBe(st.motif * st.scale + 2 * st.pad);
+      expect(rows.length, `stage ${stage}`).toBeGreaterThan(last);
+      last = rows.length;
+    }
+    expect(last).toBe(MAX_SIZE);
   });
 
   it("a tight basket needs every slot, and traps a player who thinks two spools ahead", () => {

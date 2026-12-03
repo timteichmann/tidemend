@@ -43,7 +43,7 @@ const CARD_H = 30;
 const BOTTOM = 38;
 /** Wooden frame around the picture. */
 const FRAME = 4;
-const MIN_CELL = 6;
+const MIN_CELL = 4;
 const MAX_CELL = 20;
 /** A spool: its size, and the pitch of spools stacked in a basket column. */
 const SPOOL_W = 14;

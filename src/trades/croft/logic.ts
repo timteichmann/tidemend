@@ -4,9 +4,11 @@
  * Wool Croft (unravelling) rules, free of any rendering so they can be tested.
  *
  * Every order is an old knitted picture to unpick: a square of stitches, one
- * palette colour each, with no gaps. Around the motif the ground is plain or
- * woven from two or more wools (stripes, checks, dots...), sometimes inside
- * a border. Later motifs are outlined in a wool of their own, and their
+ * palette colour each, with no gaps. Each stage of the croft brings bigger
+ * pictures; from the middle stage on the motif is knitted at double size, two
+ * by two stitches per square of its drawing. Around the motif the ground is
+ * plain or woven from two or more wools (stripes, checks, dots...), sometimes
+ * inside a border. Later motifs are outlined in a wool of their own, and their
  * biggest colours knitted two-tone in a second wool. Below it is a basket of
  * spools in a few columns; only the front spool of a column can be taken. Each spool has one
  * colour and holds a fixed number of stitches.
@@ -41,7 +43,7 @@ import { rampAt, rampBelow } from "../stage";
 import { MOTIFS, type Motif } from "../sailloft/motifs";
 
 export const MIN_SIZE = 7;
-export const MAX_SIZE = 14;
+export const MAX_SIZE = 24;
 export const MIN_SLOTS = 3;
 export const MAX_SLOTS = 5;
 export const MAX_COLUMNS = 4;
@@ -334,9 +336,11 @@ export function restart(s: CroftState): Play {
 
 /** How one picture is made, from the player's progress. */
 export interface Stage {
-  /** Motif size (5..10) before the ground and border go around it. */
+  /** Size (5..10) of the motif's drawing. */
   motif: number;
-  /** Stitches of ground and border around the motif (1..3). */
+  /** Stitches each way per square of the drawing (1 or 2): later motifs are knitted at double size. */
+  scale: number;
+  /** Stitches of ground and border around the motif. */
   pad: number;
   /** Ground patterns and border styles to pick from. */
   grounds: readonly Ground[];
@@ -353,6 +357,8 @@ export interface Stage {
   spools: number;
   /** Share of sensible random playouts that should get stuck. */
   target: number;
+  /** Cloth paid for the picture, before REWARD_SCALE. */
+  cloth: number;
   /**
    * Share of pictures whose basket needs every slot: at some point all but
    * one hold a spool that has to wait. Those trap a player who only thinks a
@@ -367,15 +373,17 @@ export interface Stage {
  * How a picture is made at point `t` of the old progress ramp (pictures
  * finished). A few gentle pictures to learn on, then it grows on all fronts:
  * bigger pictures, patterned grounds and borders in more wools, more and
- * smaller spools, fewer slots, deals that trap a careless player more often,
+ * fuller spools, fewer slots, deals that trap a careless player more often,
  * and more tight baskets that trap a thoughtful one. Three columns at most:
  * more choice only makes it easier.
  */
 export function stageFor(t: number): Stage {
   const at = <T>(ladder: readonly T[]) => ladder[Math.min(t, ladder.length - 1)]!;
   return {
-    motif: at([5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10]),
-    pad: at([1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 2, 3, 3, 3]),
+    // Pictures 10, 13, 16, 20 and 24 stitches across at the building stages (see STAGE_AT).
+    motif: at([6, 6, 7, 9, 9, 10, 6, 6, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10]),
+    scale: at([1, 1, 1, 1, 1, 1, 2]),
+    pad: 2,
     grounds: at([["plain"], ["plain"], ["plain", "rows", "cols"], ["plain", "rows", "cols", "halves"], GROUNDS, GROUNDS, GROUNDS, GROUNDS.slice(1)]),
     weave: at([2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4]),
     split: at([0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3]),
@@ -384,6 +392,8 @@ export function stageFor(t: number): Stage {
     columns: at([2, 2, 3]),
     slots: at([5, 5, 5, 4, 4, 4, 3]),
     spools: Math.min(24, 7 + t),
+    // What the smaller pictures of earlier versions paid, so bigger ones do not change the economy.
+    cloth: at([3, 3, 4, 7, 8, 8, 9, 10, 10, 12, 11, 11, 11, 12]),
     target: at([0, 0.03, 0.08, 0.12, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.6, 0.65, 0.7, 0.75]),
     tight: at([0, 0, 0, 0.3, 0.4, 0.5, 0.5, 0.6, 0.6, 0.7, 0.7, 0.8]),
     trap: at([0, 0, 0, 0.2, 0.2, 0.25, 0.3, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5]),
@@ -523,15 +533,20 @@ function pickMotif(s: CroftState, size: number): Motif {
   return pick(s, fresh.length > 0 ? fresh : all);
 }
 
+/** Rows knitted `k` stitches each way per square. */
+export const enlarge = (rows: readonly string[], k: number): string[] =>
+  rows.flatMap((row) => Array<string>(k).fill([...row].map((ch) => ch.repeat(k)).join("")));
+
 /** A picture for this stage: rows plus which motif it shows. */
 export function makePicture(s: CroftState, st: Stage): { rows: string[]; motif: Motif } {
   const motif = pickMotif(s, st.motif);
-  const drawn = motif.mirror !== false && nextRandom(s) < 0.5 ? flipRows(motif.rows) : [...motif.rows];
+  const flipped = motif.mirror !== false && nextRandom(s) < 0.5 ? flipRows(motif.rows) : [...motif.rows];
+  const drawn = enlarge(flipped, st.scale);
   const used = new Set<string>();
   for (const row of drawn) for (const ch of row) if (ch !== ".") used.add(ch);
   const m = twoTone(s, drawn, st.split, used);
   const line = nextRandom(s) < st.outline ? pickWool(s, used) : null;
-  const pad = Math.min(st.pad, Math.floor((MAX_SIZE - st.motif) / 2));
+  const pad = Math.min(st.pad, Math.floor((MAX_SIZE - drawn.length) / 2));
   const ground = pick(s, st.grounds);
   // At least one ring of ground stays around the motif.
   const border = pick(s, st.borders.filter((b) => borderRings(b) < pad));
@@ -702,7 +717,7 @@ export function randomDeal(rng: RngState, spools: readonly Spool[], columns: num
   return cols;
 }
 
-/** Canvas for a picture of `size` stitches across, more for harder stages: 15 for the first 7x7, up to 60. */
+/** Cloth for a picture saved without a reward: by its size, more for harder stages, 15 up to 60. */
 export function clothFor(size: number, slots: number): number {
   return Math.min(12, size - 4 + (slots <= 3 ? 2 : slots === 4 ? 1 : 0)) * REWARD_SCALE;
 }
@@ -762,7 +777,8 @@ export function makeBasket(rng: RngState, rows: readonly string[], st: Stage, ti
 }
 
 export function makePuzzle(s: CroftState): void {
-  const st = stageFor(rampFor(s));
+  const t = rampFor(s);
+  const st = stageFor(t);
   for (let attempt = 0; ; attempt++) {
     const { rows, motif } = makePicture(s, st);
     const basket = makeBasket(s, rows, st, nextRandom(s) < st.tight);
@@ -771,9 +787,8 @@ export function makePuzzle(s: CroftState): void {
       if (attempt < 20) continue;
       throw new Error("croft: no solvable basket");
     }
-    const size = rows.length;
-    const reward: Bundle = { cloth: clothFor(size, st.slots) };
-    if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 11 ? 2 : 1) * REWARD_SCALE;
+    const reward: Bundle = { cloth: st.cloth * REWARD_SCALE };
+    if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, t >= 4 ? 2 : 1) * REWARD_SCALE;
     const last = s.puzzle?.patron;
     s.puzzle = {
       motif: motif.id,
