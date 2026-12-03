@@ -73,6 +73,8 @@ export class Game {
     }
     audio.setTheme(id);
     this.trade = id;
+    // An introduction still open belongs to the screen being left.
+    this.guide.close(false);
     this.scenes.go(s);
     // The keeper explains the trade the first time it is opened.
     this.guide.openFirstTime(id);
