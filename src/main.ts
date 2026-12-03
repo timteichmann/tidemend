@@ -23,7 +23,8 @@ async function boot(): Promise<void> {
   const display = new Display(canvas);
   const scenes = new SceneManager();
   const toasts = new Toasts();
-  const saves = new SaveManager(await openBestStore());
+  const store = await openBestStore();
+  const saves = new SaveManager(store);
   const state = await saves.load();
 
   const game = new Game(
@@ -32,11 +33,18 @@ async function boot(): Promise<void> {
     (g, id) => getTrade(id)?.createScene?.(g) ?? null,
   );
 
+  await game.stats.load(store);
   attachInput(display, game.menu);
+  // Any touch, drag or key counts as play for the active-time clock (core/playstats.ts).
+  const played = () => game.stats.input(performance.now());
+  for (const type of ["pointerdown", "pointermove", "keydown"]) window.addEventListener(type, played, { capture: true, passive: true });
   audio.attach();
   keepScreenOn();
   // Save right away when the tab is hidden or closed (mobile browsers may kill it).
-  const flush = () => void saves.flush();
+  const flush = () => {
+    void saves.flush();
+    void game.stats.flush();
+  };
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());
   window.addEventListener("pagehide", flush);
 
@@ -60,6 +68,7 @@ async function boot(): Promise<void> {
     const workStart = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    game.stats.tick(now, !game.menu.isOpen && document.visibilityState === "visible");
     scenes.update(dt);
     toasts.update(dt);
     recorder.begin();

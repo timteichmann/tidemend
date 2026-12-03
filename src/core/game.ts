@@ -7,6 +7,7 @@ import type { Scene, SceneManager } from "../engine/scene";
 import type { Toasts } from "../engine/ui";
 import { Menu } from "../menu/menu";
 import { grant } from "./economy";
+import { PlayStats } from "./playstats";
 import type { Bundle } from "./resources";
 import type { SaveManager } from "./saves";
 import type { GameState } from "./state";
@@ -15,6 +16,8 @@ import { withPerks } from "./works";
 export class Game {
   /** The game menu, shown over any scene. Route pointer input through it. */
   readonly menu: Menu;
+  /** Active play time and payouts per trade, for balancing (see playstats.ts). */
+  readonly stats = new PlayStats(__APP_VERSION__);
 
   constructor(
     public state: GameState,
@@ -40,18 +43,26 @@ export class Game {
   grant(b: Bundle): Bundle {
     const got = withPerks(this.state, b);
     grant(this.state.resources, got);
+    this.stats.payout(b, got);
     this.save();
     return got;
   }
 
   goTown(): void {
+    this.stats.setTrade(null);
     audio.setTheme("town");
     this.scenes.go(this.townFactory(this));
   }
 
   openTrade(id: string): void {
+    // Set first: a trade may pay out while it is built (a puzzle solved before the app was closed).
+    const was = this.stats.trade;
+    this.stats.setTrade(id);
     const s = this.tradeFactory(this, id);
-    if (!s) return;
+    if (!s) {
+      this.stats.setTrade(was);
+      return;
+    }
     audio.setTheme(id);
     this.scenes.go(s);
   }
