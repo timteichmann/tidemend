@@ -61,6 +61,7 @@ export type BuildingArt =
   | { style: "house"; w: number; h: number; roofH: number; wall: PaletteKey; wallDark: PaletteKey; roof: PaletteKey; roofDark: PaletteKey; windows: number; chimney?: boolean }
   | { style: "tower"; w: number; h: number }
   | { style: "forge"; w: number; h: number }
+  | { style: "belfry"; w: number; h: number }
   | { style: "stall"; w: number; h: number; awning: PaletteKey }
   | { style: "gate"; w: number; h: number }
   | { style: "garden"; w: number; h: number }
@@ -581,6 +582,98 @@ function forge(a: Extract<BuildingArt, { style: "forge" }>, ruined: boolean, rng
   return g;
 }
 
+/**
+ * The bell tower: a slim sandstone tower under a slate spire, the bell in its
+ * open belfry, a little clock face and an arched door.
+ */
+function belfry(a: Extract<BuildingArt, { style: "belfry" }>, ruined: boolean, rng: RngState): Grid {
+  const g = new Grid(a.w, a.h);
+  const cx = Math.floor(a.w / 2);
+  const SLATE: [PaletteKey, PaletteKey, PaletteKey, PaletteKey] = ["4", "3", "2", "1"];
+  const STONE: [PaletteKey, PaletteKey, PaletteKey, PaletteKey] = ["6", "s", "r", "8"];
+  // Spire: a tall pyramid of slate with a gold finial.
+  const spire = 14;
+  g.set(cx, 0, "g");
+  g.set(cx, 1, "0");
+  for (let r = 0; r < spire; r++) {
+    const hw = 1 + Math.floor((r * (cx - 1)) / (spire - 1));
+    for (let x = cx - hw; x <= cx + hw; x++) {
+      const edge = x === cx - hw || x === cx + hw || r === spire - 1;
+      g.set(x, r + 2, edge ? "0" : roundTone((x - (cx - hw)) / (2 * hw), x, r, SLATE));
+    }
+  }
+  // Body: sandstone courses from the eaves to the ground.
+  const top = spire + 2;
+  for (let y = top; y < a.h - 3; y++) {
+    for (let x = 1; x < a.w - 1; x++) {
+      const edge = x === 1 || x === a.w - 2;
+      const joint = (y - top) % 4 === 3 || (x + Math.floor((y - top) / 4) * 3) % 6 === 0;
+      let k = edge ? "0" : roundTone((x - 1) / (a.w - 3), x, y, STONE);
+      if (!edge && joint) k = DARK[k as PaletteKey];
+      g.set(x, y, k as PaletteKey);
+    }
+  }
+  // Shade under the eaves.
+  for (let x = 2; x < a.w - 2; x++) shadeAt(g, x, top, () => true);
+  // The belfry: an arched opening with the bell hanging in the dark.
+  const bw = a.w - 6;
+  const by = top + 2;
+  g.box(3, by + 1, bw, 9, "1", "0");
+  g.rect(4, by, bw - 2, 1, "0");
+  g.rect(4, by + 1, bw - 2, 1, "1");
+  if (!ruined) {
+    g.rect(cx - 1, by + 2, 2, 1, "0");
+    g.rect(cx - 2, by + 3, 4, 3, "g");
+    g.set(cx - 2, by + 3, "f");
+    g.rect(cx + 1, by + 3, 1, 3, "h");
+    g.rect(cx - 3, by + 6, 6, 1, "h");
+    g.set(cx - 1, by + 7, "0");
+  }
+  // Louvre sill below the belfry.
+  g.rect(2, by + 10, a.w - 4, 1, "0");
+  g.rect(3, by + 11, a.w - 6, 1, "7");
+  // A little clock face.
+  const cy = by + 15;
+  g.box(cx - 3, cy - 3, 7, 7, ruined ? "7" : "6", "0");
+  g.set(cx - 3, cy - 3, null);
+  g.set(cx + 3, cy - 3, null);
+  g.set(cx - 3, cy + 3, null);
+  g.set(cx + 3, cy + 3, null);
+  if (!ruined) {
+    g.set(cx, cy - 1, "0");
+    g.set(cx, cy, "0");
+    g.set(cx + 1, cy, "0");
+  } else g.set(cx - 1, cy + 1, "8");
+  // A slit window, lit at night.
+  const wy = cy + 7;
+  g.box(cx - 1, wy, 3, 5, ruined ? "a" : "g", "0");
+  if (!ruined) g.glow(cx, wy + 1, 1, 3);
+  // Arched door on a stone step.
+  const dy = a.h - 12;
+  g.box(cx - 2, dy, 5, 9, ruined ? "a" : "b", "0");
+  g.set(cx - 2, dy, null);
+  g.set(cx + 2, dy, null);
+  g.set(cx - 1, dy, "0");
+  g.set(cx + 1, dy, "0");
+  if (!ruined) {
+    g.rect(cx - 1, dy + 1, 1, 7, "c");
+    g.set(cx + 1, dy + 5, "g");
+  }
+  g.box(0, a.h - 3, a.w, 3, "8", "0");
+  g.rect(1, a.h - 3, a.w - 2, 1, "7");
+  if (ruined) {
+    // The spire snapped off, the bell gone, the door boarded and ivy up the side.
+    for (let y = 0; y < 7; y++) for (let x = 0; x < a.w; x++) g.set(x, y, null);
+    for (let x = cx - 2; x <= cx + 2; x++) g.set(x, 7 + ((x * 7) % 3), "0");
+    g.rect(cx - 1, 9, 3, 1, "2");
+    boardUp(g, cx - 1, dy + 1, 3, 7);
+    for (let n = 0; n < 4; n++) g.set(2 + rnd(rng, a.w - 4), top + 14 + rnd(rng, a.h - top - 20), "8");
+    ivy(g, a.w - 3, a.h - 4, 20, rng);
+    weeds(g, 0, a.w, rng, 4);
+  }
+  return g;
+}
+
 function stall(a: Extract<BuildingArt, { style: "stall" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
   const counterY = a.h - 11;
@@ -873,6 +966,7 @@ export function registerBuildingArt(id: string, art: BuildingArt): void {
       art.style === "house" ? house(art, ruined, rng)
       : art.style === "tower" ? tower(art, ruined, rng)
       : art.style === "forge" ? forge(art, ruined, rng)
+      : art.style === "belfry" ? belfry(art, ruined, rng)
       : art.style === "stall" ? stall(art, ruined, rng)
       : art.style === "gate" ? gate(art, ruined, rng)
       : art.style === "garden" ? garden(art, ruined, rng)

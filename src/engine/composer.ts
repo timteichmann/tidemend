@@ -56,6 +56,7 @@ export const THEMES: Record<string, Theme> = {
   tavern: { id: "tavern", tonic: G, mode: MAJOR, bpm: 96, beatsPerBar: 3, progression: [0, 3, 4, 0, 5, 1, 4, 0], lead: "pluck", chords: "pluck", accompaniment: "waltz", bass: true, ambience: "hearth", ambienceLevel: 0.6 },
   garden: { id: "garden", tonic: F, mode: MAJOR, bpm: 78, beatsPerBar: 4, progression: [0, 1, 4, 3], lead: "marimba", chords: "harp", accompaniment: "arp", bass: true, ambience: "wind", ambienceLevel: 0.3 },
   smithy: { id: "smithy", tonic: D, mode: DORIAN, bpm: 76, beatsPerBar: 4, progression: [0, 6, 3, 0], lead: "marimba", chords: "keys", accompaniment: "block", bass: true, ambience: "hearth", ambienceLevel: 0.55 },
+  belltower: { id: "belltower", tonic: Eb, mode: MAJOR, bpm: 60, beatsPerBar: 3, progression: [0, 3, 4, 0], lead: "bell", chords: "pad", accompaniment: "waltz", bass: true, ambience: "wind", ambienceLevel: 0.3 },
   lighthouse: { id: "lighthouse", tonic: A, mode: LYDIAN, bpm: 58, beatsPerBar: 4, progression: [0, 1, 5, 0], lead: "bell", chords: "pad", accompaniment: "block", bass: false, ambience: "waves", ambienceLevel: 0.35 },
 };
 

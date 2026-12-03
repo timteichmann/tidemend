@@ -129,6 +129,14 @@ export const BUILDINGS: BuildingDef[] = [
     recipes: [{ timber: 8, goods: 4 }, { fish: 4, fruit: 4, herbs: 3 }],
     unlocksTrade: "smithy",
   },
+  {
+    id: "belltower",
+    name: "Bell Tower",
+    blurb: "The bells hang silent. Nobody remembers how the old peal went.",
+    restoredText: "Bells over the cove again, for weddings, harvests and the fleet coming home.",
+    recipes: [{ timber: 8, iron: 5, cloth: 3 }, { fish: 5, fruit: 4, tincture: 3 }],
+    unlocksTrade: "belltower",
+  },
 ];
 
 export function getBuilding(id: string): BuildingDef {

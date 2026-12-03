@@ -91,10 +91,10 @@ interface Patch {
  * which moves with TownFrame.upperGap.
  */
 const PATCHES: Patch[] = [
-  { x0: 1, x1: 6, y0: 110, y1: 115 },
+  { x0: 0, x1: 4, y0: 110, y1: 115 },
   // The lamb's, just in front of its mother's.
-  { x0: 0, x1: 10, y0: 119, y1: 124 },
-  { x0: 38, x1: 45, y0: 110, y1: 118 },
+  { x0: 0, x1: 8, y0: 119, y1: 124 },
+  { x0: 30, x1: 34, y0: 110, y1: 118 },
   { x0: -30, x1: -18, y0: 112, y1: 158 },
 ];
 

@@ -24,7 +24,7 @@ const MILL = { x: 127, y: 50 };
 /** Lamp posts as [x, ground y]: the upper lane, the lower lane, the pier. */
 const LAMPS: [number, number][] = [
   [43, 106], [112, 106], [144, 106],
-  [53, 171], [124, 171],
+  [44, 171], [124, 171],
   [60, 234], [124, 234],
 ];
 /** Bunting runs between lamps, by index; each festival adds the next run. */

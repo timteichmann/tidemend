@@ -31,7 +31,7 @@ const SCREENS: Record<string, [number, number, number]> = {
   ipad: [820, 1180, 2],
   desktop: [1440, 860, 1],
 };
-const SCENES = ["town", "workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy"];
+const SCENES = ["town", "workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower"];
 
 const screens = list("screens") ?? Object.keys(SCREENS);
 const scenes = list("only") ?? SCENES;
