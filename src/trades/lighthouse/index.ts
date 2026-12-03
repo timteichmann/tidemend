@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { countOf, stageReached } from "../stage";
 import type { TradeDef } from "../types";
+import { STAGE_AT } from "./logic";
 import { LighthouseScene } from "./scene";
 import "./sprites";
 
@@ -10,5 +12,6 @@ export const lighthouse: TradeDef = {
   kind: "Light beams",
   produces: ["iron"],
   icon: "lh_sign",
+  legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "solved")),
   createScene: (game) => new LighthouseScene(game),
 };

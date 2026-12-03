@@ -31,6 +31,7 @@ import {
   restart, trace, turn, undo, type LighthouseState, type Piece, type Puzzle, type Trace,
 } from "./logic";
 import { HULLS, LANTERN } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["iron"];
@@ -44,7 +45,9 @@ const CARD_Y = 22;
 const CARD_H = 32;
 
 export function loadLighthouse(game: Game): LighthouseState {
-  const s = parseLighthouse(game.state.trades.lighthouse) ?? newLighthouse(freshSeed());
+  const stage = tradeStage(game, "lighthouse");
+  const s = parseLighthouse(game.state.trades.lighthouse, stage) ?? newLighthouse(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.lighthouse = s;
   return s;
 }

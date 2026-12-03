@@ -191,28 +191,32 @@ describe("lamp room generation", () => {
     expect(newLighthouse(77)).toEqual(newLighthouse(77));
   });
 
-  it("ramps from one boat to four and pays 15-40 iron plus a trickle", () => {
-    const s = newLighthouse(9);
-    const tiers: number[] = [];
+  it("ramps from one boat to four with the building's stage and pays 15-40 iron plus a trickle", () => {
     let trickle = 0;
-    for (let i = 0; i < 40; i++) {
-      tiers.push(s.puzzle.tier);
-      const sol = solve(s.puzzle).list[0]!;
-      sol.forEach((o, c) => {
-        if (o >= 0 && isTurnable(s.puzzle.cells[c]) && s.orient[c] !== o) turn(s, c);
-      });
-      const r = finishPuzzle(s)!;
-      expect(r.iron).toBeGreaterThanOrEqual(15);
-      expect(r.iron).toBeLessThanOrEqual(40);
-      if (Object.keys(r).length > 1) trickle++;
+    const tops: number[] = [];
+    for (let stage = 1; stage <= 5; stage++) {
+      const s = newLighthouse(9, stage);
+      const tiers: number[] = [];
+      for (let i = 0; i < 10; i++) {
+        tiers.push(s.puzzle.tier);
+        const sol = solve(s.puzzle).list[0]!;
+        sol.forEach((o, c) => {
+          if (o >= 0 && isTurnable(s.puzzle.cells[c]) && s.orient[c] !== o) turn(s, c);
+        });
+        const r = finishPuzzle(s)!;
+        expect(r.iron).toBeGreaterThanOrEqual(15);
+        expect(r.iron).toBeLessThanOrEqual(40);
+        if (Object.keys(r).length > 1) trickle++;
+      }
+      expect(s.solved).toBe(10);
+      tops.push(Math.max(...tiers));
     }
-    expect(s.solved).toBe(40);
-    expect(tiers.slice(0, 4)).toEqual([0, 1, 2, 3]);
-    expect(tiers.slice(-10).filter((t) => t === MAX_TIER).length).toBeGreaterThan(5);
+    // Puzzles solved don't make it harder: only the stage does.
+    expect(tops).toEqual([0, 2, 4, 6, MAX_TIER]);
     expect(ironFor(0)).toBe(15);
     expect(ironFor(MAX_TIER)).toBe(40);
     expect(trickle).toBeGreaterThan(5);
-    expect(trickle).toBeLessThan(25);
+    expect(trickle).toBeLessThan(30);
   });
 
   it("only pays out a solved puzzle", () => {
@@ -232,7 +236,7 @@ describe("lamp room saves", () => {
   it("round-trips through JSON, keeping undo history", () => {
     const s = newLighthouse(11);
     someTurns(s);
-    const back = parseLighthouse(JSON.parse(JSON.stringify(s)))!;
+    const back = parseLighthouse(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
     expect(undo(back)).toBe(s.moves[1]);
   });

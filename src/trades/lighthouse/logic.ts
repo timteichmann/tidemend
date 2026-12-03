@@ -18,6 +18,7 @@
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 /** 0 up, 1 right, 2 down, 3 left. */
 export type Dir = 0 | 1 | 2 | 3;
@@ -88,8 +89,10 @@ export interface LighthouseState extends RngState {
   orient: number[];
   /** Cells turned in this puzzle, for undo. */
   moves: number[];
-  /** Puzzles solved so far; difficulty grows with it. */
+  /** Puzzles solved so far. */
   solved: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
 }
 
 // ---- difficulty ----
@@ -132,9 +135,12 @@ export const TIERS: readonly Tier[] = [
 ];
 export const MAX_TIER = TIERS.length - 1;
 
+/** Where on the old progress ramp (puzzles finished) each building stage plays: tiers 0, 2, 4, 6 and the last. */
+export const STAGE_AT: readonly number[] = [0, 2, 5, 9, 14];
+
 /** Tier for the next puzzle, with now and then an easier one for a breather. */
 export function tierFor(s: LighthouseState): number {
-  const n = s.solved;
+  const n = rampAt(STAGE_AT, s.stage);
   const base = Math.min(MAX_TIER, n < 4 ? n : 4 + Math.floor((n - 4) / 2));
   if (base > 5 && nextRandom(s) < 0.15) return base - 1;
   return base;
@@ -563,8 +569,8 @@ export function makePuzzle(s: LighthouseState): void {
   s.moves = [];
 }
 
-export function newLighthouse(seed: number): LighthouseState {
-  const s = { rngState: seed, solved: 0, moves: [], orient: [] } as unknown as LighthouseState;
+export function newLighthouse(seed: number, stage = 1): LighthouseState {
+  const s = { rngState: seed, stage, solved: 0, moves: [], orient: [] } as unknown as LighthouseState;
   makePuzzle(s);
   return s;
 }
@@ -607,12 +613,12 @@ function parseReward(v: unknown): Bundle {
  * history is dropped (the bay is set back to its start), and a broken or
  * unsolvable bay is replaced by a fresh one, keeping the player's progress.
  */
-export function parseLighthouse(raw: unknown): LighthouseState | null {
+export function parseLighthouse(raw: unknown, stage = 1): LighthouseState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
   const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
-  const s = { rngState: r.rngState | 0, solved, moves: [], orient: [] } as unknown as LighthouseState;
+  const s = { rngState: r.rngState | 0, stage, solved, moves: [], orient: [] } as unknown as LighthouseState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const bay = parseBay(p);
   if (!bay || solve({ ...bay, tier: 0, vessel: "", ask: "", reward: {} }, 1).list.length === 0) {
