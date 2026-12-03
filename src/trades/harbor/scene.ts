@@ -115,7 +115,7 @@ export class HarborScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES);
+    this.rewards = new Rewards(game, "harbor", TOP_RESOURCES);
     this.hs = loadTrade(game, "harbor", parseHarbor, newHarbor);
     // A basin saved with the barge already out is handed in right away.
     if (isSolved(this.hs.pos)) {
@@ -149,7 +149,7 @@ export class HarborScene implements Scene {
     this.by = top + sea + WALL;
     this.bx = Math.floor((w - BOARD) / 2);
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "harbor");
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);

@@ -13,8 +13,8 @@
  * one trade can still upgrade everything.
  */
 import { getBuilding, type BuildingDef } from "./buildings";
-import { entries, spend } from "./economy";
-import type { Bundle, Wallet } from "./resources";
+import { spend } from "./economy";
+import { RESOURCE_IDS, type Bundle, type Wallet } from "./resources";
 
 /** Stages per building: 1 when restored, then STAGES - 1 upgrades. The same for every building. */
 export const STAGES = 5;
@@ -71,7 +71,10 @@ export function savedFor(wallet: Wallet, recipes: readonly Bundle[]): number {
   for (const r of recipes) {
     let have = 0;
     let need = 0;
-    for (const [id, n] of entries(r)) {
+    // Walks RESOURCE_IDS rather than entries(): trades call this every frame.
+    for (const id of RESOURCE_IDS) {
+      const n = r[id] ?? 0;
+      if (n <= 0) continue;
       have += Math.min(wallet[id], n);
       need += n;
     }

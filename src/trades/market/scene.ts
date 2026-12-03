@@ -227,7 +227,7 @@ export class MarketScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES, {
+    this.rewards = new Rewards(game, "market", TOP_RESOURCES, {
       ...CALM, dur: 0.45, arc: 25, kindGap: 0.1, iconGap: 0.06, label: (x, y, k) => ({ x: x - 6 + k * 24, y: y + 8 }),
     });
     this.ms = loadTrade(game, "market", parseMarket, newMarket);
@@ -259,7 +259,7 @@ export class MarketScene implements Scene {
     this.areaBottom = this.trayY - 6;
     this.fitHeap();
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "market");
     // The buttons keep a wider row than the short tray so they don't crowd each other.
     const row = Math.max(TRAY_SLOTS * SLOT - 1, BUTTON_ROW);
     const rowX = Math.floor((w - row) / 2);

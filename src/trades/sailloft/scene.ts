@@ -170,7 +170,7 @@ export class SailloftScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
+    this.rewards = new Rewards(game, "sailloft", TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     this.sl = loadTrade(game, "sailloft", parseSailloft, newSailloft);
     // A sail saved in its finished state is handed in right away.
     if (isSolved(this.sl)) {
@@ -195,7 +195,7 @@ export class SailloftScene implements Scene {
     const { w, h } = this.game.display;
     this.geoCache = null;
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "sailloft");
     const by = h - 19;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {

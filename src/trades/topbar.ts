@@ -3,14 +3,20 @@
 /**
  * The bar at the top of every trade: "< TOWN" on the left, MENU on the right,
  * the trade's resource counters left of MENU and the title centred in the gap.
+ *
+ * Under the title, a pip per building stage (core/stages.ts): the stages
+ * reached in gold, and the next one filling up as its upgrade is saved for,
+ * blinking green once it can be paid. Tapping the title spells that out.
  */
 import type { Game } from "../core/game";
 import { RESOURCES, type ResourceId } from "../core/resources";
+import { STAGES, nextUpgrade, savedFor, stageOf } from "../core/stages";
 import type { Point } from "../engine/display";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { Button, type ButtonGroup } from "../engine/ui";
 import { menuButton } from "../menu/menu";
+import { buildingOf } from "./stage";
 
 const TOWN_RIGHT = 37;
 /** Where the counters end: left of the MENU button. */
@@ -23,7 +29,19 @@ export interface Counter {
   bump?: boolean;
 }
 
-export function addButtons(ui: ButtonGroup, game: Game): void {
+/** The trade's building stage, as the bar shows it. */
+export interface StageBadge {
+  /** 1..STAGES. */
+  stage: number;
+  /** How much of the next upgrade is saved up, 0 to 1 (see savedFor). */
+  saved: number;
+  /** The blink of a payable upgrade's pip: lit or not, now. */
+  lit: boolean;
+}
+
+export function addButtons(ui: ButtonGroup, game: Game, tradeId: string): void {
+  // Added first, so the buttons on either side win where their slack overlaps it.
+  ui.add(new Button(TOWN_RIGHT + 3, 1, game.display.w - COUNTERS_RIGHT_GAP - TOWN_RIGHT - 6, 15, "", () => tellStage(game, tradeId), { style: "bare" }));
   ui.add(new Button(3, 3, 34, 11, "< TOWN", () => game.goTown(), { style: "quiet" }));
   ui.add(menuButton(game, 3, 11));
 }
@@ -46,12 +64,48 @@ function titleX(w: number, counters: readonly Counter[]): number {
   return Math.round((TOWN_RIGHT + left) / 2);
 }
 
-export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonly Counter[]): void {
+/** Toasts of the trade's building stage and how near its next upgrade is. */
+function tellStage(game: Game, tradeId: string): void {
+  const id = buildingOf(tradeId);
+  const stage = Math.max(1, stageOf(game.state, id));
+  game.toasts.show(`STAGE ${stage} OF ${STAGES}`);
+  const next = nextUpgrade(game.state, id);
+  if (!next.length) return game.toasts.show("FULLY UPGRADED");
+  const saved = savedFor(game.state.resources, next);
+  // Rounded down: 100% only once it can be paid.
+  game.toasts.show(saved >= 1 ? "READY TO UPGRADE IN TOWN" : `NEXT UPGRADE: ${Math.floor(saved * 100)}% SAVED`);
+}
+
+const PIP_W = 5;
+const PIP_H = 3;
+const PIP_STEP = PIP_W + 1;
+
+/** The stage pips, centred on `cx`. */
+function drawPips(g: Gfx, cx: number, y: number, b: StageBadge): void {
+  const x0 = cx - Math.floor((STAGES * PIP_STEP - 1) / 2);
+  for (let i = 0; i < STAGES; i++) {
+    const x = x0 + i * PIP_STEP;
+    if (i < b.stage) {
+      g.rect(x, y, PIP_W, PIP_H, "g");
+      g.rect(x, y, 1, 1, "f");
+    } else if (i === b.stage && b.saved >= 1) {
+      g.rect(x, y, PIP_W, PIP_H, b.lit ? "p" : "o");
+    } else {
+      g.rect(x, y, PIP_W, PIP_H, "2");
+      // The next pip fills from the left as its upgrade is saved for; full only once it can be paid.
+      if (i === b.stage) g.rect(x, y, Math.min(PIP_W - 1, Math.floor(b.saved * PIP_W)), PIP_H, "c");
+    }
+  }
+}
+
+export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonly Counter[], stage: StageBadge): void {
   g.rect(0, 0, g.w, 17, "1");
   g.rect(0, 17, g.w, 1, "0");
   g.rect(0, 16, g.w, 1, "2");
   g.rectA(0, 18, g.w, 2, "0", 0.18);
-  g.text(title, titleX(g.w, counters), 6, color, { align: "center", shadow: "0" });
+  const tx = titleX(g.w, counters);
+  g.text(title, tx, 3, color, { align: "center", shadow: "0" });
+  drawPips(g, tx, 11, stage);
   const xs = counterXs(g.w, counters);
   counters.forEach((c, i) => {
     const x = xs[i]!;

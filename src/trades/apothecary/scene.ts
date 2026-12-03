@@ -300,7 +300,7 @@ export class ApothecaryScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES);
+    this.rewards = new Rewards(game, "apothecary", TOP_RESOURCES);
     this.ap = loadTrade(game, "apothecary", parseApothecary, newApothecary);
     // A shelf saved in its solved state is handed in right away.
     if (isSolved(this.ap.bottles)) {
@@ -326,7 +326,7 @@ export class ApothecaryScene implements Scene {
     // Always two shelves; a small brew uses the lower one and props fill the upper.
     this.shelfTop = Math.max(84, Math.floor((h + 22) / 2) - 62);
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "apothecary");
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);

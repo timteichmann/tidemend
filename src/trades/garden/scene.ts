@@ -141,7 +141,7 @@ export class GardenScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
+    this.rewards = new Rewards(game, "garden", TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     this.gd = loadTrade(game, "garden", parseGarden, newGarden);
     // A plot saved in its finished state is handed in right away.
     if (isSolved(this.gd)) {
@@ -166,7 +166,7 @@ export class GardenScene implements Scene {
     const { w, h } = this.game.display;
     this.geoCache = null;
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "garden");
     const by = h - BUTTONS_UP;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {

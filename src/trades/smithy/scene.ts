@@ -106,7 +106,7 @@ export class SmithyScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES);
+    this.rewards = new Rewards(game, "smithy", TOP_RESOURCES);
     this.sm = loadTrade(game, "smithy", parseSmithy, newSmithy);
     // A plate saved in its finished state is handed in right away.
     if (isSolved(this.sm)) {
@@ -145,7 +145,7 @@ export class SmithyScene implements Scene {
     const room = bottom - top - bh;
     this.by = top + Math.max(6, Math.floor(room * (room > 70 ? 0.3 : 0.5)));
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "smithy");
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);

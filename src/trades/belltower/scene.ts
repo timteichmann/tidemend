@@ -112,7 +112,7 @@ export class BellTowerScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES);
+    this.rewards = new Rewards(game, "belltower", TOP_RESOURCES);
     this.bt = loadTrade(game, "belltower", parseBellTower, newBellTower);
     // A board saved in its finished state is handed in right away.
     if (isSolved(this.bt)) {
@@ -139,7 +139,7 @@ export class BellTowerScene implements Scene {
     this.boardTop = CARD_Y + CARD_H + 6;
     this.boardBottom = this.draftY - 8;
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "belltower");
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);

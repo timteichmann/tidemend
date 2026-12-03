@@ -155,7 +155,7 @@ export class BakeryScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES);
+    this.rewards = new Rewards(game, "bakery", TOP_RESOURCES);
     this.bk = loadTrade(game, "bakery", parseBakery, newBakery);
     // A tray saved full is handed in right away.
     if (isSolved(this.bk)) {
@@ -190,7 +190,7 @@ export class BakeryScene implements Scene {
     const { w, h } = this.game.display;
     this.lay = this.fit(this.view().batch, w, h);
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "bakery");
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);

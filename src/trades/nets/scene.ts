@@ -108,7 +108,7 @@ export class NetsScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES);
+    this.rewards = new Rewards(game, "nets", TOP_RESOURCES);
     this.s = loadTrade(game, "nets", parseNets, newNets);
     // A net saved in its mended state is handed in right away.
     if (isSolved(this.s.net, this.s.paths)) {
@@ -133,7 +133,7 @@ export class NetsScene implements Scene {
   private layout(): void {
     const { w, h } = this.game.display;
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "nets");
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);

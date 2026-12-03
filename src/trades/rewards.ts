@@ -6,16 +6,21 @@
  * back the amount still in the air, so it ticks up as the icons land. A "+n"
  * label rises from where the reward came from.
  *
+ * It also keeps the bar's stage pips (see topbar.ts) in step with the
+ * counters, and says so when the building's next upgrade can be paid.
+ *
  * Also the arcing `Flyer` and rising `Floater` labels that trades use for
  * their own effects.
  */
 import { entries } from "../core/economy";
 import type { Game } from "../core/game";
-import { RESOURCES, type Bundle, type ResourceId } from "../core/resources";
+import { RESOURCES, RESOURCE_IDS, type Bundle, type ResourceId, type Wallet } from "../core/resources";
+import { nextUpgrade, savedFor, stageOf } from "../core/stages";
 import type { Point } from "../engine/display";
 import { clamp01, easeInOut, easeOutQuad, lerp, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
+import { buildingOf } from "./stage";
 import * as topBar from "./topbar";
 
 // ---- flyers ----
@@ -161,6 +166,8 @@ export const LIVELY: RewardStyle = {
 /** At most this many icons fly per resource; each carries a share of the amount. */
 const MAX_ICONS = 6;
 const BUMP = 0.2;
+/** Seconds per on/off of a payable upgrade's pip. */
+const BLINK = 0.5;
 
 export class Rewards {
   readonly floaters: Floaters;
@@ -169,10 +176,18 @@ export class Rewards {
   private pending = new Map<ResourceId, number>();
   /** Counters lit up by a landing icon, with the time left. */
   private bumps = new Map<ResourceId, number>();
+  private building: string;
+  private stage: topBar.StageBadge = { stage: 1, saved: 0, lit: false };
+  /** The wallet as the counters show it: without what is still in the air. Reused every frame. */
+  private landed = {} as Wallet;
+  private clock = 0;
+  /** Whether the next upgrade could be paid last frame; null before the first. */
+  private ready: boolean | null = null;
 
   /** `shown`: the resources the top bar counts. */
-  constructor(private game: Game, private shown: readonly ResourceId[], private style: RewardStyle = CALM) {
+  constructor(private game: Game, tradeId: string, private shown: readonly ResourceId[], private style: RewardStyle = CALM) {
     this.floaters = new Floaters(style.lively);
+    this.building = buildingOf(tradeId);
   }
 
   /** Grant `b` (perks added, see Game.grant) and show it flying up from (x, y) after `delay`. Returns what was granted. */
@@ -227,6 +242,21 @@ export class Rewards {
     for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
     this.floaters.update(dt);
     this.icons = stepFlyers(this.icons, dt);
+    this.updateStage(dt);
+  }
+
+  private updateStage(dt: number): void {
+    const st = this.game.state;
+    for (const id of RESOURCE_IDS) this.landed[id] = st.resources[id] - (this.pending.get(id) ?? 0);
+    const b = this.stage;
+    b.stage = Math.max(1, stageOf(st, this.building));
+    b.saved = savedFor(this.landed, nextUpgrade(st, this.building));
+    const ready = b.saved >= 1;
+    if (ready && this.ready === false) this.game.toasts.show("READY TO UPGRADE IN TOWN");
+    if (ready !== this.ready) this.clock = 0;
+    this.ready = ready;
+    this.clock += dt;
+    b.lit = Math.floor(this.clock / BLINK) % 2 === 0;
   }
 
   drawIcons(g: Gfx): void {
@@ -238,6 +268,6 @@ export class Rewards {
   }
 
   drawTopBar(g: Gfx, title: string, color: PaletteKey): void {
-    topBar.draw(g, title, color, this.counters());
+    topBar.draw(g, title, color, this.counters(), this.stage);
   }
 }

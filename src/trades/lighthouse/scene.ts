@@ -110,7 +110,7 @@ export class LighthouseScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES);
+    this.rewards = new Rewards(game, "lighthouse", TOP_RESOURCES);
     this.lh = loadTrade(game, "lighthouse", parseLighthouse, newLighthouse);
     // A bay saved in its solved state is handed in right away.
     if (isSolved(this.lh)) {
@@ -142,7 +142,7 @@ export class LighthouseScene implements Scene {
     this.bx = Math.floor((w - p.cols * this.cell) / 2);
     this.by = top + Math.max(4, Math.floor((bottom - top - p.rows * this.cell) / 2));
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "lighthouse");
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);

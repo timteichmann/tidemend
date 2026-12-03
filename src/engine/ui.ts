@@ -7,9 +7,10 @@ import { textWidth } from "./font";
 import type { Gfx } from "./gfx";
 import type { PaletteKey } from "./palette";
 
-export type ButtonStyle = "primary" | "plain" | "quiet" | "danger";
+/** "bare" draws nothing: a tap target over something the scene draws itself. */
+export type ButtonStyle = "primary" | "plain" | "quiet" | "danger" | "bare";
 
-const STYLES: Record<ButtonStyle, { fill: PaletteKey; text: PaletteKey; border: PaletteKey; hi: PaletteKey; press: PaletteKey }> = {
+const STYLES: Record<Exclude<ButtonStyle, "bare">, { fill: PaletteKey; text: PaletteKey; border: PaletteKey; hi: PaletteKey; press: PaletteKey }> = {
   primary: { fill: "g", text: "a", border: "a", hi: "f", press: "h" },
   plain: { fill: "f", text: "a", border: "a", hi: "6", press: "e" },
   quiet: { fill: "2", text: "6", border: "0", hi: "3", press: "1" },
@@ -48,6 +49,7 @@ export class Button {
   }
 
   draw(g: Gfx, pressed: boolean): void {
+    if (this.style === "bare") return;
     const s = STYLES[this.style];
     const off = pressed ? 1 : 0;
     if (!pressed) g.rect(this.x + 1, this.y + this.h, this.w - 2, 1, "0");

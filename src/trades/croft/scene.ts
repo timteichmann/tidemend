@@ -240,7 +240,7 @@ export class CroftScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
+    this.rewards = new Rewards(game, "croft", TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     this.cs = loadTrade(game, "croft", parseCroft, newCroft);
     // A picture saved in its finished state is handed in right away.
     if (isDone(currentPlay(this.cs))) {
@@ -283,7 +283,7 @@ export class CroftScene implements Scene {
     this.geoCache = null;
     this.ui.clear();
     this.stuckUi.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "croft");
     const ox = contentX(w);
     const by = h - 19;
     const p = this.party;

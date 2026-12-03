@@ -111,7 +111,7 @@ export class TavernScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES);
+    this.rewards = new Rewards(game, "tavern", TOP_RESOURCES);
     this.tv = loadTrade(game, "tavern", parseTavern, newTavern);
     // A table saved already cleared is handed in right away.
     const r = finishDeal(this.tv);
@@ -141,7 +141,7 @@ export class TavernScene implements Scene {
     this.feltTop = Math.min(this.deckY - 16 - MAX_TAB_H - 8, WALL_TOP + 140);
     this.outShown = !this.party && isOut(this.tv);
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "tavern");
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);

@@ -113,7 +113,7 @@ export class WorkshopScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES, LIVELY);
+    this.rewards = new Rewards(game, "workshop", TOP_RESOURCES, LIVELY);
     this.ws = loadTrade(game, "workshop", parseWorkshop, newWorkshop);
   }
 
@@ -139,7 +139,7 @@ export class WorkshopScene implements Scene {
     this.crate.x = this.bx;
     this.crate.y = this.by + ROWS * CELL + 6;
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "workshop");
     // Random knots and grain streaks for the workbench backdrop.
     this.grain = Array.from({ length: Math.floor(h / 4) }, () => ({ x: rand(0, w), y: rand(0, h), w: rand(4, 20) }));
     this.backLayer.invalidate();

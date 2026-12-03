@@ -154,7 +154,7 @@ export class OrchardScene implements Scene {
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
-    this.rewards = new Rewards(game, TOP_RESOURCES, LIVELY);
+    this.rewards = new Rewards(game, "orchard", TOP_RESOURCES, LIVELY);
     this.os = loadTrade(game, "orchard", parseOrchard, newOrchard);
   }
 
@@ -178,7 +178,7 @@ export class OrchardScene implements Scene {
     this.bx = Math.floor((w - COLS * CELL) / 2);
     this.by = 76 + Math.floor(extra / 2);
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game);
+    topBar.addButtons(this.ui, this.game, "orchard");
     // Grass tufts and wild flowers for the meadow backdrop.
     this.tufts = Array.from({ length: Math.floor((w * h) / 260) }, () => ({
       x: Math.floor(rand(0, w)), y: Math.floor(rand(18, h)), c: chance(0.06) ? pickOne<PaletteKey>(["k", "6", "g", "5"]) : chance(0.5) ? "o" : "p", h: chance(0.5) ? 2 : 3,
