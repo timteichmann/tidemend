@@ -4,11 +4,14 @@
  * Procedural pixel art for town buildings. Each building is generated twice,
  * restored and derelict, from a small spec, and registered as a sprite. The
  * derelict version keeps its colours but is visibly worn down: holes in the
- * roof, boarded windows, missing boards, ivy and weeds. Restoring mends it.
+ * roof, boarded windows, missing boards, ivy and weeds. Restoring mends it,
+ * and every upgrade after that dresses it up a little more (dressing.ts).
  */
 import { DARK, LIGHT, type PaletteKey } from "../engine/palette";
 import { nextRandom, type RngState } from "../engine/rng";
 import { defineSpriteFromGrid } from "../engine/sprites";
+import { STAGES } from "../core/stages";
+import { PIER_TOP, dress } from "./dressing";
 
 type K = PaletteKey | null;
 
@@ -899,13 +902,15 @@ function garden(a: Extract<BuildingArt, { style: "garden" }>, ruined: boolean, r
 
 function pier(a: Extract<BuildingArt, { style: "pier" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
+  // The deck starts PIER_TOP rows down: later stages put rails and lamps above it.
+  const T = PIER_TOP;
   // Posts, lit on the left, darker where they stand in the water.
   for (let x = 2; x < a.w; x += 9) {
     const lean = ruined && nextRandom(rng) < 0.4 ? 1 : 0;
-    for (let y = 5; y < a.h; y++) {
-      const px = x + (y > 8 ? lean : 0);
-      g.set(px, y, y > 9 ? "b" : "c");
-      g.set(px + 1, y, y > 9 ? "a" : "b");
+    for (let y = T + 5; y < a.h; y++) {
+      const px = x + (y > T + 8 ? lean : 0);
+      g.set(px, y, y > T + 9 ? "b" : "c");
+      g.set(px + 1, y, y > T + 9 ? "a" : "b");
     }
   }
   // Deck planks: a lit front edge and a dark underside.
@@ -913,11 +918,11 @@ function pier(a: Extract<BuildingArt, { style: "pier" }>, ruined: boolean, rng: 
     const seg = Math.floor(x / 5);
     if (ruined && seg % 3 !== 0 && (seg * 7) % 5 < 2) continue;
     const k: PaletteKey = x % 5 === 4 ? "b" : seg % 2 === 0 ? "d" : "c";
-    g.set(x, 0, "0");
-    g.set(x, 1, x % 5 === 4 ? "c" : "e");
-    g.rect(x, 2, 1, 2, k);
-    g.set(x, 4, "a");
-    g.set(x, 5, "0");
+    g.set(x, T, "0");
+    g.set(x, T + 1, x % 5 === 4 ? "c" : "e");
+    g.rect(x, T + 2, 1, 2, k);
+    g.set(x, T + 4, "a");
+    g.set(x, T + 5, "0");
   }
   return g;
 }
@@ -940,7 +945,7 @@ function castShadow(g: Grid): Grid {
   return out;
 }
 
-/** Lit patches of each restored building, by id (only buildings that have any). */
+/** Lit patches of each restored building's sprite, by sprite name (see buildingSprite). */
 export const GLOWS = new Map<string, Glow[]>();
 
 /** Colours that shine after dark; window crossbars and lamp frames stay dark. */
@@ -955,30 +960,41 @@ function litPixels(g: Grid): Grid {
   return out;
 }
 
+/** Sprite of building `id` at `stage`: 0 derelict, 1 just restored, up to STAGES. */
+export function buildingSprite(id: string, stage: number): string {
+  if (stage <= 0) return `bld_${id}_ruin`;
+  return stage === 1 ? `bld_${id}` : `bld_${id}_s${Math.min(stage, STAGES)}`;
+}
+
+function draw(art: BuildingArt, ruined: boolean, rng: RngState): Grid {
+  return art.style === "house" ? house(art, ruined, rng)
+    : art.style === "tower" ? tower(art, ruined, rng)
+    : art.style === "forge" ? forge(art, ruined, rng)
+    : art.style === "belfry" ? belfry(art, ruined, rng)
+    : art.style === "stall" ? stall(art, ruined, rng)
+    : art.style === "gate" ? gate(art, ruined, rng)
+    : art.style === "garden" ? garden(art, ruined, rng)
+    : pier(art, ruined, rng);
+}
+
 /**
- * Generate and register "bld_<id>" (restored) and "bld_<id>_ruin" sprites, each with a "_shadow".
- * A restored building with windows or lamps also gets "bld_<id>_lit": its lit pixels alone.
+ * Generate and register the sprites of a building at every stage (see
+ * buildingSprite), each with a "_shadow". Restored stages with windows or
+ * lamps also get "_lit": their lit pixels alone.
  */
 export function registerBuildingArt(id: string, art: BuildingArt): void {
-  for (const ruined of [false, true]) {
+  for (let stage = 0; stage <= STAGES; stage++) {
     const rng = seedOf(id);
-    const g =
-      art.style === "house" ? house(art, ruined, rng)
-      : art.style === "tower" ? tower(art, ruined, rng)
-      : art.style === "forge" ? forge(art, ruined, rng)
-      : art.style === "belfry" ? belfry(art, ruined, rng)
-      : art.style === "stall" ? stall(art, ruined, rng)
-      : art.style === "gate" ? gate(art, ruined, rng)
-      : art.style === "garden" ? garden(art, ruined, rng)
-      : pier(art, ruined, rng);
-    const name = ruined ? `bld_${id}_ruin` : `bld_${id}`;
+    const g = draw(art, stage === 0, rng);
+    dress(g, art, stage, seedOf(`${id}:dress`));
+    const name = buildingSprite(id, stage);
     defineSpriteFromGrid(name, g.w, g.h, g.px);
     const sh = castShadow(g);
     defineSpriteFromGrid(`${name}_shadow`, sh.w, sh.h, sh.px);
-    if (!ruined && g.glows.length) {
+    if (stage > 0 && g.glows.length) {
       const lit = litPixels(g);
       defineSpriteFromGrid(`${name}_lit`, lit.w, lit.h, lit.px);
-      GLOWS.set(id, g.glows);
+      GLOWS.set(name, g.glows);
     }
   }
 }

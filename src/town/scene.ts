@@ -23,6 +23,7 @@ import { getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
 import { GLOWS } from "./buildingArt";
+import { PIER_TOP } from "./dressing";
 import { daylightAt, hourNow, type Daylight } from "./daylight";
 import { Scenery, SHORE_Y, TREES } from "./scenery";
 import { BOARD, SHIP, WorksArt, workSpot } from "./works";
@@ -409,7 +410,7 @@ export class TownScene implements Scene {
     g.content(f.ox, () => {
       if (night > 0) {
         for (const p of PLACEMENTS) {
-          const glows = this.isRestored(p.id) ? GLOWS.get(p.id) : undefined;
+          const glows = this.isRestored(p.id) ? GLOWS.get(`bld_${p.id}`) : undefined;
           if (!glows) continue;
           const y = f.y(p.y);
           for (const r of glows) {
@@ -461,7 +462,7 @@ export class TownScene implements Scene {
       g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y);
       if (p.id === "boardwalk" && restored) {
         const bob = Math.round(Math.sin(this.time * 1.6));
-        g.sprite("town_dinghy", p.x + p.art.w + 4, y + 2 + bob, { center: false });
+        g.sprite("town_dinghy", p.x + p.art.w + 4, y + PIER_TOP + 2 + bob, { center: false });
       }
     }
     return row;

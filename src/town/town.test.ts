@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { BUILDINGS } from "../core/buildings";
 import { getSprite } from "../engine/sprites";
+import { STAGES } from "../core/stages";
+import { buildingSprite } from "./buildingArt";
 import { PLACEMENTS, registerTownArt } from "./layout";
 
 describe("town layout", () => {
@@ -22,6 +24,18 @@ describe("town layout", () => {
       const b = getSprite(`bld_${p.id}_ruin`);
       expect([a.w, a.h]).toEqual([p.art.w, p.art.h]);
       expect(a.px).not.toEqual(b.px);
+    }
+  });
+
+  it("dresses every building up a little more at every stage", () => {
+    for (const p of PLACEMENTS) {
+      for (let stage = 2; stage <= STAGES; stage++) {
+        const a = getSprite(buildingSprite(p.id, stage - 1));
+        const b = getSprite(buildingSprite(p.id, stage));
+        expect([b.w, b.h]).toEqual([p.art.w, p.art.h]);
+        const changed = b.px.filter((k, i) => k !== a.px[i]).length;
+        expect(changed, `${p.id} stage ${stage}`).toBeGreaterThan(5);
+      }
     }
   });
 

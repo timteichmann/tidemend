@@ -335,19 +335,20 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       save("sprites", c);
     }
 
-    // Town buildings, restored above and derelict below, on grass.
+    // Town buildings on grass: derelict at the top, then every stage from just restored to the last.
     {
       const { PLACEMENTS, registerTownArt } = await import("../src/town/layout");
+      const { buildingSprite } = await import("../src/town/buildingArt");
+      const { STAGES } = await import("../src/core/stages");
       registerTownArt();
       const c = new FakeCanvas();
       c.width = PLACEMENTS.reduce((s, p) => s + p.art.w + 4, 4);
-      c.height = 2 * 64;
+      c.height = (STAGES + 1) * 64;
       const g = new Gfx(c.getContext() as never, c.width, c.height);
       g.rect(0, 0, c.width, c.height, "o");
       let x = 4;
       for (const p of PLACEMENTS) {
-        g.sprite(`bld_${p.id}`, x, 62 - p.art.h);
-        g.sprite(`bld_${p.id}_ruin`, x, 126 - p.art.h);
+        for (let stage = 0; stage <= STAGES; stage++) g.sprite(buildingSprite(p.id, stage), x, 62 + stage * 64 - p.art.h);
         x += p.art.w + 4;
       }
       writeFileSync(new URL("buildings.png", OUT), toPng(c, 4));
