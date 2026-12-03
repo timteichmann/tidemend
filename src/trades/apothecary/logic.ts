@@ -14,6 +14,7 @@
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 export const CAPACITY = 4;
 export const MIN_COLORS = 3;
@@ -51,8 +52,10 @@ export interface ApothecaryState extends RngState {
   bottles: Bottle[];
   /** Pours made in this brew, for undo. */
   moves: Move[];
-  /** Brews finished so far; difficulty grows with it. */
+  /** Brews finished so far. */
   brewed: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
 }
 
 // ---- bottle helpers ----
@@ -200,9 +203,12 @@ export function runCount(bottles: readonly Bottle[]): number {
   return n;
 }
 
-/** Colours in brew number `brewed` (0-based): 3 for the first two, then one more every two brews, up to 7. */
+/** Where on the old progress ramp (brews finished) each building stage plays: 3, 4, 5, 6 and 7 colours. */
+export const STAGE_AT: readonly number[] = [0, 2, 4, 6, 8];
+
+/** Colours in the next brew at the apothecary's stage: 3 at the first, one more per stage, up to 7. */
 export function colorsFor(s: ApothecaryState): number {
-  const base = Math.min(MAX_COLORS, MIN_COLORS + Math.floor(s.brewed / 2));
+  const base = Math.min(MAX_COLORS, MIN_COLORS + Math.floor(rampAt(STAGE_AT, s.stage) / 2));
   // Now and then an easier brew for a breather.
   if (base > 5 && nextRandom(s) < 0.15) return base - 1;
   return base;
@@ -249,8 +255,8 @@ export function makeBrew(s: ApothecaryState): void {
   s.moves = [];
 }
 
-export function newApothecary(seed: number): ApothecaryState {
-  const s = { rngState: seed, brewed: 0, moves: [], bottles: [] } as unknown as ApothecaryState;
+export function newApothecary(seed: number, stage = 1): ApothecaryState {
+  const s = { rngState: seed, stage, brewed: 0, moves: [], bottles: [] } as unknown as ApothecaryState;
   makeBrew(s);
   return s;
 }
@@ -313,12 +319,12 @@ function replay(start: Bottle[], moves: unknown): { bottles: Bottle[]; moves: Mo
  * is rebuilt from the brew's start (or a fresh brew is set out), keeping the
  * player's progress in `brewed`.
  */
-export function parseApothecary(raw: unknown): ApothecaryState | null {
+export function parseApothecary(raw: unknown, stage = 1): ApothecaryState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
   const brewed = typeof r.brewed === "number" && Number.isFinite(r.brewed) && r.brewed >= 0 ? Math.floor(r.brewed) : 0;
-  const s = { rngState: r.rngState | 0, brewed, moves: [], bottles: [] } as unknown as ApothecaryState;
+  const s = { rngState: r.rngState | 0, stage, brewed, moves: [], bottles: [] } as unknown as ApothecaryState;
   const b = (typeof r.brew === "object" && r.brew !== null ? r.brew : {}) as Record<string, unknown>;
   const colors = b.colors;
   const start = typeof colors === "number" && Number.isInteger(colors) && colors >= MIN_COLORS && colors <= MAX_COLORS ? parseShelf(b.start, colors) : null;

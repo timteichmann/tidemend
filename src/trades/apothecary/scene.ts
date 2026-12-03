@@ -30,6 +30,7 @@ import {
   restart, undo, type ApothecaryState, type Bottle, type Brew, type Move,
 } from "./logic";
 import { LIQUIDS } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 // ---- bottle geometry ----
@@ -288,7 +289,9 @@ function animTimes(a: PourAnim) {
 }
 
 export function loadApothecary(game: Game): ApothecaryState {
-  const s = parseApothecary(game.state.trades.apothecary) ?? newApothecary(freshSeed());
+  const stage = tradeStage(game, "apothecary");
+  const s = parseApothecary(game.state.trades.apothecary, stage) ?? newApothecary(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.apothecary = s;
   return s;
 }

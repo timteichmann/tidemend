@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { countOf, stageReached } from "../stage";
 import type { TradeDef } from "../types";
+import { STAGE_AT } from "./logic";
 import { ApothecaryScene } from "./scene";
 import "./sprites";
 
@@ -10,5 +12,6 @@ export const apothecary: TradeDef = {
   kind: "Sorting",
   produces: ["tincture"],
   icon: "ap_flask",
+  legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "brewed")),
   createScene: (game) => new ApothecaryScene(game),
 };

@@ -122,25 +122,29 @@ describe("apothecary brews", () => {
     expect(newApothecary(77)).toEqual(newApothecary(77));
   });
 
-  it("grows from 3 colours to 7 and pays 15-40 tinctures plus a trickle", () => {
-    const s = newApothecary(9);
-    expect(s.brew.colors).toBe(MIN_COLORS);
-    const seen: number[] = [];
+  it("has 3 to 7 colours by the building's stage and pays 15-40 tinctures plus a trickle", () => {
     let trickle = 0;
-    for (let i = 0; i < 60; i++) {
-      seen.push(s.brew.colors);
-      expect(s.brew.colors).toBeLessThanOrEqual(MAX_COLORS);
-      for (const m of solve(s.bottles)!) pour(s, m[0], m[1]);
-      const r = finishBrew(s)!;
-      expect(r.tincture).toBeGreaterThanOrEqual(15);
-      expect(r.tincture).toBeLessThanOrEqual(40);
-      if (Object.keys(r).length > 1) trickle++;
+    let last = 0;
+    for (let stage = 1; stage <= 5; stage++) {
+      const s = newApothecary(9, stage);
+      const seen: number[] = [];
+      let paid = 0;
+      for (let i = 0; i < 12; i++) {
+        seen.push(s.brew.colors);
+        for (const m of solve(s.bottles)!) pour(s, m[0], m[1]);
+        const r = finishBrew(s)!;
+        expect(r.tincture).toBeGreaterThanOrEqual(15);
+        expect(r.tincture).toBeLessThanOrEqual(40);
+        paid += r.tincture!;
+        if (Object.keys(r).length > 1) trickle++;
+      }
+      expect(s.brewed).toBe(12);
+      // Brews finished don't make it harder: only the stage does (with a rare breather).
+      expect(Math.max(...seen)).toBe(MIN_COLORS + stage - 1);
+      expect(seen.filter((c) => c === MIN_COLORS + stage - 1).length).toBeGreaterThan(8);
+      expect(paid).toBeGreaterThan(last);
+      last = paid;
     }
-    expect(s.brewed).toBe(60);
-    expect(seen.slice(0, 2).every((c) => c === MIN_COLORS)).toBe(true);
-    expect(seen[2]).toBe(MIN_COLORS + 1);
-    expect(Math.max(...seen.slice(0, 10))).toBe(MAX_COLORS); // all seven colours by the ninth brew
-    expect(seen.slice(-10).reduce((a, b) => a + b, 0) / 10).toBeGreaterThan(6);
     expect(trickle).toBeGreaterThan(10);
     expect(trickle).toBeLessThan(35);
   });
@@ -157,7 +161,7 @@ describe("apothecary saves", () => {
     const s = newApothecary(11);
     const m = solve(s.bottles)!;
     pour(s, m[0]![0], m[0]![1]);
-    const back = parseApothecary(JSON.parse(JSON.stringify(s)))!;
+    const back = parseApothecary(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
     expect(undo(back)).toEqual(m[0]);
   });
