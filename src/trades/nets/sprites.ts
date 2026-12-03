@@ -36,7 +36,6 @@ export const LOOKS: readonly FloatLook[] = [
 ];
 
 export const FLOAT = 11;
-export const BIG_FLOAT = 15;
 /** Float sprite for a pair; big nets with small cells get the small float. */
 export const floatSprite = (pair: number, big = false) => `nt_${big ? "bigfloat" : "float"}_${pair % LOOKS.length}`;
 

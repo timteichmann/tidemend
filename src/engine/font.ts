@@ -7,7 +7,6 @@
 export const GLYPH_W = 3;
 export const GLYPH_H = 5;
 export const ADVANCE = 4;
-export const LINE_H = 7;
 
 const G: Record<string, string> = {
   A: "010101111101101", B: "110101110101110", C: "011100100100011",

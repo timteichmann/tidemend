@@ -9,7 +9,7 @@
  */
 import type { PaletteKey } from "../../engine/palette";
 import { defineSprite, defineSpriteFromGrid, parseSprite, type SpriteDef } from "../../engine/sprites";
-import { DECK, rankOf, suitOf, type Card } from "./logic";
+import { type Card } from "./logic";
 
 /** Card size in pixels; rows of the table overlap by half a card. */
 export const CW = 17;
@@ -183,10 +183,6 @@ function buildCards(): void {
   defineSpriteFromGrid("tv_back", CW, CH, back);
 }
 buildCards();
-
-/** Every card has a sprite. */
-export const ALL_CARDS: readonly Card[] = Array.from({ length: DECK }, (_, c) => c);
-export const labelOf = (c: Card): string => `${RANK_LABELS[rankOf(c) - 1]} of ${SUITS[suitOf(c)]!.name}`;
 
 // ---- Sign icon: a fanned pair of cards, a shell on the front one ----
 defineSprite("tv_sign", [

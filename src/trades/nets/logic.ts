@@ -92,17 +92,6 @@ export function pairAt(net: Net, cell: number): number {
   return net.ends.findIndex(([a, b]) => a === cell || b === cell);
 }
 
-/** Pair owning each cell: floats always belong to their pair, other cells to the line through them; -1 if free. */
-export function owners(net: Net, paths: readonly Path[]): Int8Array {
-  const o = new Int8Array(net.size * net.size).fill(-1);
-  paths.forEach((p, i) => p.forEach((c) => (o[c] = i)));
-  net.ends.forEach(([a, b], i) => {
-    o[a] = i;
-    o[b] = i;
-  });
-  return o;
-}
-
 /** The pair's line runs from one float to the other. */
 export function isJoined(net: Net, paths: readonly Path[], pair: number): boolean {
   const p = paths[pair];
