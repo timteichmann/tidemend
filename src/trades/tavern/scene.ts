@@ -31,6 +31,7 @@ import {
   type Board, type Card, type Deal, type TavernState,
 } from "./logic";
 import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 // ---- table geometry ----
@@ -101,7 +102,9 @@ const SLIDE_OUT = 0.35;
 const neighbours = (rank: number): string[] => RANK_LABELS.filter((_, k) => adjacent(k + 1, rank));
 
 export function loadTavern(game: Game): TavernState {
-  const s = parseTavern(game.state.trades.tavern) ?? newTavern(freshSeed());
+  const stage = tradeStage(game, "tavern");
+  const s = parseTavern(game.state.trades.tavern, stage) ?? newTavern(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.tavern = s;
   return s;
 }

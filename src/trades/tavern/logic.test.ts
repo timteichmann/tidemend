@@ -141,25 +141,25 @@ describe("tavern moves", () => {
 describe("tavern generation", () => {
   it("deals unique cards, and every deal's solution clears it", () => {
     for (let seed = 1; seed <= 60; seed++) {
-      for (const tier of TIERS) {
+      for (let stage = 1; stage <= 5; stage++) {
         const s = newTavern(seed * 97);
-        s.solved = tier.from;
+        s.stage = stage;
         makeDeal(s);
         const d = s.deal;
         const all = [...d.table, ...d.stock, d.start];
         expect(new Set(all).size).toBe(all.length);
         expect(d.table).toHaveLength(LAYOUTS[d.layout]!.slots.length);
         const b = replay(d, d.solution);
-        expect(b && isCleared(b), `seed ${seed} tier ${tier.from}`).toBe(true);
+        expect(b && isCleared(b), `seed ${seed} stage ${stage}`).toBe(true);
       }
     }
   });
 
   it("the independent solver clears every deal too, quickly", () => {
     for (let seed = 1; seed <= 40; seed++) {
-      for (const tier of TIERS) {
+      for (let stage = 1; stage <= 5; stage++) {
         const s = newTavern(seed * 13 + 5);
-        s.solved = tier.from;
+        s.stage = stage;
         const t0 = performance.now();
         makeDeal(s);
         warnIfSlow("dealing", performance.now() - t0, 50);
@@ -170,21 +170,21 @@ describe("tavern generation", () => {
     }
   });
 
-  it("ramps gently: bigger tables, smaller stocks, fewer lucky clears", () => {
+  it("ramps gently with the building's stage: bigger tables, smaller stocks, fewer lucky clears", () => {
     expect(tierIndexFor(0)).toBe(0);
     expect(tierIndexFor(100)).toBe(TIERS.length - 1);
-    const avg = (from: number, f: (d: Deal) => number) => {
+    const avg = (stage: number, f: (d: Deal) => number) => {
       let sum = 0;
       for (let seed = 1; seed <= 40; seed++) {
         const s = newTavern(seed * 7);
-        s.solved = from;
+        s.stage = stage;
         makeDeal(s);
         sum += f(s.deal);
       }
       return sum / 40;
     };
-    const first = TIERS[0]!.from;
-    const last = TIERS[TIERS.length - 1]!.from;
+    const first = 1;
+    const last = 5;
     expect(avg(last, (d) => d.table.length)).toBeGreaterThan(avg(first, (d) => d.table.length) * 1.8);
     expect(avg(last, (d) => d.stock.length / d.table.length)).toBeLessThan(avg(first, (d) => d.stock.length / d.table.length) / 2);
     // The first deals can be cleared without much thought; the last cannot.
@@ -225,7 +225,7 @@ describe("tavern generation", () => {
 describe("tavern hints", () => {
   it("follows the stored solution, and finds a new way after a detour", () => {
     const s = newTavern(77);
-    s.solved = 9;
+    s.stage = 4;
     makeDeal(s);
     expect(hint(s)).toBe(s.deal.solution[0]);
     // Wander off the solution with any legal moves, then ask again.
@@ -246,7 +246,7 @@ describe("tavern hints", () => {
   it("answers quickly from many mid-game positions", () => {
     for (let seed = 1; seed <= 30; seed++) {
       const s = newTavern(seed * 3);
-      s.solved = 13;
+      s.stage = 5;
       makeDeal(s);
       for (let k = 0; k < 12; k++) {
         const p = playable(s);

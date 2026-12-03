@@ -25,6 +25,7 @@
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 export const SUITS = 4;
 export const RANKS = 13;
@@ -165,6 +166,10 @@ export const TIERS: readonly Tier[] = [
   { from: 13, layouts: [6, 7, 8], run: [3, 6], slack: 1, luck: 0.1, tincture: 8 },
 ];
 
+/** Where on the old progress ramp (deals solved) each building stage plays: tiers 0, 2, 3, 5 and the last. */
+export const STAGE_AT: readonly number[] = [0, 2, 4, 9, 13];
+
+/** The tier `solved` deals reached on the old progress ramp. */
 export function tierIndexFor(solved: number): number {
   let t = 0;
   TIERS.forEach((tier, i) => (solved >= tier.from ? (t = i) : 0));
@@ -207,8 +212,10 @@ export interface TavernState extends RngState {
   deal: Deal;
   /** Moves made in this deal: a slot index or DRAW. Undo pops them. */
   moves: number[];
-  /** Deals cleared; difficulty grows with it. */
+  /** Deals cleared. */
   solved: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
   /** Deals finished either way. */
   rounds: number;
 }
@@ -505,7 +512,7 @@ export function partialReward(d: Deal, cleared: number): Bundle {
 }
 
 export function makeDeal(s: TavernState): void {
-  let tier = tierIndexFor(s.solved);
+  let tier = tierIndexFor(rampAt(STAGE_AT, s.stage));
   // Now and then an easier deal for a breather.
   if (tier >= 4 && nextRandom(s) < 0.15) tier--;
   const t = TIERS[tier]!;
@@ -535,8 +542,8 @@ export function makeDeal(s: TavernState): void {
   s.moves = [];
 }
 
-export function newTavern(seed: number): TavernState {
-  const s = { rngState: seed, solved: 0, rounds: 0, moves: [] } as unknown as TavernState;
+export function newTavern(seed: number, stage = 1): TavernState {
+  const s = { rngState: seed, stage, solved: 0, rounds: 0, moves: [] } as unknown as TavernState;
   makeDeal(s);
   return s;
 }
@@ -626,12 +633,12 @@ function parseDeal(v: unknown): Deal | null {
  * replaced by a fresh one and damaged moves are dropped, keeping the
  * player's progress in `solved`.
  */
-export function parseTavern(raw: unknown): TavernState | null {
+export function parseTavern(raw: unknown, stage = 1): TavernState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const s = {
-    rngState: r.rngState | 0,
+    rngState: r.rngState | 0, stage,
     solved: isCount(r.solved) ? Math.floor(r.solved) : 0,
     rounds: isCount(r.rounds) ? Math.floor(r.rounds) : 0,
     moves: [],
