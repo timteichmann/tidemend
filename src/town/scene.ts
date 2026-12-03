@@ -30,6 +30,7 @@ import { adoptLegacyStages, getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
 import { GLOWS, buildingSprite } from "./buildingArt";
+import { depthOf } from "./depth";
 import { PIER_TOP } from "./dressing";
 import { daylightAt, hourNow, type Daylight } from "./daylight";
 import { Scenery, SHORE_Y, TREES } from "./scenery";
@@ -470,7 +471,7 @@ export class TownScene implements Scene {
           const name = this.sprite(p.id);
           const glows = this.isRestored(p.id) ? GLOWS.get(name) : undefined;
           if (!glows) continue;
-          const y = f.y(p.y);
+          const y = f.y(p.y) - depthOf(p.art).y;
           for (const r of glows) {
             g.ellipse(p.x + r.x + r.w / 2, y + r.y + r.h / 2, r.w / 2 + 4, r.h / 2 + 4, "g", 0.1 * night);
           }
@@ -507,7 +508,7 @@ export class TownScene implements Scene {
         g.sprite(name, p.x + 1, y + 4, { variant: "shadow", alpha: 0.3 });
         continue;
       }
-      g.sprite(`${name}_shadow`, p.x, y, { alpha: 0.3 });
+      g.sprite(`${name}_shadow`, p.x, y - depthOf(p.art).y, { alpha: 0.3 });
       g.rectA(p.x + 1, y + p.art.h, p.art.w - 1, 1, "0", 0.2);
     }
     let row = -Infinity;
@@ -517,7 +518,7 @@ export class TownScene implements Scene {
       this.critters.drawRows(g, row, base);
       row = Math.max(row, base);
       const restored = this.isRestored(p.id);
-      g.sprite(this.sprite(p.id), p.x, y);
+      g.sprite(this.sprite(p.id), p.x, y - depthOf(p.art).y);
       if (p.id === "boardwalk" && restored) {
         const bob = Math.round(Math.sin(this.time * 1.6));
         g.sprite("town_dinghy", p.x + p.art.w + 4, y + PIER_TOP + 2 + bob, { center: false });

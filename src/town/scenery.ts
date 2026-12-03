@@ -77,7 +77,7 @@ const FIELDS: [number, number, number, number][] = [
 ];
 /** Fixed spots for shade trees, chosen to frame the buildings. */
 export const TREES: Tree[] = [];
-const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 38, tavern: 28, croft: 32, smithy: 3 };
+const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 34, tavern: 28, croft: 30, smithy: 3 };
 
 defineSprite("cloud_1", [
   ".....6666......",
@@ -370,7 +370,7 @@ export class Scenery {
     const lanes = [{ base: ty(100), seed: 1.3 }, { base: ty(165), seed: 4.1 }];
     // The path down to the beach, drawn first so the lanes run over it. It
     // starts inside the upper lane and drifts from side to side.
-    const pathX = (y: number) => 84 + Math.round(Math.sin(y / 11 + 2) * 1.5 + Math.sin(y / 4.3) * 0.5);
+    const pathX = (y: number) => 86 + Math.round(Math.sin(y / 11 + 2) * 1.5 + Math.sin(y / 4.3) * 0.5);
     for (let y = ty(102); y < shore - 9; y++) {
       const x = pathX(y);
       g.rect(x, y, 6, 1, "e");
@@ -393,10 +393,10 @@ export class Scenery {
     }
     // Worn corners where the path leaves a lane and where it joins the next.
     for (const [i, { base, seed }] of lanes.entries()) {
-      const below = laneTop(base, seed, 87) + laneH(seed, 87);
+      const below = laneTop(base, seed, 89) + laneH(seed, 89);
       for (let j = 0; j < 2; j++) g.rect(pathX(below + j) - 2 + j, below + j, 10 - j * 2, 1, "e");
       if (i === 0) continue;
-      const above = laneTop(base, seed, 87);
+      const above = laneTop(base, seed, 89);
       g.rect(pathX(above - 1) - 1, above - 1, 8, 1, "e");
       g.pixel(pathX(above - 1) - 1, above - 1, "d");
     }

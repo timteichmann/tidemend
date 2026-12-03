@@ -306,14 +306,16 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       const { STAGES } = await import("../src/core/stages");
       registerTownArt();
       const c = new FakeCanvas();
-      c.width = PLACEMENTS.reduce((s, p) => s + p.art.w + 4, 4);
+      const { depthOf } = await import("../src/town/depth");
+      c.width = PLACEMENTS.reduce((s, p) => s + p.art.w + depthOf(p.art).x + 4, 4);
       c.height = (STAGES + 1) * 64;
       const g = new Gfx(c.getContext() as never, c.width, c.height);
       g.rect(0, 0, c.width, c.height, "o");
       let x = 4;
       for (const p of PLACEMENTS) {
-        for (let stage = 0; stage <= STAGES; stage++) g.sprite(buildingSprite(p.id, stage), x, 62 + stage * 64 - p.art.h);
-        x += p.art.w + 4;
+        const d = depthOf(p.art);
+        for (let stage = 0; stage <= STAGES; stage++) g.sprite(buildingSprite(p.id, stage), x, 62 + stage * 64 - p.art.h - d.y);
+        x += p.art.w + d.x + 4;
       }
       save("buildings", c, 4);
     }

@@ -5,6 +5,7 @@ import { BUILDINGS } from "../core/buildings";
 import { getSprite } from "../engine/sprites";
 import { STAGES } from "../core/stages";
 import { buildingSprite } from "./buildingArt";
+import { depthOf } from "./depth";
 import { PLACEMENTS, registerTownArt } from "./layout";
 
 describe("town layout", () => {
@@ -14,7 +15,7 @@ describe("town layout", () => {
     expect(PLACEMENTS.map((p) => p.id).sort()).toEqual(BUILDINGS.map((b) => b.id).sort());
     for (const p of PLACEMENTS) {
       expect(p.x).toBeGreaterThanOrEqual(0);
-      expect(p.x + p.art.w).toBeLessThanOrEqual(180);
+      expect(p.x + p.art.w + depthOf(p.art).x).toBeLessThanOrEqual(180);
     }
   });
 
@@ -22,7 +23,8 @@ describe("town layout", () => {
     for (const p of PLACEMENTS) {
       const a = getSprite(`bld_${p.id}`);
       const b = getSprite(`bld_${p.id}_ruin`);
-      expect([a.w, a.h]).toEqual([p.art.w, p.art.h]);
+      const d = depthOf(p.art);
+      expect([a.w, a.h]).toEqual([p.art.w + d.x, p.art.h + d.y]);
       expect(a.px).not.toEqual(b.px);
     }
   });
@@ -32,18 +34,23 @@ describe("town layout", () => {
       for (let stage = 2; stage <= STAGES; stage++) {
         const a = getSprite(buildingSprite(p.id, stage - 1));
         const b = getSprite(buildingSprite(p.id, stage));
-        expect([b.w, b.h]).toEqual([p.art.w, p.art.h]);
+        expect([b.w, b.h]).toEqual([p.art.w + depthOf(p.art).x, p.art.h + depthOf(p.art).y]);
         const changed = b.px.filter((k, i) => k !== a.px[i]).length;
         expect(changed, `${p.id} stage ${stage}`).toBeGreaterThan(5);
       }
     }
   });
 
-  it("does not overlap buildings", () => {
+  it("does not overlap buildings, side walls and roofs included", () => {
+    const box = (p: (typeof PLACEMENTS)[number]) => {
+      const d = depthOf(p.art);
+      return { x0: p.x, x1: p.x + p.art.w + d.x, y0: p.y - d.y, y1: p.y + p.art.h };
+    };
     for (const a of PLACEMENTS) {
       for (const b of PLACEMENTS) {
         if (a === b) continue;
-        const overlap = a.x < b.x + b.art.w && b.x < a.x + a.art.w && a.y < b.y + b.art.h && b.y < a.y + a.art.h;
+        const [p, q] = [box(a), box(b)];
+        const overlap = p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
         expect(overlap, `${a.id} / ${b.id}`).toBe(false);
       }
     }

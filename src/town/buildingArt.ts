@@ -12,6 +12,7 @@ import { nextRandom, type RngState } from "../engine/rng";
 import { defineSpriteFromGrid } from "../engine/sprites";
 import { STAGES } from "../core/stages";
 import { PIER_TOP, dress } from "./dressing";
+import { withDepth } from "./depth";
 
 type K = PaletteKey | null;
 
@@ -980,13 +981,15 @@ function draw(art: BuildingArt, ruined: boolean, rng: RngState): Grid {
 /**
  * Generate and register the sprites of a building at every stage (see
  * buildingSprite), each with a "_shadow". Restored stages with windows or
- * lamps also get "_lit": their lit pixels alone.
+ * lamps also get "_lit": their lit pixels alone. Solid buildings' sprites
+ * reach depthOf(art) beyond the front, to the right and above (depth.ts).
  */
 export function registerBuildingArt(id: string, art: BuildingArt): void {
   for (let stage = 0; stage <= STAGES; stage++) {
     const rng = seedOf(id);
-    const g = draw(art, stage === 0, rng);
-    dress(g, art, stage, seedOf(`${id}:dress`));
+    const front = draw(art, stage === 0, rng);
+    dress(front, art, stage, seedOf(`${id}:dress`));
+    const g = withDepth(front, art, stage === 0, seedOf(`${id}:depth`));
     const name = buildingSprite(id, stage);
     defineSpriteFromGrid(name, g.w, g.h, g.px);
     const sh = castShadow(g);
