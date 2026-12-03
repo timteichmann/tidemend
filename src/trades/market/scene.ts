@@ -34,6 +34,7 @@ import {
   type Spot,
 } from "./logic";
 import { GOOD_COLORS, goodSprite } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
@@ -110,7 +111,9 @@ interface CardAnim {
 }
 
 export function loadMarket(game: Game): MarketState {
-  const s = parseMarket(game.state.trades.market) ?? newMarket(freshSeed());
+  const stage = tradeStage(game, "market");
+  const s = parseMarket(game.state.trades.market, stage) ?? newMarket(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.market = s;
   return s;
 }

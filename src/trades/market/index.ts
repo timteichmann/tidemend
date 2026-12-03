@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { countOf, stageReached } from "../stage";
 import type { TradeDef } from "../types";
+import { STAGE_AT } from "./logic";
 import { MarketScene } from "./scene";
 
 export const market: TradeDef = {
@@ -9,5 +11,6 @@ export const market: TradeDef = {
   kind: "Tile matching",
   produces: ["goods"],
   icon: "mk_sign",
+  legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "stocked")),
   createScene: (game) => new MarketScene(game),
 };

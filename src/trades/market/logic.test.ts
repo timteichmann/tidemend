@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
   GH, GOODS, GW, MAX_CRATES, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, crateCount, freeCrates, freeTiles, goodsFor, heapCount, insertIndex, isFree, makeLayout,
-  maxHits, newMarket, overlaps, parseMarket, restart, shuffle, startRound, take, trayCount, undo, type MarketState, type Tile,
+  maxHits, newMarket, STAGE_AT, overlaps, parseMarket, restart, shuffle, startRound, take, trayCount, undo, type MarketState, type Tile,
 } from "./logic";
 import { goodSprite } from "./sprites";
 
@@ -207,27 +207,23 @@ describe("market", () => {
       for (const c of counts.values()) expect(c % 3).toBe(0);
       sizes.push(s.tiles.length);
       s.stocked++;
+      s.stage = 1 + Math.floor((r + 1) / 8);
       startRound(s);
     }
-    expect(sizes[0]).toBeLessThanOrEqual(27);
-    expect(sizes[6]).toBe(MAX_TILES); // full size by the seventh order
-    expect(sizes[39]).toBe(MAX_TILES);
-    for (let k = 1; k < sizes.length; k++) expect(sizes[k]! - sizes[k - 1]!).toBeLessThanOrEqual(9);
+    // Orders filled don't grow the heap: only the building's stage does.
+    expect(Math.max(...sizes.slice(0, 8))).toBeLessThanOrEqual(27);
+    expect(sizes.slice(24)).toEqual(new Array(16).fill(MAX_TILES)); // full size from the fourth stage
+    const avg = (k: number) => sizes.slice(k * 8, k * 8 + 8).reduce((a, b) => a + b, 0) / 8;
+    for (let k = 1; k < 4; k++) expect(avg(k)).toBeGreaterThan(avg(k - 1));
   });
 
-  it("adds a kind of goods per order, past full-size heaps, up to every good", () => {
-    const s = newMarket(11);
+  it("adds kinds of goods with every stage, past full-size heaps, up to every good", () => {
     const kinds: number[] = [];
-    for (let r = 0; r < 20; r++) {
+    for (let stage = 1; stage <= 5; stage++) {
+      const s = newMarket(11, stage);
       kinds.push(new Set(s.tiles.map((t) => t.kind)).size);
-      s.stocked++;
-      startRound(s);
     }
-    expect(kinds[0]).toBe(4);
-    expect(kinds[6]).toBe(10); // heaps reach full size here
-    expect(kinds[12]).toBe(GOODS.length);
-    expect(kinds[19]).toBe(GOODS.length);
-    for (let k = 1; k < kinds.length; k++) expect(kinds[k]).toBeGreaterThanOrEqual(kinds[k - 1]!);
+    expect(kinds).toEqual([4, 6, 8, 11, GOODS.length]);
   });
 
   it("layouts fit the grid, never overlap within a layer and rest on the layer below", () => {
@@ -251,7 +247,7 @@ describe("market", () => {
   it("every dealt heap is solvable: its dealing order replays to a win", () => {
     for (let seed = 1; seed <= 400; seed++) {
       const s = newMarket(seed);
-      s.stocked = seed % 30;
+      s.stage = 1 + (seed % 5);
       const order = startRound(s);
       const reward = s.reward;
       for (const i of order.slice(0, -1)) {
@@ -424,7 +420,7 @@ describe("market", () => {
     expect(take(s, 11)!.won).toEqual(reward);
   });
 
-  it("deals more crates with more lids as orders go on, all taken by the dealing order", () => {
+  it("deals more crates with more lids stage by stage, all taken by the dealing order", () => {
     expect(crateCount(0)).toBeGreaterThanOrEqual(1);
     for (let k = 1; k < 30; k++) {
       expect(crateCount(k)).toBeGreaterThanOrEqual(crateCount(k - 1));
@@ -433,12 +429,13 @@ describe("market", () => {
     expect(crateCount(40)).toBe(MAX_CRATES);
     for (let seed = 1; seed <= 60; seed++) {
       const s = newMarket(seed);
-      s.stocked = seed % 20;
+      s.stage = 1 + (seed % 5);
       startRound(s);
-      expect(s.crates).toHaveLength(crateCount(s.stocked));
+      const at = STAGE_AT[s.stage - 1]!;
+      expect(s.crates).toHaveLength(crateCount(at));
       for (const c of s.crates) {
         expect(c.hits).toBeGreaterThanOrEqual(1);
-        expect(c.hits).toBeLessThanOrEqual(maxHits(s.stocked));
+        expect(c.hits).toBeLessThanOrEqual(maxHits(at));
       }
     }
   });
@@ -447,7 +444,7 @@ describe("market", () => {
     let tested = 0;
     for (let seed = 1; seed <= 300 && tested < 60; seed++) {
       const s = newMarket(seed);
-      s.stocked = 6 + (seed % 10);
+      s.stage = 4 + (seed % 2);
       const order = startRound(s);
       // Play the deal up to just after its first crate, then shuffle.
       const at = order.findIndex((i) => i < 0);

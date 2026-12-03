@@ -43,6 +43,7 @@
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 /** Heap grid size in half tiles (8 x 7 tiles). */
 export const GW = 16;
@@ -104,8 +105,10 @@ export interface Crate {
 }
 
 export interface MarketState extends RngState {
-  /** Orders filled so far; drives the heap size. */
+  /** Orders filled so far. */
   stocked: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
   /** Rounds started; used as an id so the scene can tell rounds apart. */
   roundId: number;
   patron: string;
@@ -200,6 +203,12 @@ export function heapCount(s: MarketState): number {
 }
 
 // ---- round size and reward ----
+
+/**
+ * Where on the old progress ramp (orders filled) each building stage plays:
+ * bigger heaps with more crates first, then more kinds of goods to tell apart.
+ */
+export const STAGE_AT: readonly number[] = [0, 2, 4, 7, 12];
 
 export function roundSize(stocked: number, s: RngState): number {
   // 24 tiles at first, then 6 more per order, so heaps reach the maximum by the seventh order.
@@ -517,15 +526,16 @@ function planHeap(s: RngState, n: number, crates: number, lidsUpTo: number): { s
  * tile indices, with crate k written as ~k (see take).
  */
 export function startRound(s: MarketState): number[] {
-  const n = roundSize(s.stocked, s);
-  const { spots, lids, plan } = planHeap(s, n, crateCount(s.stocked), maxHits(s.stocked));
+  const at = rampAt(STAGE_AT, s.stage);
+  const n = roundSize(at, s);
+  const { spots, lids, plan } = planHeap(s, n, crateCount(at), maxHits(at));
   // Tiles come first in the state, crates after; renumber the plan to match.
   const ids = new Array<number>(spots.length).fill(0);
   let t = 0;
   let c = 0;
   spots.forEach((_, i) => (ids[i] = lids[i] ? ~c++ : t++));
   const order = plan.order.map((i) => ids[i]!);
-  const seq = dealAlong(s, tripleKinds(s, n / 3, kindCount(s.stocked)), plan.entries.filter((e) => e > 0), plan.squeezed);
+  const seq = dealAlong(s, tripleKinds(s, n / 3, kindCount(at)), plan.entries.filter((e) => e > 0), plan.squeezed);
   const kinds = new Array<number>(n).fill(0);
   order.filter((i) => i >= 0).forEach((i, k) => (kinds[i] = seq[k]!));
   s.tiles = spots.flatMap((p, i) => (lids[i] ? [] : [{ x: p.x, y: p.y, z: p.z, kind: kinds[ids[i]!]!, at: "heap" as Place }]));
@@ -545,9 +555,9 @@ export function startRound(s: MarketState): number[] {
   return order;
 }
 
-export function newMarket(seed: number): MarketState {
+export function newMarket(seed: number, stage = 1): MarketState {
   const s: MarketState = {
-    rngState: seed, stocked: 0, roundId: 0, patron: "", occasion: "", reward: {}, tiles: [], crates: [], startKinds: [], tray: [], undo: [], lost: false,
+    rngState: seed, stage, stocked: 0, roundId: 0, patron: "", occasion: "", reward: {}, tiles: [], crates: [], startKinds: [], tray: [], undo: [], lost: false,
     undosLeft: UNDOS, shufflesLeft: SHUFFLES,
   };
   startRound(s);
@@ -780,12 +790,12 @@ function roundOk(s: MarketState): boolean {
  * Restore saved market state, or null if it is unusable. A damaged round is
  * replaced with a fresh heap but keeps the player's progress.
  */
-export function parseMarket(raw: unknown): MarketState | null {
+export function parseMarket(raw: unknown, stage = 1): MarketState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const s: MarketState = {
-    rngState: r.rngState | 0,
+    rngState: r.rngState | 0, stage,
     stocked: isInt(r.stocked, 0, 1e6) ? r.stocked : 0,
     roundId: isInt(r.roundId, 0, 1e9) ? r.roundId : 0,
     patron: typeof r.patron === "string" && r.patron ? r.patron.slice(0, 12) : PATRONS[0],
