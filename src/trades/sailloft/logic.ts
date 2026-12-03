@@ -14,7 +14,7 @@
  * player never has to guess and the hint can always explain the next step.
  * There are no timers or mistakes counted; undo and clearing are free.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { isPaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
@@ -461,16 +461,6 @@ function parseRows(v: unknown): string[] | null {
   return isLineSolvable(rows) ? [...rows] : null;
 }
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 const shortString = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 
 function parseHistory(v: unknown, cells: number): number[][] {
@@ -513,7 +503,7 @@ export function parseSailloft(raw: unknown, stage = 1): SailloftState | null {
     patron: shortString(p.patron, 12) ? p.patron : pick(s, PATRONS),
     boat: shortString(p.boat, 24) ? p.boat : pick(s, BOATS),
     rows,
-    reward: parseReward(p.reward),
+    reward: parseBundle(p.reward),
   };
   if (!s.puzzle.reward.cloth) s.puzzle.reward.cloth = clothFor(size);
   const cells = r.cells;

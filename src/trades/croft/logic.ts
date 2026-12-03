@@ -34,7 +34,7 @@
  * baskets are "tight": they need every slot at once, which is what traps a
  * player who thinks ahead (random deals hardly ever do).
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
@@ -802,16 +802,6 @@ function parseColumns(v: unknown, rows: readonly string[]): Spool[][] | null {
   return out;
 }
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 const shortString = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 const intList = (v: unknown, max: number): number[] =>
   Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x) && x >= 0 && x < max) : [];
@@ -846,7 +836,7 @@ export function parseCroft(raw: unknown, stage = 1): CroftState | null {
     columns,
     slots: slots as number,
     solution: intList(p.solution, columns.length),
-    reward: parseReward(p.reward),
+    reward: parseBundle(p.reward),
   };
   const check = replay(puzzle, puzzle.solution);
   if (check.valid !== puzzle.solution.length || !isDone(check.play)) {

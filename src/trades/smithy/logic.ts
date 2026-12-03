@@ -14,7 +14,7 @@
  * are only kept when the solver below works them out by reasoning alone, so
  * every plate has exactly one answer and never needs a guess.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -652,16 +652,6 @@ function parsePlate(v: Record<string, unknown>): Plate | null {
   return { rows, cols, rivets: out };
 }
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 /**
  * Restore saved smithy state, or null if it is unusable. A damaged move
  * history is dropped (the plate is cleared), and a broken or unsolvable plate
@@ -685,7 +675,7 @@ export function parseSmithy(raw: unknown, stage = 1): SmithyState | null {
     tier,
     who: typeof p.who === "string" && p.who.length <= 24 ? p.who : pick(s, FOLK),
     ask: typeof p.ask === "string" && p.ask.length <= 40 ? p.ask : pick(s, ASKS),
-    reward: parseReward(p.reward),
+    reward: parseBundle(p.reward),
   };
   if (!s.puzzle.reward.iron) s.puzzle.reward.iron = ironFor(tier);
   const n = spansOf(plate).length;

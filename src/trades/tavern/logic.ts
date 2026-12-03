@@ -23,7 +23,7 @@
  * shuffled in as slack. Harder deals are re-rolled until a naive "play the
  * first card that fits" strategy fails on them, so they need some thought.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -583,16 +583,6 @@ function parseMoves(v: unknown): number[] | null {
   return [...(v as number[])];
 }
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 /** A saved deal, or null if it is damaged or could not be cleared. */
 function parseDeal(v: unknown): Deal | null {
   if (typeof v !== "object" || v === null) return null;
@@ -618,7 +608,7 @@ function parseDeal(v: unknown): Deal | null {
     solution,
     patron: typeof r.patron === "string" && r.patron.length <= 12 ? r.patron : PATRONS[0],
     order: typeof r.order === "string" && r.order.length <= 30 ? r.order : ORDERS[0],
-    reward: parseReward(r.reward),
+    reward: parseBundle(r.reward),
     bonus,
   };
   if (!d.reward.tincture) d.reward.tincture = tincture;

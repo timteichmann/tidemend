@@ -12,7 +12,7 @@
  * Brews are generated from the RNG kept inside the state and are always
  * checked with the solver, so every brew can be finished.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -287,16 +287,6 @@ function parseShelf(v: unknown, colors: number): Bottle[] | null {
   return count.every((n) => n === CAPACITY) ? out : null;
 }
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 /** Replay `moves` from `start`; null if any of them is not a legal pour. */
 function replay(start: Bottle[], moves: unknown): { bottles: Bottle[]; moves: Move[] } | null {
   if (!Array.isArray(moves)) return null;
@@ -336,7 +326,7 @@ export function parseApothecary(raw: unknown, stage = 1): ApothecaryState | null
     patron: typeof b.patron === "string" && b.patron.length <= 12 ? b.patron : pick(s, PATRONS),
     remedy: typeof b.remedy === "string" && b.remedy.length <= 30 ? b.remedy : pick(s, REMEDIES),
     colors: colors as number,
-    reward: parseReward(b.reward),
+    reward: parseBundle(b.reward),
     start,
   };
   if (!s.brew.reward.tincture) s.brew.reward.tincture = tinctureFor(s.brew.colors);

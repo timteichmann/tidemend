@@ -21,7 +21,7 @@
  * sunbeams set off, brambles cut or stones broken.
  */
 import { addBundle } from "../../core/economy";
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -690,15 +690,6 @@ function parseTile(v: unknown): Tile | null {
   return t.bramble === true ? { kind: t.kind, bramble: true } : { kind: t.kind };
 }
 
-function parseReward(v: object): Bundle {
-  const out: Bundle = {};
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 function parseBasket(v: unknown): Basket | null {
   if (typeof v !== "object" || v === null) return null;
   const b = v as Record<string, unknown>;
@@ -712,7 +703,7 @@ function parseBasket(v: unknown): Basket | null {
     const have = typeof r.have === "number" && Number.isFinite(r.have) ? Math.max(0, Math.min(n, Math.floor(r.have))) : 0;
     wants.push({ kind: r.kind, n, have });
   }
-  return { id: b.id, patron: b.patron.slice(0, 12), wants, reward: parseReward(b.reward) };
+  return { id: b.id, patron: b.patron.slice(0, 12), wants, reward: parseBundle(b.reward) };
 }
 
 /** Restore saved orchard state, or null if it is unusable. A board that is stuck or has lines is reshuffled. */

@@ -41,7 +41,7 @@
  * Coordinates are in half tiles: a tile at (x, y) covers the cells x..x+1 and
  * y..y+1, so tiles in upper layers can sit across two tiles below them.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -736,16 +736,6 @@ export function shuffle(s: MarketState): number[] | null {
 
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(99, Math.floor(n));
-  }
-  return out;
-}
-
 function parseTile(v: unknown): Tile | null {
   if (typeof v !== "object" || v === null) return null;
   const t = v as Record<string, unknown>;
@@ -800,7 +790,7 @@ export function parseMarket(raw: unknown, stage = 1): MarketState | null {
     roundId: isInt(r.roundId, 0, 1e9) ? r.roundId : 0,
     patron: typeof r.patron === "string" && r.patron ? r.patron.slice(0, 12) : PATRONS[0],
     occasion: typeof r.occasion === "string" && r.occasion ? r.occasion.slice(0, 20) : OCCASIONS[0],
-    reward: parseReward(r.reward),
+    reward: parseBundle(r.reward, 99),
     tiles: [],
     crates: [],
     startKinds: [],

@@ -16,7 +16,7 @@
  * and the "best" move count shown to the player is the true optimum. There
  * are no timers or move limits; undo and restart are free.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
 
@@ -628,16 +628,6 @@ export function parsePositions(v: unknown, boats: readonly Boat[], rocks: readon
   return [...pos];
 }
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 /** Replay `moves` from `start`; null if any of them is not a legal slide. */
 function replay(c: Charter, moves: unknown): { pos: number[]; moves: Move[] } | null {
   if (!Array.isArray(moves) || moves.length > 500) return null;
@@ -680,7 +670,7 @@ export function parseHarbor(raw: unknown, stage = 1): HarborState | null {
     skipper: typeof c.skipper === "string" && c.skipper.length <= 12 ? c.skipper : pick(s, SKIPPERS),
     ship: typeof c.ship === "string" && c.ship.length <= 24 ? c.ship : pick(s, SHIPS),
     optimal,
-    reward: parseReward(c.reward),
+    reward: parseBundle(c.reward),
     bonus: bonusFor(optimal),
     boats,
     rocks,

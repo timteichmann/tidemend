@@ -15,7 +15,7 @@
  * and the hint can always point at the next patch that can be worked out.
  * There are no timers or mistakes counted; undo is free.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -621,16 +621,6 @@ export function hint(s: GardenState): Hint | null {
 
 // ---- Validation of saved data ----
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 const shortString = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 
 const intArray = (v: unknown, len: number, max: number): v is number[] =>
@@ -679,7 +669,7 @@ export function parseGarden(raw: unknown, stage = 1): GardenState | null {
     size, tier, givens, solution: [...(p.solution as number[])],
     patron: shortString(p.patron, 16) ? p.patron : pick(s, PATRONS),
     dish: shortString(p.dish, 24) ? p.dish : pick(s, DISHES),
-    reward: parseReward(p.reward),
+    reward: parseBundle(p.reward),
   };
   if (!s.puzzle.reward.herbs) s.puzzle.reward.herbs = herbsFor(size, tier);
   const n = size * size;

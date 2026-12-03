@@ -14,7 +14,7 @@
  * so every batch can be finished by construction; the solver double-checks it
  * and, further along, picks the cut with the fewest ways to finish.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -651,16 +651,6 @@ function parseBatchShape(v: Record<string, unknown>): Pick<Batch, "tier" | "cols
   return { tier, cols, rows, blocked, pieces, startRot };
 }
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 const isSpot = (v: unknown): v is Spot =>
   Array.isArray(v) && v.length === 3 && isInt(v[0], 0, 3) && ((v[1] === -1 && v[2] === -1) || (isInt(v[1], 0, MAX_COLS) && isInt(v[2], 0, MAX_ROWS)));
 
@@ -693,7 +683,7 @@ export function parseBakery(raw: unknown, stage = 1): BakeryState | null {
     ? {
       patron: typeof b.patron === "string" && b.patron.length <= 12 ? b.patron : pick(s, PATRONS),
       order: typeof b.order === "string" && b.order.length <= 30 ? b.order : pick(s, ORDERS),
-      reward: parseReward(b.reward),
+      reward: parseBundle(b.reward),
       ...shape,
     }
     : null;

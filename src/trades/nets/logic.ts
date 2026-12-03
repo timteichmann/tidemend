@@ -16,7 +16,7 @@
  * construction (it is kept in the state for hints). The generator prefers
  * nets the solver proves to have exactly one solution.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -657,19 +657,9 @@ function parseNet(v: unknown): Net | null {
   net.solution = sol;
   net.fisher = typeof r.fisher === "string" && r.fisher.length > 0 && r.fisher.length <= 12 ? r.fisher : FISHERS[0];
   net.job = typeof r.job === "string" && r.job.length > 0 && r.job.length <= 24 ? r.job : JOBS[0];
-  net.reward = parseReward(r.reward);
+  net.reward = parseBundle(r.reward);
   if (!net.reward.fish) net.reward.fish = fishFor(size);
   return net;
-}
-
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
 }
 
 /**

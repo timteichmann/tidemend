@@ -14,7 +14,7 @@
  * There are no limits on tries and no timers. Hints only ever tell what the
  * answers so far already prove (see `hint`).
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -295,16 +295,6 @@ export function finishPuzzle(s: BellState): Bundle | null {
 
 const int = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 /**
  * Restore saved bell tower state, or null if it is unusable. A broken peal is
  * replaced by a fresh one, keeping the player's progress; broken tries, draft
@@ -330,7 +320,7 @@ export function parseBellTower(raw: unknown, stage = 1): BellState | null {
     slots, bells, repeats, peal: [...(peal as number[])], tier,
     who: typeof p.who === "string" && p.who.length <= 24 ? p.who : pick(s, FOLK),
     ask: typeof p.ask === "string" && p.ask.length <= 48 ? p.ask : pick(s, ASKS),
-    reward: parseReward(p.reward),
+    reward: parseBundle(p.reward),
   };
   if (!s.puzzle.reward.goods) s.puzzle.reward.goods = goodsFor(tier);
   const row = (v: unknown, empty: boolean): v is number[] =>

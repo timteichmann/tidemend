@@ -28,7 +28,7 @@
  * dropped onto it, and the merge scrapes it clean.
  */
 import { addBundle } from "../../core/economy";
-import { RESOURCE_IDS, type Bundle, type ResourceId } from "../../core/resources";
+import { type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -515,15 +515,6 @@ function parseCell(v: unknown): Cell {
   return null;
 }
 
-function parseReward(v: object): Bundle {
-  const out: Bundle = {};
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(99, Math.floor(n));
-  }
-  return out;
-}
-
 /** Restore saved workshop state, or null if it is unusable. Missing generators are put back. */
 /** Validates saved data; generators and orders are set out for `stage`. */
 export function parseWorkshop(raw: unknown, stage = 1): WorkshopState | null {
@@ -567,7 +558,7 @@ export function parseWorkshop(raw: unknown, stage = 1): WorkshopState | null {
     if (typeof ord.id === "number" && typeof ord.patron === "string" && Array.isArray(ord.wants) && ord.wants.length > 0 &&
       ord.wants.every((w) => isGenChain(w?.chain) && typeof w.level === "number" && w.level >= 1 && w.level <= MAX_LEVEL) &&
       typeof ord.reward === "object" && ord.reward !== null) {
-      s.orders.push({ id: ord.id, patron: ord.patron, wants: ord.wants.map((w) => ({ chain: w.chain, level: w.level })), reward: parseReward(ord.reward) });
+      s.orders.push({ id: ord.id, patron: ord.patron, wants: ord.wants.map((w) => ({ chain: w.chain, level: w.level })), reward: parseBundle(ord.reward, 99) });
     }
   }
   while (s.orders.length < ORDER_SLOTS) s.orders.push(makeOrder(s));

@@ -16,7 +16,7 @@
  * generated from the RNG kept inside the state by laying a beam path first
  * and are always checked with the solver, so every puzzle can be solved.
  */
-import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
+import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 
@@ -598,16 +598,6 @@ function parseBay(v: Record<string, unknown>): Bay | null {
   return { rows, cols, cells, lampDir: lampDir as Dir, start: [...(start as number[])] };
 }
 
-function parseReward(v: unknown): Bundle {
-  const out: Bundle = {};
-  if (typeof v !== "object" || v === null) return out;
-  for (const id of RESOURCE_IDS) {
-    const n = (v as Record<string, unknown>)[id];
-    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(20 * REWARD_SCALE, Math.floor(n));
-  }
-  return out;
-}
-
 /**
  * Restore saved lamp room state, or null if it is unusable. A damaged turn
  * history is dropped (the bay is set back to its start), and a broken or
@@ -631,7 +621,7 @@ export function parseLighthouse(raw: unknown, stage = 1): LighthouseState | null
     tier,
     vessel: typeof p.vessel === "string" && p.vessel.length <= 20 ? p.vessel : pick(s, VESSELS),
     ask: typeof p.ask === "string" && p.ask.length <= 40 ? p.ask : pick(s, ASKS),
-    reward: parseReward(p.reward),
+    reward: parseBundle(p.reward),
   };
   if (!s.puzzle.reward.iron) s.puzzle.reward.iron = ironFor(tier);
   restart(s);

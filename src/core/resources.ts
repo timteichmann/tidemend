@@ -35,3 +35,14 @@ export function emptyWallet(): Wallet {
 export function isResourceId(s: string): s is ResourceId {
   return (RESOURCE_IDS as readonly string[]).includes(s);
 }
+
+/** A bundle from saved data: whole positive amounts of known resources, each at most `max` (by default the most a scaled trade reward can be). */
+export function parseBundle(v: unknown, max = 20 * REWARD_SCALE): Bundle {
+  const out: Bundle = {};
+  if (typeof v !== "object" || v === null) return out;
+  for (const id of RESOURCE_IDS) {
+    const n = (v as Record<string, unknown>)[id];
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.min(max, Math.floor(n));
+  }
+  return out;
+}
