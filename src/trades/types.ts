@@ -26,6 +26,12 @@ export interface TradeDef {
    * trade's raw saved state (see trades/stage.ts).
    */
   legacyStage?: (raw: unknown) => number;
+  /**
+   * How to play, told a page at a time by the keeper of the trade's building
+   * (see menu/guide.ts) the first time the trade is opened. Keep pages short:
+   * about six lines of the dialog box.
+   */
+  intro?: readonly string[];
   /** Absent while the trade is not built yet ("coming soon"). */
   createScene?: (game: Game) => Scene;
 }

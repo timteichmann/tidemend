@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { countOf, stageReached } from "../stage";
 import type { TradeDef } from "../types";
+import { INTRO } from "./intro";
 import { STAGE_AT } from "./logic";
 import { ApothecaryScene } from "./scene";
 import "./sprites";
@@ -13,5 +14,6 @@ export const apothecary: TradeDef = {
   produces: ["tincture"],
   icon: "ap_flask",
   legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "brewed")),
+  intro: INTRO,
   createScene: (game) => new ApothecaryScene(game),
 };

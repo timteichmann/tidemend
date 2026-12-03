@@ -1,0 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/** How to play, told by Lowen, the net mender (see menu/guide.ts). */
+export const INTRO = [
+  "Lowen. I mend the nets. Every storm leaves holes, and the fish slip right through them.",
+  "Drag from a float to its twin to run twine between them. Lines go up, down and sideways, never through each other.",
+  "A net is mended when every pair is joined and every hole holds twine. Draw across a line and it gets cut back.",
+  "Undo, restart and hints cost nothing. Mended nets bring fish.",
+];

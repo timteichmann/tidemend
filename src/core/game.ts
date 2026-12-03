@@ -5,6 +5,7 @@ import { audio } from "../engine/audio";
 import type { Display } from "../engine/display";
 import type { Scene, SceneManager } from "../engine/scene";
 import type { Toasts } from "../engine/ui";
+import { Guide } from "../menu/guide";
 import { Menu } from "../menu/menu";
 import { grant } from "./economy";
 import { PlayStats } from "./playstats";
@@ -16,6 +17,10 @@ import { withPerks } from "./works";
 export class Game {
   /** The game menu, shown over any scene. Route pointer input through it. */
   readonly menu: Menu;
+  /** Trade introductions, shown over the trade under the menu (see menu/guide.ts). */
+  readonly guide: Guide;
+  /** The trade on screen, or null in town. */
+  trade: string | null = null;
   /** Active play time and payouts per trade, for balancing (see playstats.ts). */
   readonly stats = new PlayStats(__APP_VERSION__);
 
@@ -28,7 +33,8 @@ export class Game {
     private townFactory: (game: Game) => Scene,
     private tradeFactory: (game: Game, id: string) => Scene | null,
   ) {
-    this.menu = new Menu(this, scenes);
+    this.guide = new Guide(this, scenes);
+    this.menu = new Menu(this, this.guide);
   }
 
   /** Persist soon (debounced). Call after every meaningful change. */
@@ -50,6 +56,8 @@ export class Game {
 
   goTown(): void {
     this.stats.setTrade(null);
+    this.trade = null;
+    this.guide.close(false);
     audio.setTheme("town");
     this.scenes.go(this.townFactory(this));
   }
@@ -64,7 +72,10 @@ export class Game {
       return;
     }
     audio.setTheme(id);
+    this.trade = id;
     this.scenes.go(s);
+    // The keeper explains the trade the first time it is opened.
+    this.guide.openFirstTime(id);
   }
 
   async replaceState(s: GameState): Promise<void> {

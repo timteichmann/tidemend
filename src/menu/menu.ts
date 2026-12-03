@@ -78,6 +78,13 @@ export class Menu implements PointerHandler {
         this.ui.add(new Button(x, y, 90, 13, label, fn, { style }));
         y += 17;
       };
+      const trade = this.game.trade;
+      if (trade && this.game.guide.has(trade)) {
+        add("HOW TO PLAY", () => {
+          this.close();
+          this.game.guide.open(trade);
+        });
+      }
       if (canFullscreen()) {
         add(isFullscreen() ? "EXIT FULLSCREEN" : "FULLSCREEN", toggleFullscreenOnClick);
       }
@@ -118,7 +125,8 @@ export class Menu implements PointerHandler {
   }
 
   private menuRect() {
-    const items = canFullscreen() ? 10 : 9;
+    const trade = this.game.trade;
+    const items = 9 + (canFullscreen() ? 1 : 0) + (trade && this.game.guide.has(trade) ? 1 : 0);
     const h = items * 17 + 19;
     return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
   }

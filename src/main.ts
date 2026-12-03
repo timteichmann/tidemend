@@ -68,12 +68,14 @@ async function boot(): Promise<void> {
     const workStart = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    game.stats.tick(now, !game.menu.isOpen && document.visibilityState === "visible");
+    game.stats.tick(now, !game.menu.isOpen && !game.guide.isOpen && document.visibilityState === "visible");
     scenes.update(dt);
+    game.guide.update(dt);
     toasts.update(dt);
     recorder.begin();
     const g = new Gfx(recorder as unknown as CanvasRenderingContext2D, display.w, display.h);
     scenes.draw(g);
+    game.guide.draw(g);
     game.menu.draw(g);
     toasts.draw(g);
     const drew = recorder.end(display.ctx, experiments.noskip);

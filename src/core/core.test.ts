@@ -34,6 +34,11 @@ describe("state parsing", () => {
     expect(s.restored).not.toContain("nope");
   });
 
+  it("keeps the seen trade intros it knows, once each", () => {
+    expect(parseState({ version: 1 }).seenGuides).toEqual([]);
+    expect(parseState({ version: 1, seenGuides: ["bakery", "nope", 3, "bakery", "nets"] }).seenGuides).toEqual(["bakery", "nets"]);
+  });
+
   it("rejects non-saves and newer versions", () => {
     expect(() => parseState(null)).toThrow();
     expect(() => parseState({})).toThrow();

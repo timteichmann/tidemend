@@ -50,8 +50,10 @@ function setup(h = 320) {
   const frame = (n = 1) => {
     for (let i = 0; i < n; i++) {
       scenes.update(0.1);
+      game.guide.update(0.1);
       toasts.update(0.1);
       scenes.draw(g);
+      game.guide.draw(g);
       game.menu.draw(g);
       toasts.draw(g);
     }
@@ -77,13 +79,19 @@ function setup(h = 320) {
     expect(btn, label).toBeDefined();
     tap(btn!.x + 4, btn!.y + 4);
   };
-  return { game, scenes, toasts, frame, tap, drag, menuButtons, tapLabel };
+  const guideButtons = () => (game.guide as unknown as { ui: { buttons: { label: string; x: number; y: number }[] } }).ui.buttons;
+  const tapGuide = (label: string) => {
+    const btn = guideButtons().find((b) => b.label === label);
+    expect(btn, label).toBeDefined();
+    tap(btn!.x + 4, btn!.y + 4);
+  };
+  return { game, scenes, toasts, frame, tap, drag, menuButtons, tapLabel, guideButtons, tapGuide };
 }
 
 describe("smoke", () => {
   for (const h of [320, 400, 480]) {
     it(`plays from intro to a restored building (h=${h})`, () => {
-      const { game, scenes, frame, tap, drag, menuButtons, tapLabel } = setup(h);
+      const { game, scenes, frame, tap, drag, menuButtons, tapLabel, guideButtons, tapGuide } = setup(h);
       game.goTown();
       frame(3);
       expect(scenes.current).toBeInstanceOf(TownScene);
@@ -95,6 +103,28 @@ describe("smoke", () => {
       tap(84, f.y(140)); // Workshop building
       frame(5);
       expect(scenes.current).toBeInstanceOf(WorkshopScene);
+
+      // Old Hobb explains the workshop the first time: a tap on the box types the page out, the next turns it.
+      expect(game.guide.isOpen).toBe(true);
+      const pages = getTrade("workshop")!.intro!.length;
+      expect(guideButtons().map((b) => b.label)).toEqual(["X", "NEXT"]);
+      tap(90, h - 40);
+      tap(90, h - 40); // now on the second page
+      expect(guideButtons().map((b) => b.label)).toEqual(["X", "BACK", "NEXT"]);
+      tapGuide("BACK");
+      for (let p = 0; p < pages - 1; p++) tapGuide("NEXT");
+      expect(guideButtons().map((b) => b.label)).toEqual(["X", "BACK", "LET'S GO"]);
+      tapGuide("LET'S GO");
+      expect(game.guide.isOpen).toBe(false);
+      expect(game.state.seenGuides).toEqual(["workshop"]);
+      // ... and again on request, from the menu.
+      tap(180 - 31 + 14, 8); // MENU
+      tapLabel("HOW TO PLAY");
+      expect(game.menu.isOpen).toBe(false);
+      expect(game.guide.isOpen).toBe(true);
+      tapGuide("X");
+      expect(game.guide.isOpen).toBe(false);
+      frame(3);
 
       const ws = game.state.trades.workshop as WorkshopState;
       const CELL = 24;
@@ -213,9 +243,14 @@ describe("smoke", () => {
   for (const trade of TRADES.filter((t) => t.createScene)) {
     for (const h of [320, 640]) {
       it(`opens, plays and leaves the ${trade.id} trade (h=${h})`, () => {
-        const { game, scenes, frame, tap, drag, tapLabel } = setup(h);
+        const { game, scenes, frame, tap, drag, tapLabel, tapGuide } = setup(h);
         game.openTrade(trade.id);
         frame(15);
+        // The keeper's introduction plays first, and only the first time.
+        expect(game.guide.isOpen).toBe(true);
+        tapGuide("X");
+        expect(game.guide.isOpen).toBe(false);
+        expect(game.state.seenGuides).toEqual([trade.id]);
         // The menu opens over the trade and takes input until closed.
         const tradeScene = scenes.current;
         tap(180 - 31 + 14, 8); // MENU

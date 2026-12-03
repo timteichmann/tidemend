@@ -17,6 +17,8 @@ export interface GameState {
   /** Stage of each restored building, see stages.ts. */
   stages: Record<string, number>;
   seenIntro: boolean;
+  /** Trades whose keeper has introduced them (see guide/guide.ts). */
+  seenGuides: string[];
   /** Per-trade state, owned and validated by each trade. */
   trades: Record<string, unknown>;
   /** Cove Works, see works.ts. */
@@ -32,9 +34,17 @@ export function newGameState(now = Date.now()): GameState {
     restored: BUILDINGS.filter((b) => b.startsRestored).map((b) => b.id),
     stages: Object.fromEntries(BUILDINGS.filter((b) => b.startsRestored).map((b) => [b.id, 1])),
     seenIntro: false,
+    seenGuides: [],
     trades: {},
     works: newWorksState(),
   };
+}
+
+/** The trades in `raw` that some building unlocks, each once. */
+function parseSeenGuides(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const trades = new Set(BUILDINGS.map((b) => b.unlocksTrade));
+  return [...new Set(raw.filter((id): id is string => typeof id === "string" && trades.has(id)))];
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -72,6 +82,7 @@ export function parseState(raw: unknown): GameState {
     restored: [...restored],
     stages: parseStages(raw.stages, known),
     seenIntro: raw.seenIntro === true,
+    seenGuides: parseSeenGuides(raw.seenGuides),
     trades: isObj(raw.trades) ? { ...raw.trades } : {},
     works: parseWorks(raw.works),
   };

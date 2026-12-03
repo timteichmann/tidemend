@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { BUILDINGS } from "../core/buildings";
 import { entries } from "../core/economy";
+import { GLYPH_ORDER, wrapText } from "../engine/font";
 import { TRADES } from "./registry";
 
 describe("soft interdependence", () => {
@@ -26,6 +27,22 @@ describe("soft interdependence", () => {
     for (const b of BUILDINGS) {
       for (const r of b.recipes) for (const [id] of entries(r)) expect(produced.has(id), id).toBe(true);
       if (b.unlocksTrade) expect(TRADES.some((t) => t.id === b.unlocksTrade), b.unlocksTrade).toBe(true);
+    }
+  });
+});
+
+describe("trade introductions", () => {
+  it("tell every trade in a few pages that fit the guide's box and font", () => {
+    const glyphs = new Set(GLYPH_ORDER);
+    for (const t of TRADES) {
+      const pages = t.intro ?? [];
+      expect(pages.length, t.id).toBeGreaterThanOrEqual(2);
+      expect(pages.length, t.id).toBeLessThanOrEqual(5);
+      for (const page of pages) {
+        // The box on the narrowest screen: 180 px less margins and padding.
+        expect(wrapText(page, 180 - 12 - 14).length, page).toBeLessThanOrEqual(6);
+        for (const ch of page.toUpperCase()) expect(glyphs.has(ch), `"${ch}" in ${t.id}`).toBe(true);
+      }
     }
   });
 });
