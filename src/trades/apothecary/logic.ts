@@ -10,15 +10,18 @@
  * colour. There are no timers or move limits; undo and restart are free.
  *
  * Brews are generated from the RNG kept inside the state and are always
- * checked with the solver, so every brew can be finished.
+ * checked with the solver, so every brew can be finished. Each building stage
+ * has its own recipe (see RECIPES): more colours, then only one spare bottle,
+ * and shuffles that trap a careless player more often.
  */
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
-import { rampAt } from "../stage";
+import { clampStage } from "../../core/stages";
 
 export const CAPACITY = 4;
 export const MIN_COLORS = 3;
 export const MAX_COLORS = 7;
+/** Spare (empty) bottles a shelf starts with, at most. */
 export const EMPTY_BOTTLES = 2;
 
 /** A bottle lists its liquid from the bottom up, as colour indices. */
@@ -54,7 +57,7 @@ export interface ApothecaryState extends RngState {
   moves: Move[];
   /** Brews finished so far. */
   brewed: number;
-  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see RECIPES). */
   stage?: number;
 }
 
@@ -203,15 +206,38 @@ export function runCount(bottles: readonly Bottle[]): number {
   return n;
 }
 
-/** Where on the old progress ramp (brews finished) each building stage plays: 3, 4, 5, 6 and 7 colours. */
+/** Where on the old progress ramp (brews finished) each building stage was reached, for moving old saves over. */
 export const STAGE_AT: readonly number[] = [0, 2, 4, 6, 8];
 
-/** Colours in the next brew at the apothecary's stage: 3 at the first, one more per stage, up to 7. */
-export function colorsFor(s: ApothecaryState): number {
-  const base = Math.min(MAX_COLORS, MIN_COLORS + Math.floor(rampAt(STAGE_AT, s.stage) / 2));
-  // Now and then an easier brew for a breather.
-  if (base > 5 && nextRandom(s) < 0.15) return base - 1;
-  return base;
+/** How the brews of one building stage are made. */
+export interface Recipe {
+  colors: number;
+  /** Empty bottles on the shelf besides the `colors` full ones. */
+  spares: number;
+  /** Share of careless playouts (see playout) that should get stuck on the shelf. */
+  stuck: number;
+  /** Tinctures paid, before REWARD_SCALE. */
+  tincture: number;
+}
+
+/**
+ * The recipe at each building stage. Never more than nine bottles, so they
+ * stay large on screen: past seven colours it gets harder by taking a spare
+ * bottle away instead. Each stage pays what it did before.
+ */
+export const RECIPES: readonly Recipe[] = [
+  { colors: 5, spares: 2, stuck: 0.25, tincture: 3 },
+  { colors: 6, spares: 2, stuck: 0.45, tincture: 4 },
+  { colors: 7, spares: 2, stuck: 0.65, tincture: 6 },
+  { colors: 6, spares: 1, stuck: 0.9, tincture: 7 },
+  { colors: 7, spares: 1, stuck: 0.95, tincture: 8 },
+];
+
+/** The recipe for the next brew at the apothecary's stage; now and then the stage below's, for a breather. */
+export function recipeFor(s: ApothecaryState): Recipe {
+  const k = clampStage(s.stage) - 1;
+  if (k >= 3 && nextRandom(s) < 0.15) return RECIPES[k - 1]!;
+  return RECIPES[k]!;
 }
 
 /** Too easy: a bottle already nearly sorted, or too few colour changes. */
@@ -220,8 +246,60 @@ export function isTrivial(bottles: readonly Bottle[], colors: number): boolean {
   return runCount(bottles) < colors * 3 - 1;
 }
 
-/** Shuffle `colors` x CAPACITY units into `colors` bottles plus empty ones; solvable and not trivial. */
-export function generateShelf(rng: RngState, colors: number): Bottle[] {
+/**
+ * A careless player: pours at random, mostly stacking onto the same colour,
+ * never back to a shelf seen before, and with no look ahead. Returns whether
+ * it finished the brew; shelves that often trap it need real planning.
+ */
+export function playout(bottles: readonly Bottle[], rng: RngState): boolean {
+  const work = cloneShelf(bottles);
+  const seen = new Set<string>();
+  const key = () => work.map((b) => b.join("")).join("|");
+  for (let step = 0; step < 200; step++) {
+    if (isSolved(work)) return true;
+    seen.add(key());
+    const stack: Move[] = [];
+    const other: Move[] = [];
+    for (let from = 0; from < work.length; from++) {
+      const a = work[from]!;
+      if (a.length === 0 || isComplete(a)) continue;
+      for (let to = 0; to < work.length; to++) {
+        const n = pourAmount(work, from, to);
+        if (n === 0 || (work[to]!.length === 0 && topRun(a) === a.length)) continue;
+        applyPour(work, from, to, n);
+        const fresh = !seen.has(key());
+        applyPour(work, to, from, n);
+        if (fresh) (work[to]!.length > 0 ? stack : other).push([from, to, n]);
+      }
+    }
+    const pool = stack.length > 0 && nextRandom(rng) < 0.85 ? stack : stack.concat(other);
+    if (pool.length === 0) return false;
+    const [from, to, n] = pool[Math.floor(nextRandom(rng) * pool.length)]!;
+    applyPour(work, from, to, n);
+  }
+  return false;
+}
+
+const PLAYOUTS = 24;
+
+/** Share of careless playouts that get stuck on this shelf. */
+export function stuckShare(bottles: readonly Bottle[], rng: RngState): number {
+  let stuck = 0;
+  for (let k = 0; k < PLAYOUTS; k++) if (!playout(bottles, rng)) stuck++;
+  return stuck / PLAYOUTS;
+}
+
+/** Shuffled shelves tried before settling for the hardest solvable one seen. */
+const SHUFFLES = 400;
+
+/**
+ * Shuffle `colors` x CAPACITY units into `colors` bottles plus `spares` empty
+ * ones: solvable, not trivial, and stuck on by at least `stuck` of careless
+ * playouts (or the hardest of many tries if none is).
+ */
+export function generateShelf(rng: RngState, colors: number, spares = EMPTY_BOTTLES, stuck = 0): Bottle[] {
+  let best: Bottle[] | null = null;
+  let bestStuck = -1;
   for (let tries = 0; ; tries++) {
     const units: number[] = [];
     for (let c = 0; c < colors; c++) for (let k = 0; k < CAPACITY; k++) units.push(c);
@@ -231,25 +309,31 @@ export function generateShelf(rng: RngState, colors: number): Bottle[] {
     }
     const shelf: Bottle[] = [];
     for (let b = 0; b < colors; b++) shelf.push(units.slice(b * CAPACITY, (b + 1) * CAPACITY));
-    for (let e = 0; e < EMPTY_BOTTLES; e++) shelf.push([]);
+    for (let e = 0; e < spares; e++) shelf.push([]);
     if (tries < 200 && isTrivial(shelf, colors)) continue;
-    if (solve(shelf)) return shelf;
+    if (!solve(shelf)) continue;
+    if (stuck <= 0) return shelf;
+    const share = stuckShare(shelf, rng);
+    if (share >= stuck) return shelf;
+    if (share > bestStuck) [best, bestStuck] = [shelf, share];
+    if (tries >= SHUFFLES) return best!;
   }
 }
 
-/** Tinctures paid for a brew of `colors` colours: 15 for the easiest, 40 for the hardest. */
+/** Tinctures paid for a brew of `colors` colours in saves from before recipes: 15 for 3, 40 for 7. */
 export function tinctureFor(colors: number): number {
   return Math.round(3 + ((colors - MIN_COLORS) * 5) / (MAX_COLORS - MIN_COLORS)) * REWARD_SCALE;
 }
 
 export function makeBrew(s: ApothecaryState): void {
-  const colors = colorsFor(s);
-  const reward: Bundle = { tincture: tinctureFor(colors) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, colors >= 5 ? 2 : 1) * REWARD_SCALE;
+  const recipe = recipeFor(s);
+  const { colors } = recipe;
+  const reward: Bundle = { tincture: recipe.tincture * REWARD_SCALE };
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, recipe.tincture >= 6 ? 2 : 1) * REWARD_SCALE;
   const last = s.brew?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const remedy = pick(s, REMEDIES);
-  const start = generateShelf(s, colors);
+  const start = generateShelf(s, colors, recipe.spares, recipe.stuck);
   s.brew = { patron, remedy, colors, reward, start };
   s.bottles = cloneShelf(start);
   s.moves = [];
@@ -273,7 +357,8 @@ export function finishBrew(s: ApothecaryState): Bundle | null {
 // ---- Validation of saved data ----
 
 function parseShelf(v: unknown, colors: number): Bottle[] | null {
-  if (!Array.isArray(v) || v.length !== colors + EMPTY_BOTTLES) return null;
+  // Shelves set out before recipes always had two spare bottles; now some have one.
+  if (!Array.isArray(v) || v.length <= colors || v.length > colors + EMPTY_BOTTLES) return null;
   const count = new Array<number>(colors).fill(0);
   const out: Bottle[] = [];
   for (const b of v) {
