@@ -26,7 +26,10 @@ import it whenever you like. No account needed.
 | Smithy       | Chain links         | Ironwork                       |
 | Bell Tower   | Code breaking       | Goods                          |
 
-Restored buildings unlock new trades, characters and items. Every building can
+Restored buildings unlock new trades, characters and items. Every building
+has a keeper, from Old Hobb the carpenter to Linnet the bell ringer, who
+explains their trade the first time you open it; **Menu, then How to play**
+inside a trade tells it again. Every building can
 be reached through more than one combination of trades, so you never have to
 play a game you don't enjoy.
 

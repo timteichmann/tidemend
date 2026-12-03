@@ -29,8 +29,13 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      which sets it from the building's stage. Export a `STAGE_AT` table and read the
      difficulty from `rampAt(STAGE_AT, s.stage)`, so the first stage is gentle
      and the last one is the hardest the trade gets.
+   - `intro.ts`: how to play, as a few short pages (`INTRO`) told by the
+     keeper of the trade's building the first time the trade is opened, and
+     again from the menu's HOW TO PLAY (`src/menu/guide.ts`). Say what the
+     goal is, which gestures and buttons do what, and what it pays.
+     `src/trades/registry.test.ts` checks every page fits the dialog box.
    - `index.ts`: exports the `TradeDef` (`id`, `name`, `kind`, `produces`,
-     `icon`, `createScene`).
+     `icon`, `intro`, `createScene`).
    - `logic.test.ts`: rules tests. Speed budgets only warn (`warnIfSlow` in
      `src/slow.ts`); a test must never fail because code is slow.
    - **Sound:** add a theme for the trade's id to `THEMES` in
@@ -47,6 +52,9 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
    `src/town/layout.ts`. Its mending recipes, scaled up, also pay for its
    upgrades, and its art is dressed up at every stage by
    `src/town/dressing.ts` (check new styles there and in `npm run shots`).
+   Give the building a keeper in `src/core/characters.ts` and a look made
+   of parts in `LOOKS` (`src/art/portraits.ts`); check the portrait in
+   `shots/portraits.png` and the introduction in `shots/guide_<id>.png`.
 4. **Keep it optional.** Each trade should also pay out a small trickle of
    other trades' resources. `src/trades/registry.test.ts` checks that every
    building can still be restored when any single trade is skipped.
