@@ -5,7 +5,7 @@ import { warnIfSlow } from "../../slow";
 import type { PaletteKey } from "../../engine/palette";
 import {
   MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, currentPlay, cutSpools, finishPuzzle, fitsFewerSlots, groundAt, isDone, isFree,
-  isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor,
+  isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor, twoTone,
   startPlay, take, tapColumn, trapRate, undo, type CroftState, type Ground, type Puzzle, type Spool,
 } from "./logic";
 
@@ -53,7 +53,7 @@ describe("croft pictures", () => {
     expect(stageFor(0).weave).toBe(2);
     expect(stageFor(20).weave).toBeGreaterThan(3);
     const s = newCroft(9);
-    const st = { ...stageFor(20), grounds: ["rows"] as const, borders: ["none"] as const };
+    const st = { ...stageFor(20), grounds: ["rows"] as const, borders: ["none"] as const, split: 0, outline: 0 };
     for (let k = 0; k < 5; k++) {
       const { rows, motif } = makePicture(s, st);
       const inMotif = new Set(motif.rows.join(""));
@@ -77,6 +77,33 @@ describe("croft pictures", () => {
       wools += n;
     }
     expect(wools / 20).toBeGreaterThan(2.5);
+  });
+
+  it("knits the biggest motif colours two-tone, in a free shade of them where there is one", () => {
+    const used = new Set(["i", "f"]);
+    const rows = twoTone(newCroft(1), ["iiii", "iiii", "iiii", "iiii", ".ff."], 2, used);
+    const counts = colorCounts(rows.map((r) => r.replaceAll(".", "")));
+    expect(counts.get("i")).toBe(8);
+    const shade = [...counts.keys()].find((c) => c !== "i" && c !== "f")!;
+    expect(["k", "j"]).toContain(shade);
+    expect(counts.get(shade)).toBe(8);
+    expect(used.has(shade)).toBe(true);
+    // Too few stitches of cream to split.
+    expect(counts.get("f")).toBe(2);
+  });
+
+  it("outlines and two-tones later motifs in more wools", () => {
+    /** Average wools of the motif (and its outline) at stage 20, with or without the extras. */
+    const motifWools = (extras: boolean) => {
+      const s = newCroft(4);
+      const st = { ...stageFor(20), grounds: ["plain"] as const, borders: ["none"] as const, ...(extras ? {} : { split: 0, outline: 0 }) };
+      let n = 0;
+      for (let k = 0; k < 12; k++) n += colorCounts(makePicture(s, st).rows).size - 1;
+      return n / 12;
+    };
+    expect(stageFor(0).split).toBe(0);
+    expect(stageFor(0).outline).toBe(0);
+    expect(motifWools(true)).toBeGreaterThan(motifWools(false) + 1.5);
   });
 
   it("cuts each colour into even spools that hold exactly its stitches", () => {

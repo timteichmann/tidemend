@@ -5,8 +5,10 @@
  *
  * Every order is an old knitted picture to unpick: a square of stitches, one
  * palette colour each, with no gaps. Around the motif the ground is plain or
- * woven from two or more wools (stripes, checks, dots...), sometimes inside a border. Below it is a basket of spools in a few
- * columns; only the front spool of a column can be taken. Each spool has one
+ * woven from two or more wools (stripes, checks, dots...), sometimes inside
+ * a border. Later motifs are outlined in a wool of their own, and their
+ * biggest colours knitted two-tone in a second wool. Below it is a basket of
+ * spools in a few columns; only the front spool of a column can be taken. Each spool has one
  * colour and holds a fixed number of stitches.
  *
  * Taking a spool puts it on the winder, which has a few slots. A spool on the
@@ -297,6 +299,10 @@ export interface Stage {
   grounds: readonly Ground[];
   /** Wools a patterned ground weaves together (2..4). */
   weave: number;
+  /** Motif colours (the biggest first) knitted two-tone, in stripes or checks of a second wool. */
+  split: number;
+  /** Chance the motif is outlined in a wool of its own. */
+  outline: number;
   borders: readonly Border[];
   columns: number;
   slots: number;
@@ -330,6 +336,8 @@ export function stageFor(solved: number): Stage {
     pad: at([1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 2, 3, 3, 3]),
     grounds: at([["plain"], ["plain"], ["plain", "rows", "cols"], ["plain", "rows", "cols", "halves"], GROUNDS, GROUNDS, GROUNDS, GROUNDS.slice(1)]),
     weave: at([2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4]),
+    split: at([0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3]),
+    outline: at([0, 0, 0, 0, 0, 0, 0.3, 0.3, 0.4, 0.4, 0.5, 0.5, 0.6]),
     borders: at([["none"], ["none"], ["none"], ["none", "ring"], ["none", "ring", "stripes"], BORDERS]),
     columns: at([2, 2, 3]),
     slots: at([5, 5, 5, 4, 4, 4, 3]),
@@ -421,6 +429,44 @@ function pickWool(rng: RngState, taken: Set<string>): PaletteKey {
 
 export const flipRows = (rows: readonly string[]): string[] => rows.map((r) => [...r].reverse().join(""));
 
+/** Patterns a two-tone motif colour is knitted in, from motif-local row and column. */
+const TWO_TONES: readonly ((r: number, c: number) => boolean)[] = [
+  (r) => r % 2 === 1,
+  (_, c) => c % 2 === 1,
+  (r, c) => (r + c) % 2 === 1,
+  (r) => r % 4 >= 2,
+];
+
+/**
+ * Knit the `n` biggest colours of motif `m` two-tone: every other stitch of
+ * a pattern in a second wool, a shade lighter or darker if that is free (so
+ * the picture still reads), else one that reads apart. Colours are only
+ * split if both wools keep stitches. Adds the new wools to `used`.
+ */
+export function twoTone(rng: RngState, m: readonly string[], n: number, used: Set<string>): string[] {
+  const counts = colorCounts(m.map((row) => row.replaceAll(".", "")));
+  const big = [...counts.entries()].filter(([, k]) => k >= 4).sort((a, b) => b[1] - a[1]).slice(0, n);
+  let rows = [...m];
+  for (const [c] of big) {
+    const tone = pick(rng, TWO_TONES);
+    const out = rows.map((row, r) => [...row].map((ch, x) => (ch === c && tone(r, x) ? "*" : ch)).join(""));
+    const stars = out.join("").split("*").length - 1;
+    if (stars === 0 || stars === counts.get(c)) continue;
+    const shades = [LIGHT[c], DARK[c]].filter((k) => k !== c && !used.has(k));
+    const w = shades.length > 0 ? pick(rng, shades) : pickWool(rng, used);
+    used.add(w);
+    rows = out.map((row) => row.replaceAll("*", w));
+  }
+  return rows;
+}
+
+/** Whether ground stitch (r, c) of motif `m` (local coordinates, may lie outside) touches a motif stitch side on. */
+const nextToMotif = (m: readonly string[], r: number, c: number): boolean =>
+  [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].some(([y, x]) => {
+    const ch = m[y!]?.[x!];
+    return ch !== undefined && ch !== ".";
+  });
+
 function pickMotif(s: CroftState, size: number): Motif {
   const all = MOTIFS.filter((m) => m.rows.length === size);
   const fresh = all.filter((m) => !s.recent.includes(m.id));
@@ -430,9 +476,11 @@ function pickMotif(s: CroftState, size: number): Motif {
 /** A picture for this stage: rows plus which motif it shows. */
 export function makePicture(s: CroftState, st: Stage): { rows: string[]; motif: Motif } {
   const motif = pickMotif(s, st.motif);
-  const m = motif.mirror !== false && nextRandom(s) < 0.5 ? flipRows(motif.rows) : [...motif.rows];
+  const drawn = motif.mirror !== false && nextRandom(s) < 0.5 ? flipRows(motif.rows) : [...motif.rows];
   const used = new Set<string>();
-  for (const row of m) for (const ch of row) if (ch !== ".") used.add(ch);
+  for (const row of drawn) for (const ch of row) if (ch !== ".") used.add(ch);
+  const m = twoTone(s, drawn, st.split, used);
+  const line = nextRandom(s) < st.outline ? pickWool(s, used) : null;
   const pad = Math.min(st.pad, Math.floor((MAX_SIZE - st.motif) / 2));
   const ground = pick(s, st.grounds);
   // At least one ring of ground stays around the motif.
@@ -444,6 +492,7 @@ export function makePicture(s: CroftState, st: Stage): { rows: string[]; motif: 
   const around = (r: number, c: number, size: number): PaletteKey => {
     const d = Math.min(r, c, size - 1 - r, size - 1 - c);
     if (d < borderRings(border)) return border === "stripes" ? ((r + c) % 2 === 0 ? x : y) : d === 0 ? x : y;
+    if (line && nextToMotif(m, r - pad, c - pad)) return line;
     return groundAt(ground, wools, v, r, c, size);
   };
   return { rows: knit(m, pad, around), motif };
