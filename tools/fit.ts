@@ -11,8 +11,7 @@
  * if the page throws errors.
  */
 import { mkdirSync } from "node:fs";
-import { createServer } from "vite";
-import { Browser } from "./browser.ts";
+import { withGame } from "./withGame.ts";
 
 const OUT = new URL("../shots/fit/", import.meta.url).pathname;
 const list = (name: string) => {
@@ -37,12 +36,8 @@ const screens = list("screens") ?? Object.keys(SCREENS);
 const scenes = list("only") ?? SCENES;
 
 mkdirSync(OUT, { recursive: true });
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "warn", clearScreen: false });
-await server.listen();
-const url = server.resolvedUrls!.local[0]!;
-const browser = await Browser.launch();
 let failed = false;
-try {
+await withGame(async (browser, url) => {
   for (const name of screens) {
     const [w, h, dpr] = SCREENS[name]!;
     const page = await browser.newPage(w, h, dpr);
@@ -63,9 +58,6 @@ try {
       console.log(`  ${e.type}: ${e.text}`);
     }
   }
-} finally {
-  await browser.close();
-  await server.close();
-}
+});
 console.log(`screenshots in ${OUT}`);
 if (failed) process.exit(1);

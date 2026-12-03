@@ -12,8 +12,7 @@
  * exits non-zero only if the page throws errors.
  */
 import { mkdirSync } from "node:fs";
-import { createServer } from "vite";
-import { Browser } from "./browser.ts";
+import { withGame } from "./withGame.ts";
 
 const OUT = new URL("../shots/taps/", import.meta.url).pathname;
 const args = process.argv.slice(2);
@@ -29,12 +28,8 @@ const cssH = opt("h", 370) * 2;
 const [scene = "town", ...points] = args;
 
 mkdirSync(OUT, { recursive: true });
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "warn", clearScreen: false });
-await server.listen();
-const url = server.resolvedUrls!.local[0]!;
-const browser = await Browser.launch();
 let failed = false;
-try {
+await withGame(async (browser, url) => {
   const page = await browser.newPage(360, cssH, 3);
   await page.goto(url);
   await page.waitFor(`window.__game && document.getElementById("game")?.width >= 180`);
@@ -63,8 +58,5 @@ try {
     failed = true;
     console.log(`  ${e.type}: ${e.text}`);
   }
-} finally {
-  await browser.close();
-  await server.close();
-}
+});
 if (failed) process.exit(1);

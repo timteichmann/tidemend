@@ -9,8 +9,8 @@
  * Exits non-zero only if the page throws errors; loudness is just reported.
  */
 import { mkdirSync } from "node:fs";
-import { createServer } from "vite";
-import { Browser, type AudioLevels } from "./browser.ts";
+import { type AudioLevels } from "./browser.ts";
+import { withGame } from "./withGame.ts";
 
 const OUT = new URL("../shots/browser/", import.meta.url).pathname;
 const arg = (name: string, def: number) => {
@@ -23,12 +23,8 @@ const fmt = (a: AudioLevels) =>
   `${a.state}, ${a.seconds.toFixed(1)} s measured, peak ${a.peakDb.toFixed(1)} dBFS, average ${a.rmsDb.toFixed(1)} dBFS, ${a.clipped} clipped readings`;
 
 mkdirSync(OUT, { recursive: true });
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "warn", clearScreen: false });
-await server.listen();
-const url = server.resolvedUrls!.local[0]!;
-const browser = await Browser.launch();
 let failed = false;
-try {
+await withGame(async (browser, url) => {
   const page = await browser.newPage();
   await page.goto(url);
   await page.waitFor(`document.getElementById("game")?.width === 180`);
@@ -71,8 +67,5 @@ try {
     for (const e of errors) console.log(`  [${e.type}] ${e.text}`);
   } else console.log("no console errors");
   console.log(`screenshots in ${OUT}`);
-} finally {
-  await browser.close();
-  await server.close();
-}
+});
 process.exit(failed ? 1 : 0);

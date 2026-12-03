@@ -10,8 +10,7 @@
  *   npm run audiolive -- --secs 30 --theme harbor
  *   npm run audiolive -- --sfx win        # plus that sound effect twice a second
  */
-import { createServer } from "vite";
-import { Browser } from "./browser.ts";
+import { withGame } from "./withGame.ts";
 
 const arg = (name: string, def: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -21,17 +20,14 @@ const SECS = Number(arg("secs", "20"));
 const THEME = arg("theme", "");
 const SFX = arg("sfx", "");
 
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "warn", clearScreen: false });
-await server.listen();
-const browser = await Browser.launch();
-try {
+await withGame(async (browser, url) => {
   const page = await browser.newPage();
   let context = "";
   page.on("WebAudio.contextCreated", (p) => {
     const c = p.context as { contextId: string; contextType: string };
     if (c.contextType === "realtime") context = c.contextId;
   });
-  await page.goto(server.resolvedUrls!.local[0]!);
+  await page.goto(url);
   await page.waitFor(`document.getElementById("game")?.width === 180`);
   await page.send("WebAudio.enable");
   await page.wait(800);
@@ -52,7 +48,4 @@ try {
   const q = (p: number) => caps[Math.floor(p * (caps.length - 1))]!.toFixed(1);
   console.log(`${THEME || "town"}${SFX ? ` + ${SFX}` : ""}: render capacity over ${SECS} s: median ${q(0.5)}%, p90 ${q(0.9)}%, max ${q(1)}%`);
   for (const e of page.errors()) console.log(`[${e.type}] ${e.text}`);
-} finally {
-  await browser.close();
-  await server.close();
-}
+});

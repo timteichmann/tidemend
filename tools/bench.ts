@@ -13,8 +13,8 @@
  *
  * Needs the dev-only window.__game hook from src/main.ts.
  */
-import { createServer } from "vite";
-import { Browser, type Page } from "./browser.ts";
+import { type Page } from "./browser.ts";
+import { withGame } from "./withGame.ts";
 
 const arg = (name: string, def: number) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -116,13 +116,10 @@ const SOLVE: Record<string, string> = {
     sc.sl.cells = rows.flatMap((row) => [...row].map((ch) => (ch === "." ? 0 : m.FILL))); })()`,
 };
 
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "warn", clearScreen: false });
-await server.listen();
-const browser = await Browser.launch();
-try {
+await withGame(async (browser, url) => {
   const page = await browser.newPage();
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE });
-  await page.goto(server.resolvedUrls!.local[0]!);
+  await page.goto(url);
   await page.waitFor(`document.getElementById("game")?.width === 180`);
   await page.wait(800);
   const { h } = await page.gameSize();
@@ -148,7 +145,4 @@ try {
   }
   const errors = page.errors();
   if (errors.length) for (const e of errors) console.log(`[${e.type}] ${e.text}`);
-} finally {
-  await browser.close();
-  await server.close();
-}
+});
