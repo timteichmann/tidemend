@@ -26,7 +26,6 @@ import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
@@ -34,7 +33,7 @@ import {
   type Spot,
 } from "./logic";
 import { GOOD_COLORS, goodSprite } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards, flyerPos, stepFlyers, type Arc } from "../rewards";
 
@@ -92,14 +91,6 @@ interface CrateEntry {
 interface CardAnim {
   old: { patron: string; occasion: string; reward: Bundle };
   t: number;
-}
-
-export function loadMarket(game: Game): MarketState {
-  const stage = tradeStage(game, "market");
-  const s = parseMarket(game.state.trades.market, stage) ?? newMarket(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.market = s;
-  return s;
 }
 
 /**
@@ -239,7 +230,7 @@ export class MarketScene implements Scene {
     this.rewards = new Rewards(game, TOP_RESOURCES, {
       ...CALM, dur: 0.45, arc: 25, kindGap: 0.1, iconGap: 0.06, label: (x, y, k) => ({ x: x - 6 + k * 24, y: y + 8 }),
     });
-    this.ms = loadMarket(game);
+    this.ms = loadTrade(game, "market", parseMarket, newMarket);
   }
 
   enter(): void {

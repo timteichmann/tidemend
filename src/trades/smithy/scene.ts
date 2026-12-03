@@ -24,7 +24,6 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
@@ -32,7 +31,7 @@ import {
   type Hint, type Puzzle, type SmithyState, type Span,
 } from "./logic";
 import { RIVET } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -48,14 +47,6 @@ const CARD_H = 32;
 const DRAG = 7;
 /** How long a fresh chain glows. */
 const HEAT = 0.7;
-
-export function loadSmithy(game: Game): SmithyState {
-  const stage = tradeStage(game, "smithy");
-  const s = parseSmithy(game.state.trades.smithy, stage) ?? newSmithy(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.smithy = s;
-  return s;
-}
 
 /** What the plate shows: the live order, or the finished one while it celebrates. */
 interface View {
@@ -116,7 +107,7 @@ export class SmithyScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES);
-    this.sm = loadSmithy(game);
+    this.sm = loadTrade(game, "smithy", parseSmithy, newSmithy);
     // A plate saved in its finished state is handed in right away.
     if (isSolved(this.sm)) {
       const r = finishPuzzle(this.sm);

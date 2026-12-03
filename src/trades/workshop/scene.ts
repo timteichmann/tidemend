@@ -19,7 +19,6 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
 import { ButtonGroup } from "../../engine/ui";
@@ -29,7 +28,7 @@ import {
   type WorkshopState,
 } from "./logic";
 import "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { LIVELY, Rewards, drawFlyer, stepFlyers, type Flyer } from "../rewards";
 
@@ -68,14 +67,6 @@ interface CellAnim {
 interface CardAnim {
   old: Order;
   t: number;
-}
-
-export function loadWorkshop(game: Game): WorkshopState {
-  const stage = tradeStage(game, "workshop");
-  const s = parseWorkshop(game.state.trades.workshop, stage) ?? newWorkshop(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.workshop = s;
-  return s;
 }
 
 export class WorkshopScene implements Scene {
@@ -123,7 +114,7 @@ export class WorkshopScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES, LIVELY);
-    this.ws = loadWorkshop(game);
+    this.ws = loadTrade(game, "workshop", parseWorkshop, newWorkshop);
   }
 
   enter(): void {

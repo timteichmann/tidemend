@@ -25,7 +25,6 @@ import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBa
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
@@ -33,7 +32,7 @@ import {
   undo, type CroftState, type Play, type Puzzle, type WindStep, type Wound,
 } from "./logic";
 import { ballSprite } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards } from "../rewards";
 
@@ -127,14 +126,6 @@ interface Party {
   t: number;
   burst: boolean;
   leaving: number | null;
-}
-
-export function loadCroft(game: Game): CroftState {
-  const stage = tradeStage(game, "croft");
-  const s = parseCroft(game.state.trades.croft, stage) ?? newCroft(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.croft = s;
-  return s;
 }
 
 /** Text colour that reads on yarn of colour `c`. */
@@ -250,7 +241,7 @@ export class CroftScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
-    this.cs = loadCroft(game);
+    this.cs = loadTrade(game, "croft", parseCroft, newCroft);
     // A picture saved in its finished state is handed in right away.
     if (isDone(currentPlay(this.cs))) {
       const r = finishPuzzle(this.cs);

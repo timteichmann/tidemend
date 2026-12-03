@@ -26,7 +26,6 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
 import { Button, ButtonGroup } from "../../engine/ui";
@@ -35,7 +34,7 @@ import {
   slideRange, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
 } from "./logic";
 import { BOAT_W, CELL, ROCK_SPRITES, boatLen, boatSprite } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -80,14 +79,6 @@ interface Wave {
   len: number;
 }
 
-export function loadHarbor(game: Game): HarborState {
-  const stage = tradeStage(game, "harbor");
-  const s = parseHarbor(game.state.trades.harbor, stage) ?? newHarbor(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.harbor = s;
-  return s;
-}
-
 export class HarborScene implements Scene {
   private hs: HarborState;
   private ui = new ButtonGroup();
@@ -125,7 +116,7 @@ export class HarborScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES);
-    this.hs = loadHarbor(game);
+    this.hs = loadTrade(game, "harbor", parseHarbor, newHarbor);
     // A basin saved with the barge already out is handed in right away.
     if (isSolved(this.hs.pos)) {
       const r = finishCharter(this.hs);

@@ -21,7 +21,6 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
 import { Button, ButtonGroup } from "../../engine/ui";
@@ -31,7 +30,7 @@ import {
   type Board, type Card, type Deal, type TavernState,
 } from "./logic";
 import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -82,14 +81,6 @@ const SLIDE_OUT = 0.35;
 /** The ranks that fit on `rank`, lowest first, for messages. */
 const neighbours = (rank: number): string[] => RANK_LABELS.filter((_, k) => adjacent(k + 1, rank));
 
-export function loadTavern(game: Game): TavernState {
-  const stage = tradeStage(game, "tavern");
-  const s = parseTavern(game.state.trades.tavern, stage) ?? newTavern(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.tavern = s;
-  return s;
-}
-
 export class TavernScene implements Scene {
   private tv: TavernState;
   private ui = new ButtonGroup();
@@ -121,7 +112,7 @@ export class TavernScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES);
-    this.tv = loadTavern(game);
+    this.tv = loadTrade(game, "tavern", parseTavern, newTavern);
     // A table saved already cleared is handed in right away.
     const r = finishDeal(this.tv);
     if (r) this.game.grant(r);

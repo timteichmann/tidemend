@@ -23,7 +23,7 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pi
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed, hash2 } from "../../engine/rng";
+import { hash2 } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
@@ -31,7 +31,7 @@ import {
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
 } from "./logic";
 import { HERBS, blurredHerb } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards } from "../rewards";
 
@@ -111,14 +111,6 @@ interface Butterfly {
   hy: number;
 }
 
-export function loadGarden(game: Game): GardenState {
-  const stage = tradeStage(game, "garden");
-  const s = parseGarden(game.state.trades.garden, stage) ?? newGarden(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.garden = s;
-  return s;
-}
-
 export class GardenScene implements Scene {
   private gd: GardenState;
   private ui = new ButtonGroup();
@@ -150,7 +142,7 @@ export class GardenScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
-    this.gd = loadGarden(game);
+    this.gd = loadTrade(game, "garden", parseGarden, newGarden);
     // A plot saved in its finished state is handed in right away.
     if (isSolved(this.gd)) {
       const r = finishPuzzle(this.gd);

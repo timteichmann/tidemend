@@ -23,7 +23,6 @@ import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
@@ -31,7 +30,7 @@ import {
   restart, trace, turn, undo, type LighthouseState, type Piece, type Puzzle, type Trace,
 } from "./logic";
 import { HULLS, LANTERN } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -44,14 +43,6 @@ const SLIDE_IN = 0.5;
 const THANKS = 1.6;
 const CARD_Y = 22;
 const CARD_H = 32;
-
-export function loadLighthouse(game: Game): LighthouseState {
-  const stage = tradeStage(game, "lighthouse");
-  const s = parseLighthouse(game.state.trades.lighthouse, stage) ?? newLighthouse(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.lighthouse = s;
-  return s;
-}
 
 /** What the bay shows: the live puzzle, or the solved one while it celebrates. */
 interface View {
@@ -120,7 +111,7 @@ export class LighthouseScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES);
-    this.lh = loadLighthouse(game);
+    this.lh = loadTrade(game, "lighthouse", parseLighthouse, newLighthouse);
     // A bay saved in its solved state is handed in right away.
     if (isSolved(this.lh)) {
       const r = finishPuzzle(this.lh);

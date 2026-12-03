@@ -21,7 +21,6 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import { getSprite } from "../../engine/sprites";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
@@ -31,7 +30,7 @@ import {
   turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
 } from "./logic";
 import { pastrySprite } from "./pastry";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -129,14 +128,6 @@ function packTowel(b: Batch, mini: number, width: number): { boxes: Box[]; h: nu
   return { boxes, h: y };
 }
 
-export function loadBakery(game: Game): BakeryState {
-  const stage = tradeStage(game, "bakery");
-  const s = parseBakery(game.state.trades.bakery, stage) ?? newBakery(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.bakery = s;
-  return s;
-}
-
 export class BakeryScene implements Scene {
   private bk: BakeryState;
   private ui = new ButtonGroup();
@@ -165,7 +156,7 @@ export class BakeryScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES);
-    this.bk = loadBakery(game);
+    this.bk = loadTrade(game, "bakery", parseBakery, newBakery);
     // A tray saved full is handed in right away.
     if (isSolved(this.bk)) {
       const r = finishBatch(this.bk);

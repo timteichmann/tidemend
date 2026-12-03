@@ -26,7 +26,6 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pi
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
@@ -34,7 +33,7 @@ import {
   type BellState, type Puzzle,
 } from "./logic";
 import { BELL_H, BELL_INK, BELL_W, DOT } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -50,14 +49,6 @@ const PEG = 0.14;
 const SWING = 0.7;
 const ROW_H = 12;
 const SOCKET = 18;
-
-export function loadBellTower(game: Game): BellState {
-  const stage = tradeStage(game, "belltower");
-  const s = parseBellTower(game.state.trades.belltower, stage) ?? newBellTower(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.belltower = s;
-  return s;
-}
 
 /** What the board shows: the live order, or the finished one while it celebrates. */
 interface View {
@@ -122,7 +113,7 @@ export class BellTowerScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES);
-    this.bt = loadBellTower(game);
+    this.bt = loadTrade(game, "belltower", parseBellTower, newBellTower);
     // A board saved in its finished state is handed in right away.
     if (isSolved(this.bt)) {
       const r = finishPuzzle(this.bt);

@@ -22,7 +22,6 @@ import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
@@ -30,7 +29,7 @@ import {
   restart, undo, type ApothecaryState, type Bottle, type Brew, type Move,
 } from "./logic";
 import { LIQUIDS } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -269,14 +268,6 @@ function animTimes(a: PourAnim) {
   return { flowStart, flowEnd, end: flowEnd + TIP + BACK };
 }
 
-export function loadApothecary(game: Game): ApothecaryState {
-  const stage = tradeStage(game, "apothecary");
-  const s = parseApothecary(game.state.trades.apothecary, stage) ?? newApothecary(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.apothecary = s;
-  return s;
-}
-
 export class ApothecaryScene implements Scene {
   private ap: ApothecaryState;
   private ui = new ButtonGroup();
@@ -310,7 +301,7 @@ export class ApothecaryScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES);
-    this.ap = loadApothecary(game);
+    this.ap = loadTrade(game, "apothecary", parseApothecary, newApothecary);
     // A shelf saved in its solved state is handed in right away.
     if (isSolved(this.ap.bottles)) {
       const r = finishBrew(this.ap);

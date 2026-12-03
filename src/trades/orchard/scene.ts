@@ -21,7 +21,7 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed, hash2 } from "../../engine/rng";
+import { hash2 } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
@@ -31,7 +31,7 @@ import {
   type Basket, type Goal, type Kind, type Task, type Want, type MoveResult, type OrchardState, type Step, type Tile,
 } from "./logic";
 import "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { LIVELY, Rewards, flyerPos, stepFlyers, type Flyer } from "../rewards";
 
@@ -115,14 +115,6 @@ interface Nudge {
   dur: number;
 }
 
-export function loadOrchard(game: Game): OrchardState {
-  const stage = tradeStage(game, "orchard");
-  const s = parseOrchard(game.state.trades.orchard, stage) ?? newOrchard(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.orchard = s;
-  return s;
-}
-
 export class OrchardScene implements Scene {
   private os: OrchardState;
   private ui = new ButtonGroup();
@@ -163,7 +155,7 @@ export class OrchardScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES, LIVELY);
-    this.os = loadOrchard(game);
+    this.os = loadTrade(game, "orchard", parseOrchard, newOrchard);
   }
 
   enter(): void {

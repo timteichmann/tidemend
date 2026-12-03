@@ -15,6 +15,7 @@
 import { BUILDINGS } from "../core/buildings";
 import type { Game } from "../core/game";
 import { STAGES, clampStage, stageOf } from "../core/stages";
+import { freshSeed } from "../engine/rng";
 
 /** The ramp point stage `stage` plays at. Undefined counts as stage 1. */
 export function rampAt(at: readonly number[], stage: number | undefined): number {
@@ -48,4 +49,21 @@ export function buildingOf(tradeId: string): string {
 /** The stage a trade plays at now: its building's. */
 export function tradeStage(game: Game, tradeId: string): number {
   return Math.max(1, stageOf(game.state, buildingOf(tradeId)));
+}
+
+/**
+ * A trade's state at its building's stage: the saved one if it parses,
+ * otherwise a fresh puzzle. It is put (back) into the game state.
+ */
+export function loadTrade<S extends { stage?: number }>(
+  game: Game,
+  tradeId: string,
+  parse: (raw: unknown, stage: number) => S | null,
+  fresh: (seed: number, stage: number) => S,
+): S {
+  const stage = tradeStage(game, tradeId);
+  const s = parse(game.state.trades[tradeId], stage) ?? fresh(freshSeed(), stage);
+  s.stage = stage;
+  game.state.trades[tradeId] = s;
+  return s;
 }

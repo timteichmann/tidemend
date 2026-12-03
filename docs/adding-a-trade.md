@@ -24,8 +24,9 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      not the number of puzzles played: puzzles only get harder, and pay
      more, when the player upgrades the building. Give the state an optional
      `stage`, let `new<Trade>(seed, stage)` and `parse<Trade>(raw, stage)` take
-     it, and set it in the scene from `tradeStage(game, "<id>")`
-     (`src/trades/stage.ts`). Export a `STAGE_AT` table and read the
+     it, and load the state in the scene with
+     `loadTrade(game, "<id>", parse<Trade>, new<Trade>)` (`src/trades/stage.ts`),
+     which sets it from the building's stage. Export a `STAGE_AT` table and read the
      difficulty from `rampAt(STAGE_AT, s.stage)`, so the first stage is gentle
      and the last one is the hardest the trade gets.
    - `index.ts`: exports the `TradeDef` (`id`, `name`, `kind`, `produces`,

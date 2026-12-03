@@ -22,7 +22,6 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, le
 import { bake, type Baked } from "../../engine/bake";
 import type { Gfx } from "../../engine/gfx";
 import { PALETTE, type PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
 import { Button, ButtonGroup } from "../../engine/ui";
@@ -31,7 +30,7 @@ import {
   restart, undo, useHint, type Net, type NetsState, type Path, type Stroke,
 } from "./logic";
 import { LOOKS, floatSprite } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -82,14 +81,6 @@ function hash(a: number, b: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function loadNets(game: Game): NetsState {
-  const stage = tradeStage(game, "nets");
-  const s = parseNets(game.state.trades.nets, stage) ?? newNets(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.nets = s;
-  return s;
-}
-
 export class NetsScene implements Scene {
   private s: NetsState;
   private ui = new ButtonGroup();
@@ -118,7 +109,7 @@ export class NetsScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES);
-    this.s = loadNets(game);
+    this.s = loadTrade(game, "nets", parseNets, newNets);
     // A net saved in its mended state is handed in right away.
     if (isSolved(this.s.net, this.s.paths)) {
       const r = finishNet(this.s);

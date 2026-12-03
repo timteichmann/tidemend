@@ -24,7 +24,6 @@ import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
-import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
@@ -32,7 +31,7 @@ import {
   strokeCells, strokeTarget, undo, widthOf, type Clues, type Hint, type Mark, type Puzzle, type SailloftState,
 } from "./logic";
 import { SPOOLS } from "./sprites";
-import { tradeStage } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards } from "../rewards";
 
@@ -112,14 +111,6 @@ interface Stroke {
   at: number;
 }
 
-export function loadSailloft(game: Game): SailloftState {
-  const stage = tradeStage(game, "sailloft");
-  const s = parseSailloft(game.state.trades.sailloft, stage) ?? newSailloft(freshSeed(), stage);
-  s.stage = stage;
-  game.state.trades.sailloft = s;
-  return s;
-}
-
 const FLAG_TONES: [PaletteKey, PaletteKey][] = [["i", "j"], ["6", "s"], ["4", "3"], ["g", "h"]];
 
 /** One bunting flag: a pennant whose lower half leans with the breeze (`sw` -1..1). */
@@ -180,7 +171,7 @@ export class SailloftScene implements Scene {
 
   constructor(private game: Game) {
     this.rewards = new Rewards(game, TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
-    this.sl = loadSailloft(game);
+    this.sl = loadTrade(game, "sailloft", parseSailloft, newSailloft);
     // A sail saved in its finished state is handed in right away.
     if (isSolved(this.sl)) {
       const r = finishPuzzle(this.sl);
