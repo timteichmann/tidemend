@@ -48,15 +48,16 @@ describe.runIf(process.env.SHOTS)("wool croft screenshots", () => {
       return cs;
     };
 
-    // The first picture, a mid-game one and a late one, at the design height and a tall phone.
-    for (const [name, solved] of [["first", 0], ["mid", 6], ["late", 16]] as const) {
+    // A picture of each stage (not a breather), at the shortest screen and the design height.
+    logic.STAGE_AT.forEach((_, k) => {
       for (const h of [320, H]) {
-        const s = setup(at(solved), h);
+        const cs = logic.newCroft(5, k + 1);
+        const s = setup(cs, h);
         s.step(1);
         s.render();
-        save(`croft_${name}_${h}`, s.canvas);
+        save(`croft_stage${k + 1}_${h}`, s.canvas);
       }
-    }
+    });
 
     // Winding: the first moves of the winning order, frame by frame.
     {
