@@ -52,6 +52,11 @@ is stored in the browser (IndexedDB). Use **Menu, then Export save** now and
 then to keep a backup file, and **Import save** to restore it or move to
 another device.
 
+**Menu, then Play stats** shows how long each trade has been actively played
+and how many resources it earned per active minute. The stats never leave the
+browser; **Export CSV** saves them as a spreadsheet file (one row per reward),
+for example to send in for balancing.
+
 ## Development
 
 Requires Node.js 20.19+ (or 22.12+).
