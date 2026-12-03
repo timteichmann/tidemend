@@ -35,6 +35,7 @@ import {
   slideRange, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
 } from "./logic";
 import { BOAT_W, CELL, ROCK_SPRITES, boatLen, boatSprite } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
@@ -99,7 +100,9 @@ interface Wave {
 }
 
 export function loadHarbor(game: Game): HarborState {
-  const s = parseHarbor(game.state.trades.harbor) ?? newHarbor(freshSeed());
+  const stage = tradeStage(game, "harbor");
+  const s = parseHarbor(game.state.trades.harbor, stage) ?? newHarbor(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.harbor = s;
   return s;
 }

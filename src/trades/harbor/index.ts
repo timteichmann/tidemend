@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { countOf, stageReached } from "../stage";
 import type { TradeDef } from "../types";
+import { STAGE_AT } from "./logic";
 import { HarborScene } from "./scene";
 import "./sprites";
 
@@ -10,5 +12,6 @@ export const harbor: TradeDef = {
   kind: "Sliding blocks",
   produces: ["timber"],
   icon: "hb_anchor",
+  legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "solved")),
   createScene: (game) => new HarborScene(game),
 };

@@ -18,6 +18,7 @@
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt, rampBelow } from "../stage";
 
 export const SIZE = 6;
 /** Column of the harbor mouth (on the top edge), and of the barge. */
@@ -81,8 +82,10 @@ export interface HarborState extends RngState {
   pos: number[];
   /** Slides made in this charter, for undo and the move count. */
   moves: Move[];
-  /** Charters finished so far; difficulty grows with it. */
+  /** Charters finished so far. */
   solved: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
 }
 
 // ---- board helpers ----
@@ -349,7 +352,10 @@ export interface Layout {
   optimal: number;
 }
 
-/** How crowded the basin gets and how many moves the shortest way out takes, by charters solved. */
+/** Where on the old progress ramp (charters solved) each building stage plays: shortest ways out from 4, 7, 10, 13 and 18 moves. */
+export const STAGE_AT: readonly number[] = [0, 4, 8, 13, 19];
+
+/** How crowded the basin gets and how many moves the shortest way out takes, at point `solved` of the old progress ramp. */
 export function targetFor(solved: number): { lo: number; hi: number; boats: [number, number]; rocks: number } {
   const lo = Math.min(18, 4 + Math.floor(solved * 0.75));
   return {
@@ -503,12 +509,12 @@ export function fishFor(optimal: number): number {
 /** Extra timber for matching the shortest way out. */
 export const bonusFor = (optimal: number): number => (optimal >= 12 ? 2 : 1) * REWARD_SCALE;
 
-/** Set out the next charter for `s.solved`, a slice at a time (see searchBasin). */
+/** Set out the next charter for the harbor's stage, a slice at a time (see searchBasin). */
 function* setOut(s: HarborState): Generator<void, void> {
-  let solved = s.solved;
-  // Now and then an easier charter for a breather.
-  if (solved > 8 && nextRandom(s) < 0.15) solved -= 6;
-  const layout = yield* searchBasin(s, solved);
+  let at = rampAt(STAGE_AT, s.stage);
+  // Now and then an easier charter from the stage below, for a breather.
+  if (at > 8 && nextRandom(s) < 0.15) at = rampBelow(STAGE_AT, s.stage);
+  const layout = yield* searchBasin(s, at);
   const reward: Bundle = { timber: timberFor(layout.optimal), fish: fishFor(layout.optimal) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, layout.optimal >= 12 ? 2 : 1) * REWARD_SCALE;
   const last = s.charter?.skipper;
@@ -525,9 +531,10 @@ export function makeCharter(s: HarborState): void {
 
 /** The charter that will follow the current one, worked out ahead of time. */
 export interface Plan {
-  /** RNG state and progress it was planned from; it only fits a state that still has them. */
+  /** RNG state, progress and stage it was planned from; it only fits a state that still has them. */
   from: number;
   solved: number;
+  stage: number | undefined;
   rngState: number;
   charter: Charter;
 }
@@ -539,13 +546,13 @@ export interface Plan {
  * work to idle frames.
  */
 export function* planCharter(s: Readonly<HarborState>): Generator<void, Plan> {
-  const next = { rngState: s.rngState, solved: s.solved + 1, charter: s.charter, pos: [], moves: [] } as HarborState;
+  const next = { rngState: s.rngState, solved: s.solved + 1, stage: s.stage, charter: s.charter, pos: [], moves: [] } as HarborState;
   yield* setOut(next);
-  return { from: s.rngState, solved: next.solved, rngState: next.rngState, charter: next.charter };
+  return { from: s.rngState, solved: next.solved, stage: s.stage, rngState: next.rngState, charter: next.charter };
 }
 
-export function newHarbor(seed: number): HarborState {
-  const s = { rngState: seed, solved: 0, moves: [], pos: [] } as unknown as HarborState;
+export function newHarbor(seed: number, stage = 1): HarborState {
+  const s = { rngState: seed, stage, solved: 0, moves: [], pos: [] } as unknown as HarborState;
   makeCharter(s);
   return s;
 }
@@ -562,7 +569,7 @@ export function finishCharter(s: HarborState, plan: Plan | null = null): Bundle 
   if (!isSolved(s.pos)) return null;
   const reward: Bundle = { ...s.charter.reward };
   if (isBest(s)) reward.timber = (reward.timber ?? 0) + s.charter.bonus;
-  if (plan && plan.from === s.rngState && plan.solved === s.solved + 1) {
+  if (plan && plan.from === s.rngState && plan.solved === s.solved + 1 && plan.stage === s.stage) {
     s.solved = plan.solved;
     s.rngState = plan.rngState;
     s.charter = plan.charter;
@@ -652,12 +659,12 @@ function replay(c: Charter, moves: unknown): { pos: number[]; moves: Move[] } | 
  * set back to the charter's start (or a fresh charter is set out), keeping the
  * player's progress in `solved`.
  */
-export function parseHarbor(raw: unknown): HarborState | null {
+export function parseHarbor(raw: unknown, stage = 1): HarborState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.min(1e6, Math.floor(r.solved)) : 0;
-  const s = { rngState: r.rngState | 0, solved, moves: [], pos: [] } as unknown as HarborState;
+  const s = { rngState: r.rngState | 0, stage, solved, moves: [], pos: [] } as unknown as HarborState;
   const c = (typeof r.charter === "object" && r.charter !== null ? r.charter : {}) as Record<string, unknown>;
   const boats = parseBoats(c.boats);
   const rocks = boats && parseRocks(c.rocks);

@@ -104,7 +104,7 @@ describe("harbor solver", () => {
 
   it("hints moves that lead out in the fewest moves", () => {
     const s = newHarbor(5);
-    s.solved = 14;
+    s.stage = 4;
     makeCharter(s);
     const optimal = s.charter.optimal;
     for (let k = 0; k < optimal; k++) {
@@ -145,31 +145,35 @@ describe("harbor charters", () => {
     expect(newHarbor(77)).toEqual(newHarbor(77));
   });
 
-  it("starts easy and ramps up; pays 15-40 timber, 5-20 fish and a trickle", () => {
-    const s = newHarbor(9);
-    const seen: number[] = [];
+  it("ramps up with the building's stage; pays 15-40 timber, 5-20 fish and a trickle", () => {
     let trickle = 0;
-    for (let i = 0; i < 24; i++) {
-      seen.push(s.charter.optimal);
-      for (const [b, , to] of solve(s.charter.boats, s.charter.rocks, s.pos)!) slide(s, b, to);
-      const best = isBest(s);
-      const reward = { ...s.charter.reward };
-      const bonus = s.charter.bonus;
-      const r = finishCharter(s)!;
-      expect(best).toBe(true);
-      expect(r.timber).toBe(reward.timber! + bonus);
-      expect(reward.timber).toBeGreaterThanOrEqual(15);
-      expect(reward.timber).toBeLessThanOrEqual(40);
-      expect(r.fish).toBe(fishFor(seen[i]!));
-      if (Object.keys(r).length > 2) trickle++;
+    const avgs: number[] = [];
+    for (let stage = 1; stage <= 5; stage++) {
+      const s = newHarbor(9, stage);
+      const seen: number[] = [];
+      for (let i = 0; i < 8; i++) {
+        seen.push(s.charter.optimal);
+        for (const [b, , to] of solve(s.charter.boats, s.charter.rocks, s.pos)!) slide(s, b, to);
+        const best = isBest(s);
+        const reward = { ...s.charter.reward };
+        const bonus = s.charter.bonus;
+        const r = finishCharter(s)!;
+        expect(best).toBe(true);
+        expect(r.timber).toBe(reward.timber! + bonus);
+        expect(reward.timber).toBeGreaterThanOrEqual(15);
+        expect(reward.timber).toBeLessThanOrEqual(40);
+        expect(r.fish).toBe(fishFor(seen[i]!));
+        if (Object.keys(r).length > 2) trickle++;
+      }
+      expect(s.solved).toBe(8);
+      if (stage === 1) expect(seen.every((m) => m >= 4 && m <= 8)).toBe(true);
+      avgs.push(seen.reduce((a, b) => a + b, 0) / seen.length);
     }
-    expect(s.solved).toBe(24);
-    expect(seen.slice(0, 3).every((m) => m >= 4 && m <= 8)).toBe(true);
-    const late = seen.slice(-8);
-    expect(late.reduce((a, b) => a + b, 0) / late.length).toBeGreaterThan(13);
-    expect(Math.max(...seen)).toBeGreaterThanOrEqual(15);
+    // Charters solved don't make it harder: only the stage does.
+    for (let k = 1; k < 5; k++) expect(avgs[k]!).toBeGreaterThan(avgs[k - 1]!);
+    expect(avgs[4]!).toBeGreaterThan(13);
     expect(trickle).toBeGreaterThan(3);
-    expect(trickle).toBeLessThan(18);
+    expect(trickle).toBeLessThan(25);
   });
 
   it("pays no bonus for a longer way out", () => {
@@ -190,6 +194,7 @@ describe("harbor charters", () => {
   it("a plan made ahead gives exactly the charter finishCharter would make", () => {
     const a = newHarbor(21);
     a.solved = 6;
+    a.stage = 3;
     const b = JSON.parse(JSON.stringify(a)) as HarborState;
     const gen = planCharter(b);
     let r = gen.next();
@@ -203,6 +208,16 @@ describe("harbor charters", () => {
     finishCharter(a, r.value);
     finishCharter(c);
     expect(a).toEqual(c);
+    // So is one made before the building was upgraded.
+    const d = JSON.parse(JSON.stringify(a)) as HarborState;
+    const g2 = planCharter(d);
+    let r2 = g2.next();
+    while (!r2.done) r2 = g2.next();
+    for (const s of [a, d]) for (const [i, , to] of solve(s.charter.boats, s.charter.rocks, s.pos)!) slide(s, i, to);
+    a.stage = d.stage = 4;
+    finishCharter(d, r2.value);
+    finishCharter(a);
+    expect(d).toEqual(a);
   });
 
   it("aims for more moves as charters are solved", () => {
@@ -221,7 +236,7 @@ describe("harbor saves", () => {
     const s = newHarbor(11);
     const m = hint(s)!;
     slide(s, m[0], m[2]);
-    const back = parseHarbor(JSON.parse(JSON.stringify(s)))!;
+    const back = parseHarbor(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
     expect(undo(back)).toEqual(m);
   });
@@ -258,7 +273,7 @@ describe("harbor saves", () => {
     ]) {
       const raw = JSON.parse(JSON.stringify(s));
       breakIt(raw);
-      const fixed = parseHarbor(raw)!;
+      const fixed = parseHarbor(raw, 3)!;
       expect(fixed.solved).toBe(9);
       expect(solve(fixed.charter.boats, fixed.charter.rocks, fixed.pos)!.length).toBe(fixed.charter.optimal);
       expect(fixed.charter.optimal).toBeGreaterThan(0);
