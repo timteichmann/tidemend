@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
   BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, TASK_DEFS, fillOrder, findGroups, findMove, findRuns, fixed, idx, isTask, kindsInPlay, makeBasket, newBoard,
-  newOrchard, obstaclesFor, parseOrchard, reshuffle, specialFor, spriteFor, sprout, trySwap, type Kind, type OrchardState, type Tile,
+  newOrchard, obstaclesFor, rampOf, parseOrchard, reshuffle, specialFor, spriteFor, sprout, trySwap, type Kind, type OrchardState, type Tile,
 } from "./logic";
 import "./sprites";
 
@@ -136,7 +136,7 @@ describe("orchard board", () => {
     for (let seed = 1; seed < 60 && !found; seed++) {
       // All six kinds in play: with four, boards almost never get stuck.
       const s = newOrchard(seed);
-      s.delivered = 10;
+      s.stage = 4;
       s.tiles = newBoard(s);
       for (let m = 0; m < 60 && !found; m++) {
         const mv = findMove(s.tiles)!;
@@ -258,13 +258,13 @@ describe("orchard obstacles", () => {
     expect(first.cleared.map((c) => c.i)).not.toContain(idx(4, 6));
   });
 
-  it("grows obstacles with baskets delivered and tops them up on delivery", () => {
+  it("grows obstacles with the building's stage and tops them up on delivery", () => {
     expect(obstaclesFor(0)).toEqual({ brambles: 0, stones: 0 });
     expect(obstaclesFor(14).brambles).toBeGreaterThan(obstaclesFor(4).brambles);
     for (let seed = 1; seed < 30; seed++) {
       const s = newOrchard(seed);
       expect(s.tiles.some(fixed)).toBe(false);
-      s.delivered = 14;
+      s.stage = 5;
       const cells = sprout(s);
       const want = obstaclesFor(14);
       expect(s.tiles.filter((t) => t.bramble)).toHaveLength(want.brambles);
@@ -289,7 +289,7 @@ describe("orchard obstacles", () => {
   it("settles and never gets stuck over long play with obstacles", () => {
     for (let seed = 1; seed < 12; seed++) {
       const s = newOrchard(seed);
-      s.delivered = 14;
+      s.stage = 5;
       s.tiles = newBoard(s);
       sprout(s);
       for (let m = 0; m < 60; m++) {
@@ -349,12 +349,12 @@ describe("orchard baskets", () => {
     }
   });
 
-  it("pays 15-60 fruit and herbs in proportion, plus an occasional trickle, growing quickly", () => {
+  it("pays 15-60 fruit and herbs in proportion, plus an occasional trickle, growing with the stage", () => {
     let trickles = 0;
     const N = 400;
     for (let seed = 1; seed <= N; seed++) {
       const s = newOrchard(seed);
-      s.delivered = seed % 20;
+      s.stage = 1 + (seed % 5);
       const b = makeBasket(s);
       const total = b.wants.reduce((a, w) => a + (isTask(w.kind) ? TASK_DEFS[w.kind].worth * w.n : w.n), 0);
       const main = (b.reward.fruit ?? 0) + (b.reward.herbs ?? 0);
@@ -372,7 +372,7 @@ describe("orchard baskets", () => {
     expect(trickles / N).toBeLessThan(0.45);
     const early = newOrchard(1);
     const late = newOrchard(1);
-    late.delivered = 10;
+    late.stage = 4;
     const size = (s: OrchardState) => makeBasket(s).wants.reduce((a, w) => a + (isTask(w.kind) ? TASK_DEFS[w.kind].worth * w.n : w.n), 0);
     expect(size(late)).toBeGreaterThan(size(early) + 30);
   });
@@ -383,13 +383,13 @@ describe("orchard tasks", () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 300; seed++) {
       const s = newOrchard(seed);
-      s.delivered = 2;
+      s.stage = 1;
       expect(makeBasket(s).wants.some((w) => isTask(w.kind))).toBe(false);
-      s.delivered = 3 + (seed % 15);
+      s.stage = 2 + (seed % 4);
       for (const w of makeBasket(s).wants) {
         if (!isTask(w.kind)) continue;
         seen.add(w.kind);
-        const obs = obstaclesFor(s.delivered);
+        const obs = obstaclesFor(rampOf(s));
         if (w.kind === "bramble") expect(w.n).toBeLessThanOrEqual(obs.brambles);
         if (w.kind === "stone") expect(w.n).toBeLessThanOrEqual(obs.stones);
       }
@@ -413,18 +413,18 @@ describe("orchard tasks", () => {
 
   it("regrows obstacles while a basket still asks for them", () => {
     const s = setup({ "1,6": "a", "2,7": "a" });
-    s.delivered = 7;
+    s.stage = 4;
     s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "stone", n: 2, have: 0 }], reward: { fruit: 4 } };
     const r = trySwap(s, idx(2, 6), idx(2, 7))!;
     expect(r.deliveries).toHaveLength(0);
-    expect(s.tiles.filter((t) => t.stone)).toHaveLength(obstaclesFor(7).stones);
+    expect(s.tiles.filter((t) => t.stone)).toHaveLength(obstaclesFor(rampOf(s)).stones);
     expect(r.sprouted.length).toBeGreaterThan(0);
   });
 
   it("saves task wants", () => {
     const s = newOrchard(4);
     s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "sun", n: 1, have: 0 }, { kind: "pear", n: 6, have: 2 }], reward: { herbs: 4 } };
-    expect(parseOrchard(JSON.parse(JSON.stringify(s)))!.baskets[0]).toEqual(s.baskets[0]);
+    expect(parseOrchard(JSON.parse(JSON.stringify(s)), s.stage)!.baskets[0]).toEqual(s.baskets[0]);
   });
 });
 
@@ -433,7 +433,7 @@ describe("orchard saves", () => {
     const s = newOrchard(11);
     const mv = findMove(s.tiles)!;
     trySwap(s, mv[0], mv[1]);
-    const back = parseOrchard(JSON.parse(JSON.stringify(s)))!;
+    const back = parseOrchard(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
     // Same RNG state: the same move gives the same result.
     const m2 = findMove(s.tiles)!;
@@ -469,7 +469,7 @@ describe("orchard saves", () => {
 
   it("reshuffles a saved board that is stuck or has lines", () => {
     const s = setup();
-    const p = parseOrchard(JSON.parse(JSON.stringify(s)))!;
+    const p = parseOrchard(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(findMove(p.tiles)).not.toBeNull();
     expect(findRuns(p.tiles)).toEqual([]);
   });

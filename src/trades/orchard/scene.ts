@@ -31,6 +31,7 @@ import {
   type Basket, type Goal, type Kind, type Task, type Want, type MoveResult, type OrchardState, type Step, type Tile,
 } from "./logic";
 import "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const CELL = 22;
@@ -130,7 +131,9 @@ interface Nudge {
 }
 
 export function loadOrchard(game: Game): OrchardState {
-  const s = parseOrchard(game.state.trades.orchard) ?? newOrchard(freshSeed());
+  const stage = tradeStage(game, "orchard");
+  const s = parseOrchard(game.state.trades.orchard, stage) ?? newOrchard(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.orchard = s;
   return s;
 }

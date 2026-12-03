@@ -23,6 +23,7 @@
 import { addBundle } from "../../core/economy";
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 export const COLS = 7;
 export const ROWS = 8;
@@ -95,7 +96,10 @@ export interface OrchardState extends RngState {
   tiles: Tile[];
   baskets: Basket[];
   nextBasketId: number;
+  /** Baskets delivered so far. */
   delivered: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
   /** The basket slot the player picked: cleared produce fills it first. */
   focus: number;
 }
@@ -242,6 +246,15 @@ export function specialFor(g: Group, prefer: readonly number[] = [], avoid: (i: 
 const KIND_ORDER: readonly Kind[] = ["apple", "mint", "pear", "chamomile", "plum", "lavender"];
 
 /**
+ * Where on the old progress ramp (baskets delivered) each building stage
+ * plays: more kinds of produce, then brambles, stones, bigger baskets and tasks.
+ */
+export const STAGE_AT: readonly number[] = [0, 3, 6, 10, 14];
+
+/** The ramp point the orchard plays at now: its building's stage. */
+export const rampOf = (s: OrchardState): number => rampAt(STAGE_AT, s.stage);
+
+/**
  * Kinds in play after `delivered` baskets: 4 at first (lots of easy matches
  * and cascades), 5 from the third basket, all 6 from the sixth.
  */
@@ -250,7 +263,7 @@ export function kindsInPlay(delivered: number): readonly Kind[] {
 }
 
 function randomKind(s: OrchardState): Kind {
-  return pick(s, kindsInPlay(s.delivered));
+  return pick(s, kindsInPlay(rampOf(s)));
 }
 
 /** A fresh board with no ready-made lines and at least one move. */
@@ -262,7 +275,7 @@ export function newBoard(s: OrchardState): Tile[] {
       const banned = new Set<Kind>();
       if (x >= 2 && tiles[i - 1]!.kind === tiles[i - 2]!.kind) banned.add(tiles[i - 1]!.kind);
       if (y >= 2 && tiles[i - COLS]!.kind === tiles[i - 2 * COLS]!.kind) banned.add(tiles[i - COLS]!.kind);
-      tiles.push({ kind: pick(s, kindsInPlay(s.delivered).filter((k) => !banned.has(k))) });
+      tiles.push({ kind: pick(s, kindsInPlay(rampOf(s)).filter((k) => !banned.has(k))) });
     }
     if (findMove(tiles)) return tiles;
   }
@@ -301,8 +314,8 @@ export function findMove(tiles: readonly Tile[]): [number, number] | null {
   return null;
 }
 
-export function newOrchard(seed: number): OrchardState {
-  const s: OrchardState = { tiles: [], baskets: [], nextBasketId: 1, delivered: 0, focus: 0, rngState: seed };
+export function newOrchard(seed: number, stage = 1): OrchardState {
+  const s: OrchardState = { tiles: [], baskets: [], nextBasketId: 1, delivered: 0, stage, focus: 0, rngState: seed };
   s.tiles = newBoard(s);
   sprout(s);
   while (s.baskets.length < BASKET_SLOTS) s.baskets.push(makeBasket(s));
@@ -561,7 +574,7 @@ export function obstaclesFor(delivered: number): { brambles: number; stones: num
  * Returns the cells that changed.
  */
 export function sprout(s: OrchardState): number[] {
-  const want = obstaclesFor(s.delivered);
+  const want = obstaclesFor(rampOf(s));
   let brambles = want.brambles - s.tiles.filter((t) => t.bramble).length;
   let stones = want.stones - s.tiles.filter((t) => t.stone).length;
   const out: number[] = [];
@@ -599,9 +612,9 @@ export function basketValue(total: number): number {
   return Math.max(3, Math.min(12, Math.round(total / 4))) * REWARD_SCALE;
 }
 
-/** A task a basket might ask for after `s.delivered` baskets, or null. Obstacle tasks never ask for more than the board holds. */
+/** A task a basket might ask for at the orchard's stage, or null. Obstacle tasks never ask for more than the board holds. */
 function pickTask(s: OrchardState): Want | null {
-  const d = s.delivered;
+  const d = rampOf(s);
   if (d < 3 || nextRandom(s) >= 0.5) return null;
   const obs = obstaclesFor(d);
   const options: Task[] = ["bee"];
@@ -617,7 +630,7 @@ function pickTask(s: OrchardState): Want | null {
 }
 
 export function makeBasket(s: OrchardState): Basket {
-  const d = s.delivered;
+  const d = rampOf(s);
   let total = basketSize(d) + randInt(s, -1, 2);
   let count = 1;
   if (d >= 1 && nextRandom(s) < 0.7) count = 2;
@@ -703,7 +716,8 @@ function parseBasket(v: unknown): Basket | null {
 }
 
 /** Restore saved orchard state, or null if it is unusable. A board that is stuck or has lines is reshuffled. */
-export function parseOrchard(raw: unknown): OrchardState | null {
+/** Validates saved data; baskets that have to be filled up again are made for `stage`. */
+export function parseOrchard(raw: unknown, stage = 1): OrchardState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (!Array.isArray(r.tiles) || r.tiles.length !== COLS * ROWS || !Array.isArray(r.baskets)) return null;
@@ -714,6 +728,7 @@ export function parseOrchard(raw: unknown): OrchardState | null {
     baskets: [],
     nextBasketId: typeof r.nextBasketId === "number" && Number.isFinite(r.nextBasketId) ? r.nextBasketId : 1,
     delivered: typeof r.delivered === "number" && Number.isFinite(r.delivered) && r.delivered >= 0 ? Math.floor(r.delivered) : 0,
+    stage,
     focus: typeof r.focus === "number" && r.focus >= 0 && r.focus < BASKET_SLOTS ? Math.floor(r.focus) : 0,
     rngState: typeof r.rngState === "number" ? r.rngState | 0 : 1,
   };
