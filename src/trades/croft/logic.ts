@@ -353,8 +353,8 @@ export interface Stage {
   borders: readonly Border[];
   columns: number;
   slots: number;
-  /** Rough number of spools the picture is cut into. */
-  spools: number;
+  /** Rough number of stitches a spool holds: bigger pictures are cut into more spools. */
+  stitches: number;
   /** Share of sensible random playouts that should get stuck. */
   target: number;
   /** Cloth paid for the picture, before REWARD_SCALE. */
@@ -373,7 +373,7 @@ export interface Stage {
  * How a picture is made at point `t` of the old progress ramp (pictures
  * finished). A few gentle pictures to learn on, then it grows on all fronts:
  * bigger pictures, patterned grounds and borders in more wools, more and
- * fuller spools, fewer slots, deals that trap a careless player more often,
+ * smaller spools, fewer slots, deals that trap a careless player more often,
  * and more tight baskets that trap a thoughtful one. Three columns at most:
  * more choice only makes it easier.
  */
@@ -391,7 +391,8 @@ export function stageFor(t: number): Stage {
     borders: at([["none"], ["none"], ["none"], ["none", "ring"], ["none", "ring", "stripes"], BORDERS]),
     columns: at([2, 2, 3]),
     slots: at([5, 5, 5, 4, 4, 4, 3]),
-    spools: Math.min(24, 7 + t),
+    // What spools held when pictures were smaller, so bigger pictures take more of them.
+    stitches: at([7, 6, 7, 10, 11, 10, 9, 10, 10, 12, 10, 9, 9, 10, 9, 9, 9, 8]),
     // What the smaller pictures of earlier versions paid, so bigger ones do not change the economy.
     cloth: at([3, 3, 4, 7, 8, 8, 9, 10, 10, 12, 11, 11, 11, 12]),
     target: at([0, 0.03, 0.08, 0.12, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.6, 0.65, 0.7, 0.75]),
@@ -656,7 +657,9 @@ export function trapRate(rng: RngState, p: Puzzle, tries = 8): number {
 }
 
 function clonePlay(play: Play): Play {
-  return { size: play.size, grid: [...play.grid], taken: [...play.taken], slots: play.slots.map((w) => (w ? { ...w } : null)), freed: [...play.freed], left: play.left, free: new Map([...play.free].map(([c, cells]) => [c, [...cells]])) };
+  const free = new Map<PaletteKey, number[]>();
+  for (const [c, cells] of play.free) free.set(c, cells.slice());
+  return { size: play.size, grid: play.grid.slice(), taken: play.taken.slice(), slots: play.slots.map((w) => (w ? { ...w } : null)), freed: play.freed.slice(), left: play.left, free };
 }
 
 /** Everything that decides what can still happen: which stitches are left, the basket and the winder. */
@@ -728,12 +731,19 @@ const SWAPS = 16;
 /** Deals tried at most when looking for ones that need every slot (only a few in ten do), and how many to compare. */
 const TIGHT_DEALS = 160;
 const TIGHT_FOUND = 6;
+/**
+ * Positions the generator searches before giving up on a deal. Nearly every
+ * solvable deal is solved within a few hundred; proving that one is not (or
+ * that a basket needs every slot) can take far longer on big pictures, and
+ * there are always more deals to try.
+ */
+const SEARCH = 2000;
 /** Playouts per difficulty estimate, random and thinking ahead. */
 const PLAYOUTS = 32;
 const LOOKAHEADS = 6;
 
 /** Whether a puzzle can be unravelled with one slot fewer (unknown counts as no). */
-export const fitsFewerSlots = (p: Puzzle): boolean => solve({ ...p, slots: p.slots - 1 }) !== null;
+export const fitsFewerSlots = (p: Puzzle, budget = SEARCH): boolean => solve({ ...p, slots: p.slots - 1 }, undefined, budget) !== null;
 
 /**
  * The basket for a picture: random deals that the solver can unravel (and,
@@ -743,11 +753,10 @@ export const fitsFewerSlots = (p: Puzzle): boolean => solve({ ...p, slots: p.slo
  * any. Null if no deal could be shown solvable.
  */
 export function makeBasket(rng: RngState, rows: readonly string[], st: Stage, tight = false): { columns: Spool[][]; solution: number[] } | null {
-  const size = rows.length;
-  const spools = cutSpools(rows, Math.max(2, Math.round((size * size) / st.spools)));
+  const spools = cutSpools(rows, st.stitches);
   const judge = (columns: Spool[][]) => {
     const p = { rows, columns, slots: st.slots } as Puzzle;
-    const solution = solve(p);
+    const solution = solve(p, undefined, SEARCH);
     if (!solution || (tight && fitsFewerSlots(p))) return null;
     let score = Math.abs(stuckRate(rng, p, PLAYOUTS) - st.target);
     if (tight) score += Math.abs(trapRate(rng, p, LOOKAHEADS) - st.trap);
