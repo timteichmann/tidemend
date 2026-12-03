@@ -108,11 +108,11 @@ describe("bell tower reasoning", () => {
   });
 
   it("solves any peal by following hints alone", () => {
-    for (let tier = 0; tier <= MAX_TIER; tier++) {
+    for (let stage = 1; stage <= 5; stage++) {
       const start = performance.now();
       for (let seed = 1; seed <= 3; seed++) {
-        const s = newBellTower(seed * 31 + tier);
-        s.solved = tier >= 4 ? 4 + (tier - 4) * 2 : tier;
+        const s = newBellTower(seed * 31 + stage);
+        s.stage = stage;
         finishPuzzleFor(s);
         for (let k = 0; k < 60 && !isSolved(s); k++) {
           const h = hint(s)!;
@@ -127,12 +127,12 @@ describe("bell tower reasoning", () => {
         }
         expect(isSolved(s)).toBe(true);
       }
-      warnIfSlow(`bell tower tier ${tier} (3 peals by hints)`, performance.now() - start, 1500);
+      warnIfSlow(`bell tower stage ${stage} (3 peals by hints)`, performance.now() - start, 1500);
     }
   });
 });
 
-/** Set out a fresh peal for the state's progress. */
+/** Set out a fresh peal for the state's stage, keeping its progress. */
 function finishPuzzleFor(s: BellState): void {
   s.tries = [[...s.puzzle.peal]];
   const solved = s.solved;
@@ -151,7 +151,7 @@ describe("bell tower orders", () => {
   it("makes peals that follow the tier's rules", () => {
     for (let seed = 1; seed < 40; seed++) {
       const s = newBellTower(seed);
-      s.solved = seed % 12;
+      s.stage = 1 + (seed % 5);
       finishPuzzleFor(s);
       const p = s.puzzle;
       expect(p.peal).toHaveLength(p.slots);
@@ -178,7 +178,7 @@ describe("bell tower saves", () => {
     place(s, 0);
     s.draft = s.draft.map((b, i) => (b >= 0 ? b : (i + 1) % s.puzzle.bells));
     if (ring(s) === "ok") useHint(s, hint(s)!);
-    const back = parseBellTower(JSON.parse(JSON.stringify(s)))!;
+    const back = parseBellTower(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
   });
 

@@ -16,6 +16,7 @@
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 export interface Puzzle {
   /** Places in the peal. */
@@ -50,8 +51,10 @@ export interface BellState extends RngState {
   known: number[];
   /** Bells a hint has proved are not in the peal. */
   ruled: number[];
-  /** Orders finished so far; difficulty grows with it. */
+  /** Orders finished so far. */
   solved: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
 }
 
 export const FOLK = [
@@ -231,8 +234,11 @@ export const TIERS: readonly Tier[] = [
 ];
 export const MAX_TIER = TIERS.length - 1;
 
+/** Where on the old progress ramp (puzzles finished) each building stage plays: tiers 0, 2, 4, 6 and the last. */
+export const STAGE_AT: readonly number[] = [0, 2, 5, 9, 14];
+
 export function tierFor(s: BellState): number {
-  const n = s.solved;
+  const n = rampAt(STAGE_AT, s.stage);
   const base = Math.min(MAX_TIER, n < 4 ? n : 4 + Math.floor((n - 4) / 2));
   if (base > 5 && nextRandom(s) < 0.15) return base - 1;
   return base;
@@ -270,8 +276,8 @@ export function makePuzzle(s: BellState): void {
   s.ruled = [];
 }
 
-export function newBellTower(seed: number): BellState {
-  const s = { rngState: seed, solved: 0 } as unknown as BellState;
+export function newBellTower(seed: number, stage = 1): BellState {
+  const s = { rngState: seed, stage, solved: 0 } as unknown as BellState;
   makePuzzle(s);
   return s;
 }
@@ -304,12 +310,12 @@ function parseReward(v: unknown): Bundle {
  * replaced by a fresh one, keeping the player's progress; broken tries, draft
  * or hints are dropped.
  */
-export function parseBellTower(raw: unknown): BellState | null {
+export function parseBellTower(raw: unknown, stage = 1): BellState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
   const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
-  const s = { rngState: r.rngState | 0, solved } as unknown as BellState;
+  const s = { rngState: r.rngState | 0, stage, solved } as unknown as BellState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const { slots, bells, repeats, peal } = p;
   const bell = (b: unknown): b is number => int(b, 0, (bells as number) - 1);

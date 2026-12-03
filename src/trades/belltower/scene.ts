@@ -34,6 +34,7 @@ import {
   type BellState, type Puzzle,
 } from "./logic";
 import { BELL_H, BELL_INK, BELL_W, DOT } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
@@ -50,7 +51,9 @@ const ROW_H = 12;
 const SOCKET = 18;
 
 export function loadBellTower(game: Game): BellState {
-  const s = parseBellTower(game.state.trades.belltower) ?? newBellTower(freshSeed());
+  const stage = tradeStage(game, "belltower");
+  const s = parseBellTower(game.state.trades.belltower, stage) ?? newBellTower(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.belltower = s;
   return s;
 }
