@@ -519,7 +519,7 @@ export class LighthouseScene implements Scene {
   /** Horizontal slide of the bay: out to the left when solved, in from the right when new. */
   private boardOff(): number {
     const p = this.party;
-    if (p && p.t >= p.at + THANKS) return -Math.round(easeInQuad(clamp01((p.t - p.at - THANKS) / SLIDE_OUT)) * 200);
+    if (p && p.t >= p.at + THANKS && p.t < p.at + THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - p.at - THANKS) / SLIDE_OUT)) * 200);
     if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 200);
     return 0;
   }
