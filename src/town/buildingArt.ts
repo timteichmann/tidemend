@@ -60,6 +60,7 @@ function seedOf(id: string): RngState {
 export type BuildingArt =
   | { style: "house"; w: number; h: number; roofH: number; wall: PaletteKey; wallDark: PaletteKey; roof: PaletteKey; roofDark: PaletteKey; windows: number; chimney?: boolean }
   | { style: "tower"; w: number; h: number }
+  | { style: "forge"; w: number; h: number }
   | { style: "stall"; w: number; h: number; awning: PaletteKey }
   | { style: "gate"; w: number; h: number }
   | { style: "garden"; w: number; h: number }
@@ -482,6 +483,104 @@ function tower(a: Extract<BuildingArt, { style: "tower" }>, ruined: boolean, rng
   return g;
 }
 
+/**
+ * The smithy: a stone chimney stack on the left, a slate lean-to roof running
+ * down from it, and an arched forge mouth glowing over the anvil.
+ */
+function forge(a: Extract<BuildingArt, { style: "forge" }>, ruined: boolean, rng: RngState): Grid {
+  const g = new Grid(a.w, a.h);
+  const foot = a.h - 3;
+  const stone = (x0: number, y0: number, w: number, h: number) => {
+    // Rubble courses: blocks with a dark joint below and a lit edge above, staggered.
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        const course = Math.floor((y - y0) / 3);
+        const joint = (y - y0) % 3 === 2 || (x - x0 + course * 3) % 5 === 4;
+        g.set(x, y, joint ? "9" : (y - y0) % 3 === 0 ? "7" : "8");
+      }
+    }
+  };
+  // Chimney stack, taller than the roof, with a stone cap.
+  const cw = 7;
+  g.box(0, 2, cw, foot - 2, "8", "0");
+  stone(1, 3, cw - 2, foot - 3);
+  g.rect(cw - 2, 3, 1, foot - 3, "9");
+  g.rect(0, 0, cw, 3, "0");
+  g.rect(1, 1, cw - 2, 1, "7");
+  g.set(1, 1, "6");
+  // Walls under a lean-to roof that runs down to the right.
+  const roofTop = 10;
+  const drop = 6;
+  const yRoof = (x: number) => roofTop + Math.round(((x - cw) * drop) / (a.w - 1 - cw));
+  for (let x = cw; x < a.w; x++) {
+    const y = yRoof(x);
+    g.set(x, y, "0");
+    g.set(x, y + 1, x < a.w - 1 ? "4" : "0");
+    g.set(x, y + 2, x < a.w - 1 ? "3" : "0");
+    g.set(x, y + 3, x < a.w - 1 ? "2" : "0");
+    g.set(x, y + 4, "0");
+    if (x < a.w - 1) for (let yy = y + 5; yy < foot; yy++) g.set(x, yy, "8");
+    if (x === a.w - 1) for (let yy = y + 4; yy < foot; yy++) g.set(x, yy, "0");
+  }
+  for (let x = cw; x < a.w - 1; x++) {
+    const y0 = yRoof(x) + 5;
+    for (let y = y0; y < foot; y++) {
+      const joint = (y - y0) % 3 === 2 || (x + Math.floor((y - y0) / 3) * 3) % 6 === 0;
+      if (joint) g.set(x, y, "9");
+    }
+    // Shade under the eaves and down the right-hand side.
+    shadeAt(g, x, y0, (k) => k === "8" || k === "9");
+    if (x >= a.w - 3) for (let y = y0; y < foot; y++) shadeAt(g, x, y, (k) => k === "8");
+  }
+  // The forge mouth: an arch with the fire inside and the anvil in front.
+  const mx = cw + 1;
+  const mw = a.w - cw - 3;
+  const my = foot - 12;
+  g.box(mx, my + 2, mw, 12, ruined ? "1" : "a", "0");
+  g.rect(mx + 1, my + 1, mw - 2, 1, "0");
+  g.rect(mx + 2, my, mw - 4, 1, "0");
+  g.rect(mx + 2, my + 2, mw - 4, 1, ruined ? "1" : "a");
+  if (!ruined) {
+    g.glow(mx + 1, my + 2, mw - 2, 9);
+    g.rect(mx + 1, my + 7, mw - 2, 4, "h");
+    g.rect(mx + 2, my + 6, mw - 4, 1, "h");
+    for (let x = mx + 1; x < mx + mw - 1; x += 2) g.set(x, my + 9, "g");
+    g.set(mx + 3, my + 8, "f");
+    g.set(mx + mw - 4, my + 7, "g");
+    // The anvil, dark against the glow.
+    g.rect(mx + 1, foot - 5, mw - 3, 1, "t");
+    g.rect(mx + 2, foot - 4, mw - 5, 1, "0");
+    g.rect(mx + 3, foot - 3, mw - 7, 2, "0");
+    g.set(mx + 1, foot - 5, "u");
+  } else {
+    g.rect(mx + 1, my + 9, mw - 2, 2, "9");
+    g.set(mx + 2, my + 9, "8");
+  }
+  // Stone footing, lit on top.
+  g.box(0, foot, a.w, 3, "8", "0");
+  g.rect(1, foot, a.w - 2, 1, "7");
+  for (let x = 3; x < a.w - 2; x += 4) g.set(x, foot + 1, "9");
+  if (ruined) {
+    // Toppled chimney top, a hole in the roof with bare rafters, boards across the mouth.
+    g.rect(0, 0, cw, 5, null);
+    for (let x = 0; x < cw; x++) g.set(x, 4 + (x % 2), "0");
+    g.set(2, 5, "7");
+    const hx = cw + 3;
+    for (let x = hx; x < hx + 5; x++) {
+      const y = yRoof(x);
+      g.set(x, y + 1, "a");
+      g.set(x, y + 2, x % 2 ? "b" : "a");
+    }
+    g.set(hx + 1, yRoof(hx + 1), null);
+    g.set(hx + 2, yRoof(hx + 2), null);
+    boardUp(g, mx + 1, my + 3, mw - 2, 8);
+    for (let n = 0; n < 5; n++) g.set(1 + rnd(rng, cw - 2), 8 + rnd(rng, foot - 10), "9");
+    ivy(g, 2, foot - 1, 16, rng);
+    weeds(g, 0, a.w, rng, 5);
+  }
+  return g;
+}
+
 function stall(a: Extract<BuildingArt, { style: "stall" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
   const counterY = a.h - 11;
@@ -773,6 +872,7 @@ export function registerBuildingArt(id: string, art: BuildingArt): void {
     const g =
       art.style === "house" ? house(art, ruined, rng)
       : art.style === "tower" ? tower(art, ruined, rng)
+      : art.style === "forge" ? forge(art, ruined, rng)
       : art.style === "stall" ? stall(art, ruined, rng)
       : art.style === "gate" ? gate(art, ruined, rng)
       : art.style === "garden" ? garden(art, ruined, rng)

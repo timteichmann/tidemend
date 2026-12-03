@@ -76,10 +76,8 @@ const FIELDS: [number, number, number, number][] = [
   [-28, 172, -4, 176],
 ];
 /** Fixed spots for shade trees, chosen to frame the buildings. */
-export const TREES: Tree[] = [
-  { x: 54, y: 72, r: 4 },
-];
-const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 38, tavern: 28, croft: 32 };
+export const TREES: Tree[] = [];
+const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 38, tavern: 28, croft: 32, smithy: 3 };
 
 defineSprite("cloud_1", [
   ".....6666......",

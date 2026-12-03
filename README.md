@@ -23,6 +23,7 @@ import it whenever you like. No account needed.
 | Kitchen Garden | Sudoku            | Herbs                          |
 | Tavern       | Solitaire           | Tinctures                      |
 | Lamp Room    | Light beams         | Ironwork                       |
+| Smithy       | Chain links         | Ironwork                       |
 
 Restored buildings unlock new trades, characters and items. Every building can
 be reached through more than one combination of trades, so you never have to

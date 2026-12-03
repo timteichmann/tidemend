@@ -51,10 +51,10 @@ export interface Placement {
 export const TOWN_NAME = "Pellbury Cove";
 
 export const PLACEMENTS: Placement[] = [
-  { id: "lighthouse", x: 148, y: 42, art: { style: "tower", w: 20, h: 58 } },
-  { id: "apothecary", x: 8, y: 60, art: { style: "house", w: 40, h: 38, roofH: 14, wall: "l", wallDark: "m", roof: "n", roofDark: "0", windows: 2 } },
-  { id: "garden", x: 111, y: 72, art: { style: "garden", w: 36, h: 24 } },
-  { id: "bakery", x: 64, y: 54, art: { style: "house", w: 44, h: 42, roofH: 15, wall: "f", wallDark: "e", roof: "i", roofDark: "j", windows: 2, chimney: true } },
+  { id: "lighthouse", x: 151, y: 42, art: { style: "tower", w: 20, h: 58 } },
+  { id: "apothecary", x: 2, y: 60, art: { style: "house", w: 40, h: 38, roofH: 14, wall: "l", wallDark: "m", roof: "n", roofDark: "0", windows: 2 } },
+  { id: "garden", x: 113, y: 72, art: { style: "garden", w: 36, h: 24 } },
+  { id: "bakery", x: 66, y: 54, art: { style: "house", w: 44, h: 42, roofH: 15, wall: "f", wallDark: "e", roof: "i", roofDark: "j", windows: 2, chimney: true } },
   { id: "workshop", x: 60, y: 120, art: { style: "house", w: 48, h: 42, roofH: 14, wall: "c", wallDark: "b", roof: "3", roofDark: "2", windows: 2, chimney: true } },
   { id: "croft", x: 6, y: 124, art: { style: "house", w: 42, h: 38, roofH: 14, wall: "7", wallDark: "8", roof: "e", roofDark: "d", windows: 2, chimney: true } },
   { id: "orchard", x: 126, y: 124, art: { style: "gate", w: 46, h: 36 } },
@@ -62,6 +62,7 @@ export const PLACEMENTS: Placement[] = [
   { id: "tavern", x: 44, y: 178, art: { style: "house", w: 38, h: 36, roofH: 13, wall: "d", wallDark: "c", roof: "j", roofDark: "a", windows: 2, chimney: true } },
   { id: "market", x: 138, y: 184, art: { style: "stall", w: 40, h: 30, awning: "i" } },
   { id: "harbor", x: 94, y: 178, art: { style: "house", w: 40, h: 36, roofH: 13, wall: "5", wallDark: "4", roof: "9", roofDark: "0", windows: 2 } },
+  { id: "smithy", x: 44, y: 60, art: { style: "forge", w: 20, h: 38 } },
   { id: "boardwalk", x: 56, y: 232, art: { style: "pier", w: 72, h: 14 } },
 ];
 

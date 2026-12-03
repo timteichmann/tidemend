@@ -121,6 +121,14 @@ export const BUILDINGS: BuildingDef[] = [
     recipes: [{ iron: 10, timber: 8, tincture: 4 }, { iron: 14, timber: 10, cloth: 8 }, { goods: 8, fish: 6, tincture: 4 }],
     unlocksTrade: "lighthouse",
   },
+  {
+    id: "smithy",
+    name: "Smithy",
+    blurb: "A cold forge, and a heap of broken chain by the anvil.",
+    restoredText: "The bellows roar and the hammer rings. Chains and hinges for the whole cove.",
+    recipes: [{ timber: 8, goods: 4 }, { fish: 4, fruit: 4, herbs: 3 }],
+    unlocksTrade: "smithy",
+  },
 ];
 
 export function getBuilding(id: string): BuildingDef {

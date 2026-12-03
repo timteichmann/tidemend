@@ -20,7 +20,7 @@ import type { ReverbDone, ReverbInit, ReverbJob } from "./reverbWorker";
 export type SfxName =
   | "tap" | "pick" | "drop" | "slide" | "invalid" | "undo"
   | "match" | "merge" | "tick" | "card" | "pour" | "ping"
-  | "reward" | "win" | "restore"
+  | "reward" | "win" | "restore" | "clang"
   // Critters answering a tap on the scenery (art/critters.ts).
   | "splash" | "hop" | "flutter" | "scuttle" | "squeak" | "bleat";
 
@@ -610,7 +610,7 @@ class ReverbWorker {
 function sfxTakes(name: SfxName): number {
   return VARIED_SFX.has(name) ? 3 : 1;
 }
-const VARIED_SFX = new Set<SfxName>(["tap", "pick", "drop", "slide", "tick", "card", "pour", "splash", "hop", "flutter", "scuttle", "squeak", "bleat"]);
+const VARIED_SFX = new Set<SfxName>(["tap", "pick", "drop", "slide", "tick", "card", "pour", "clang", "splash", "hop", "flutter", "scuttle", "squeak", "bleat"]);
 /** Memory for rendered sound effects, in bytes: a scene's sounds, with their reverb tails, fit easily. */
 const SFX_CACHE_BYTES = 32 * 1024 * 1024;
 const SFX_SEND = 0.25;
@@ -624,7 +624,7 @@ const PRERENDER: SfxName[] = ["restore", "win", "reward", "tap"];
 /** Long enough for each sound's tail to die away (trailing silence is trimmed after rendering). */
 const SFX_MAX_SECONDS: Record<SfxName, number> = {
   tap: 0.5, pick: 0.6, drop: 0.6, slide: 0.6, invalid: 0.6, undo: 0.7, match: 3, merge: 3, tick: 0.5,
-  card: 0.5, pour: 1, ping: 4.5, reward: 3.5, win: 6.5, restore: 8,
+  card: 0.5, pour: 1, ping: 4.5, reward: 3.5, win: 6.5, restore: 8, clang: 1.5,
   splash: 1, hop: 0.5, flutter: 0.6, scuttle: 0.5, squeak: 0.5, bleat: 0.8,
 };
 
@@ -706,6 +706,14 @@ function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, 
     case "ping":
       s.bell(t, f(ladder(level + 5)), 0.1, 1.6);
       break;
+    case "clang": {
+      // A hammer on hot iron: a short knock under a bright, inharmonic ring. `level` raises it.
+      const base = f(ladder(level + 3)) * vary();
+      s.noise(t, noiseBuf, { type: "highpass", freq: 2800, decay: 0.025, gain: 0.09, attack: 0.002 });
+      s.tone(t, base, { decay: 0.32, gain: 0.07, fm: 2.76, index: 1.4 });
+      s.tone(t, base * 2.41, { decay: 0.16, gain: 0.03, type: "triangle" });
+      break;
+    }
     case "reward":
       [0, 2, 4, 5].forEach((i, k) => s.bell(t + k * 0.09, f(ladder(i + 5)), 0.09));
       break;
