@@ -18,6 +18,7 @@
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 export const MIN_SIZE = 5;
 export const MAX_SIZE = 9;
@@ -57,8 +58,10 @@ export interface NetsState extends RngState {
   paths: Path[];
   /** Earlier `paths`, newest last, for undo. */
   history: Path[][];
-  /** Nets finished so far; difficulty grows with it. */
+  /** Nets finished so far. */
   mended: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
 }
 
 /** A line being drawn: which pair, and its cells so far. */
@@ -551,10 +554,13 @@ export function generateNet(rng: RngState, size: number, pairs: number, tries = 
   return fallback;
 }
 
-/** Size and pair count for the next net: 5x5 with 4 pairs first, a size step every three nets, up to 9x9. */
+/** Where on the old progress ramp (nets mended) each building stage plays: 5x5, 6x6, 7x7, 8x8 and 9x9. */
+export const STAGE_AT: readonly number[] = [0, 3, 6, 9, 12];
+
+/** Size and pair count for the next net: the very first is 5x5 with 4 pairs, then one size up per stage, up to 9x9. */
 export function planFor(s: NetsState): { size: number; pairs: number } {
   if (s.mended === 0) return { size: 5, pairs: 4 };
-  let size = Math.min(MAX_SIZE, MIN_SIZE + Math.floor(s.mended / 3));
+  let size = Math.min(MAX_SIZE, MIN_SIZE + Math.floor(rampAt(STAGE_AT, s.stage) / 3));
   // Now and then a smaller net for a breather.
   if (size >= 8 && nextRandom(s) < 0.15) size--;
   const pairs = size === MAX_SIZE ? randInt(s, 8, 10) : randInt(s, size - 1, size);
@@ -580,8 +586,8 @@ export function makeNet(s: NetsState): void {
   s.history = [];
 }
 
-export function newNets(seed: number): NetsState {
-  const s = { rngState: seed, mended: 0, paths: [], history: [] } as unknown as NetsState;
+export function newNets(seed: number, stage = 1): NetsState {
+  const s = { rngState: seed, stage, mended: 0, paths: [], history: [] } as unknown as NetsState;
   makeNet(s);
   return s;
 }
@@ -671,12 +677,12 @@ function parseReward(v: unknown): Bundle {
  * by a fresh one and broken twine is cleared, keeping the player's progress
  * in `mended`. Undo steps that don't fit the net are dropped.
  */
-export function parseNets(raw: unknown): NetsState | null {
+export function parseNets(raw: unknown, stage = 1): NetsState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const mended = typeof r.mended === "number" && Number.isFinite(r.mended) && r.mended >= 0 ? Math.floor(r.mended) : 0;
-  const s = { rngState: r.rngState | 0, mended, paths: [], history: [] } as unknown as NetsState;
+  const s = { rngState: r.rngState | 0, stage, mended, paths: [], history: [] } as unknown as NetsState;
   const net = parseNet(r.net);
   if (!net) {
     makeNet(s);

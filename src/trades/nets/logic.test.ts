@@ -229,28 +229,31 @@ describe("net generation", () => {
     expect(newNets(77)).not.toEqual(newNets(78));
   });
 
-  it("starts at 5x5 with 4 pairs, grows to 9x9, and pays 15-40 fish plus a trickle", () => {
-    const s = newNets(9);
-    expect(s.net.size).toBe(5);
-    expect(s.net.ends).toHaveLength(4);
-    const sizes: number[] = [];
+  it("starts at 5x5 with 4 pairs, grows to 9x9 with the building's stage, and pays 15-40 fish plus a trickle", () => {
+    expect(newNets(9).net.size).toBe(5);
+    expect(newNets(9).net.ends).toHaveLength(4);
     let trickle = 0;
-    for (let i = 0; i < 60; i++) {
-      sizes.push(s.net.size);
-      expect(s.net.ends.length).toBeLessThanOrEqual(MAX_PAIRS);
-      for (const p of s.net.solution) commitStroke(s, { pair: s.net.solution.indexOf(p), path: [...p] });
-      const r = finishNet(s)!;
-      expect(r.fish).toBeGreaterThanOrEqual(15);
-      expect(r.fish).toBeLessThanOrEqual(40);
-      if (Object.keys(r).length > 1) trickle++;
+    const tops: number[] = [];
+    for (let stage = 1; stage <= 5; stage++) {
+      const s = newNets(9, stage);
+      const sizes: number[] = [];
+      for (let i = 0; i < 12; i++) {
+        sizes.push(s.net.size);
+        expect(s.net.ends.length).toBeLessThanOrEqual(MAX_PAIRS);
+        for (const p of s.net.solution) commitStroke(s, { pair: s.net.solution.indexOf(p), path: [...p] });
+        const r = finishNet(s)!;
+        expect(r.fish).toBeGreaterThanOrEqual(15);
+        expect(r.fish).toBeLessThanOrEqual(40);
+        if (Object.keys(r).length > 1) trickle++;
+      }
+      expect(s.mended).toBe(12);
+      // Nets mended don't make it bigger: only the stage does.
+      expect(sizes.slice(1).filter((n) => n === MIN_SIZE + stage - 1).length).toBeGreaterThan(8);
+      tops.push(Math.max(...sizes));
     }
-    expect(s.mended).toBe(60);
-    expect(sizes.slice(0, 3)).toEqual([5, 5, 5]);
-    expect(sizes[3]).toBe(6);
-    expect(Math.max(...sizes.slice(0, 13))).toBe(MAX_SIZE);
-    expect(sizes.slice(-10).reduce((a, b) => a + b, 0) / 10).toBeGreaterThan(8.5);
+    expect(tops).toEqual([5, 6, 7, 8, MAX_SIZE]);
     expect(trickle).toBeGreaterThan(10);
-    expect(trickle).toBeLessThan(35);
+    expect(trickle).toBeLessThan(40);
   });
 
   it("only pays out a mended net", () => {
@@ -265,7 +268,7 @@ describe("net saves", () => {
     const s = newNets(11);
     useHint(s);
     useHint(s);
-    const back = parseNets(JSON.parse(JSON.stringify(s)))!;
+    const back = parseNets(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
     expect(undo(back)).toBe(true);
     expect(back.paths.filter((p) => p.length > 0)).toHaveLength(1);
@@ -282,8 +285,9 @@ describe("net saves", () => {
     s.mended = 9;
     const raw = JSON.parse(JSON.stringify(s));
     raw.net.solution[0] = raw.net.solution[0].slice(0, -1);
-    const fixed = parseNets(raw)!;
+    const fixed = parseNets(raw, 4)!;
     expect(fixed.mended).toBe(9);
+    // Laid out for the stage given.
     expect(fixed.net.size).toBe(8);
     expect(isSolved(fixed.net, fixed.net.solution)).toBe(true);
     for (const bad of [{ ...raw.net, size: 99 }, { ...raw.net, ends: [[0, 0]] }, "net"]) {

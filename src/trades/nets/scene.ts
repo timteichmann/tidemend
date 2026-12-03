@@ -31,6 +31,7 @@ import {
   restart, undo, useHint, type Net, type NetsState, type Path, type Stroke,
 } from "./logic";
 import { LOOKS, floatSprite } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["fish"];
@@ -101,7 +102,9 @@ function hash(a: number, b: number): number {
 }
 
 export function loadNets(game: Game): NetsState {
-  const s = parseNets(game.state.trades.nets) ?? newNets(freshSeed());
+  const stage = tradeStage(game, "nets");
+  const s = parseNets(game.state.trades.nets, stage) ?? newNets(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.nets = s;
   return s;
 }
