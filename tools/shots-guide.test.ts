@@ -31,6 +31,35 @@ describe.runIf(process.env.SHOTS)("guide screenshots", () => {
       save("portraits", c, 6);
     }
 
+    // Auntie Marrow's welcome letter, and keepers on the sheets of restored buildings (and none on a derelict one).
+    {
+      const { BUILDINGS } = await import("../src/core/buildings");
+      const { pinHour } = await import("../src/town/daylight");
+      pinHour(12);
+      const letter = kit.stage();
+      letter.state.seenIntro = false;
+      letter.game.goTown();
+      letter.step(1);
+      letter.render();
+      save("guide_letter", letter.canvas);
+      const ids = ["workshop", "smithy", "harbor", "bakery"];
+      const out = new FakeCanvas();
+      out.width = 184 * ids.length;
+      out.height = 200;
+      for (const [k, id] of ids.entries()) {
+        const s = kit.stage();
+        s.state.restored = BUILDINGS.filter((b) => b.id !== "bakery").map((b) => b.id);
+        for (const b of s.state.restored) s.state.stages[b] = 2;
+        s.state.stages.smithy = 5;
+        s.game.goTown();
+        s.step(1);
+        (s.scenes.current as unknown as { setModal(m: unknown): void }).setModal({ kind: "building", id });
+        s.render();
+        out.getContext().drawImage(s.canvas, 0, s.canvas.height - 200, 180, 200, k * 184, 0, 180, 200);
+      }
+      save("guide_sheets", out, 3);
+    }
+
     // Each trade's introduction over its screen: the first page as it types, then every page in full.
     {
       const { TRADES } = await import("../src/trades/registry");

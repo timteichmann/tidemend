@@ -11,7 +11,7 @@
  * once, or turns to the next. With motion off, pages show whole and the
  * keeper keeps still.
  */
-import { PORTRAIT_H, PORTRAIT_W, portraitSprite } from "../art/portraits";
+import { PORTRAIT_H, PORTRAIT_W, drawPortrait } from "../art/portraits";
 import { hostOf, type Character } from "../core/characters";
 import type { Game } from "../core/game";
 import { audio } from "../engine/audio";
@@ -199,8 +199,7 @@ export class Guide implements PointerHandler {
     // The keeper in a little frame, with name and role beside.
     const px = r.x + PAD;
     const py = r.y + 5;
-    g.panel(px - 1, py - 1, PORTRAIT_W + 2, PORTRAIT_H + 2, "5", "a", null);
-    g.sprite(portraitSprite(this.host.id, this.face()), px, py);
+    drawPortrait(g, this.host.id, px, py, this.face());
     const nx = px + PORTRAIT_W + 6;
     g.text(this.host.name.toUpperCase(), nx, py + 6, "a");
     g.text(this.host.role.toUpperCase(), nx, py + 14, "c");

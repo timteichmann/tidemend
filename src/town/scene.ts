@@ -11,6 +11,8 @@
 /** Seconds a press on a restored building takes to open its sheet instead of the trade. */
 const LONG_PRESS = 0.45;
 import { Critters } from "../art/critters";
+import { PORTRAIT_W, drawPortrait } from "../art/portraits";
+import { keeperOf } from "../core/characters";
 import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
 import { canAfford, entries, spend } from "../core/economy";
 import type { Game } from "../core/game";
@@ -44,18 +46,23 @@ type Modal =
   | { kind: "letter" }
   | { kind: "finished"; f: Finished };
 
+/** Room the letters make for Auntie Marrow at their top. */
+const LETTER_HEAD = 22;
+/** Where a restored building's sheet starts its text, right of the keeper. */
+const SHEET_TEXT_X = PORTRAIT_W + 12;
+
 /** The buildings back to front, by the row their walls stand on. */
 const BY_DEPTH = [...PLACEMENTS].sort((a, b) => a.y + a.art.h - (b.y + b.art.h));
 
 const INTRO =
   "Welcome to " + TOWN_NAME + "! Our old trades have gone quiet, but the cove still has a kind heart. " +
   "Start at the Workshop: fill the neighbours' requests, then spend what you earn to mend the town, one building at a time. " +
-  "There is no rush. - Auntie Marrow, harbor keeper";
+  "There is no rush.";
 
 const LETTER =
   "The cove is waking up! The neighbours have pinned bigger plans to the notice board by the Workshop. " +
   "Each one needs a bit of everything, so bring what you can, a little at a time. " +
-  "Short of something? Traders at the board swap goods, at a price. - Auntie Marrow";
+  "Short of something? Traders at the board swap goods, at a price.";
 
 export class TownScene implements Scene {
   private ui = new ButtonGroup();
@@ -599,12 +606,15 @@ export class TownScene implements Scene {
     g.dim(0.5);
     if (m.kind === "intro" || m.kind === "letter") {
       const lines = wrapText(m.kind === "intro" ? INTRO : LETTER, 132);
-      const ph = lines.length * 7 + 46;
-      const py = Math.floor(g.h / 2 - ph / 2 + 10);
+      // Grown upwards for Auntie Marrow's portrait, so the button stays at the bottom.
+      const ph = lines.length * 7 + 46 + LETTER_HEAD;
+      const py = Math.floor(g.h / 2 - (ph - LETTER_HEAD) / 2 + 10) - LETTER_HEAD;
       const px = Math.floor(g.w / 2) - 74;
       g.panel(px, py, 148, ph, "f", "a");
-      g.text("A LETTER FOR YOU", g.w / 2, py + 6, "b", { align: "center" });
-      lines.forEach((l, i) => g.text(l, px + 8, py + 17 + i * 7, "a"));
+      drawPortrait(g, "marrow", px + 8, py + 6);
+      g.text("A LETTER FOR YOU", px + 40, py + 11, "b");
+      g.text("FROM AUNTIE MARROW", px + 40, py + 19, "c");
+      lines.forEach((l, i) => g.text(l, px + 8, py + 17 + LETTER_HEAD + i * 7, "a"));
     } else if (m.kind === "finished") {
       const f = m.f;
       const title = f.kind === "work" ? `${f.work.name} BUILT!` : `COVE FESTIVAL ${f.n}!`;
@@ -626,7 +636,7 @@ export class TownScene implements Scene {
     g.rect(0, y - 1, g.w, 1, "0");
     g.panel(0, y, g.w, g.h - y + 2, "f", "a");
     const restored = this.isRestored(b.id);
-    g.text(b.name, 6, y + 6, "b");
+    g.text(b.name, restored && keeperOf(b.id) ? SHEET_TEXT_X : 6, y + 6, "b");
     if (restored) return this.drawStageSheet(g, b, y);
     g.text("NEEDS MENDING", 6, y + 14, "8");
     wrapText(b.blurb, g.w - 12).slice(0, 3).forEach((l, i) => g.text(l, 6, y + 24 + i * 7, "a"));
@@ -650,9 +660,14 @@ export class TownScene implements Scene {
   /** A restored building: its stage, and the ways to pay for the next one. */
   private drawStageSheet(g: Gfx, b: BuildingDef, y: number): void {
     const stage = stageOf(this.game.state, b.id);
-    g.text(`STAGE ${stage} OF ${STAGES}`, 6, y + 14, "o");
+    // The keeper looks out of the sheet's corner, and has a word about the place.
+    const keeper = keeperOf(b.id);
+    const tx = keeper ? SHEET_TEXT_X : 6;
+    if (keeper) drawPortrait(g, keeper.id, 6, y + 5);
+    g.text(`STAGE ${stage} OF ${STAGES}`, tx, y + 14, "o");
     this.drawStagePips(g, g.w - 50, y + 14, stage);
-    wrapText(b.restoredText, g.w - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 24 + i * 7, "a"));
+    const words = keeper ? `${keeper.name}: ${b.restoredText}` : b.restoredText;
+    wrapText(words, g.w - tx - 6).slice(0, 3).forEach((l, i) => g.text(l, tx, y + 22 + i * 7, "a"));
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
     const next = nextUpgrade(this.game.state, b.id);
     if (!next.length) {
@@ -661,7 +676,7 @@ export class TownScene implements Scene {
       g.text("AND THE BEST PAY IN THE COVE", g.w / 2, y + 70, "b", { align: "center" });
       return;
     }
-    g.text("UPGRADE: HARDER PUZZLES, MORE PAY", 6, y + 41, "b");
+    g.text("UPGRADE: HARDER PUZZLES, MORE PAY", 6, y + 43, "b");
     next.forEach((r, i) => {
       let x = 6;
       const ry = y + 53 + i * 16;

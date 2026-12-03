@@ -13,6 +13,7 @@
  *
  * Three frames per face: `portrait_<id>`, `_blink` and `_talk` (mouth open).
  */
+import type { Gfx } from "../engine/gfx";
 import { DARK, type PaletteKey } from "../engine/palette";
 import { defineSpriteFromGrid } from "../engine/sprites";
 
@@ -344,6 +345,12 @@ export function portraitPixels(l: Look, frame: "open" | "blink" | "talk" = "open
 
 export function portraitSprite(id: string, frame: "open" | "blink" | "talk" = "open"): string {
   return frame === "open" ? `portrait_${id}` : `portrait_${id}_${frame}`;
+}
+
+/** A portrait in a little frame against the sky; `x`, `y` is the portrait's top left. */
+export function drawPortrait(g: Gfx, id: string, x: number, y: number, frame: "open" | "blink" | "talk" = "open"): void {
+  g.panel(x - 1, y - 1, PORTRAIT_W + 2, PORTRAIT_H + 2, "5", "a", null);
+  g.sprite(portraitSprite(id, frame), x, y);
 }
 
 for (const [id, look] of Object.entries(LOOKS)) {
