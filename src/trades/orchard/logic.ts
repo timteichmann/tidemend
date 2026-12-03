@@ -706,8 +706,11 @@ function parseBasket(v: unknown): Basket | null {
   return { id: b.id, patron: b.patron.slice(0, 12), wants, reward: parseBundle(b.reward) };
 }
 
-/** Restore saved orchard state, or null if it is unusable. A board that is stuck or has lines is reshuffled. */
-/** Validates saved data; baskets that have to be filled up again are made for `stage`. */
+/**
+ * Restore saved orchard state, or null if it is unusable. A board that is
+ * stuck or has lines is reshuffled; baskets that have to be filled up again
+ * are made for `stage`.
+ */
 export function parseOrchard(raw: unknown, stage = 1): OrchardState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;

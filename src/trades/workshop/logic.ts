@@ -515,8 +515,10 @@ function parseCell(v: unknown): Cell {
   return null;
 }
 
-/** Restore saved workshop state, or null if it is unusable. Missing generators are put back. */
-/** Validates saved data; generators and orders are set out for `stage`. */
+/**
+ * Restore saved workshop state, or null if it is unusable. Missing
+ * generators are put back; generators and orders are set out for `stage`.
+ */
 export function parseWorkshop(raw: unknown, stage = 1): WorkshopState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;

@@ -23,7 +23,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   cloneShelf, finishBrew, hasMoves, hint, isComplete, isSolved, newApothecary, parseApothecary, pour,
   restart, undo, type ApothecaryState, type Bottle, type Brew, type Move,
@@ -330,17 +330,10 @@ export class ApothecaryScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
     this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
     this.dust = Array.from({ length: 10 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
-  }
-
-  private arrowIcon(g: Gfx, x: number, y: number): void {
-    g.rect(x + 1, y + 2, 1, 3, "a");
-    g.rect(x + 2, y + 1, 1, 5, "a");
-    g.rect(x + 3, y + 3, 3, 1, "a");
-    g.rect(x + 5, y + 4, 1, 2, "a");
   }
 
   private persist(): void {

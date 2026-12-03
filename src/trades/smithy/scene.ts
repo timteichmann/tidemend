@@ -25,7 +25,7 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   blockers, finishPuzzle, held, hint, isSolved, newSmithy, parseSmithy, pieces, restart, spansOf, undo, work,
   type Hint, type Puzzle, type SmithyState, type Span,
@@ -149,7 +149,7 @@ export class SmithyScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
     this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
     // Scenery in the gaps: tools hung above the plate, the hearth below it.
@@ -163,13 +163,6 @@ export class SmithyScene implements Scene {
       { x: 16, sprite: "sm_tongs" }, { x: 30, sprite: "sm_hammer" }, { x: mid - 4, sprite: "sm_hammer" },
       { x: w - 40, sprite: "sm_tongs" }, { x: w - 26, sprite: "sm_hammer" },
     ];
-  }
-
-  private arrowIcon(g: Gfx, x: number, y: number): void {
-    g.rect(x + 1, y + 2, 1, 3, "a");
-    g.rect(x + 2, y + 1, 1, 5, "a");
-    g.rect(x + 3, y + 3, 3, 1, "a");
-    g.rect(x + 5, y + 4, 1, 2, "a");
   }
 
   private persist(): void {

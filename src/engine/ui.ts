@@ -148,3 +148,11 @@ export class Toasts {
     }
   }
 }
+
+/** The curled-back arrow of UNDO buttons: pass as a Button's `icon`. */
+export function undoIcon(g: Gfx, x: number, y: number, color: PaletteKey = "a"): void {
+  g.rect(x + 1, y + 2, 1, 3, color);
+  g.rect(x + 2, y + 1, 1, 5, color);
+  g.rect(x + 3, y + 3, 3, 1, color);
+  g.rect(x + 5, y + 4, 1, 2, color);
+}

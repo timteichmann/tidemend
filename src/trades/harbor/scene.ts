@@ -28,7 +28,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, restart, slide,
   slideRange, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
@@ -153,18 +153,11 @@ export class HarborScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
     this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
     this.waves = Array.from({ length: Math.round((h - 80) / 9) }, () => ({ x: rand(0, w), y: rand(this.seaTop, this.by + BOARD), ph: rand(0, 10), len: pickOne([2, 3, 3, 4]) }));
     this.gulls = Array.from({ length: h > 400 ? 2 : 1 }, () => ({ x: rand(0, w), y: rand(this.seaTop + 4, this.by - 16), v: rand(5, 9), ph: rand(0, 10) }));
-  }
-
-  private arrowIcon(g: Gfx, x: number, y: number): void {
-    g.rect(x + 1, y + 2, 1, 3, "a");
-    g.rect(x + 2, y + 1, 1, 5, "a");
-    g.rect(x + 3, y + 3, 3, 1, "a");
-    g.rect(x + 5, y + 4, 1, 2, "a");
   }
 
   private persist(): void {
@@ -721,11 +714,11 @@ export class HarborScene implements Scene {
     });
   }
 
-  /** Stone breakwaters round the basin, with the harbor lights on the pier heads. */
   /** Stone walls and the quay with its paving, painted once (see engine/layer.ts). */
   private wallLayer = new Layer();
   private quayLayer = new Layer();
 
+  /** Stone breakwaters round the basin, with the harbor lights on the pier heads. */
   private drawWalls(g: Gfx): void {
     this.wallLayer.draw(g, `${this.bx},${this.by}`, (lg) => this.paintWalls(lg));
     const { bx, by } = this;

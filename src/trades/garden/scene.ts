@@ -25,7 +25,7 @@ import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   bitOf, conflicts, countPlanted, finishPuzzle, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
@@ -174,7 +174,7 @@ export class GardenScene implements Scene {
       }
     } else {
       const ox = contentX(w);
-      this.ui.add(new Button(ox + 3, by, 38, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+      this.ui.add(new Button(ox + 3, by, 38, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
       const tb = this.ui.add(new Button(ox + 44, by, 54, 14, "", () => this.toggleMarking()));
       tb.icon = (g) => this.drawToggle(g, tb);
       const nb = this.ui.add(new Button(ox + 101, by, 38, 14, "", () => this.toggleNumbers()));
@@ -195,13 +195,6 @@ export class GardenScene implements Scene {
     }
     const bk: PaletteKey[] = ["6", "q", "k", "g"];
     this.butterflies = Array.from({ length: 3 }, (_, k) => ({ ph: rand(0, 10), k: bk[k % bk.length]!, hx: rand(0.15, 0.85), hy: rand(0, 1) }));
-  }
-
-  private arrowIcon(g: Gfx, x: number, y: number): void {
-    g.rect(x + 1, y + 2, 1, 3, "a");
-    g.rect(x + 2, y + 1, 1, 5, "a");
-    g.rect(x + 3, y + 3, 3, 1, "a");
-    g.rect(x + 5, y + 4, 1, 2, "a");
   }
 
   /** The plant / mark switch: two halves, the active one pressed in and lit. */

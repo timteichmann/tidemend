@@ -23,7 +23,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   DRAW, LAYOUTS, adjacent, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered,
   newTavern, parseTavern, partialReward, play, playable, rankOf, restart, topOf, undo,
@@ -145,7 +145,7 @@ export class TavernScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
     this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary", enabled: !this.outShown }));
     if (this.outShown) {
@@ -155,13 +155,6 @@ export class TavernScene implements Scene {
       this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, "TRY AGAIN", () => this.doRestart()));
       this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? "COLLECT" : "NEXT DEAL", () => this.doCollect(), { style: "primary" }));
     }
-  }
-
-  private arrowIcon(g: Gfx, x: number, y: number): void {
-    g.rect(x + 1, y + 2, 1, 3, "a");
-    g.rect(x + 2, y + 1, 1, 5, "a");
-    g.rect(x + 3, y + 3, 3, 1, "a");
-    g.rect(x + 5, y + 4, 1, 2, "a");
   }
 
   // ---- geometry ----
@@ -664,10 +657,10 @@ export class TavernScene implements Scene {
     }
   }
 
-  /** The card table: a wooden rim round green baize, with the edge the buttons sit on. */
   /** The table and its cloth, painted once (see engine/layer.ts). */
   private tableLayer = new Layer();
 
+  /** The card table: a wooden rim round green baize, with the edge the buttons sit on. */
   private drawTable(g: Gfx): void {
     // The shadow falls on the wall, so it is drawn live; the rest is opaque (the lamplight lands on the cloth).
     g.rectA(0, this.feltTop - 3, g.w, 3, "0", 0.3);

@@ -26,7 +26,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   UNDOS, VISIBLE, cannotTake, currentPlay, freeSlot, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
   undo, type CroftState, type Play, type Puzzle, type WindStep, type Wound,
@@ -292,7 +292,7 @@ export class CroftScene implements Scene {
         this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "NEXT PICTURE", () => this.next(), { style: "primary" }));
       }
     } else {
-      this.undoBtn = this.ui.add(new Button(ox + 3, by, 62, 14, "", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+      this.undoBtn = this.ui.add(new Button(ox + 3, by, 62, 14, "", () => this.doUndo(), { icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a") }));
       this.ui.add(new Button(ox + 109, by, 68, 14, "START AGAIN", () => this.doRestart()));
       // The stuck notice offers the same two ways out, right where the eye is.
       const geo = this.geo();
@@ -312,14 +312,6 @@ export class CroftScene implements Scene {
     if (!this.undoBtn) return;
     this.undoBtn.label = `UNDO ${this.cs.undosLeft}`;
     this.undoBtn.enabled = this.cs.undosLeft > 0 && this.cs.moves.length > 0;
-  }
-
-  private arrowIcon(g: Gfx, x: number, y: number): void {
-    const c = this.undoBtn?.enabled === false ? "8" : "a";
-    g.rect(x + 1, y + 2, 1, 3, c);
-    g.rect(x + 2, y + 1, 1, 5, c);
-    g.rect(x + 3, y + 3, 3, 1, c);
-    g.rect(x + 5, y + 4, 1, 2, c);
   }
 
   // ---- geometry ----

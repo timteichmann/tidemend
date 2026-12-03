@@ -24,7 +24,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { getSprite } from "../../engine/sprites";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   extent, finishBatch, fits, hint, isSolved, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
   turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
@@ -194,7 +194,7 @@ export class BakeryScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: (g, x, y) => this.arrowIcon(g, x, y) }));
+    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
     this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
     this.motes = Array.from({ length: 12 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
@@ -237,13 +237,6 @@ export class BakeryScene implements Scene {
       boxes: best.boxes.map((bx) => ({ ...bx, x: bx.x + 4 + TOWEL_PAD, y: bx.y + towelY + TOWEL_PAD })),
       towelY, towelH, tableY: trayY - RIM - Math.min(10, 4 + Math.floor(above / 3)),
     };
-  }
-
-  private arrowIcon(g: Gfx, x: number, y: number): void {
-    g.rect(x + 1, y + 2, 1, 3, "a");
-    g.rect(x + 2, y + 1, 1, 5, "a");
-    g.rect(x + 3, y + 3, 3, 1, "a");
-    g.rect(x + 5, y + 4, 1, 2, "a");
   }
 
   // ---- geometry ----
@@ -619,7 +612,6 @@ export class BakeryScene implements Scene {
     this.drawDragged(g);
   }
 
-  /** Tiled back wall with a shelf of bread where tall screens leave room. */
   /** Wall and table planks, painted once (see engine/layer.ts). */
   private backLayer = new Layer();
 
@@ -630,6 +622,7 @@ export class BakeryScene implements Scene {
     });
   }
 
+  /** Tiled back wall with a shelf of bread where tall screens leave room. */
   private paintWall(g: Gfx): void {
     g.clear("e");
     const tableY = this.lay.tableY;
