@@ -21,6 +21,11 @@ export interface TradeDef {
   produces: ResourceId[];
   /** Sprite used as the trade's sign. */
   icon: string;
+  /**
+   * The building stage a save from before stages had reached, from the
+   * trade's raw saved state (see trades/stage.ts).
+   */
+  legacyStage?: (raw: unknown) => number;
   /** Absent while the trade is not built yet ("coming soon"). */
   createScene?: (game: Game) => Scene;
 }

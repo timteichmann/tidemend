@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { stageReached } from "../stage";
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
   SIZES, TARGET_GIVENS, bitOf, candidates, clearPatch, conflicts, countPlanted, countSolutions, finishPuzzle, fullGrid,
-  generate, hint, isSolved, isValidSolution, levelFor, makePuzzle, newGarden, parseGarden, plant, shapeOf, solveLogic,
+  generate, hint, isSolved, isValidSolution, levelFor, makePuzzle, STAGE_AT, newGarden, parseGarden, plant, shapeOf, solveLogic,
   toggleNote, undo, type GardenState, type Size,
 } from "./logic";
 
@@ -26,10 +27,10 @@ function solveIt(s: GardenState): void {
   s.cells = [...s.puzzle.solution];
 }
 
-/** A state at the given progress, as the game would set it out. */
-function gardenAt(solved: number, seed = 7): GardenState {
+/** A state at the given building stage, as the game would set it out. */
+function gardenAt(stage: number, seed = 7): GardenState {
   const s = newGarden(seed);
-  s.solved = solved;
+  s.stage = stage;
   makePuzzle(s);
   return s;
 }
@@ -141,23 +142,34 @@ describe("garden generation", () => {
     expect(total / 8).toBeLessThan(36);
   });
 
-  it("grows from 4x4 to 6x6 to 9x9 and gets harder", () => {
-    const at = (k: number) => {
+  it("grows from 4x4 to 6x6 to 9x9 and gets harder with the building's stage", () => {
+    const at = (stage: number, solved = 0) => {
       const s = newGarden(1);
-      s.solved = k;
+      s.stage = stage;
+      s.solved = solved;
       return levelFor(s);
     };
-    expect(at(0)).toEqual({ size: 4, tier: 0 });
-    expect(at(2).size).toBe(6);
-    expect(at(6)).toEqual({ size: 9, tier: 0 });
-    expect(at(10)).toEqual({ size: 9, tier: 1 });
-    const late = Array.from({ length: 40 }, (_, k) => at(20 + k).tier);
+    expect(at(1)).toEqual({ size: 4, tier: 0 });
+    // Plots finished no longer make it harder: only upgrades do.
+    expect(at(1, 30)).toEqual({ size: 4, tier: 0 });
+    expect(at(2)).toEqual({ size: 6, tier: 0 });
+    expect(at(3)).toEqual({ size: 9, tier: 0 });
+    expect(at(4)).toEqual({ size: 9, tier: 1 });
+    const s = newGarden(1);
+    s.stage = 5;
+    const late = Array.from({ length: 40 }, () => levelFor(s).tier);
     expect(late.filter((t) => t === 2).length).toBeGreaterThan(25);
   });
 
+  it("moves old saves to the stage their progress had reached", () => {
+    expect(stageReached(STAGE_AT, 0)).toBe(1);
+    expect(stageReached(STAGE_AT, 4)).toBe(2);
+    expect(stageReached(STAGE_AT, 100)).toBe(5);
+  });
+
   it("pays herbs, more for bigger and harder plots", () => {
-    const small = gardenAt(0).puzzle.reward.herbs!;
-    const big = gardenAt(20).puzzle.reward.herbs!;
+    const small = gardenAt(1).puzzle.reward.herbs!;
+    const big = gardenAt(5).puzzle.reward.herbs!;
     expect(small).toBeGreaterThan(0);
     expect(big).toBeGreaterThan(small);
   });
@@ -169,7 +181,7 @@ describe("garden generation", () => {
 
 describe("garden play", () => {
   it("plants, digs up again, and leaves starting plants alone", () => {
-    const s = gardenAt(0);
+    const s = gardenAt(1);
     const i = bare(s);
     const v = s.puzzle.solution[i]!;
     expect(plant(s, i, v)).toBe(true);
@@ -203,7 +215,7 @@ describe("garden play", () => {
   });
 
   it("only marks seeds on bare soil", () => {
-    const s = gardenAt(0);
+    const s = gardenAt(1);
     const i = bare(s);
     plant(s, i, 1);
     expect(toggleNote(s, i, 2)).toBe(false);
@@ -219,12 +231,13 @@ describe("garden play", () => {
     expect(isSolved(s)).toBe(true);
     const r = finishPuzzle(s);
     expect(r?.herbs).toBeGreaterThan(0);
-    expect(s.solved).toBe(3);
+    expect(s.solved).toBe(1);
+    expect(s.puzzle.size).toBe(6);
     expect(isSolved(s)).toBe(false);
   });
 
   it("counts planted herbs", () => {
-    const s = gardenAt(0);
+    const s = gardenAt(1);
     solveIt(s);
     for (let v = 1; v <= 4; v++) expect(countPlanted(s, v)).toBe(4);
   });
@@ -240,7 +253,7 @@ describe("garden hint", () => {
   });
 
   it("always gives a correct next step, all the way to a finished plot", () => {
-    for (const k of [0, 3, 6, 12, 20]) {
+    for (const k of [1, 2, 3, 4, 5]) {
       const s = gardenAt(k, 11);
       let steps = 0;
       for (;;) {
@@ -266,7 +279,7 @@ describe("garden hint", () => {
   });
 
   it("ignores wrong seed markers", () => {
-    const s = gardenAt(0);
+    const s = gardenAt(1);
     s.notes = s.notes.map(() => 0b1111);
     expect(hint(s)?.kind).toBe("step");
   });
@@ -274,24 +287,26 @@ describe("garden hint", () => {
 
 describe("garden saves", () => {
   it("round-trips through JSON, mid-plot", () => {
-    const s = gardenAt(6);
+    const s = gardenAt(5);
     const i = bare(s);
     plant(s, i, s.puzzle.solution[i]!);
     toggleNote(s, bare(s), 3);
     s.numbers = true;
-    const back = parseGarden(JSON.parse(JSON.stringify(s)));
+    const back = parseGarden(JSON.parse(JSON.stringify(s)), s.stage);
     expect(back).toEqual(s);
   });
 
   it("rejects junk and repairs damage, keeping progress", () => {
     expect(parseGarden(null)).toBeNull();
     expect(parseGarden({})).toBeNull();
-    const s = gardenAt(6);
-    // A broken solution: a fresh plot, same progress.
+    const s = gardenAt(5);
+    s.solved = 6;
+    // A broken solution: a fresh plot, same progress, made for the stage given.
     const broken = JSON.parse(JSON.stringify(s));
     broken.puzzle.solution[0] = broken.puzzle.solution[1];
-    const fixed = parseGarden(broken)!;
+    const fixed = parseGarden(broken, 5)!;
     expect(fixed.solved).toBe(6);
+    expect(fixed.puzzle.size).toBe(9);
     expect(isValidSolution(fixed.puzzle.size, fixed.puzzle.solution)).toBe(true);
     // Too few starting plants to work out without guessing.
     const open = JSON.parse(JSON.stringify(s));

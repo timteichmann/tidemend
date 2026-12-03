@@ -17,6 +17,7 @@
  */
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { nextRandom, pick, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 
 export const SIZES = [4, 6, 9] as const;
 export type Size = (typeof SIZES)[number];
@@ -58,8 +59,10 @@ export interface GardenState extends RngState {
   notes: number[];
   /** Steps for undo, each a flat list of [cell, herb before, notes before] triples. */
   history: number[][];
-  /** Plots finished so far; difficulty grows with it. */
+  /** Plots finished so far. */
   solved: number;
+  /** The Kitchen Garden's building stage (1..5), set by the scene; difficulty follows it. */
+  stage?: number;
   /** Show numbers on the plants, for players who prefer digits. */
   numbers: boolean;
 }
@@ -459,12 +462,18 @@ export function generate(rng: RngState, size: Size, tier: Tier): { givens: numbe
 }
 
 /**
- * Size and tier of plot number `solved` (0-based): two 4x4 to learn on,
- * three 6x6, then 9x9 getting sparser and, later, harder. A hard plot now
- * and then gives way to an easier one for a breather.
+ * Where on the old progress ramp each building stage plays (plots finished
+ * that difficulty used to come with): 4x4 to learn on, 6x6, then 9x9
+ * getting sparser and, at the last stage, harder.
+ */
+export const STAGE_AT: readonly number[] = [0, 2, 5, 9, 16];
+
+/**
+ * Size and tier of the next plot at the garden's stage. A hard plot now and
+ * then gives way to an easier one for a breather.
  */
 export function levelFor(s: GardenState): { size: Size; tier: Tier } {
-  const k = s.solved;
+  const k = rampAt(STAGE_AT, s.stage);
   if (k < 2) return { size: 4, tier: 0 };
   if (k < 4) return { size: 6, tier: 0 };
   if (k < 5) return { size: 6, tier: 1 };
@@ -494,8 +503,8 @@ export function makePuzzle(s: GardenState): void {
   s.history = [];
 }
 
-export function newGarden(seed: number): GardenState {
-  const s = { rngState: seed, solved: 0, cells: [], notes: [], history: [], numbers: false } as unknown as GardenState;
+export function newGarden(seed: number, stage = 1): GardenState {
+  const s = { rngState: seed, solved: 0, stage, cells: [], notes: [], history: [], numbers: false } as unknown as GardenState;
   makePuzzle(s);
   return s;
 }
@@ -647,12 +656,13 @@ function parseHistory(v: unknown, size: Size, givens: readonly number[]): number
  * replaced by a fresh order and damaged plantings are cleared, keeping the
  * player's progress in `solved`.
  */
-export function parseGarden(raw: unknown): GardenState | null {
+/** Validates saved data; a plot that has to be set out again is made for `stage`. */
+export function parseGarden(raw: unknown, stage = 1): GardenState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
-  const s = { rngState: r.rngState | 0, solved, cells: [], notes: [], history: [], numbers: r.numbers === true } as unknown as GardenState;
+  const s = { rngState: r.rngState | 0, solved, stage, cells: [], notes: [], history: [], numbers: r.numbers === true } as unknown as GardenState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const size = p.size;
   const tier = p.tier === 0 || p.tier === 1 || p.tier === 2 ? p.tier : 0;

@@ -31,6 +31,7 @@ import {
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
 } from "./logic";
 import { HERBS, blurredHerb } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["herbs"];
@@ -130,7 +131,9 @@ interface Butterfly {
 }
 
 export function loadGarden(game: Game): GardenState {
-  const s = parseGarden(game.state.trades.garden) ?? newGarden(freshSeed());
+  const stage = tradeStage(game, "garden");
+  const s = parseGarden(game.state.trades.garden, stage) ?? newGarden(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.garden = s;
   return s;
 }

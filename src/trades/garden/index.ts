@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { countOf, stageReached } from "../stage";
 import type { TradeDef } from "../types";
+import { STAGE_AT } from "./logic";
 import { GardenScene } from "./scene";
 import "./sprites";
 
@@ -10,5 +12,6 @@ export const garden: TradeDef = {
   kind: "Sudoku",
   produces: ["herbs"],
   icon: "gd_sign",
+  legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "solved")),
   createScene: (game) => new GardenScene(game),
 };
