@@ -2,13 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The town hub. Shows the map, which brightens from grey to colourful as
- * buildings are restored, the resource bar and building details.
+ * buildings are restored, the resource bar and building details. Restored
+ * buildings are upgraded here too (core/stages.ts): a tap opens the trade,
+ * or the building's sheet when an upgrade can be paid; a long press always
+ * opens the sheet.
  */
+
+/** Seconds a press on a restored building takes to open its sheet instead of the trade. */
+const LONG_PRESS = 0.45;
 import { Critters } from "../art/critters";
 import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
 import { canAfford, entries, spend } from "../core/economy";
 import type { Game } from "../core/game";
 import { RESOURCE_IDS, RESOURCES } from "../core/resources";
+import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { cargoReady, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
@@ -19,10 +26,10 @@ import type { Scene } from "../engine/scene";
 import { Layer } from "../engine/layer";
 import { Button, ButtonGroup } from "../engine/ui";
 import { menuButton } from "../menu/menu";
-import { getTrade } from "../trades/registry";
+import { adoptLegacyStages, getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
-import { GLOWS } from "./buildingArt";
+import { GLOWS, buildingSprite } from "./buildingArt";
 import { PIER_TOP } from "./dressing";
 import { daylightAt, hourNow, type Daylight } from "./daylight";
 import { Scenery, SHORE_Y, TREES } from "./scenery";
@@ -61,6 +68,10 @@ export class TownScene implements Scene {
   private downOn: string | null = null;
   /** Where the current press started, to tell a tap from a drag. */
   private downAt: Point | null = null;
+  /** How long the current press on a building has been held, for a long press. */
+  private held = 0;
+  /** The press opened a sheet by being held: its release must not close it again. */
+  private longPressed = false;
   /** Animals that answer a tap on the scenery (art/critters.ts). */
   private critters = new Critters(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }));
   /** Brief brightening of the screen when a building is restored. */
@@ -87,6 +98,8 @@ export class TownScene implements Scene {
   }
 
   enter(): void {
+    // Saves from before building stages get the stages their trades had reached.
+    if (adoptLegacyStages(this.game.state)) this.game.save();
     if (!this.game.state.seenIntro) this.modal = { kind: "intro" };
     else if (this.lettersDue()) this.modal = { kind: "letter" };
     this.layout();
@@ -129,6 +142,16 @@ export class TownScene implements Scene {
 
   private affordable(b: BuildingDef): boolean {
     return !this.isRestored(b.id) && b.recipes.some((r) => canAfford(this.game.state.resources, r));
+  }
+
+  /** The building is restored and its next upgrade can be paid now. */
+  private upgradable(id: string): boolean {
+    return nextUpgrade(this.game.state, id).some((r) => canAfford(this.game.state.resources, r));
+  }
+
+  /** The sprite a building is drawn with: its stage's, or derelict. */
+  private sprite(id: string): string {
+    return buildingSprite(id, stageOf(this.game.state, id));
   }
 
   // ---- layout & modals ----
@@ -182,8 +205,11 @@ export class TownScene implements Scene {
       const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
       if (trade) {
         const playable = !!trade.createScene;
-        this.ui.add(new Button(w / 2 - 45, y + 96, 90, 15, playable ? `OPEN ${trade.name}` : "COMING SOON", () => this.game.openTrade(trade.id), { style: "primary", enabled: playable }));
+        this.ui.add(new Button(w / 2 - 45, y + 104, 90, 15, playable ? `OPEN ${trade.name}` : "COMING SOON", () => this.game.openTrade(trade.id), { style: "primary", enabled: playable }));
       }
+      nextUpgrade(this.game.state, b.id).forEach((r, i) => {
+        this.ui.add(new Button(w - 46, y + 50 + i * 16, 42, 13, "UPGRADE", () => this.upgrade(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
+      });
       return;
     }
     b.recipes.forEach((r, i) => {
@@ -197,6 +223,7 @@ export class TownScene implements Scene {
     const cost = b.recipes[recipe];
     if (!cost || this.isRestored(b.id) || !spend(this.game.state.resources, cost)) return;
     this.game.state.restored.push(b.id);
+    this.game.state.stages[b.id] = 1;
     this.game.save();
     this.celebrate(b.id);
     audio.sfx("restore");
@@ -205,6 +232,17 @@ export class TownScene implements Scene {
     if (trade) this.game.toasts.show(trade.createScene ? `NEW TRADE: ${trade.name}` : `${trade.name}: COMING IN AN UPDATE`);
     this.setModal({ kind: "building", id: b.id });
     if (this.lettersDue()) this.queued = { modal: { kind: "letter" }, t: 2 };
+  }
+
+  private upgrade(b: BuildingDef, recipe: number): void {
+    const stage = upgrade(this.game.state, b.id, recipe);
+    if (!stage) return;
+    this.game.save();
+    this.celebrate(b.id);
+    audio.sfx("restore");
+    this.game.toasts.show(`${b.name}: STAGE ${stage}!`);
+    this.game.toasts.show("HARDER PUZZLES, BIGGER PAY");
+    this.setModal({ kind: "building", id: b.id });
   }
 
   /** A Cove Work or festival was just paid off. */
@@ -280,6 +318,8 @@ export class TownScene implements Scene {
     this.downAt = null;
     if (this.ui.down(p)) return;
     this.downAt = p;
+    this.held = 0;
+    this.longPressed = false;
     const m = this.onMap(p);
     this.downOn = this.modal.kind !== "none" ? null
       : this.onBoard(m) ? "@board"
@@ -289,9 +329,17 @@ export class TownScene implements Scene {
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    // A drag is no long press.
+    const d = this.downAt;
+    if (d && (Math.abs(p.x - d.x) > 6 || Math.abs(p.y - d.y) > 6)) this.held = -Infinity;
   }
 
   pointerUp(p: Point): void {
+    if (this.longPressed) {
+      this.longPressed = false;
+      this.ui.cancel();
+      return;
+    }
     if (this.ui.up(p)) return;
     const m = this.modal;
     if ((m.kind === "building" && p.y < this.sheetY()) || (m.kind === "board" && p.y < this.board.top())) {
@@ -311,12 +359,13 @@ export class TownScene implements Scene {
     if (!pl || pl.id !== this.downOn) return;
     const b = getBuilding(pl.id);
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-    if (this.isRestored(b.id) && trade?.createScene) this.game.openTrade(trade.id);
+    if (this.isRestored(b.id) && trade?.createScene && !this.upgradable(b.id)) this.game.openTrade(trade.id);
     else this.setModal({ kind: "building", id: b.id });
   }
 
   pointerCancel(): void {
     this.ui.cancel();
+    this.longPressed = false;
     this.downOn = null;
     this.downAt = null;
   }
@@ -356,6 +405,14 @@ export class TownScene implements Scene {
     }
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
     this.critters.update(dt);
+    // A long press on a restored building opens its sheet, with the stages and upgrades.
+    const on = this.downOn;
+    if (on && !on.startsWith("@") && this.modal.kind === "none" && this.isRestored(on) && (this.held += dt) >= LONG_PRESS) {
+      this.downOn = null;
+      this.longPressed = true;
+      audio.sfx("tick");
+      this.setModal({ kind: "building", id: on });
+    }
     if (calmStep > 0) this.works.step(calmStep, this.time);
     if (this.queued && (this.queued.t -= dt) <= 0) {
       const busy = this.modal.kind !== "none" && this.modal.kind !== "building";
@@ -410,13 +467,14 @@ export class TownScene implements Scene {
     g.content(f.ox, () => {
       if (night > 0) {
         for (const p of PLACEMENTS) {
-          const glows = this.isRestored(p.id) ? GLOWS.get(`bld_${p.id}`) : undefined;
+          const name = this.sprite(p.id);
+          const glows = this.isRestored(p.id) ? GLOWS.get(name) : undefined;
           if (!glows) continue;
           const y = f.y(p.y);
           for (const r of glows) {
             g.ellipse(p.x + r.x + r.w / 2, y + r.y + r.h / 2, r.w / 2 + 4, r.h / 2 + 4, "g", 0.1 * night);
           }
-          g.sprite(`bld_${p.id}_lit`, p.x, y, { alpha: night });
+          g.sprite(`${name}_lit`, p.x, y, { alpha: night });
         }
       }
       this.works.drawLights(g, f, this.time, this.game.state.works, night);
@@ -443,7 +501,7 @@ export class TownScene implements Scene {
     // Shadows first, so none falls across a neighbour's wall.
     for (const p of PLACEMENTS) {
       const y = this.f.y(p.y);
-      const name = this.isRestored(p.id) ? `bld_${p.id}` : `bld_${p.id}_ruin`;
+      const name = this.sprite(p.id);
       if (p.id === "boardwalk") {
         // The pier shades the water under its deck.
         g.sprite(name, p.x + 1, y + 4, { variant: "shadow", alpha: 0.3 });
@@ -459,7 +517,7 @@ export class TownScene implements Scene {
       this.critters.drawRows(g, row, base);
       row = Math.max(row, base);
       const restored = this.isRestored(p.id);
-      g.sprite(restored ? `bld_${p.id}` : `bld_${p.id}_ruin`, p.x, y);
+      g.sprite(this.sprite(p.id), p.x, y);
       if (p.id === "boardwalk" && restored) {
         const bob = Math.round(Math.sin(this.time * 1.6));
         g.sprite("town_dinghy", p.x + p.art.w + 4, y + PIER_TOP + 2 + bob, { center: false });
@@ -493,7 +551,26 @@ export class TownScene implements Scene {
         g.rectA(bx - 4, y - 2 + bob, 12, 1, "0", 0.25);
         g.panel(bx - 6, y - 14 + bob, 13, 12, "f", "a");
         g.sprite(getTrade(b.unlocksTrade)!.icon, bx, y - 8 + bob, { center: true, scale: 1 });
+        if (this.upgradable(b.id)) this.drawUpgradeBadge(g, bx + 4, y - 18 + bob);
       }
+    }
+  }
+
+  /** A small green badge with an up arrow: this building can be upgraded now. */
+  private drawUpgradeBadge(g: Gfx, x: number, y: number): void {
+    g.panel(x, y, 8, 8, "o", "0", "p");
+    g.rect(x + 3, y + 2, 2, 5, "6");
+    g.rect(x + 2, y + 3, 4, 1, "6");
+    g.rect(x + 1, y + 4, 1, 1, "6");
+    g.rect(x + 6, y + 4, 1, 1, "6");
+  }
+
+  /** Stage pips: filled up to the building's stage. */
+  private drawStagePips(g: Gfx, x: number, y: number, stage: number): void {
+    for (let i = 0; i < STAGES; i++) {
+      g.rect(x + i * 6, y, 5, 5, "a");
+      g.rect(x + i * 6 + 1, y + 1, 3, 3, i < stage ? "g" : "d");
+      if (i < stage) g.rect(x + i * 6 + 1, y + 1, 1, 1, "f");
     }
   }
 
@@ -549,14 +626,9 @@ export class TownScene implements Scene {
     g.panel(0, y, g.w, g.h - y + 2, "f", "a");
     const restored = this.isRestored(b.id);
     g.text(b.name, 6, y + 6, "b");
-    g.text(restored ? "RESTORED" : "NEEDS MENDING", 6, y + 14, restored ? "o" : "8");
-    const text = restored ? b.restoredText : b.blurb;
-    wrapText(text, g.w - 12).slice(0, 3).forEach((l, i) => g.text(l, 6, y + 24 + i * 7, "a"));
-    if (restored) {
-      const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-      if (trade) g.text(`${trade.kind} PUZZLES`, g.w / 2, y + 86, "b", { align: "center" });
-      return;
-    }
+    if (restored) return this.drawStageSheet(g, b, y);
+    g.text("NEEDS MENDING", 6, y + 14, "8");
+    wrapText(b.blurb, g.w - 12).slice(0, 3).forEach((l, i) => g.text(l, 6, y + 24 + i * 7, "a"));
     g.text("MEND WITH ANY ONE OF:", 6, y + 44, "b");
     b.recipes.forEach((r, i) => {
       let x = 6;
@@ -572,5 +644,33 @@ export class TownScene implements Scene {
     });
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
     if (trade) g.text(`OPENS: ${trade.name} (${trade.kind})`, 6, g.h - 10, "3");
+  }
+
+  /** A restored building: its stage, and the ways to pay for the next one. */
+  private drawStageSheet(g: Gfx, b: BuildingDef, y: number): void {
+    const stage = stageOf(this.game.state, b.id);
+    g.text(`STAGE ${stage} OF ${STAGES}`, 6, y + 14, "o");
+    this.drawStagePips(g, g.w - 50, y + 14, stage);
+    wrapText(b.restoredText, g.w - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 24 + i * 7, "a"));
+    const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
+    const next = nextUpgrade(this.game.state, b.id);
+    if (!next.length) {
+      g.text("FULLY UPGRADED", g.w / 2, y + 52, "o", { align: "center" });
+      if (trade) g.text(`THE HARDEST ${trade.kind} PUZZLES`, g.w / 2, y + 62, "b", { align: "center" });
+      g.text("AND THE BEST PAY IN THE COVE", g.w / 2, y + 70, "b", { align: "center" });
+      return;
+    }
+    g.text("UPGRADE: HARDER PUZZLES, MORE PAY", 6, y + 41, "b");
+    next.forEach((r, i) => {
+      let x = 6;
+      const ry = y + 53 + i * 16;
+      g.rect(4, ry - 3, g.w - 54, 13, i % 2 ? "f" : "e");
+      for (const [id, n] of entries(r)) {
+        const s = shortCount(n);
+        g.sprite(RESOURCES[id].icon, x, ry);
+        g.text(s, x + 9, ry + 1, this.game.state.resources[id] >= n ? "n" : "i");
+        x += 9 + s.length * 4 + 5;
+      }
+    });
   }
 }

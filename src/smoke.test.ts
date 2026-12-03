@@ -241,4 +241,60 @@ describe("smoke", () => {
       });
     }
   }
+
+  for (const h of [320, 480]) {
+    it(`upgrades a building from its sheet, and the trade plays at the new stage (h=${h})`, () => {
+      const { game, scenes, frame, tap } = setup(h);
+      const st = game.state;
+      st.seenIntro = true;
+      game.goTown();
+      frame(3);
+      const f = new TownFrame(180, h);
+      const sheetY = h - 124;
+      const town = () => scenes.current as unknown as { modal: { kind: string } };
+
+      // Nothing to pay with: a tap opens the trade.
+      tap(84, f.y(140));
+      frame(5);
+      expect(scenes.current).toBeInstanceOf(WorkshopScene);
+      game.goTown();
+      frame(10);
+
+      // A long press opens the sheet instead.
+      game.menu.pointerDown({ x: 84, y: f.y(140) });
+      frame(6);
+      game.menu.pointerUp({ x: 84, y: f.y(140) });
+      expect(town().modal.kind).toBe("building");
+      tap(180 - 10, sheetY + 9); // X
+      expect(town().modal.kind).toBe("none");
+
+      // With the upgrade affordable, a tap opens the sheet; UPGRADE pays and raises the stage.
+      for (const id of RESOURCE_IDS) st.resources[id] = 1000;
+      tap(84, f.y(140));
+      expect(town().modal.kind).toBe("building");
+      tap(180 - 46 + 20, sheetY + 50 + 6); // UPGRADE (first recipe)
+      expect(st.stages.workshop).toBe(2);
+      expect(st.resources.timber).toBe(1000 - 4 * 5);
+      frame(5);
+
+      // OPEN WORKSHOP: the trade now plays at stage 2.
+      tap(90, sheetY + 104 + 7);
+      frame(5);
+      expect(scenes.current).toBeInstanceOf(WorkshopScene);
+      expect((st.trades.workshop as WorkshopState).stage).toBe(2);
+    });
+  }
+
+  it("gives a save from before stages the stages its trades had reached", () => {
+    const { game, frame } = setup();
+    const st = game.state;
+    st.seenIntro = true;
+    st.stages = {};
+    st.restored.push("garden", "bakery");
+    st.trades.garden = { rngState: 3, solved: 40 };
+    st.trades.bakery = { rngState: 3, baked: 4 };
+    game.goTown();
+    frame(2);
+    expect(st.stages).toEqual({ workshop: 1, garden: 5, bakery: 2 });
+  });
 });
