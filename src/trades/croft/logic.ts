@@ -119,6 +119,12 @@ export interface Play {
   freed: number[];
   /** Stitches still in the picture. */
   left: number;
+  /**
+   * Free stitches of each colour (see isFree), in the order spools pull them
+   * (see nextStitch), kept up to date by `wind` so a spool need not search
+   * the picture.
+   */
+  free: Map<PaletteKey, number[]>;
 }
 
 /** One step of winding: in `round`, the spool in `slot` pulled `cell` (or, with `full`, left the winder). */
@@ -133,7 +139,41 @@ export function startPlay(p: Puzzle): Play {
   const size = p.rows.length;
   const grid: (PaletteKey | null)[] = [];
   for (const row of p.rows) for (const ch of row) grid.push(ch as PaletteKey);
-  return { size, grid, taken: p.columns.map(() => 0), slots: new Array<Wound | null>(p.slots).fill(null), freed: new Array<number>(p.slots).fill(-1), left: grid.length };
+  const play: Play = { size, grid, taken: p.columns.map(() => 0), slots: new Array<Wound | null>(p.slots).fill(null), freed: new Array<number>(p.slots).fill(-1), left: grid.length, free: new Map() };
+  for (let i = 0; i < grid.length; i++) if (isFree(play, i)) addFree(play, i);
+  return play;
+}
+
+function addFree(play: Play, i: number): void {
+  const c = play.grid[i]!;
+  const cells = play.free.get(c);
+  if (!cells) {
+    play.free.set(c, [i]);
+    return;
+  }
+  const rank = ringRank(play.size);
+  let lo = 0;
+  let hi = cells.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (rank[cells[mid]!]! < rank[i]!) lo = mid + 1;
+    else hi = mid;
+  }
+  cells.splice(lo, 0, i);
+}
+
+/** Wind stitch `i`, which must be free: the stitches next to it come free too. */
+function pull(play: Play, i: number): void {
+  const { size, grid } = play;
+  const r = Math.floor(i / size);
+  const c = i % size;
+  const opened = [r > 0 ? i - size : -1, r < size - 1 ? i + size : -1, c > 0 ? i - 1 : -1, c < size - 1 ? i + 1 : -1]
+    .filter((j) => j >= 0 && grid[j] !== null && !isFree(play, j));
+  const cells = play.free.get(grid[i]!)!;
+  cells.splice(cells.indexOf(i), 1);
+  grid[i] = null;
+  play.left--;
+  for (const j of opened) addFree(play, j);
 }
 
 /** Rings from the outside: 0 on the edge. Stitches are pulled outermost first. */
@@ -152,28 +192,29 @@ export function isFree(play: Play, i: number): boolean {
   return grid[i - 1] === null || grid[i + 1] === null || grid[i - size] === null || grid[i + size] === null;
 }
 
-/** Cells of a picture `size` across, outermost ring first, in reading order within a ring. */
-const ringOrders = new Map<number, number[]>();
-function ringOrder(size: number): number[] {
-  let order = ringOrders.get(size);
-  if (!order) {
-    order = Array.from({ length: size * size }, (_, i) => i);
+/** Each cell's place when a picture `size` across is taken outermost ring first, in reading order within a ring. */
+const ringRanks = new Map<number, Int32Array>();
+function ringRank(size: number): Int32Array {
+  let rank = ringRanks.get(size);
+  if (!rank) {
+    const order = Array.from({ length: size * size }, (_, i) => i);
     order.sort((a, b) => depthOf(size, a) - depthOf(size, b) || a - b);
-    ringOrders.set(size, order);
+    rank = new Int32Array(order.length);
+    order.forEach((i, k) => (rank![i] = k));
+    ringRanks.set(size, rank);
   }
-  return order;
+  return rank;
 }
 
 /** The free stitch of colour `c` a spool would pull next (outermost, then reading order), or -1. */
 export function nextStitch(play: Play, c: PaletteKey): number {
-  for (const i of ringOrder(play.size)) if (play.grid[i] === c && isFree(play, i)) return i;
-  return -1;
+  return play.free.get(c)?.[0] ?? -1;
 }
 
 /** Colours with at least one free stitch. */
 export function freeColors(play: Play): Set<PaletteKey> {
   const out = new Set<PaletteKey>();
-  for (let i = 0; i < play.grid.length; i++) if (isFree(play, i)) out.add(play.grid[i]!);
+  for (const [c, cells] of play.free) if (cells.length > 0) out.add(c);
   return out;
 }
 
@@ -191,8 +232,7 @@ export function wind(play: Play): WindStep[] {
       if (!sp || sp.got >= sp.n) return;
       const i = nextStitch(play, sp.c);
       if (i < 0) return;
-      play.grid[i] = null;
-      play.left--;
+      pull(play, i);
       sp.got++;
       moved = true;
       steps.push({ round, slot, cell: i });
@@ -601,7 +641,7 @@ export function trapRate(rng: RngState, p: Puzzle, tries = 8): number {
 }
 
 function clonePlay(play: Play): Play {
-  return { size: play.size, grid: [...play.grid], taken: [...play.taken], slots: play.slots.map((w) => (w ? { ...w } : null)), freed: [...play.freed], left: play.left };
+  return { size: play.size, grid: [...play.grid], taken: [...play.taken], slots: play.slots.map((w) => (w ? { ...w } : null)), freed: [...play.freed], left: play.left, free: new Map([...play.free].map(([c, cells]) => [c, [...cells]])) };
 }
 
 /** Everything that decides what can still happen: which stitches are left, the basket and the winder. */
