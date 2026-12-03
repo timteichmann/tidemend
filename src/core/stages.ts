@@ -13,7 +13,7 @@
  * one trade can still upgrade everything.
  */
 import { getBuilding, type BuildingDef } from "./buildings";
-import { spend } from "./economy";
+import { entries, spend } from "./economy";
 import type { Bundle, Wallet } from "./resources";
 
 /** Stages per building: 1 when restored, then STAGES - 1 upgrades. The same for every building. */
@@ -59,6 +59,25 @@ export function upgradeRecipes(b: BuildingDef, stage: number): Bundle[] {
 export function nextUpgrade(h: Pick<StageHost, "restored" | "stages">, id: string): Bundle[] {
   const s = stageOf(h, id);
   return s === 0 ? [] : upgradeRecipes(getBuilding(id), s + 1);
+}
+
+/**
+ * How much of an upgrade is saved up, 0 to 1: the share of the closest
+ * recipe's cost the wallet covers (counting no more of a resource than the
+ * recipe asks). 1 exactly when some recipe can be paid; 0 when there is none.
+ */
+export function savedFor(wallet: Wallet, recipes: readonly Bundle[]): number {
+  let best = 0;
+  for (const r of recipes) {
+    let have = 0;
+    let need = 0;
+    for (const [id, n] of entries(r)) {
+      have += Math.min(wallet[id], n);
+      need += n;
+    }
+    if (need > 0) best = Math.max(best, have / need);
+  }
+  return best;
 }
 
 /** Pay recipe `recipe` and raise the building a stage. Returns the new stage, or 0 if that failed. */

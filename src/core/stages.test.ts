@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { BUILDINGS } from "./buildings";
 import { entries } from "./economy";
 import { RESOURCE_IDS } from "./resources";
-import { STAGES, UPGRADE_SCALE, nextUpgrade, stageOf, upgrade, upgradeRecipes } from "./stages";
+import { STAGES, UPGRADE_SCALE, nextUpgrade, savedFor, stageOf, upgrade, upgradeRecipes } from "./stages";
 import { newGameState, parseState } from "./state";
 import { TRADES } from "../trades/registry";
 
@@ -45,6 +45,19 @@ describe("building stages", () => {
     for (let s = 3; s <= STAGES; s++) expect(upgrade(st, "workshop", 1)).toBe(s);
     expect(upgrade(st, "workshop", 0)).toBe(0);
     expect(stageOf(st, "workshop")).toBe(STAGES);
+  });
+
+  it("tells how much of the closest upgrade recipe is saved up", () => {
+    const st = newGameState();
+    const recipes = [{ timber: 10, iron: 10 }, { fish: 4 }];
+    expect(savedFor(st.resources, recipes)).toBe(0);
+    st.resources.timber = 15;
+    expect(savedFor(st.resources, recipes)).toBe(0.5);
+    st.resources.fish = 3;
+    expect(savedFor(st.resources, recipes)).toBe(0.75);
+    st.resources.fish = 4;
+    expect(savedFor(st.resources, recipes)).toBe(1);
+    expect(savedFor(st.resources, [])).toBe(0);
   });
 
   it("refuses an upgrade that can't be paid", () => {
