@@ -32,6 +32,7 @@ import {
   strokeCells, strokeTarget, undo, widthOf, type Clues, type Hint, type Mark, type Puzzle, type SailloftState,
 } from "./logic";
 import { SPOOLS } from "./sprites";
+import { tradeStage } from "../stage";
 import * as topBar from "../topbar";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
@@ -131,7 +132,9 @@ interface Stroke {
 }
 
 export function loadSailloft(game: Game): SailloftState {
-  const s = parseSailloft(game.state.trades.sailloft) ?? newSailloft(freshSeed());
+  const stage = tradeStage(game, "sailloft");
+  const s = parseSailloft(game.state.trades.sailloft, stage) ?? newSailloft(freshSeed(), stage);
+  s.stage = stage;
   game.state.trades.sailloft = s;
   return s;
 }

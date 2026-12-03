@@ -17,6 +17,7 @@
 import { RESOURCE_IDS, REWARD_SCALE, type Bundle, type ResourceId } from "../../core/resources";
 import { isPaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { rampAt } from "../stage";
 import { MOTIFS, type Motif } from "./motifs";
 
 /** Cell states in the player's grid. */
@@ -62,8 +63,10 @@ export interface SailloftState extends RngState {
   cells: number[];
   /** Strokes for undo, each a flat list of [cell, state before] pairs. */
   history: number[][];
-  /** Sails finished so far; difficulty grows with it. */
+  /** Sails finished so far. */
   solved: number;
+  /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
+  stage?: number;
   /** Recently used motif ids, newest last. */
   recent: string[];
 }
@@ -333,14 +336,16 @@ export function hint(s: SailloftState): Hint | null {
 
 // ---- generation ----
 
+/** Where on the old progress ramp (sails finished) each building stage plays: 5x5, 7x7, 8x8, 9x9 and 10x10. */
+export const STAGE_AT: readonly number[] = [0, 5, 9, 13, 17];
+
 /**
- * Size of sail number `solved` (0-based): two small ones to learn on, then
- * one size up every three or four sails, up to 10x10. Bigger sails now and
- * then give way to a smaller one for a breather.
+ * Size of the next sail at the sail loft's stage. Bigger sails now and then
+ * give way to a smaller one for a breather.
  */
 export function sizeFor(s: SailloftState): number {
   const LADDER = [5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9];
-  const base = LADDER[s.solved] ?? MAX_SIZE;
+  const base = LADDER[rampAt(STAGE_AT, s.stage)] ?? MAX_SIZE;
   if (base >= 8 && nextRandom(s) < 0.15) return base - 2;
   return base;
 }
@@ -428,8 +433,8 @@ export function makePuzzle(s: SailloftState): void {
   s.recent = [...s.recent.filter((id) => id !== motif), motif].slice(-RECENT);
 }
 
-export function newSailloft(seed: number): SailloftState {
-  const s = { rngState: seed, solved: 0, cells: [], history: [], recent: [] } as unknown as SailloftState;
+export function newSailloft(seed: number, stage = 1): SailloftState {
+  const s = { rngState: seed, stage, solved: 0, cells: [], history: [], recent: [] } as unknown as SailloftState;
   makePuzzle(s);
   return s;
 }
@@ -488,13 +493,13 @@ function parseHistory(v: unknown, cells: number): number[][] {
  * picture is replaced by a fresh order and a damaged grid is cleared,
  * keeping the player's progress in `solved`.
  */
-export function parseSailloft(raw: unknown): SailloftState | null {
+export function parseSailloft(raw: unknown, stage = 1): SailloftState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
   const recent = Array.isArray(r.recent) ? r.recent.filter((id): id is string => shortString(id, 24)).slice(-RECENT) : [];
-  const s = { rngState: r.rngState | 0, solved, cells: [], history: [], recent } as unknown as SailloftState;
+  const s = { rngState: r.rngState | 0, stage, solved, cells: [], history: [], recent } as unknown as SailloftState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const rows = parseRows(p.rows);
   if (!rows) {

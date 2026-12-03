@@ -205,26 +205,28 @@ describe("sail loft hints", () => {
 });
 
 describe("sail loft orders", () => {
-  it("starts small and grows to 10x10 with the number solved", () => {
-    const s = newSailloft(7);
-    expect(s.puzzle.rows.length).toBe(5);
-    const sizes: number[] = [];
-    for (let k = 0; k < 30; k++) {
-      solveIt(s);
-      expect(finishPuzzle(s)).not.toBeNull();
-      sizes.push(s.puzzle.rows.length);
+  it("grows from 5x5 to 10x10 with the building's stage, not the number solved", () => {
+    const sizes: number[][] = [];
+    for (let stage = 1; stage <= 5; stage++) {
+      const s = newSailloft(7, stage);
+      const seen: number[] = [];
+      for (let k = 0; k < 12; k++) {
+        seen.push(s.puzzle.rows.length);
+        solveIt(s);
+        expect(finishPuzzle(s)).not.toBeNull();
+      }
+      sizes.push(seen);
     }
-    expect(sizes[0]).toBe(5);
-    expect(sizes[2]).toBe(6);
-    expect(Math.max(...sizes)).toBe(MAX_SIZE);
-    expect(sizes.filter((n) => n === MAX_SIZE).length).toBeGreaterThan(5);
+    expect(sizes.map((ns) => Math.max(...ns))).toEqual([5, 7, 8, 9, MAX_SIZE]);
+    expect(sizes[0]!.every((n) => n === 5)).toBe(true);
+    expect(sizes[4]!.filter((n) => n === MAX_SIZE).length).toBeGreaterThan(6);
   });
 
   it("only sets out sails that are line-solvable, quickly, over many seeds", () => {
     const t0 = performance.now();
     let count = 0;
     for (let seed = 0; seed < 60; seed++) {
-      const s = newSailloft(seed * 7919);
+      const s = newSailloft(seed * 7919, 1 + (seed % 5));
       for (let k = 0; k < 25; k++) {
         const n = s.puzzle.rows.length;
         expect(s.cells).toHaveLength(n * n);
@@ -249,7 +251,7 @@ describe("sail loft orders", () => {
   });
 
   it("avoids repeating a picture until the size runs out", () => {
-    const s = newSailloft(3);
+    const s = newSailloft(3, 5);
     s.solved = 30;
     const seen: string[] = [];
     for (let k = 0; k < 4; k++) {
@@ -304,7 +306,7 @@ describe("sail loft saves", () => {
     const s = newSailloft(42);
     paint(s, [0, 1], FILL);
     paint(s, [2], CROSS);
-    const back = parseSailloft(JSON.parse(JSON.stringify(s)))!;
+    const back = parseSailloft(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
     solveIt(s);
     solveIt(back);
