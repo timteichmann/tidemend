@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
+import type { PaletteKey } from "../../engine/palette";
 import {
   MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, currentPlay, cutSpools, finishPuzzle, fitsFewerSlots, groundAt, isDone, isFree,
   isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor,
@@ -29,7 +30,7 @@ describe("croft pictures", () => {
   });
 
   it("weaves two wools into the ground in stripes, checks, halves and dots", () => {
-    const show = (g: Ground, v: number) => knit([], 2, (r, c, size) => groundAt(g, "f", "i", v, r, c, size));
+    const show = (g: Ground, v: number) => knit([], 2, (r, c, size) => groundAt(g, ["f", "i"], v, r, c, size));
     expect(show("rows", 0)).toEqual(["ffff", "iiii", "ffff", "iiii"]);
     expect(show("cols", 1)).toEqual(["ffii", "ffii", "ffii", "ffii"]);
     expect(show("check", 0)).toEqual(["fifi", "ifif", "fifi", "ifif"]);
@@ -37,6 +38,27 @@ describe("croft pictures", () => {
     expect(show("halves", 0)).toEqual(["ffii", "ffii", "ffii", "ffii"]);
     expect(show("halves", 1)).toEqual(["fffi", "ffii", "fiii", "iiii"]);
     expect(show("dots", 0)).toEqual(["ffff", "fifi", "ffff", "fifi"]);
+  });
+
+  it("weaves three or four wools: stripes and bands cycle, checks and dots take turns", () => {
+    const show = (g: Ground, v: number, w: PaletteKey[] = ["f", "i", "n"]) => knit([], 3, (r, c, size) => groundAt(g, w, v, r, c, size));
+    expect(show("rows", 0)).toEqual(["ffffff", "iiiiii", "nnnnnn", "ffffff", "iiiiii", "nnnnnn"]);
+    expect(show("diag", 0, ["f", "i", "n", "l"])).toEqual(["finlfi", "inlfin", "nlfinl", "lfinlf", "finlfi", "inlfin"]);
+    expect(show("halves", 0)).toEqual(["ffiinn", "ffiinn", "ffiinn", "ffiinn", "ffiinn", "ffiinn"]);
+    expect(show("check", 0)).toEqual(["fififi", "nfnfnf", "fififi", "nfnfnf", "fififi", "nfnfnf"]);
+    expect(show("dots", 0)).toEqual(["ffffff", "fifnfi", "ffffff", "fnfifn", "ffffff", "fifnfi"]);
+  });
+
+  it("weaves more wools into the ground as the player gets on", () => {
+    expect(stageFor(0).weave).toBe(2);
+    expect(stageFor(20).weave).toBeGreaterThan(3);
+    const s = newCroft(9);
+    const st = { ...stageFor(20), grounds: ["rows"] as const, borders: ["none"] as const };
+    for (let k = 0; k < 5; k++) {
+      const { rows, motif } = makePicture(s, st);
+      const inMotif = new Set(motif.rows.join(""));
+      expect([...colorCounts(rows).keys()].filter((c) => !inMotif.has(c))).toHaveLength(st.weave);
+    }
   });
 
   it("starts on plain grounds, then patterned grounds and borders in more wools", () => {

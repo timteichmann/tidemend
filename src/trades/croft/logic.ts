@@ -5,7 +5,7 @@
  *
  * Every order is an old knitted picture to unpick: a square of stitches, one
  * palette colour each, with no gaps. Around the motif the ground is plain or
- * woven from two wools (stripes, checks, dots...), sometimes inside a border. Below it is a basket of spools in a few
+ * woven from two or more wools (stripes, checks, dots...), sometimes inside a border. Below it is a basket of spools in a few
  * columns; only the front spool of a column can be taken. Each spool has one
  * colour and holds a fixed number of stitches.
  *
@@ -295,6 +295,8 @@ export interface Stage {
   pad: number;
   /** Ground patterns and border styles to pick from. */
   grounds: readonly Ground[];
+  /** Wools a patterned ground weaves together (2..4). */
+  weave: number;
   borders: readonly Border[];
   columns: number;
   slots: number;
@@ -327,6 +329,7 @@ export function stageFor(solved: number): Stage {
     motif: at([5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10]),
     pad: at([1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 2, 3, 3, 3]),
     grounds: at([["plain"], ["plain"], ["plain", "rows", "cols"], ["plain", "rows", "cols", "halves"], GROUNDS, GROUNDS, GROUNDS, GROUNDS.slice(1)]),
+    weave: at([2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4]),
     borders: at([["none"], ["none"], ["none"], ["none", "ring"], ["none", "ring", "stripes"], BORDERS]),
     columns: at([2, 2, 3]),
     slots: at([5, 5, 5, 4, 4, 4, 3]),
@@ -356,7 +359,8 @@ export function knit(m: readonly string[], pad: number, around: (r: number, c: n
 
 /**
  * Patterns the ground (the stitches around the motif) is knitted in. All but
- * plain weave two wools together, so their spools have to work side by side.
+ * plain weave two or more wools together, so their spools have to work side
+ * by side.
  */
 export const GROUNDS = ["plain", "rows", "cols", "halves", "check", "diag", "dots"] as const;
 export type Ground = (typeof GROUNDS)[number];
@@ -364,26 +368,34 @@ export type Ground = (typeof GROUNDS)[number];
 export const BORDERS = ["none", "ring", "double", "stripes"] as const;
 export type Border = (typeof BORDERS)[number];
 
-/** The ground's wool at a stitch, from its two wools and a variant (stripe width, split or dot spacing). */
-export function groundAt(g: Ground, a: PaletteKey, b: PaletteKey, v: number, r: number, c: number, size: number): PaletteKey {
+/**
+ * The ground's wool at a stitch, from its wools and a variant (stripe width,
+ * split or dot spacing). Stripes cycle through all the wools, halves become
+ * bands; checks and dots keep the first wool as the ground and take turns
+ * with the others, row by row, for the accent squares or dots.
+ */
+export function groundAt(g: Ground, wools: readonly PaletteKey[], v: number, r: number, c: number, size: number): PaletteKey {
+  const n = wools.length;
   const w = v + 1;
+  const accent = (k: number) => wools[n === 1 ? 0 : 1 + (k % (n - 1))]!;
   switch (g) {
     case "plain":
-      return a;
+      return wools[0]!;
     case "rows":
-      return Math.floor(r / w) % 2 === 0 ? a : b;
+      return wools[Math.floor(r / w) % n]!;
     case "cols":
-      return Math.floor(c / w) % 2 === 0 ? a : b;
+      return wools[Math.floor(c / w) % n]!;
     case "check":
-      return (Math.floor(r / w) + Math.floor(c / w)) % 2 === 0 ? a : b;
+      return (Math.floor(r / w) + Math.floor(c / w)) % 2 === 0 ? wools[0]! : accent(Math.floor(r / w));
     case "diag":
-      return Math.floor((r + c) / w) % 2 === 0 ? a : b;
+      return wools[Math.floor((r + c) / w) % n]!;
     case "halves":
-      // Left and right, or one corner's triangle and the other's.
-      return (v === 0 ? c * 2 < size : r + c < size - 1) ? a : b;
+      // Left to right, or from one corner across to the other.
+      return wools[v === 0 ? Math.floor((c * n) / size) : Math.floor(((r + c + 1) * n) / (2 * size))]!;
     case "dots":
       // A dot every other stitch, or a sparser staggered one.
-      return (v === 0 ? r % 2 === 1 && c % 2 === 1 : (r % 4 === 1 && c % 4 === 1) || (r % 4 === 3 && c % 4 === 3)) ? b : a;
+      if (v === 0) return r % 2 === 1 && c % 2 === 1 ? accent((r + c) / 2 - 1) : wools[0]!;
+      return (r % 4 === 1 && c % 4 === 1) || (r % 4 === 3 && c % 4 === 3) ? accent(Math.floor(r / 2)) : wools[0]!;
   }
 }
 
@@ -426,14 +438,13 @@ export function makePicture(s: CroftState, st: Stage): { rows: string[]; motif: 
   // At least one ring of ground stays around the motif.
   const border = pick(s, st.borders.filter((b) => borderRings(b) < pad));
   const v = randInt(s, 0, 1);
-  const a = pickWool(s, used);
-  const b = ground === "plain" ? a : pickWool(s, used);
-  const x = border === "none" ? a : pickWool(s, used);
+  const wools = Array.from({ length: ground === "plain" ? 1 : st.weave }, () => pickWool(s, used));
+  const x = border === "none" ? wools[0]! : pickWool(s, used);
   const y = border === "double" || border === "stripes" ? pickWool(s, used) : x;
   const around = (r: number, c: number, size: number): PaletteKey => {
     const d = Math.min(r, c, size - 1 - r, size - 1 - c);
     if (d < borderRings(border)) return border === "stripes" ? ((r + c) % 2 === 0 ? x : y) : d === 0 ? x : y;
-    return groundAt(ground, a, b, v, r, c, size);
+    return groundAt(ground, wools, v, r, c, size);
   };
   return { rows: knit(m, pad, around), motif };
 }
