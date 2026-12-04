@@ -31,6 +31,26 @@ describe.runIf(process.env.SHOTS)("guide screenshots", () => {
       save("portraits", c, 6);
     }
 
+    // The large portraits of the introductions, framed, in their three frames.
+    {
+      const { BIG_PORTRAIT_W: BW, BIG_PORTRAIT_H: BH, drawBigPortrait } = await import("../src/art/bigPortraits");
+      const cw = (BW + 6) * 3 + 6;
+      const ch = BH + 16;
+      const cols = 3;
+      const c = new FakeCanvas();
+      c.width = cw * cols;
+      c.height = ch * Math.ceil(CHARACTERS.length / cols);
+      const g = new Gfx(c.getContext() as never, c.width, c.height);
+      g.clear("f");
+      CHARACTERS.forEach((p, i) => {
+        const x = (i % cols) * cw + 4;
+        const y = Math.floor(i / cols) * ch + 3;
+        (["open", "blink", "talk"] as const).forEach((f, k) => drawBigPortrait(g, p.id, x + k * (BW + 6), y, f));
+        g.text(p.name.toUpperCase(), x, y + BH + 4, "a");
+      });
+      save("portraits_big", c, 4);
+    }
+
     // Auntie Marrow's welcome letter, and keepers on the sheets of restored buildings (and none on a derelict one).
     {
       const { BUILDINGS } = await import("../src/core/buildings");
@@ -85,8 +105,8 @@ describe.runIf(process.env.SHOTS)("guide screenshots", () => {
         for (let p = 0; p < pages; p++) {
           run(6);
           frame(p + 1);
-          s.game.guide.pointerDown({ x: 90, y: s.canvas.height - 60 });
-          s.game.guide.pointerUp({ x: 90, y: s.canvas.height - 60 });
+          s.game.guide.pointerDown({ x: 90, y: s.canvas.height / 2 });
+          s.game.guide.pointerUp({ x: 90, y: s.canvas.height / 2 });
         }
         save(`guide_${t.id}`, out, 2);
       }

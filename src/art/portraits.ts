@@ -21,7 +21,7 @@ export const PORTRAIT_W = 24;
 export const PORTRAIT_H = 26;
 
 /** Highlight, base and shadow of a material. */
-type Ramp = readonly [PaletteKey, PaletteKey, PaletteKey];
+export type Ramp = readonly [PaletteKey, PaletteKey, PaletteKey];
 
 export const SKIN = {
   fair: ["f", "e", "d"],
