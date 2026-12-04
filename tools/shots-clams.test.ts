@@ -84,6 +84,17 @@ describe.runIf(process.env.SHOTS)("clam flats screenshots", () => {
       save("clams_escape", s.canvas);
     }
 
+    // A flat part read, with stakes on the proven clams.
+    {
+      const cf = at(3, 7);
+      play(cf, 6);
+      for (const c of cf.puzzle.clams.slice(0, 4)) if (!cf.marks.includes(c)) logic.toggleMark(cf, c);
+      const s = setup(cf);
+      s.step(1);
+      s.render();
+      save("clams_marks", s.canvas);
+    }
+
     // Half-read flats at the hardest stage, at both screen extremes.
     for (const h of [320, 640]) {
       const cf = at(5, 3);

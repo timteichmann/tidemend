@@ -33,7 +33,7 @@ import {
   clamsLeft, counts, dig, digAround, finishPuzzle, hint, isSolved, newClams, parseClams, payFor, toggleMark,
   type ClamState, type DigResult, type Hint, type Puzzle,
 } from "./logic";
-import { CLAM_H, NUMBER_INK } from "./sprites";
+import { NUMBER_INK, STAKE_H } from "./sprites";
 import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
@@ -503,7 +503,7 @@ export class ClamsScene implements Scene {
         const k = this.pops.get(i);
         g.rect(x + 2, y + 2, cs - 5, cs - 5, "b");
         const lift = k !== undefined && k >= 0 ? Math.round(Math.sin(clamp01(k / 0.4) * Math.PI) * 3) : 0;
-        g.sprite("cf_shell", x + Math.floor(cs / 2), y + Math.floor(cs / 2) + CLAM_H / 2 - lift, { center: true });
+        g.sprite("cf_shell", x + Math.floor(cs / 2), y + Math.floor(cs / 2) - lift, { center: true });
         continue;
       }
       if (party && v.puzzle.clams.includes(i)) {
@@ -512,15 +512,18 @@ export class ClamsScene implements Scene {
         const up = k === undefined ? 1 : k < 0 ? 0 : easeOutBack(clamp01(k / 0.4));
         if (up > 0) {
           g.rect(x + 2, y + 3, cs - 5, cs - 6, "c");
-          g.sprite("cf_clam", x + Math.floor(cs / 2), y + Math.floor(cs / 2) + CLAM_H / 2 + 1 - Math.round(up * 3), { center: true });
+          g.sprite("cf_clam", x + Math.floor(cs / 2), y + Math.floor(cs / 2) + 1 - Math.round(up * 3), { center: true });
         }
         continue;
       }
       if (v.marks.includes(i)) {
         const k = this.pops.get(i);
         const sy = k !== undefined && k >= 0 ? 1 + Math.sin(clamp01(k / 0.4) * Math.PI) * 0.25 : 1;
-        g.ellipse(x + Math.floor(cs / 2) + 1, y + cs - 4, 3, 1, "0", 0.3);
-        g.sprite("cf_stake", x + Math.floor(cs / 2) + 1, y + cs - 3, { center: true, sy });
+        // Centred on the square; the stake's foot stands on its shadow.
+        const cx = x + Math.floor(cs / 2);
+        const cy = y + Math.floor(cs / 2);
+        g.ellipse(cx + 1, cy + STAKE_H / 2 - 1, 3, 1, "0", 0.3);
+        g.sprite("cf_stake", cx + 1, cy, { center: true, sy });
       }
     }
     // A hint: a blinking frame round the square it is about.

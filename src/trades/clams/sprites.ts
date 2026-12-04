@@ -14,6 +14,7 @@ export const NUMBER_INK: readonly PaletteKey[] = ["5", "q", "g", "k", "6", "v", 
 
 export const CLAM_W = 11;
 export const CLAM_H = 8;
+export const STAKE_H = 10;
 
 // ---- Sign icon: a ribbed clam shell half out of the sand, with a little spade ----
 defineSprite("cf_sign", [
