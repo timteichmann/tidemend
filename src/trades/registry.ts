@@ -6,6 +6,7 @@ import type { TradeDef } from "./types";
 import { apothecary } from "./apothecary";
 import { bakery } from "./bakery";
 import { belltower } from "./belltower";
+import { clams } from "./clams";
 import { croft } from "./croft";
 import { garden } from "./garden";
 import { harbor } from "./harbor";
@@ -33,6 +34,7 @@ export const TRADES: TradeDef[] = [
   lighthouse,
   smithy,
   belltower,
+  clams,
 ];
 
 export function getTrade(id: string): TradeDef | undefined {

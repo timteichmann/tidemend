@@ -69,7 +69,8 @@ export type BuildingArt =
   | { style: "stall"; w: number; h: number; awning: PaletteKey }
   | { style: "gate"; w: number; h: number }
   | { style: "garden"; w: number; h: number }
-  | { style: "pier"; w: number; h: number };
+  | { style: "pier"; w: number; h: number }
+  | { style: "flats"; w: number; h: number };
 
 function rnd(rng: RngState, n: number): number {
   return Math.floor(nextRandom(rng) * n);
@@ -929,6 +930,119 @@ function pier(a: Extract<BuildingArt, { style: "pier" }>, ruined: boolean, rng: 
 }
 
 /**
+ * The clam flats: a sandbar out in the bay with a digger's hut on stilts at
+ * its right end, baskets of clams and a rake. Derelict, the hut has lost half
+ * its roof and its door hangs open, and weed lies in heaps on the sand.
+ */
+function flats(a: Extract<BuildingArt, { style: "flats" }>, ruined: boolean, rng: RngState): Grid {
+  const g = new Grid(a.w, a.h);
+  // The sandbar: a low mound, lit along its top, wet and dark at the waterline, foam round its foot.
+  const cy = a.h - 5;
+  const rx = a.w / 2 - 1;
+  const ry = 6;
+  const cx = a.w / 2;
+  for (let y = cy - ry; y < a.h; y++) {
+    for (let x = 0; x < a.w; x++) {
+      const dx = (x + 0.5 - cx) / rx;
+      const dy = (y + 0.5 - cy) / ry;
+      const d = dx * dx + dy * dy;
+      if (d > 1) continue;
+      const below = (x + 0.5 - cx) / rx;
+      const k: PaletteKey = d > 0.82 ? (y > cy ? "c" : "d") : y < cy - ry + 2 ? "f" : y > cy + 1 ? "d" : "e";
+      g.set(x, y, k);
+      if (y === cy + 2 && below > -0.85 && below < 0.85 && (x + y) % 4 === 0) g.set(x, y, "c");
+    }
+  }
+  for (let x = 1; x < a.w - 1; x++) {
+    // Foam where the sand meets the water.
+    let low = -1;
+    for (let y = a.h - 1; y >= 0; y--) if (g.get(x, y) !== null) {
+      low = y;
+      break;
+    }
+    if (low >= 0 && low < a.h - 1) g.set(x, low + 1, x % 3 ? "5" : "6");
+  }
+  // A few shells and ripples on the sand.
+  for (let n = 0; n < 6; n++) {
+    const x = 4 + rnd(rng, a.w - 20);
+    const y = cy - 2 + rnd(rng, 4);
+    if (g.get(x, y) === "e") g.set(x, y, n % 2 ? "6" : "k");
+  }
+  // The hut on stilts at the right end.
+  const hw = 15;
+  const hx = a.w - hw - 4;
+  const roofY = 0;
+  const wallY = 6;
+  const wallH = 9;
+  const floorY = wallY + wallH;
+  for (const sx of [hx + 1, hx + hw - 3]) {
+    const lean = ruined && sx > hx + 2 ? 1 : 0;
+    for (let y = floorY; y < cy + 1; y++) {
+      g.set(sx + (y > floorY + 2 ? lean : 0), y, "b");
+      g.set(sx + 1 + (y > floorY + 2 ? lean : 0), y, "a");
+    }
+  }
+  // Planked walls, lit on the left.
+  g.box(hx, wallY, hw, wallH + 1, "d", "0");
+  for (let y = wallY + 2; y < floorY; y += 2) g.rect(hx + 1, y, hw - 2, 1, "c");
+  g.rect(hx + 1, wallY + 1, 1, wallH - 1, "e");
+  for (let y = wallY + 1; y < floorY; y++) shadeAt(g, hx + hw - 2, y, () => true);
+  // Pitched roof of tarred boards, overhanging both sides.
+  for (let r = 0; r < 6; r++) {
+    const x0 = hx + 6 - r - (r > 3 ? 1 : 0);
+    const x1 = hx + hw - 7 + r + (r > 3 ? 1 : 0);
+    for (let x = x0 - 1; x <= x1 + 1; x++) {
+      const edge = x === x0 - 1 || x === x1 + 1 || r === 5;
+      const rel = (x - x0) / Math.max(1, x1 - x0);
+      g.set(x, roofY + r, edge ? "0" : rel < 0.35 ? "4" : rel > 0.7 ? "2" : "3");
+    }
+  }
+  // A door on the left and a little window on the right.
+  const dx = hx + 3;
+  g.box(dx, wallY + 3, 4, wallH - 2, ruined ? "a" : "b", "0");
+  if (!ruined) g.set(dx + 2, wallY + 6, "g");
+  const wx = hx + hw - 7;
+  g.box(wx, wallY + 2, 4, 4, ruined ? "a" : "g", "0");
+  if (!ruined) {
+    g.set(wx + 1, wallY + 3, "f");
+    g.glow(wx + 1, wallY + 3, 2, 2);
+  }
+  // A ladder down from the door to the sand.
+  for (let y = floorY + 1; y < cy; y++) {
+    g.set(dx, y, "c");
+    g.set(dx + 3, y, "b");
+    if ((y - floorY) % 2 === 0) g.rect(dx + 1, y, 2, 1, "d");
+  }
+  if (ruined) {
+    // Half the roof gone to bare rafters, the door off its hinges, weed heaped on the sand.
+    for (let r = 0; r < 5; r++) for (let x = hx + 7; x < hx + hw + 2; x++) if (g.get(x, roofY + r) !== null && (x + r) % 3 !== 0) g.set(x, roofY + r, null);
+    for (let r = 0; r < 5; r++) g.set(hx + 8 + r, roofY + r, "c");
+    g.rect(dx + 4, wallY + 4, 1, wallH - 3, "b");
+    for (let n = 0; n < 14; n++) {
+      const x = 2 + rnd(rng, a.w - 20);
+      const y = cy - 3 + rnd(rng, 5);
+      if (g.get(x, y) !== null) g.set(x, y, nextRandom(rng) < 0.6 ? "n" : "o");
+    }
+    return g;
+  }
+  // Baskets of clams and a rake stuck in the sand.
+  const basket = (x: number, y: number) => {
+    g.box(x, y, 6, 4, "d", "0");
+    g.rect(x + 1, y + 1, 4, 1, "c");
+    for (let k = 0; k < 4; k++) g.set(x + 1 + k, y, k % 2 ? "6" : "s");
+    g.set(x + 1, y - 1, "6");
+    g.set(x + 3, y - 1, "s");
+  };
+  basket(6, cy - 5);
+  basket(13, cy - 4);
+  // The rake: a long handle leaning left, its tines in the sand.
+  for (let k = 0; k < 9; k++) g.set(24 - Math.floor(k / 3), cy - 1 - k, k % 3 ? "c" : "b");
+  g.rect(23, cy, 4, 1, "t");
+  for (const x of [23, 25]) g.set(x, cy + 1, "t");
+  return g;
+}
+
+/**
  * The shadow a building casts on the ground: its silhouette laid down towards the
  * back right, away from the top-left light. Drawn translucent under the building.
  */
@@ -975,6 +1089,7 @@ function draw(art: BuildingArt, ruined: boolean, rng: RngState): Grid {
     : art.style === "stall" ? stall(art, ruined, rng)
     : art.style === "gate" ? gate(art, ruined, rng)
     : art.style === "garden" ? garden(art, ruined, rng)
+    : art.style === "flats" ? flats(art, ruined, rng)
     : pier(art, ruined, rng);
 }
 

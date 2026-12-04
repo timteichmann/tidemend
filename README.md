@@ -25,9 +25,10 @@ import it whenever you like. No account needed.
 | Lamp Room    | Light beams         | Ironwork                       |
 | Smithy       | Chain links         | Ironwork                       |
 | Bell Tower   | Code breaking       | Goods                          |
+| Clam Flats   | Dig logic           | Fish                           |
 
 Restored buildings unlock new trades, characters and items. Every building
-has a keeper, from Old Hobb the carpenter to Linnet the bell ringer, who
+has a keeper, from Old Hobb the carpenter to Wenna the clam digger, who
 explains their trade the first time you open it; **Menu, then How to play**
 inside a trade tells it again. Every building can
 be reached through more than one combination of trades, so you never have to

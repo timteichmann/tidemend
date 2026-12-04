@@ -65,6 +65,7 @@ export const PLACEMENTS: Placement[] = [
   { id: "smithy", x: 46, y: 60, art: { style: "forge", w: 20, h: 38 } },
   { id: "belltower", x: 45, y: 108, art: { style: "belfry", w: 14, h: 54 } },
   { id: "boardwalk", x: 56, y: 226, art: { style: "pier", w: 72, h: 20 } },
+  { id: "clams", x: 6, y: 272, art: { style: "flats", w: 48, h: 26 } },
 ];
 
 let registered = false;

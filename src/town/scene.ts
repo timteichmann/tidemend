@@ -515,6 +515,11 @@ export class TownScene implements Scene {
         g.sprite(name, p.x + 1, y + 4, { variant: "shadow", alpha: 0.3 });
         continue;
       }
+      if (p.art.style === "flats") {
+        // The sandbar darkens the water round its foot.
+        g.sprite(name, p.x + 2, y + 2, { variant: "shadow", alpha: 0.25 });
+        continue;
+      }
       g.sprite(`${name}_shadow`, p.x, y - depthOf(p.art).y, { alpha: 0.4 });
       g.rectA(p.x + 1, y + p.art.h, p.art.w - 1, 1, "0", 0.2);
     }

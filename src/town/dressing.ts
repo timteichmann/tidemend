@@ -387,6 +387,39 @@ function pier(g: Grid, a: Extract<BuildingArt, { style: "pier" }>, stage: number
   }
 }
 
+function flats(g: Grid, a: Extract<BuildingArt, { style: "flats" }>, stage: number, rng: RngState) {
+  const cy = a.h - 5;
+  const hx = a.w - 15 - 4;
+  if (stage === 2) {
+    // Tufts of marram grass on the crown of the sandbar.
+    for (const x of [3, 9, 18, 28]) {
+      if (g.get(x, cy - 4) === null) continue;
+      g.set(x, cy - 5, "o");
+      g.set(x + 1, cy - 6, "p");
+      g.set(x - 1, cy - 6, "o");
+      g.set(x, cy - 7, "p");
+    }
+  } else if (stage === 3) {
+    // A signpost on the sand beside the hut, its board hung from an arm.
+    const px = hx - 3;
+    g.rect(px, cy - 11, 1, 10, "c");
+    g.set(px, cy - 12, "0");
+    g.rect(px - 9, cy - 11, 9, 1, "b");
+    hangingSign(g, px - 9, cy - 10, 8, 4, rng);
+  } else if (stage === 4) {
+    // A pole by the baskets with bunting strung to the hut.
+    g.rect(2, cy - 12, 1, 9, "c");
+    g.set(2, cy - 13, "0");
+    bunting(g, 3, cy - 12, hx - 1, 6);
+  } else if (stage === 5) {
+    lantern(g, hx - 3, 7);
+    // A full basket more, and pink shells along the shore.
+    g.box(19, cy - 3, 5, 3, "g", "0");
+    g.rect(20, cy - 3, 3, 1, "6");
+    for (let x = 4; x < a.w - 6; x += 5) if (g.get(x, cy + 2) !== null) g.set(x, cy + 2, "k");
+  }
+}
+
 /** Dress restored art `g` up for `stage`: every stage from 2 up adds its touches. */
 export function dress(g: Grid, art: BuildingArt, stage: number, rng: RngState): void {
   for (let s = 2; s <= stage; s++) {
@@ -397,6 +430,7 @@ export function dress(g: Grid, art: BuildingArt, stage: number, rng: RngState): 
     else if (art.style === "stall") stall(g, art, s, rng);
     else if (art.style === "gate") gate(g, art, s, rng);
     else if (art.style === "garden") garden(g, art, s, rng);
+    else if (art.style === "flats") flats(g, art, s, rng);
     else pier(g, art, s, rng);
   }
 }
