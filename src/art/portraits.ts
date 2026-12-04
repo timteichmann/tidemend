@@ -5,9 +5,12 @@
  * PORTRAIT_W x PORTRAIT_H, built from parts (hair, hat, beard, glasses,
  * clothes) so every face shares one style.
  *
- * Each part paints a material onto a grid. The grid is then shaded the house
- * way, light from the top left (docs/art-style.md): a material's edges facing
- * down or right take its shadow tone, edges facing up or left its highlight.
+ * Each part paints a material onto a grid, back to front, each its own layer.
+ * The grid is then shaded the house way, light from the top left
+ * (docs/art-style.md): a material's edges facing down or right take its
+ * shadow tone, edges facing up or left its highlight, and a part in front
+ * (hair, a hat, the chin) casts its shadow down and right onto the parts
+ * behind it.
  * Small details (eyes, brows, mouth) go on top in fixed colours, and an ink
  * outline goes around the lot.
  *
@@ -111,10 +114,21 @@ function inEllipse(x: number, y: number, cx: number, cy: number, rx: number, ry:
 /** Paints materials onto a W x H grid; a material is its ramp. */
 class Canvas {
   readonly mat: (Ramp | null)[] = new Array<Ramp | null>(W * H).fill(null);
+  readonly layer: number[] = new Array<number>(W * H).fill(0);
   readonly detail: (PaletteKey | null)[] = new Array<PaletteKey | null>(W * H).fill(null);
+  /** The layer being painted; each part bumps it with `front()`. */
+  private at = 0;
 
+  front(): void {
+    this.at++;
+  }
   set(x: number, y: number, r: Ramp | null): void {
-    if (x >= 0 && y >= 0 && x < W && y < H) this.mat[y * W + x] = r;
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    this.mat[y * W + x] = r;
+    this.layer[y * W + x] = this.at;
+  }
+  layerAt(x: number, y: number): number {
+    return x >= 0 && y >= 0 && x < W && y < H ? this.layer[y * W + x]! : -1;
   }
   get(x: number, y: number): Ramp | null {
     return x >= 0 && y >= 0 && x < W && y < H ? this.mat[y * W + x]! : null;
@@ -130,8 +144,19 @@ class Canvas {
   }
 }
 
+/** The neck: the face's tones, so it differs only by the chin's shadow. */
+const necks = new Map<Ramp, Ramp>();
+function neckRamp(l: Look): Ramp {
+  let r = necks.get(l.skin);
+  if (!r) necks.set(l.skin, (r = [l.skin[1], l.skin[1], l.skin[2]]));
+  return r;
+}
+
+function neck(c: Canvas, l: Look): void {
+  c.rect(10, 18, 13, 21, neckRamp(l));
+}
+
 function face(c: Canvas, l: Look): void {
-  c.rect(10, 19, 13, 21, l.skin);
   c.ellipse(12, 13.5, 6, 7, l.skin);
   c.rect(5, 12, 5, 14, l.skin);
   c.rect(18, 12, 18, 14, l.skin);
@@ -142,7 +167,7 @@ function body(c: Canvas, l: Look): void {
   c.rect(3, 22, 20, H - 1, l.clothes);
   c.rect(2, 23, 21, H - 1, l.clothes);
   // An open collar.
-  c.rect(11, 21, 12, 22, l.skin);
+  c.rect(11, 21, 12, 22, neckRamp(l));
   if (l.apron) {
     c.rect(8, 23, 15, H - 1, l.apron);
     c.set(8, 22, l.apron);
@@ -314,12 +339,10 @@ function features(c: Canvas, l: Look, frame: "open" | "blink" | "talk"): void {
 /** The palette keys of a portrait, row by row; null is transparent. */
 export function portraitPixels(l: Look, frame: "open" | "blink" | "talk" = "open"): (PaletteKey | null)[] {
   const c = new Canvas();
-  backHair(c, l);
-  body(c, l);
-  face(c, l);
-  frontHair(c, l);
-  beard(c, l);
-  hat(c, l);
+  for (const part of [backHair, neck, body, face, frontHair, beard, hat]) {
+    c.front();
+    part(c, l);
+  }
   features(c, l, frame);
   const px: (PaletteKey | null)[] = new Array<PaletteKey | null>(W * H).fill(null);
   for (let y = 0; y < H; y++) {
@@ -331,7 +354,12 @@ export function portraitPixels(l: Look, frame: "open" | "blink" | "talk" = "open
         const yy = Math.min(H - 1, y + dy);
         return c.get(x + dx, yy) === r;
       };
-      px[i] = c.detail[i] ?? (!same(1, 0) || !same(0, 1) ? r[2] : !same(-1, 0) || !same(0, -1) ? r[0] : r[1]);
+      // Something in front, up or to the left, casts its shadow here.
+      const cast = ([[-1, -1], [0, -1], [-1, 0]] as const).some(([dx, dy]) => {
+        const o = c.get(x + dx, y + dy);
+        return o !== null && o !== r && c.layerAt(x + dx, y + dy) > c.layer[i]!;
+      });
+      px[i] = c.detail[i] ?? (!same(1, 0) || !same(0, 1) || cast ? r[2] : !same(-1, 0) || !same(0, -1) ? r[0] : r[1]);
     }
   }
   // Ink around everything; the bottom edge is the frame's.
@@ -349,9 +377,19 @@ export function portraitSprite(id: string, frame: "open" | "blink" | "talk" = "o
   return frame === "open" ? `portrait_${id}` : `portrait_${id}_${frame}`;
 }
 
-/** A portrait in a little frame against the sky; `x`, `y` is the portrait's top left. */
+/**
+ * A portrait in a little frame: the sky and the sea behind, and the
+ * keeper's shadow cast on them. `x`, `y` is the portrait's top left.
+ */
 export function drawPortrait(g: Gfx, id: string, x: number, y: number, frame: "open" | "blink" | "talk" = "open"): void {
-  g.panel(x - 1, y - 1, PORTRAIT_W + 2, PORTRAIT_H + 2, "5", "a", null);
+  g.panel(x - 1, y - 1, W + 2, H + 2, "5", "a", null);
+  g.rect(x + 1, y + 4, 5, 1, "6");
+  g.rect(x + 2, y + 3, 2, 1, "6");
+  g.rect(x, y + 15, W, H - 15, "4");
+  g.rect(x, y + 15, W, 1, "3");
+  g.rect(x + 1, y + 18, 2, 1, "5");
+  g.rect(x + 21, y + 17, 2, 1, "5");
+  g.sprite(portraitSprite(id, frame), x + 1, y + 1, { variant: "shadow", alpha: 0.25, clipY: y + H });
   g.sprite(portraitSprite(id, frame), x, y);
 }
 
