@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The dialog box the townsfolk speak in: the trades' introductions
+ * (menu/guide.ts) and Auntie Marrow's letters in town (town/scene.ts).
+ * It sits in the middle of the screen with the speaker's large portrait at
+ * its top, a title and a line under it beside, and text in large print.
+ * Buttons go in its foot, which callers lay out from `foot()`.
+ */
+import { BIG_PORTRAIT_H, BIG_PORTRAIT_W, drawBigPortrait } from "../art/bigPortraits";
+import { wrapText } from "../engine/font";
+import type { Gfx } from "../engine/gfx";
+
+/** The text is printed at twice the font's size, for easy reading. */
+export const TEXT_SCALE = 2;
+const LINE_H = 13;
+/** The box's widest, and its margin to the screen's edges. */
+const MAX_W = 196;
+const MARGIN = 4;
+export const PAD = 7;
+const HEAD_H = BIG_PORTRAIT_H + 10;
+const FOOT_H = 23;
+/** Keeps the box below the screens' headers. */
+const TOP = 26;
+
+/** Seconds between blinks, and how long one lasts. */
+const BLINK_EVERY = 3.4;
+const BLINK_FOR = 0.15;
+
+/** The speaker's face at time `t` while not talking: now and then a blink. */
+export function idleFace(t: number): "open" | "blink" {
+  return t % BLINK_EVERY < BLINK_FOR ? "blink" : "open";
+}
+
+export interface DialogBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The box's width on a screen `w` wide. */
+function boxWidth(w: number): number {
+  return Math.min(MAX_W, w - 2 * MARGIN);
+}
+
+/** `text` broken into the lines of a box on a screen `w` wide. */
+export function dialogLines(text: string, w: number): string[] {
+  return wrapText(text, Math.floor((boxWidth(w) - 2 * PAD) / TEXT_SCALE));
+}
+
+/** The box on a `w` x `h` screen, tall enough for `lines` lines of text. */
+export function dialogBox(w: number, h: number, lines: number): DialogBox {
+  const bw = boxWidth(w);
+  const bh = HEAD_H + lines * LINE_H + 6 + FOOT_H;
+  return { x: Math.floor((w - bw) / 2), y: Math.max(TOP, Math.floor((h - bh) / 2)), w: bw, h: bh };
+}
+
+/** Top of the buttons in the box's foot; they are 15 tall. */
+export function dialogFoot(r: DialogBox): number {
+  return r.y + r.h - FOOT_H + 3;
+}
+
+/** Middle of the box's foot, for a row of page dots. */
+export function dialogFootMid(r: DialogBox): number {
+  return r.y + r.h - FOOT_H + 9;
+}
+
+/**
+ * The box with its speaker at the top: portrait `who` in `frame`, `title`
+ * in large print and `sub` under it. Then `lines`, the first `typed`
+ * letters of them (all by default).
+ */
+export function drawDialog(
+  g: Gfx,
+  r: DialogBox,
+  who: { id: string; frame: "open" | "blink" | "talk"; title: string; sub: string },
+  lines: readonly string[],
+  typed = Infinity,
+): void {
+  g.rectA(r.x + 2, r.y + 2, r.w, r.h, "0", 0.25);
+  g.panel(r.x, r.y, r.w, r.h, "f", "a");
+  const px = r.x + PAD;
+  const py = r.y + 6;
+  drawBigPortrait(g, who.id, px, py, who.frame);
+  const nx = px + BIG_PORTRAIT_W + 6;
+  g.text(who.title.toUpperCase(), nx, py + 17, "a", { scale: TEXT_SCALE });
+  g.text(who.sub.toUpperCase(), nx, py + 31, "c");
+  g.rect(r.x + PAD, r.y + HEAD_H, r.w - 2 * PAD, 1, "e");
+
+  let left = Math.floor(typed);
+  const ty = r.y + HEAD_H + 6;
+  lines.forEach((line, i) => {
+    if (left <= 0) return;
+    g.text(line.slice(0, left), r.x + PAD, ty + i * LINE_H, "a", { scale: TEXT_SCALE });
+    // The space the wrap dropped counts as typed too.
+    left -= line.length + 1;
+  });
+}

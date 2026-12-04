@@ -34,7 +34,7 @@ await withGame(async (browser, url) => {
   await page.screenshot(`${OUT}intro.png`);
 
   // "LET'S BEGIN" on the intro letter; the tap also unlocks audio.
-  await page.tap(90, Math.floor(h / 2) + 58);
+  await page.tapButton("LET'S BEGIN");
   await page.wait(1000);
   await page.screenshot(`${OUT}town.png`);
   await page.audioLevels();

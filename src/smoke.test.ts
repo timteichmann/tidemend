@@ -85,18 +85,23 @@ function setup(h = 320) {
     expect(btn, label).toBeDefined();
     tap(btn!.x + 4, btn!.y + 4);
   };
-  return { game, scenes, toasts, frame, tap, drag, menuButtons, tapLabel, guideButtons, tapGuide };
+  const tapTown = (label: string) => {
+    const btn = (scenes.current as unknown as { ui: { buttons: { label: string; x: number; y: number }[] } }).ui.buttons.find((b) => b.label === label);
+    expect(btn, label).toBeDefined();
+    tap(btn!.x + 4, btn!.y + 4);
+  };
+  return { game, scenes, toasts, frame, tap, drag, menuButtons, tapLabel, guideButtons, tapGuide, tapTown };
 }
 
 describe("smoke", () => {
   for (const h of [320, 400, 480]) {
     it(`plays from intro to a restored building (h=${h})`, () => {
-      const { game, scenes, frame, tap, drag, menuButtons, tapLabel, guideButtons, tapGuide } = setup(h);
+      const { game, scenes, frame, tap, drag, menuButtons, tapLabel, guideButtons, tapGuide, tapTown } = setup(h);
       game.goTown();
       frame(3);
       expect(scenes.current).toBeInstanceOf(TownScene);
 
-      tap(90, h / 2 + 58); // LET'S BEGIN
+      tapTown("LET'S BEGIN");
       expect(game.state.seenIntro).toBe(true);
 
       const f = new TownFrame(180, h);
@@ -188,7 +193,7 @@ describe("smoke", () => {
 
   for (const h of [320, 480]) {
     it(`unlocks Cove Works, swaps at the exchange, builds a work and takes the ship's crate (h=${h})`, () => {
-      const { game, scenes, frame, tap } = setup(h);
+      const { game, scenes, frame, tap, tapTown } = setup(h);
       const st = game.state;
       st.seenIntro = true;
       st.restored.push("boardwalk", "orchard", "apothecary");
@@ -198,7 +203,7 @@ describe("smoke", () => {
       const sheetY = h - BOARD_SHEET_H;
       const town = () => scenes.current as unknown as { modal: { kind: string } };
       expect(town().modal.kind).toBe("letter");
-      tap(90, h / 2 + 58); // TO THE BOARD
+      tapTown("TO THE BOARD");
       expect(st.works.seenLetter).toBe(true);
       expect(town().modal.kind).toBe("board");
 

@@ -188,6 +188,15 @@ export class Page {
     await this.#mouse("mouseReleased", p.x, p.y, 0);
   }
 
+  /** Tap the middle of the current scene's button labelled `label` (dev builds expose the game). */
+  async tapButton(label: string): Promise<void> {
+    const b = await this.eval<{ x: number; y: number; w: number; h: number } | undefined>(
+      `window.__game.scenes.current?.ui?.buttons.find((b) => b.label === ${JSON.stringify(label)})`,
+    );
+    if (!b) throw new Error(`No button "${label}"`);
+    await this.tap(Math.floor(b.x + b.w / 2), Math.floor(b.y + b.h / 2));
+  }
+
   /** Drag between game coordinates in small steps, like a finger. */
   async drag(from: { x: number; y: number }, to: { x: number; y: number }, steps = 10, stepMs = 16): Promise<void> {
     const a = await this.toClient(from.x, from.y);

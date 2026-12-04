@@ -27,6 +27,7 @@ import type { Gfx } from "../engine/gfx";
 import type { Scene } from "../engine/scene";
 import { Layer } from "../engine/layer";
 import { Button, ButtonGroup } from "../engine/ui";
+import { type DialogBox, dialogBox, dialogFoot, dialogLines, drawDialog, idleFace } from "../menu/dialog";
 import { menuButton } from "../menu/menu";
 import { adoptLegacyStages, getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
@@ -46,8 +47,6 @@ type Modal =
   | { kind: "letter" }
   | { kind: "finished"; f: Finished };
 
-/** Room the letters make for Auntie Marrow at their top. */
-const LETTER_HEAD = 22;
 /** Where a restored building's sheet starts its text, right of the keeper. */
 const SHEET_TEXT_X = PORTRAIT_W + 12;
 
@@ -180,7 +179,7 @@ export class TownScene implements Scene {
     // The resource row fills the header's width, so the button is a little shorter than in the trades.
     this.ui.add(menuButton(this.game, 3, 9));
     if (m.kind === "intro") {
-      this.ui.add(new Button(w / 2 - 30, h / 2 + 52, 60, 13, "LET'S BEGIN", () => {
+      this.ui.add(new Button(w / 2 - 32, dialogFoot(this.letterBox()), 64, 15, "LET'S BEGIN", () => {
         this.game.state.seenIntro = true;
         this.game.save();
         this.setModal({ kind: "none" });
@@ -190,7 +189,7 @@ export class TownScene implements Scene {
     } else if (m.kind === "board") {
       this.board.layout(this.ui);
     } else if (m.kind === "letter") {
-      this.ui.add(new Button(w / 2 - 34, h / 2 + 52, 68, 13, "TO THE BOARD", () => {
+      this.ui.add(new Button(w / 2 - 36, dialogFoot(this.letterBox()), 72, 15, "TO THE BOARD", () => {
         this.game.state.works.seenLetter = true;
         this.game.save();
         this.board.tab = "works";
@@ -199,6 +198,16 @@ export class TownScene implements Scene {
     } else if (m.kind === "finished") {
       this.ui.add(new Button(w / 2 - 20, h / 2 + 34, 40, 13, "LOVELY", () => this.setModal({ kind: "none" }), { style: "primary" }));
     }
+  }
+
+  /** Auntie Marrow's letters, in the dialog box. */
+  private letterText(): string {
+    return this.modal.kind === "intro" ? INTRO : LETTER;
+  }
+
+  private letterBox(): DialogBox {
+    const { w, h } = this.game.display;
+    return dialogBox(w, h, dialogLines(this.letterText(), w).length);
   }
 
   private sheetY(): number {
@@ -610,16 +619,8 @@ export class TownScene implements Scene {
     if (m.kind === "board") return this.board.draw(g);
     g.dim(0.5);
     if (m.kind === "intro" || m.kind === "letter") {
-      const lines = wrapText(m.kind === "intro" ? INTRO : LETTER, 132);
-      // Grown upwards for Auntie Marrow's portrait, so the button stays at the bottom.
-      const ph = lines.length * 7 + 46 + LETTER_HEAD;
-      const py = Math.floor(g.h / 2 - (ph - LETTER_HEAD) / 2 + 10) - LETTER_HEAD;
-      const px = Math.floor(g.w / 2) - 74;
-      g.panel(px, py, 148, ph, "f", "a");
-      drawPortrait(g, "marrow", px + 8, py + 6);
-      g.text("A LETTER FOR YOU", px + 40, py + 11, "b");
-      g.text("FROM AUNTIE MARROW", px + 40, py + 19, "c");
-      lines.forEach((l, i) => g.text(l, px + 8, py + 17 + LETTER_HEAD + i * 7, "a"));
+      const who = { id: "marrow", frame: idleFace(this.time), title: "A letter", sub: "from Auntie Marrow" };
+      drawDialog(g, this.letterBox(), who, dialogLines(this.letterText(), g.w));
     } else if (m.kind === "finished") {
       const f = m.f;
       const title = f.kind === "work" ? `${f.work.name} BUILT!` : `COVE FESTIVAL ${f.n}!`;

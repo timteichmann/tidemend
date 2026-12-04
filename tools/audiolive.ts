@@ -33,7 +33,7 @@ await withGame(async (browser, url) => {
   await page.wait(800);
   const { h } = await page.gameSize();
   // "LET'S BEGIN" on the intro letter; the tap also unlocks audio.
-  await page.tap(90, Math.floor(h / 2) + 58);
+  await page.tapButton("LET'S BEGIN");
   await page.wait(1000);
   if (THEME) await page.eval(`import("/src/engine/audio.ts").then(({ audio }) => audio.setTheme(${JSON.stringify(THEME)}))`);
   if (SFX) await page.eval(`import("/src/engine/audio.ts").then(({ audio }) => setInterval(() => audio.sfx(${JSON.stringify(SFX)}), 500))`);

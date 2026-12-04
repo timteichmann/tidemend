@@ -123,7 +123,7 @@ await withGame(async (browser, url) => {
   await page.waitFor(`document.getElementById("game")?.width === 180`);
   await page.wait(800);
   const { h } = await page.gameSize();
-  await page.tap(90, Math.floor(h / 2) + 58); // LET'S BEGIN (and audio on)
+  await page.tapButton("LET'S BEGIN"); // also turns the audio on
   await page.wait(1500);
   await page.send("Profiler.enable");
   await page.send("Profiler.setSamplingInterval", { interval: 200 });
