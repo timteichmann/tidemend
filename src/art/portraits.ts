@@ -91,6 +91,7 @@ export const LOOKS: Record<string, Look> = {
   greta: { skin: SKIN.brown, hair: HAIR.chestnut, style: "pony", clothes: CLOTH.iron, apron: CLOTH.leather, scarf: CLOTH.brick },
   linnet: { skin: SKIN.tan, hair: HAIR.brown, style: "curly", clothes: CLOTH.leaf, hat: { style: "beanie", ramp: CLOTH.brick } },
   wenna: { skin: SKIN.brown, hair: HAIR.ginger, style: "short", clothes: CLOTH.oilskin, hat: { style: "cap", ramp: CLOTH.sea }, freckles: true },
+  jory: { skin: SKIN.tan, hair: HAIR.chestnut, style: "short", clothes: CLOTH.brick, apron: CLOTH.leather, hat: { style: "cap", ramp: CLOTH.wood }, beard: "moustache", blush: true },
 };
 
 const W = PORTRAIT_W;

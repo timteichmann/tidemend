@@ -420,6 +420,25 @@ function flats(g: Grid, a: Extract<BuildingArt, { style: "flats" }>, stage: numb
   }
 }
 
+function press(g: Grid, a: Extract<BuildingArt, { style: "press" }>, stage: number, rng: RngState) {
+  const wallY = 10;
+  if (stage === 2) {
+    pot(g, a.w - 10, a.h - 1, rng);
+    flowerBed(g, 0, 2, a.h - 1, rng);
+  } else if (stage === 3) {
+    hangingSign(g, a.w - 10, wallY + 8, 8, 4, rng);
+  } else if (stage === 4) {
+    bunting(g, 1, wallY, a.w - 2, wallY);
+  } else if (stage === 5) {
+    lantern(g, a.w - 5, wallY + 1);
+    roses(g, 1, a.h - 2, 14, rng);
+    // A gold apple on the ridge.
+    const cx = Math.floor(a.w / 2);
+    g.set(cx - 1, 0, "g");
+    g.set(cx, 0, "h");
+  }
+}
+
 /** Dress restored art `g` up for `stage`: every stage from 2 up adds its touches. */
 export function dress(g: Grid, art: BuildingArt, stage: number, rng: RngState): void {
   for (let s = 2; s <= stage; s++) {
@@ -431,6 +450,7 @@ export function dress(g: Grid, art: BuildingArt, stage: number, rng: RngState): 
     else if (art.style === "gate") gate(g, art, s, rng);
     else if (art.style === "garden") garden(g, art, s, rng);
     else if (art.style === "flats") flats(g, art, s, rng);
+    else if (art.style === "press") press(g, art, s, rng);
     else pier(g, art, s, rng);
   }
 }

@@ -58,6 +58,7 @@ export const THEMES: Record<string, Theme> = {
   smithy: { id: "smithy", tonic: D, mode: DORIAN, bpm: 76, beatsPerBar: 4, progression: [0, 6, 3, 0], lead: "marimba", chords: "keys", accompaniment: "block", bass: true, ambience: "hearth", ambienceLevel: 0.55 },
   belltower: { id: "belltower", tonic: Eb, mode: MAJOR, bpm: 60, beatsPerBar: 3, progression: [0, 3, 4, 0], lead: "bell", chords: "pad", accompaniment: "waltz", bass: true, ambience: "wind", ambienceLevel: 0.3 },
   clams: { id: "clams", tonic: C, mode: MIXOLYDIAN, bpm: 72, beatsPerBar: 4, progression: [0, 4, 3, 0], lead: "marimba", chords: "pluck", accompaniment: "arp", bass: true, ambience: "waves", ambienceLevel: 0.55 },
+  cider: { id: "cider", tonic: Bb, mode: MIXOLYDIAN, bpm: 92, beatsPerBar: 3, progression: [0, 4, 6, 0], lead: "pluck", chords: "keys", accompaniment: "waltz", bass: true, ambience: "hearth", ambienceLevel: 0.35 },
   lighthouse: { id: "lighthouse", tonic: A, mode: LYDIAN, bpm: 58, beatsPerBar: 4, progression: [0, 1, 5, 0], lead: "bell", chords: "pad", accompaniment: "block", bass: false, ambience: "waves", ambienceLevel: 0.35 },
 };
 

@@ -70,7 +70,8 @@ export type BuildingArt =
   | { style: "gate"; w: number; h: number }
   | { style: "garden"; w: number; h: number }
   | { style: "pier"; w: number; h: number }
-  | { style: "flats"; w: number; h: number };
+  | { style: "flats"; w: number; h: number }
+  | { style: "press"; w: number; h: number };
 
 function rnd(rng: RngState, n: number): number {
   return Math.floor(nextRandom(rng) * n);
@@ -1043,6 +1044,82 @@ function flats(a: Extract<BuildingArt, { style: "flats" }>, ruined: boolean, rng
 }
 
 /**
+ * The cider press: a narrow timber-framed shed with a thatched roof, a
+ * barrel by the door and a lit window. Derelict, the thatch has holes, the
+ * door is boarded and the barrel has burst its hoops.
+ */
+function press(a: Extract<BuildingArt, { style: "press" }>, ruined: boolean, rng: RngState): Grid {
+  const g = new Grid(a.w, a.h);
+  const roofH = 11;
+  const wallY = roofH - 1;
+  // Thatch: a steep straw roof with a rounded ridge, lit on the left, combed in streaks.
+  for (let r = 0; r < roofH; r++) {
+    const hw = Math.min(Math.floor(a.w / 2), 2 + Math.floor(r * 0.9));
+    const cx = Math.floor(a.w / 2);
+    for (let x = cx - hw; x < cx + hw; x++) {
+      const edge = x === cx - hw || x === cx + hw - 1 || r === 0 || r === roofH - 1;
+      const rel = (x - (cx - hw)) / (2 * hw);
+      let k: PaletteKey = rel < 0.3 ? "f" : rel > 0.7 ? "d" : "e";
+      if ((x * 3 + r) % 5 === 0) k = DARK[k];
+      g.set(x, r, edge ? "0" : k);
+    }
+  }
+  // Timber-framed wall: cream infill between dark beams.
+  const wallH = a.h - wallY - 1;
+  g.box(1, wallY, a.w - 2, wallH + 1, "f", "0");
+  for (const x of [2, Math.floor(a.w / 2), a.w - 3]) g.rect(x, wallY + 1, 1, wallH - 1, "b");
+  g.rect(2, wallY + 1, a.w - 4, 1, "b");
+  g.rect(2, wallY + 7, a.w - 4, 1, "b");
+  for (let y = wallY + 1; y < a.h - 1; y++) shadeAt(g, a.w - 4, y, (k) => k === "f");
+  // A diagonal brace in the left bay.
+  for (let k = 0; k < 5; k++) g.set(3 + k, wallY + 6 - k, "b");
+  // Window, door and the barrel by it.
+  const wx = Math.floor(a.w / 2) + 1;
+  g.box(wx, wallY + 2, 5, 5, ruined ? "a" : "g", "0");
+  if (!ruined) {
+    // Four small panes.
+    g.rect(wx + 2, wallY + 3, 1, 3, "0");
+    g.rect(wx + 1, wallY + 4, 3, 1, "0");
+    g.set(wx + 1, wallY + 3, "f");
+    g.glow(wx + 1, wallY + 3, 3, 3);
+  }
+  const dx = 3;
+  const dy = wallY + 9;
+  g.box(dx, dy, 6, a.h - dy, ruined ? "a" : "c", "0");
+  g.rect(dx + 1, dy + 1, 1, a.h - dy - 2, ruined ? "a" : "d");
+  if (!ruined) g.set(dx + 4, dy + 5, "g");
+  const bx = a.w - 8;
+  const by = a.h - 8;
+  g.box(bx, by, 7, 8, "c", "0");
+  g.rect(bx + 1, by + 1, 1, 6, "d");
+  g.rect(bx + 5, by + 1, 1, 6, "b");
+  for (const y of [by + 2, by + 5]) g.rect(bx + 1, y, 5, 1, ruined ? "b" : "t");
+  if (ruined) {
+    // Holes in the thatch, the door boarded, the barrel burst, weeds.
+    for (let n = 0; n < 7; n++) {
+      const x = 3 + rnd(rng, a.w - 6);
+      const y = 2 + rnd(rng, roofH - 4);
+      if (g.get(x, y) !== "0") g.rect(x, y, 2, 1, "a");
+    }
+    boardUp(g, dx + 1, dy + 1, 4, a.h - dy - 2);
+    g.set(bx + 3, by, null);
+    g.set(bx + 4, by, null);
+    g.set(bx + 6, by + 3, "d");
+    ivy(g, 1, a.h - 2, 12, rng);
+    weeds(g, 0, a.w, rng, 5);
+  } else {
+    // Apples heaped on the barrel's lid.
+    for (const [x, k] of [[bx + 1, "i"], [bx + 3, "h"], [bx + 5, "i"], [bx + 2, "i"]] as const) {
+      const y = x === bx + 2 ? by - 3 : by - 2;
+      g.set(x, y, k);
+      g.set(x + 1, y, DARK[k]);
+      g.set(x, y - 1, LIGHT[k]);
+    }
+  }
+  return g;
+}
+
+/**
  * The shadow a building casts on the ground: its silhouette laid down towards the
  * back right, away from the top-left light. Drawn translucent under the building.
  */
@@ -1090,6 +1167,7 @@ function draw(art: BuildingArt, ruined: boolean, rng: RngState): Grid {
     : art.style === "gate" ? gate(art, ruined, rng)
     : art.style === "garden" ? garden(art, ruined, rng)
     : art.style === "flats" ? flats(art, ruined, rng)
+    : art.style === "press" ? press(art, ruined, rng)
     : pier(art, ruined, rng);
 }
 

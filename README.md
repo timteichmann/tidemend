@@ -26,6 +26,7 @@ import it whenever you like. No account needed.
 | Smithy       | Chain links         | Ironwork                       |
 | Bell Tower   | Code breaking       | Goods                          |
 | Clam Flats   | Dig logic           | Fish                           |
+| Cider Press  | Crate pushing       | Fruit                          |
 
 Restored buildings unlock new trades, characters and items. Every building
 has a keeper, from Old Hobb the carpenter to Wenna the clam digger, who
