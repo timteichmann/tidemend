@@ -33,7 +33,7 @@ import {
   clamsLeft, counts, dig, digAround, finishPuzzle, hint, isSolved, newClams, parseClams, payFor, toggleMark,
   type ClamState, type DigResult, type Hint, type Puzzle,
 } from "./logic";
-import { NUMBER_INK, STAKE_H } from "./sprites";
+import { NUMBER_INK, STAKE_H, STAKE_POLE, STAKE_S_H } from "./sprites";
 import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
@@ -50,6 +50,10 @@ const TIDE_OUT = 0.8;
 const HOLD = 0.4;
 /** Between rings of holes opening out from a dig. */
 const RIPPLE = 0.035;
+/** Dry sand along the foot, under the status line and the buttons. */
+const FOOT = 38;
+/** Room round the flat for the rope and its posts. */
+const ROPE = 5;
 
 type Tool = "dig" | "mark";
 
@@ -161,9 +165,9 @@ export class ClamsScene implements Scene {
   private geo(v = this.view()): Geo {
     const { w, h } = this.game.display;
     const { cols, rows } = v.puzzle;
-    const top = CARD_Y + CARD_H + 10;
-    const bottom = h - 40;
-    const cs = Math.max(10, Math.min(24, Math.floor((w - 10) / cols), Math.floor((bottom - top) / rows)));
+    const top = CARD_Y + CARD_H + 8 + ROPE;
+    const bottom = h - FOOT - 4 - ROPE;
+    const cs = Math.max(10, Math.min(30, Math.floor((w - 6 - 2 * ROPE) / cols), Math.floor((bottom - top) / rows)));
     const x0 = Math.floor((w - cs * cols) / 2);
     const y0 = top + Math.max(0, Math.floor((bottom - top - cs * rows) / 2));
     return { x0, y0, cs, cols, rows };
@@ -299,7 +303,7 @@ export class ClamsScene implements Scene {
   /** Bare sand gets a crab, the sea a fish. */
   private tapScenery(p: Point): void {
     const { w, h } = this.game.display;
-    if (p.y < CARD_Y || p.y > h - 22) return;
+    if (p.y < CARD_Y || p.y > h - FOOT) return;
     if (p.y < CARD_Y + CARD_H + 4) {
       if (p.x < 6 || p.x > w - 6) this.critters.play("fish", p.x, p.y);
       return;
@@ -431,28 +435,71 @@ export class ClamsScene implements Scene {
     this.ui.draw(g);
   }
 
-  /** Wet sand in ripples down the screen, a few shells and pebbles, dry sand along the foot. Painted once. */
+  /** Wet sand in ripples down the screen, shells, weed and tide pools, dry sand along the foot. Painted once. */
   private paintFlats(g: Gfx): void {
     const { w, h } = g;
+    const foot = h - FOOT;
     g.clear("d");
-    // Ripples left by the tide: short wavy dashes in loose rows.
-    for (let y = 22, row = 0; y < h; y += 8, row++) {
-      for (let x = (row * 11) % 17 - 17; x < w; x += 17) {
-        const len = 5 + ((x * 3 + row * 7) >>> 0) % 5;
-        for (let k = 0; k < len; k++) g.pixel(x + k, y + Math.round(Math.sin((x + k) / 4 + row) * 0.8), "c");
+    // Ripples left by the tide: short wavy dashes in loose rows, lit on their crest.
+    for (let y = 22, row = 0; y < foot; y += 7, row++) {
+      for (let x = (row * 11) % 19 - 19; x < w; x += 19) {
+        const len = 4 + ((x * 3 + row * 7) >>> 0) % 6;
+        for (let k = 0; k < len; k++) {
+          const yy = y + Math.round(Math.sin((x + k) / 4 + row) * 0.8);
+          g.pixel(x + k, yy, "c");
+          if (k > 0 && k < len - 1) g.pixel(x + k, yy - 1, "e");
+        }
       }
     }
-    for (let k = 0; k < 18; k++) {
-      const hsh = hash2(k, 77);
-      const x = hsh % w;
-      const y = 60 + ((hsh >>> 8) % Math.max(1, h - 90));
-      g.pixel(x, y, pickByHash(hsh, ["6", "7", "k", "8"]));
+    // Tide pools: a rim of wet dark sand, water lit along the far edge.
+    for (let k = 0; k < 3; k++) {
+      const hsh = hash2(k, 91);
+      const cx = k % 2 ? w - 10 - (hsh % 16) : 10 + (hsh % 16);
+      const cy = 70 + k * Math.max(40, Math.floor((foot - 90) / 3)) + ((hsh >>> 6) % 20);
+      const rx = 7 + (hsh >>> 11) % 5;
+      g.ellipse(cx, cy, rx + 1, 4, "c");
+      g.ellipse(cx, cy, rx, 3, "3");
+      g.rect(cx - rx + 3, cy + 1, rx * 2 - 6, 1, "4");
+      g.rect(cx - rx + 4, cy + 2, 3, 1, "5");
+      g.pixel(cx + 2, cy - 1, "5");
     }
-    // Dry sand along the foot, where the buttons sit.
-    const foot = h - 26;
+    // Strands of weed, cockles and whelks the tide left.
+    for (let k = 0; k < 14; k++) {
+      const hsh = hash2(k, 77);
+      const x = 4 + (hsh % Math.max(1, w - 8));
+      const y = 62 + ((hsh >>> 8) % Math.max(1, foot - 74));
+      const kind = (hsh >>> 4) % 4;
+      if (kind === 0) g.sprite("cf_cockle", x, y);
+      else if (kind === 1) g.sprite("cf_whelk", x, y);
+      else {
+        // A wet strand of weed lying along the ripples.
+        const len = 6 + (hsh >>> 13) % 6;
+        for (let j = 0; j < len; j++) {
+          const yy = y + Math.round(Math.sin(j / 2 + k) * 1.2);
+          g.pixel(x + j, yy, j % 3 ? "n" : "o");
+          if (j % 4 === 1) g.pixel(x + j, yy - 1, "o");
+        }
+      }
+    }
+    // A gull's tracks across the sand.
+    for (let k = 0, x = 8, y = foot - 18; k < 9; k++, x += 9, y -= 2 + (k % 2)) {
+      const sx = x + (k % 2) * 3;
+      g.pixel(sx, y, "c");
+      g.pixel(sx - 1, y - 1, "c");
+      g.pixel(sx + 1, y - 1, "c");
+      g.pixel(sx, y - 2, "c");
+    }
+    // Dry sand along the foot, where the status line and buttons sit.
     g.rect(0, foot, w, h - foot, "e");
-    for (let x = 0; x < w; x++) if (((x * 5) >>> 0) % 7 < 3) g.pixel(x, foot, "d");
-    for (let x = 3; x < w; x += 9) g.pixel(x, foot + 4 + (x % 3) * 5, "d");
+    for (let x = 0; x < w; x++) {
+      const bump = Math.round(Math.sin(x / 6) * 1 + Math.sin(x / 2.3) * 0.6);
+      g.rect(x, foot - 1 + bump, 1, 2 - bump, "e");
+      g.pixel(x, foot - 2 + bump, "f");
+    }
+    for (let k = 0; k < 40; k++) {
+      const hsh = hash2(k, 55);
+      g.pixel(hsh % w, foot + 2 + ((hsh >>> 8) % (FOOT - 3)), (hsh >>> 4) % 3 ? "d" : "f");
+    }
   }
 
   /** The edge of the sea along the top, washing in and out a little. */
@@ -476,6 +523,7 @@ export class ClamsScene implements Scene {
     const { x0, y0, cs, cols, rows } = geo;
     const near = counts(v.puzzle);
     const party = this.party && !this.party.turned ? this.party : null;
+    this.drawRope(g, geo);
     g.rectA(x0 + 2, y0 + 2, cols * cs, rows * cs, "0", 0.25);
     g.rect(x0 - 1, y0 - 1, cols * cs + 1, rows * cs + 1, "b");
     const big = cs >= 16;
@@ -485,16 +533,11 @@ export class ClamsScene implements Scene {
       const rev = this.reveals.get(i);
       const open = v.dug[i] && !(rev !== undefined && rev < 0);
       if (open) {
-        g.rect(x, y, cs - 1, cs - 1, "c");
-        g.rect(x, y, cs - 1, 2, "b");
-        g.rect(x, y, 1, cs - 1, "b");
         const n = near[i]!;
+        this.drawHole(g, x, y, cs, i, n === 0);
         if (n > 0) {
           const s = big ? 2 : 1;
-          g.text(String(n), x + Math.floor(cs / 2), y + Math.floor((cs - 5 * s) / 2) + 1, NUMBER_INK[n - 1]!, { align: "center", shadow: "a", scale: s });
-        } else if (hash2(i, 5) % 4 === 0) {
-          // A little seawater left in the hole.
-          g.rect(x + 3, y + cs - 5, Math.max(2, cs - 8), 1, "4");
+          g.text(String(n), x + Math.floor(cs / 2), y + Math.floor((cs - 5 * s) / 2) + 1, NUMBER_INK[n - 1]!, { align: "center", shadow: "0", scale: s });
         }
         continue;
       }
@@ -519,11 +562,13 @@ export class ClamsScene implements Scene {
       if (v.marks.includes(i)) {
         const k = this.pops.get(i);
         const sy = k !== undefined && k >= 0 ? 1 + Math.sin(clamp01(k / 0.4) * Math.PI) * 0.25 : 1;
-        // Centred on the square; the stake's foot stands on its shadow.
+        // Centred on the square, the pole in the middle; its foot stands on its shadow.
         const cx = x + Math.floor(cs / 2);
         const cy = y + Math.floor(cs / 2);
-        g.ellipse(cx + 1, cy + STAKE_H / 2 - 1, 3, 1, "0", 0.3);
-        g.sprite("cf_stake", cx + 1, cy, { center: true, sy });
+        const tall = cs >= 18;
+        const sh = tall ? STAKE_H : STAKE_S_H;
+        g.ellipse(cx + 2, cy + Math.floor(sh / 2) - 1, tall ? 4 : 3, 1, "0", 0.3);
+        g.sprite(tall ? "cf_stake" : "cf_stake_s", cx + (tall ? STAKE_POLE : 1), cy, { center: true, sy });
       }
     }
     // A hint: a blinking frame round the square it is about.
@@ -536,18 +581,95 @@ export class ClamsScene implements Scene {
     }
   }
 
-  /** A square of sand still covered: raised and lit from the top left, with a ripple or two. */
+  /** A square of sand still covered: a mound with rounded corners, lit from the top left, a grain or a pebble on it. */
   private drawCovered(g: Gfx, x: number, y: number, cs: number, i: number): void {
-    g.rect(x, y, cs - 1, cs - 1, "e");
-    g.rect(x, y, cs - 1, 1, "f");
-    g.rect(x, y, 1, cs - 1, "f");
-    g.rect(x, y + cs - 2, cs - 1, 1, "d");
-    g.rect(x + cs - 2, y, 1, cs - 1, "d");
+    const s = cs - 1;
+    g.rect(x + 1, y, s - 2, s, "e");
+    g.rect(x, y + 1, s, s - 2, "e");
+    // Lit top and left, shaded bottom and right.
+    g.rect(x + 1, y, s - 2, 1, "f");
+    g.rect(x, y + 1, 1, s - 3, "f");
+    g.rect(x + 1, y + 1, 1, 1, "f");
+    g.rect(x + 1, y + s - 2, s - 2, 1, "d");
+    g.rect(x + 2, y + s - 1, s - 4, 1, "c");
+    g.rect(x + s - 1, y + 2, 1, s - 4, "d");
+    g.pixel(x + s - 2, y + s - 2, "c");
+    // Grains, and now and then a pebble or a chip of shell.
     const hsh = hash2(i, 31);
-    const rx = 2 + (hsh % Math.max(1, cs - 7));
-    const ry = 3 + ((hsh >>> 5) % Math.max(1, cs - 7));
-    g.rect(x + rx, y + ry, 3, 1, "d");
-    if (hsh % 3 === 0) g.pixel(x + rx + 1, y + ry - 1, "f");
+    const span = Math.max(1, s - 8);
+    for (let k = 0; k < 3; k++) {
+      const v = hash2(i, 40 + k);
+      g.pixel(x + 3 + (v % span), y + 3 + ((v >>> 7) % span), k === 2 ? "f" : "d");
+    }
+    if (cs >= 16) {
+      const rx = 3 + (hsh % span);
+      const ry = 4 + ((hsh >>> 5) % span);
+      if (hsh % 5 === 0) {
+        g.rect(x + rx, y + ry, 2, 1, "8");
+        g.pixel(x + rx, y + ry, "7");
+        g.pixel(x + rx, y + ry + 1, "d");
+      } else if (hsh % 5 === 1) {
+        g.pixel(x + rx, y + ry, "6");
+        g.pixel(x + rx + 1, y + ry, "s");
+      } else {
+        g.rect(x + rx, y + ry, 3, 1, "d");
+        g.pixel(x + rx + 1, y + ry - 1, "f");
+      }
+    }
+  }
+
+  /** A dug hole: walls in shade at the top and left, wet sand at the bottom, sometimes a puddle. */
+  private drawHole(g: Gfx, x: number, y: number, cs: number, i: number, empty: boolean): void {
+    const s = cs - 1;
+    g.rect(x, y, s, s, "c");
+    g.rect(x, y, s, 3, "b");
+    g.rect(x, y, 2, s, "b");
+    g.rect(x, y, s, 1, "a");
+    g.rect(x, y, 1, s, "a");
+    g.rect(x + 2, y + s - 1, s - 2, 1, "d");
+    g.rect(x + s - 1, y + 3, 1, s - 3, "d");
+    const hsh = hash2(i, 5);
+    g.pixel(x + 4 + (hsh % Math.max(1, s - 8)), y + s - 4, "b");
+    if (empty && hsh % 3 === 0 && cs >= 14) {
+      // A little seawater left in the hole, lit along its edge.
+      const pw = Math.max(3, s - 9);
+      g.rect(x + 4, y + s - 4, pw, 2, "3");
+      g.rect(x + 5, y + s - 4, pw - 2, 1, "4");
+      g.pixel(x + 5, y + s - 4, "5");
+    }
+  }
+
+  /** A rope round the flat on four posts, a hand's width out from its edge. */
+  private drawRope(g: Gfx, geo: Geo): void {
+    const { x0, y0, cs, cols, rows } = geo;
+    const l = x0 - ROPE;
+    const t = y0 - ROPE;
+    const r = x0 + cols * cs + ROPE - 2;
+    const b = y0 + rows * cs + ROPE - 2;
+    // Shadow, then the twisted strands.
+    g.rectA(l + 1, t + 2, r - l + 1, 1, "0", 0.25);
+    g.rectA(l + 1, b + 2, r - l + 1, 1, "0", 0.25);
+    g.rectA(r + 2, t + 1, 1, b - t + 1, "0", 0.25);
+    g.rectA(l + 2, t + 1, 1, b - t, "0", 0.15);
+    // Two pixels thick, the twist showing as a dark stroke every third pixel.
+    for (let x = l; x <= r + 1; x++) {
+      const tw = (x - l) % 3;
+      g.pixel(x, t, tw === 2 ? "r" : "6");
+      g.pixel(x, t + 1, tw === 1 ? "r" : "s");
+      g.pixel(x, b, tw === 2 ? "r" : "6");
+      g.pixel(x, b + 1, tw === 1 ? "r" : "s");
+    }
+    for (let y = t; y <= b + 1; y++) {
+      const tw = (y - t) % 3;
+      g.pixel(l, y, tw === 2 ? "r" : "6");
+      g.pixel(l + 1, y, tw === 1 ? "r" : "s");
+      g.pixel(r, y, tw === 2 ? "r" : "6");
+      g.pixel(r + 1, y, tw === 1 ? "r" : "s");
+    }
+    for (const [px, py] of [[l, t], [r, t], [l, b], [r, b]] as const) {
+      g.ellipse(px + 3, py + 5, 3, 1, "0", 0.3);
+      g.sprite("cf_post", px - 1, py - 3);
+    }
   }
 
   /** The tide over a finished flat: water rises from the top over it, then draws back from the next. */
@@ -558,7 +680,7 @@ export class ClamsScene implements Scene {
     else if (this.ebbT < TIDE_OUT) cover = 1 - easeInOut(clamp01(this.ebbT / TIDE_OUT));
     if (cover <= 0) return;
     const top = CARD_Y + CARD_H;
-    const bottom = g.h - 26;
+    const bottom = g.h - FOOT;
     const edge = Math.round(top + (bottom - top) * cover);
     g.rectA(0, top, g.w, edge - top, "4", 0.85);
     for (let x = 0; x < g.w; x++) {
@@ -629,24 +751,21 @@ export class ClamsScene implements Scene {
   }
 
   private drawInfo(g: Gfx): void {
-    const y = g.h - 32;
+    const y = g.h - FOOT + 6;
     const s = this.cf;
     let text: string;
-    let color: PaletteKey = "f";
+    let color: PaletteKey = "a";
     if (this.party) text = "THE TIDE COMES IN";
     else if (this.pendingParty) text = "";
     else if (this.note) {
       text = this.note.text;
-      color = this.note.warn ? "k" : "f";
+      color = this.note.warn ? "i" : "a";
     } else if (s.solved < 1 && s.marks.length === 0 && s.escaped.length === 0) text = "TAP SAND TO DIG, HOLD TO MARK";
     else {
       text = `CLAMS LEFT ${Math.max(0, clamsLeft(s))}`;
       if (s.escaped.length) text += `   GOT AWAY ${s.escaped.length}`;
     }
-    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
+    // Dark ink on the dry sand, with a lit edge under it.
+    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "f" });
   }
-}
-
-function pickByHash<T>(h: number, arr: readonly T[]): T {
-  return arr[(h >>> 3) % arr.length]!;
 }

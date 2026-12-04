@@ -14,7 +14,6 @@ export const NUMBER_INK: readonly PaletteKey[] = ["5", "q", "g", "k", "6", "v", 
 
 export const CLAM_W = 11;
 export const CLAM_H = 8;
-export const STAKE_H = 10;
 
 // ---- Sign icon: a ribbed clam shell half out of the sand, with a little spade ----
 defineSprite("cf_sign", [
@@ -60,8 +59,28 @@ defineSprite("cf_shell", [
   "...........",
 ]);
 
-// ---- A marker stake with a red rag tied on ----
+// ---- A marker stake with a red pennant, for squares of 18 px and up ----
 defineSprite("cf_stake", [
+  "000......",
+  "0e00000..",
+  "0d0kkkk00",
+  "0d0kkiii0",
+  "0d0iiii0.",
+  "0d0ii00..",
+  "0d000....",
+  "0d0......",
+  "0c0......",
+  "0c0......",
+  "0c0......",
+  "0b0......",
+  ".0.......",
+]);
+/** Height of the big stake, and how far right of its middle the pole stands. */
+export const STAKE_H = 13;
+export const STAKE_POLE = 3;
+
+// ---- The same stake, small, for tight flats ----
+defineSprite("cf_stake_s", [
   "0...",
   "00..",
   "0k0.",
@@ -72,6 +91,32 @@ defineSprite("cf_stake", [
   "0c0.",
   "0c0.",
   ".0..",
+]);
+export const STAKE_S_H = 10;
+
+// ---- Beach litter for the sand around the flat ----
+defineSprite("cf_cockle", [
+  ".000.",
+  "06s60",
+  "0srs0",
+  ".000.",
+]);
+defineSprite("cf_whelk", [
+  "..00..",
+  ".0670.",
+  "0s6s70",
+  "0rsr0.",
+  ".00...",
+]);
+defineSprite("cf_post", [
+  ".00.",
+  "0ed0",
+  "0dc0",
+  "0dc0",
+  "0dc0",
+  "0cb0",
+  "0cb0",
+  ".00.",
 ]);
 
 // ---- Tool icons for the dig / mark switch ----
