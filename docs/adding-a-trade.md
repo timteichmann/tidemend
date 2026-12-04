@@ -33,7 +33,8 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      keeper of the trade's building the first time the trade is opened, and
      again from the menu's HOW TO PLAY (`src/menu/guide.ts`). Say what the
      goal is, which gestures and buttons do what, and what it pays.
-     `src/trades/registry.test.ts` checks every page fits the dialog box.
+     `src/trades/registry.test.ts` checks every page fits the dialog box
+     (at most 9 lines of 20 letters in its large print).
    - `index.ts`: exports the `TradeDef` (`id`, `name`, `kind`, `produces`,
      `icon`, `intro`, `createScene`).
    - `logic.test.ts`: rules tests. Speed budgets only warn (`warnIfSlow` in
@@ -53,8 +54,10 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
    upgrades, and its art is dressed up at every stage by
    `src/town/dressing.ts` (check new styles there and in `npm run shots`).
    Give the building a keeper in `src/core/characters.ts` and a look made
-   of parts in `LOOKS` (`src/art/portraits.ts`); check the portrait in
-   `shots/portraits.png` and the introduction in `shots/guide_<id>.png`.
+   of parts in `LOOKS` (`src/art/portraits.ts`, drawn small for the town and
+   large by `src/art/bigPortraits.ts` for the introduction); check both in
+   `shots/portraits.png` and `shots/portraits_big.png`, and the introduction
+   in `shots/guide_<id>.png`.
 4. **Keep it optional.** Each trade should also pay out a small trickle of
    other trades' resources. `src/trades/registry.test.ts` checks that every
    building can still be restored when any single trade is skipped.

@@ -108,8 +108,8 @@ describe("smoke", () => {
       expect(game.guide.isOpen).toBe(true);
       const pages = getTrade("workshop")!.intro!.length;
       expect(guideButtons().map((b) => b.label)).toEqual(["X", "NEXT"]);
-      tap(90, h - 40);
-      tap(90, h - 40); // now on the second page
+      tap(90, h / 2); // on the text
+      tap(90, h / 2); // now on the second page
       expect(guideButtons().map((b) => b.label)).toEqual(["X", "BACK", "NEXT"]);
       tapGuide("BACK");
       for (let p = 0; p < pages - 1; p++) tapGuide("NEXT");

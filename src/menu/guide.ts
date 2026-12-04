@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * A trade's introduction, told by the keeper of its building
- * (core/characters.ts) in a dialog box over the trade. It plays the first
+ * (core/characters.ts) in a dialog box in the middle of the screen, in
+ * large print beside the keeper's large portrait. It plays the first
  * time a trade is opened and can be heard again from the menu's HOW TO PLAY.
  *
  * Like the menu, the guide is drawn over whatever scene is showing and takes
@@ -11,7 +12,7 @@
  * once, or turns to the next. With motion off, pages show whole and the
  * keeper keeps still.
  */
-import { PORTRAIT_H, PORTRAIT_W, drawPortrait } from "../art/portraits";
+import { BIG_PORTRAIT_H, BIG_PORTRAIT_W, drawBigPortrait } from "../art/bigPortraits";
 import { hostOf, type Character } from "../core/characters";
 import type { Game } from "../core/game";
 import { audio } from "../engine/audio";
@@ -31,13 +32,15 @@ const TALK_RATE = 7;
 /** Seconds between blinks, and how long one lasts. */
 const BLINK_EVERY = 3.4;
 const BLINK_FOR = 0.15;
-const LINE_H = 7;
+/** The text is printed at twice the font's size, for easy reading. */
+const TEXT_SCALE = 2;
+const LINE_H = 13;
 /** The box's widest, and its margin to the screen's edges. */
-const MAX_W = 172;
-const MARGIN = 6;
+const MAX_W = 196;
+const MARGIN = 4;
 const PAD = 7;
-const HEAD_H = PORTRAIT_H + 8;
-const FOOT_H = 21;
+const HEAD_H = BIG_PORTRAIT_H + 10;
+const FOOT_H = 23;
 
 export class Guide implements PointerHandler {
   private trade: string | null = null;
@@ -127,11 +130,11 @@ export class Guide implements PointerHandler {
     const bw = Math.min(MAX_W, w - 2 * MARGIN);
     const lines = Math.max(...this.pages.map((p) => this.wrap(p, bw).length));
     const bh = HEAD_H + lines * LINE_H + 6 + FOOT_H;
-    return { x: Math.floor((w - bw) / 2), y: h - bh - MARGIN - 4, w: bw, h: bh };
+    return { x: Math.floor((w - bw) / 2), y: Math.floor((h - bh) / 2), w: bw, h: bh };
   }
 
   private wrap(text: string, bw: number): string[] {
-    return wrapText(text, bw - 2 * PAD);
+    return wrapText(text, Math.floor((bw - 2 * PAD) / TEXT_SCALE));
   }
 
   private layout(): void {
@@ -140,9 +143,9 @@ export class Guide implements PointerHandler {
     const r = this.box();
     const by = r.y + r.h - FOOT_H + 3;
     const last = this.page + 1 >= this.pages.length;
-    this.ui.add(new Button(r.x + r.w - 17, r.y + 5, 12, 11, "X", () => this.close()));
-    if (this.page > 0) this.ui.add(new Button(r.x + PAD, by, 40, 13, "BACK", () => this.back()));
-    this.ui.add(new Button(r.x + r.w - PAD - 52, by, 52, 13, last ? "LET'S GO" : "NEXT", () => this.next(), { style: "primary" }));
+    this.ui.add(new Button(r.x + r.w - 19, r.y + 6, 13, 13, "X", () => this.close()));
+    if (this.page > 0) this.ui.add(new Button(r.x + PAD, by, 44, 15, "BACK", () => this.back()));
+    this.ui.add(new Button(r.x + r.w - PAD - 56, by, 56, 15, last ? "LET'S GO" : "NEXT", () => this.next(), { style: "primary" }));
   }
 
   // ---- input: the open guide takes everything, otherwise the scene gets it ----
@@ -196,20 +199,20 @@ export class Guide implements PointerHandler {
     const r = this.box();
     g.rectA(r.x + 2, r.y + 2, r.w, r.h, "0", 0.25);
     g.panel(r.x, r.y, r.w, r.h, "f", "a");
-    // The keeper in a little frame, with name and role beside.
+    // The keeper in a frame, with name and role beside.
     const px = r.x + PAD;
-    const py = r.y + 5;
-    drawPortrait(g, this.host.id, px, py, this.face());
-    const nx = px + PORTRAIT_W + 6;
-    g.text(this.host.name.toUpperCase(), nx, py + 6, "a");
-    g.text(this.host.role.toUpperCase(), nx, py + 14, "c");
+    const py = r.y + 6;
+    drawBigPortrait(g, this.host.id, px, py, this.face());
+    const nx = px + BIG_PORTRAIT_W + 6;
+    g.text(this.host.name.toUpperCase(), nx, py + 17, "a", { scale: TEXT_SCALE });
+    g.text(this.host.role.toUpperCase(), nx, py + 31, "c");
     g.rect(r.x + PAD, r.y + HEAD_H, r.w - 2 * PAD, 1, "e");
 
     let left = Math.floor(this.typed);
-    const ty = r.y + HEAD_H + 5;
+    const ty = r.y + HEAD_H + 6;
     this.wrap(this.pages[this.page] ?? "", r.w).forEach((line, i) => {
       if (left <= 0) return;
-      g.text(line.slice(0, left), r.x + PAD, ty + i * LINE_H, "a");
+      g.text(line.slice(0, left), r.x + PAD, ty + i * LINE_H, "a", { scale: TEXT_SCALE });
       // The space the wrap dropped counts as typed too.
       left -= line.length + 1;
     });
@@ -217,7 +220,7 @@ export class Guide implements PointerHandler {
     // A dot per page, the current one lit.
     const n = this.pages.length;
     const dx = r.x + Math.floor(r.w / 2) - Math.floor((n * 5 - 2) / 2);
-    const dy = r.y + r.h - FOOT_H + 8;
+    const dy = r.y + r.h - FOOT_H + 9;
     for (let i = 0; i < n; i++) g.rect(dx + i * 5, dy, 3, 3, i === this.page ? "h" : "e");
     this.ui.draw(g);
   }

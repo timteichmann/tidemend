@@ -39,8 +39,8 @@ describe("trade introductions", () => {
       expect(pages.length, t.id).toBeGreaterThanOrEqual(2);
       expect(pages.length, t.id).toBeLessThanOrEqual(5);
       for (const page of pages) {
-        // The box on the narrowest screen: 180 px less margins and padding.
-        expect(wrapText(page, 180 - 12 - 14).length, page).toBeLessThanOrEqual(6);
+        // The box on the narrowest screen: 180 px less margins and padding, in double-size print.
+        expect(wrapText(page, (180 - 8 - 14) / 2).length, page).toBeLessThanOrEqual(9);
         for (const ch of page.toUpperCase()) expect(glyphs.has(ch), `"${ch}" in ${t.id}`).toBe(true);
       }
     }
