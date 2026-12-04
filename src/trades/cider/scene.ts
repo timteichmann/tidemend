@@ -31,7 +31,7 @@ import {
   finishPuzzle, hint, isFloor, isSolved, move, newCider, parseCider, restart, step, undo, walkTo,
   type CiderState, type Dir, type Hint, type Puzzle,
 } from "./logic";
-import { CELL } from "./sprites";
+import { CELLS, HAND_H, HAND_W, type CellSize } from "./sprites";
 import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
@@ -47,6 +47,13 @@ const WALK = 0.07;
 const SLIDE = 0.1;
 /** A drag this long is a swipe. */
 const SWIPE = 10;
+/** The outer wall: a band this thick round the floor, not a whole square. */
+const WALL = 7;
+/** Dark floorboards along the foot, under the status line and the buttons. */
+const FOOT = 38;
+/** The press, drawn under the cellar on screens tall enough for it. */
+const PRESS_H = 58;
+const PRESS_MIN_H = 420;
 
 /** What the cellar shows: the live order, or the finished one while it celebrates. */
 interface View {
@@ -142,28 +149,49 @@ export class CiderScene implements Scene {
     return this.cs;
   }
 
-  /** Top-left of the cellar's square 0. */
-  private origin(v = this.view()): Point {
-    const { w, h } = this.game.display;
+  /** Room for the cellar: below the card, above the foot (and the press, when it shows). */
+  private bounds(): { top: number; bottom: number } {
+    const { h } = this.game.display;
     const top = CARD_Y + CARD_H + 8;
-    const bottom = h - 38;
-    const x = Math.floor((w - v.puzzle.cols * CELL) / 2);
-    const y = top + Math.max(0, Math.floor((bottom - top - v.puzzle.rows * CELL) / 2));
-    return { x, y };
+    const bottom = h - FOOT - 4 - (h >= PRESS_MIN_H ? PRESS_H : 0);
+    return { top, bottom };
+  }
+
+  /** The biggest square size the cellar fits at, floor plus its wall band. */
+  private cell(v = this.view()): CellSize {
+    const { w } = this.game.display;
+    const { top, bottom } = this.bounds();
+    const n = v.puzzle.cols - 2;
+    const m = v.puzzle.rows - 2;
+    return CELLS.find((S) => n * S + 2 * WALL <= w - 4 && m * S + 2 * WALL <= bottom - top) ?? 16;
+  }
+
+  /** Top-left of the cellar's square 0. Square 0 is outer wall, so it sits a square up and left of the floor. */
+  private origin(v = this.view()): Point {
+    const { w } = this.game.display;
+    const { top, bottom } = this.bounds();
+    const S = this.cell(v);
+    const fw = (v.puzzle.cols - 2) * S;
+    const fh = (v.puzzle.rows - 2) * S;
+    const x = Math.floor((w - fw) / 2);
+    const y = top + WALL + Math.max(0, Math.floor((bottom - top - fh - 2 * WALL) / 2));
+    return { x: x - S, y: y - S };
   }
 
   private cellAt(p: Point): number | null {
     const v = this.view();
     const o = this.origin(v);
-    const c = Math.floor((p.x - o.x) / CELL);
-    const r = Math.floor((p.y - o.y) / CELL);
+    const S = this.cell(v);
+    const c = Math.floor((p.x - o.x) / S);
+    const r = Math.floor((p.y - o.y) / S);
     if (c < 0 || r < 0 || c >= v.puzzle.cols || r >= v.puzzle.rows) return null;
     return r * v.puzzle.cols + c;
   }
 
   private cellXY(i: number, v = this.view()): Point {
     const o = this.origin(v);
-    return { x: o.x + (i % v.puzzle.cols) * CELL, y: o.y + Math.floor(i / v.puzzle.cols) * CELL };
+    const S = this.cell(v);
+    return { x: o.x + (i % v.puzzle.cols) * S, y: o.y + Math.floor(i / v.puzzle.cols) * S };
   }
 
   private busy(): boolean {
@@ -227,7 +255,8 @@ export class CiderScene implements Scene {
 
   private centre(i: number): Point {
     const { x, y } = this.cellXY(i);
-    return { x: x + CELL / 2, y: y + CELL / 2 };
+    const S = this.cell();
+    return { x: x + S / 2, y: y + S / 2 };
   }
 
   private doMove(d: Dir): void {
@@ -286,7 +315,7 @@ export class CiderScene implements Scene {
     if (p.y < CARD_Y + CARD_H + 2 || p.y > h - 22) return;
     const cell = this.cellAt(p);
     if (cell !== null && isFloor(this.view().puzzle, cell)) return;
-    if (p.y > h - 32) return this.critters.play("mouse", p.x, h - 25);
+    if (p.y > h - FOOT) return this.critters.play("mouse", p.x, h - FOOT + 3);
     this.critters.play("spider", p.x, p.y);
   }
 
@@ -370,7 +399,8 @@ export class CiderScene implements Scene {
         for (const c of p.view.puzzle.goals) {
           if (Math.random() < dt * 6) {
             const { x, y } = this.cellXY(c, p.view);
-            this.fx.add({ x: x + rand(3, CELL - 3), y: y + CELL - 2, vx: rand(-4, 4), vy: rand(4, 12), g: 40, life: rand(0.3, 0.6), color: pickOne<PaletteKey>(["g", "h"]) });
+            const S = this.cell(p.view);
+            this.fx.add({ x: x + rand(3, S - 3), y: y + S - 2, vx: rand(-4, 4), vy: rand(4, 12), g: 40, life: rand(0.3, 0.6), color: pickOne<PaletteKey>(["g", "h"]) });
           }
         }
       }
@@ -397,7 +427,8 @@ export class CiderScene implements Scene {
     }
     for (const c of p.view.crates) {
       const { x, y } = this.cellXY(c, p.view);
-      for (let k = 0; k < 5; k++) this.fx.add({ x: x + CELL / 2, y: y + 4, vx: rand(-25, 25), vy: rand(-60, -30), g: 120, life: rand(0.5, 0.8), color: pickOne<PaletteKey>(["i", "k", "h"]) });
+      const S = this.cell(p.view);
+      for (let k = 0; k < 5; k++) this.fx.add({ x: x + S / 2, y: y + 4, vx: rand(-25, 25), vy: rand(-60, -30), g: 120, life: rand(0.5, 0.8), color: pickOne<PaletteKey>(["i", "k", "h"]) });
     }
   }
 
@@ -421,8 +452,9 @@ export class CiderScene implements Scene {
     }
     const v = this.view();
     const o = this.origin(v);
-    g.rectA(o.x + 3, o.y + 3, v.puzzle.cols * CELL, v.puzzle.rows * CELL, "0", 0.35);
-    this.floorLayer.draw(g, `${v.puzzle.map}|${v.puzzle.goals.join()}|${o.x},${o.y}`, (lg) => this.paintFloor(lg, v));
+    const S = this.cell(v);
+    g.rectA(o.x + S - WALL + 3, o.y + S - WALL + 3, (v.puzzle.cols - 2) * S + 2 * WALL, (v.puzzle.rows - 2) * S + 2 * WALL, "0", 0.35);
+    this.floorLayer.draw(g, `${v.puzzle.map}|${v.puzzle.goals.join()}|${o.x},${o.y},${S}`, (lg) => this.paintFloor(lg, v));
     this.drawPieces(g, v);
     if (off) g.ctx.restore();
     this.fx.draw(g);
@@ -434,68 +466,215 @@ export class CiderScene implements Scene {
     this.ui.draw(g);
   }
 
-  /** Brick vaulting of the cellar, a lamp's warm glow, and the floorboards along the foot. Painted once. */
+  /**
+   * The press house: a timber-framed wall of limewashed panels, a shelf of
+   * jugs under the card, the press itself below the cellar on tall screens,
+   * and dark floorboards along the foot. Painted once.
+   */
   private paintCellar(g: Gfx): void {
     const { w, h } = g;
-    g.clear("a");
-    for (let row = 0, y = 18; y < h - 26; row++, y += 6) {
-      const shift = row % 2 ? 0 : 7;
-      for (let x = -shift; x < w; x += 14) {
-        const n = hash2(x + 40, row) % 13;
-        const k: PaletteKey = n === 0 ? "j" : n < 4 ? "9" : "b";
-        g.rect(x + 1, y + 1, 12, 5, k);
-        g.rect(x + 1, y + 1, 12, 1, k === "j" ? "i" : k === "9" ? "8" : "c");
+    const foot = h - FOOT;
+    g.clear("r");
+    // Old limewash: paler patches where it is fresher, a few darker smudges.
+    for (let k = 0; k < 70; k++) {
+      const hsh = hash2(k, 21);
+      const x = hsh % w;
+      const y = 18 + ((hsh >>> 8) % Math.max(1, foot - 18));
+      g.rect(x, y, 2 + (hsh >>> 4) % 6, 1, (hsh >>> 3) % 3 ? "s" : "8");
+    }
+    // Timber frame: posts, a rail at a third and two thirds, braces in the outer panels.
+    const posts: number[] = [];
+    for (let x = -4; x < w + 40; x += 44) posts.push(x);
+    const rails = [Math.round(18 + (foot - 18) * 0.38), Math.round(18 + (foot - 18) * 0.74)];
+    const beam = (x: number, y: number, bw: number, bh: number) => {
+      g.rect(x, y, bw, bh, "b");
+      g.rect(x, y, bw, 1, "c");
+      g.rect(x, y, 1, bh, "c");
+      g.rect(x, y + bh - 1, bw, 1, "a");
+      g.rect(x + bw - 1, y, 1, bh, "a");
+    };
+    for (const y of rails) {
+      g.rectA(0, y + 5, w, 2, "0", 0.15);
+      beam(0, y, w, 5);
+      for (let x = 8; x < w; x += 22) g.pixel(x, y + 2, "a");
+    }
+    for (const [k, x] of posts.entries()) {
+      // A brace across the top panel, alternating its lean.
+      const y0 = rails[0]! + 5;
+      const y1 = rails[1]!;
+      for (let t = 0; t < y1 - y0; t++) {
+        const bx = k % 2 ? x + 6 + Math.round((t / (y1 - y0)) * 30) : x + 36 - Math.round((t / (y1 - y0)) * 30);
+        g.rect(bx, y0 + t, 4, 1, "b");
+        g.pixel(bx, y0 + t, "c");
+        g.pixel(bx + 3, y0 + t, "a");
+      }
+      g.rectA(x + 6, 18, 2, foot - 18, "0", 0.15);
+      beam(x, 18, 6, foot - 18);
+      for (let y = 26; y < foot; y += 30) g.pixel(x + 2, y, "a");
+    }
+    // Warm light from a lamp above.
+    for (let y = 18; y < 90; y += 2) g.rectA(0, y, w, 2, "g", 0.1 * (1 - (y - 18) / 72));
+    // A shelf of jugs and bottles just under the card.
+    const sy = CARD_Y + CARD_H + 16;
+    g.rectA(4, sy + 3, w - 8, 2, "0", 0.25);
+    beam(2, sy, w - 4, 3);
+    for (let x = 10, k = 0; x < w - 14; x += 13 + (k % 3) * 2, k++) {
+      const hsh = hash2(k, 3);
+      if (hsh % 5 === 0) continue;
+      if (hsh % 2) {
+        // A stoneware jug: cream body, brown dipped top, a handle.
+        g.rect(x, sy - 9, 7, 9, "0");
+        g.rect(x + 1, sy - 8, 5, 8, "f");
+        g.rect(x + 1, sy - 8, 5, 3, "c");
+        g.rect(x + 1, sy - 8, 1, 8, "6");
+        g.rect(x + 5, sy - 4, 1, 4, "e");
+        g.rect(x + 2, sy - 11, 3, 3, "0");
+        g.pixel(x + 3, sy - 10, "b");
+        g.rect(x + 7, sy - 7, 1, 4, "0");
+      } else {
+        // A green bottle of last year's cider.
+        g.rect(x + 1, sy - 10, 5, 10, "0");
+        g.rect(x + 2, sy - 9, 3, 9, "n");
+        g.rect(x + 2, sy - 9, 1, 9, "o");
+        g.rect(x + 2, sy - 13, 3, 4, "0");
+        g.pixel(x + 3, sy - 12, "c");
+        g.rect(x + 2, sy - 5, 3, 2, "f");
       }
     }
-    // Warm lamplight from above.
-    for (let y = 18; y < 80; y += 2) g.rectA(0, y, w, 2, "g", 0.07 * (1 - (y - 18) / 62));
-    const floor = h - 26;
-    g.rect(0, floor, w, h - floor, "c");
-    g.rect(0, floor, w, 1, "0");
-    for (let y = floor + 1; y < h; y += 4) g.rect(0, y, w, 1, "b");
-    for (let x = 11; x < w; x += 27) g.rect(x, floor + 1, 1, h - floor, "a");
+    if (h >= PRESS_MIN_H) this.paintPress(g, Math.floor(w / 2), foot - 2);
+    // Floorboards along the foot, dark enough for the status line to read on.
+    g.rect(0, foot, w, h - foot, "a");
+    g.rect(0, foot, w, 1, "0");
+    g.rect(0, foot + 1, w, 1, "b");
+    for (let y = foot + 7; y < h; y += 7) g.rect(0, y, w, 1, "0");
+    for (let row = 0, y = foot + 1; y < h; row++, y += 7) {
+      for (let x = (row * 17) % 31; x < w; x += 31) g.rect(x, y, 1, 6, "0");
+      for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 3, 1, "b");
+    }
   }
 
-  /** Flagstones, stone walls and the beds of the press. Painted once per cellar. */
+  /** A screw press: two posts, a beam, an iron screw with a bar, the slatted basket and a trough with a jug under the spout. */
+  private paintPress(g: Gfx, cx: number, base: number): void {
+    const top = base - PRESS_H + 6;
+    g.ellipse(cx + 6, base, 36, 3, "0", 0.25);
+    // Bed and trough.
+    g.rect(cx - 30, base - 10, 60, 8, "0");
+    g.rect(cx - 29, base - 9, 58, 6, "c");
+    g.rect(cx - 29, base - 9, 58, 1, "d");
+    g.rect(cx - 29, base - 4, 58, 1, "b");
+    g.rect(cx - 26, base - 8, 52, 2, "h");
+    g.rect(cx - 26, base - 8, 52, 1, "g");
+    // Posts and the head beam.
+    for (const x of [cx - 26, cx + 21]) {
+      g.rect(x, top, 6, base - 10 - top, "0");
+      g.rect(x + 1, top + 1, 4, base - 11 - top, "c");
+      g.rect(x + 1, top + 1, 1, base - 11 - top, "d");
+      g.rect(x + 4, top + 1, 1, base - 11 - top, "b");
+    }
+    g.rect(cx - 30, top - 2, 60, 8, "0");
+    g.rect(cx - 29, top - 1, 58, 6, "c");
+    g.rect(cx - 29, top - 1, 58, 1, "d");
+    g.rect(cx - 29, top + 4, 58, 1, "b");
+    // The screw and its bar.
+    for (let y = top + 6; y < top + 18; y++) {
+      g.rect(cx - 2, y, 5, 1, "0");
+      g.rect(cx - 1, y, 3, 1, (y - top) % 3 === 0 ? "v" : "t");
+    }
+    g.rect(cx - 16, top + 10, 33, 3, "0");
+    g.rect(cx - 15, top + 11, 31, 1, "u");
+    // The pressing board and the slatted basket of apples.
+    g.rect(cx - 16, top + 18, 33, 4, "0");
+    g.rect(cx - 15, top + 19, 31, 2, "d");
+    const by = top + 22;
+    const bh = base - 10 - by;
+    g.rect(cx - 15, by, 31, bh, "0");
+    for (let x = cx - 14; x < cx + 15; x++) {
+      const slat = (x - cx + 14) % 4 === 3;
+      g.rect(x, by, 1, bh, slat ? "0" : (x - cx + 14) % 4 === 0 ? "d" : "c");
+      if (slat && (x * 7) % 3) g.rect(x, by + 2 + (x % 3), 1, 2, "i");
+    }
+    g.rect(cx - 15, by + 2, 31, 1, "t");
+    g.rect(cx - 15, by + bh - 3, 31, 1, "t");
+    // The spout and a jug catching the juice.
+    g.rect(cx + 30, base - 8, 5, 2, "0");
+    g.rect(cx + 30, base - 7, 4, 1, "c");
+    g.rect(cx + 33, base - 6, 1, 4, "g");
+    g.rect(cx + 30, base - 4, 8, 7, "0");
+    g.rect(cx + 31, base - 3, 6, 5, "f");
+    g.rect(cx + 31, base - 3, 6, 2, "c");
+    g.rect(cx + 31, base - 3, 1, 5, "6");
+    // Apples waiting in a heap by the press.
+    for (const [ax, ay, k] of [[-40, 0, "i"], [-35, 0, "h"], [-37, -4, "i"], [-44, 1, "j"]] as const) {
+      g.ellipse(cx + ax, base - 2 + ay, 2, 2, "0");
+      g.rect(cx + ax - 1, base - 3 + ay, 2, 2, k);
+      g.pixel(cx + ax - 1, base - 3 + ay, "k");
+    }
+  }
+
+  /** Flagstones, the wall band round them and the beds of the press. Painted once per cellar. */
   private paintFloor(g: Gfx, v: View): void {
     const p = v.puzzle;
     const o = this.origin(v);
+    const S = this.cell(v);
+    const fx = o.x + S;
+    const fy = o.y + S;
+    const fw = (p.cols - 2) * S;
+    const fh = (p.rows - 2) * S;
+    // The wall band: dressed stone blocks, lit along the top, a darker inner lip.
+    g.rect(fx - WALL, fy - WALL, fw + 2 * WALL, fh + 2 * WALL, "0");
+    g.rect(fx - WALL + 1, fy - WALL + 1, fw + 2 * WALL - 2, fh + 2 * WALL - 2, "9");
+    for (let x = fx - WALL + 1; x < fx + fw + WALL - 1; x += 9) {
+      g.rect(x, fy - WALL + 1, 1, WALL - 2, "0");
+      g.rect(x, fy + fh + 1, 1, WALL - 2, "0");
+    }
+    for (let y = fy - WALL + 1; y < fy + fh + WALL - 1; y += 9) {
+      g.rect(fx - WALL + 1, y, WALL - 2, 1, "0");
+      g.rect(fx + fw + 1, y, WALL - 2, 1, "0");
+    }
+    g.rect(fx - WALL + 1, fy - WALL + 1, fw + 2 * WALL - 2, 1, "7");
+    g.rect(fx - WALL + 1, fy - WALL + 1, 1, fh + 2 * WALL - 2, "8");
+    // Flagstones: worn grey, joints in wet stone, a straw or a pip here and there.
     for (let i = 0; i < p.cols * p.rows; i++) {
-      const x = o.x + (i % p.cols) * CELL;
-      const y = o.y + Math.floor(i / p.cols) * CELL;
       const r = Math.floor(i / p.cols);
       const c = i % p.cols;
-      const inner = r > 0 && c > 0 && r < p.rows - 1 && c < p.cols - 1;
-      // Floor, and under the casks that stand about inside the room.
-      if (isFloor(p, i) || inner) {
-        const hsh = hash2(i, 13);
-        g.rect(x, y, CELL, CELL, "9");
-        g.rect(x + 1, y + 1, CELL - 2, CELL - 2, "8");
-        g.rect(x + 1, y + 1, CELL - 2, 1, "7");
-        if (hsh % 3 === 0) g.rect(x + 4 + (hsh >>> 4) % 6, y + 6 + (hsh >>> 8) % 6, 3, 1, "9");
-        if (hsh % 4 === 1) g.pixel(x + 3 + (hsh >>> 6) % 9, y + 3 + (hsh >>> 10) % 9, "7");
-        continue;
+      if (r === 0 || c === 0 || r === p.rows - 1 || c === p.cols - 1) continue;
+      const x = o.x + c * S;
+      const y = o.y + r * S;
+      const hsh = hash2(i, 13);
+      const tone: PaletteKey = hsh % 3 === 0 ? "t" : "8";
+      g.rect(x, y, S, S, "9");
+      g.rect(x + 1, y + 1, S - 2, S - 2, tone);
+      g.rect(x + 1, y + 1, S - 2, 1, tone === "t" ? "8" : "u");
+      g.rect(x + 1, y + 1, 1, S - 2, tone === "t" ? "8" : "u");
+      g.rect(x + 2, y + S - 2, S - 3, 1, "9");
+      if (hsh % 4 === 0) g.rect(x + 4 + (hsh >>> 4) % (S - 10), y + 5 + (hsh >>> 8) % (S - 10), 3, 1, "9");
+      if (hsh % 5 === 1) {
+        // A straw from the beds.
+        const sx = x + 3 + (hsh >>> 6) % (S - 9);
+        const sy = y + 4 + (hsh >>> 10) % (S - 8);
+        g.rect(sx, sy, 4, 1, "e");
+        g.pixel(sx + 4, sy + 1, "d");
       }
-      // A wall: a dark stone block, lit along the top when floor lies below it.
-      g.rect(x, y, CELL, CELL, "1");
-      g.rect(x + 1, y + 1, CELL - 2, CELL - 2, "2");
-      g.rect(x + 1, y + 1, CELL - 2, 1, "3");
-      g.rect(x + 1, y + 8, CELL - 2, 1, "1");
-      g.rect(x + 8, y + 1, 1, 7, "1");
     }
-    // The back wall shades the first row of floor.
-    for (let i = p.cols; i < p.cols * 2; i++) {
-      if (isFloor(p, i - p.cols) || !isFloor(p, i)) continue;
-      g.rectA(o.x + (i % p.cols) * CELL, o.y + Math.floor(i / p.cols) * CELL, CELL, 3, "0", 0.3);
-    }
-    // The beds: straw mats with a wooden rim, where the crates are pressed.
+    // The wall's shadow on the top row of floor, and down its left side.
+    g.rectA(fx, fy, fw, 3, "0", 0.3);
+    g.rectA(fx, fy + 3, 2, fh - 3, "0", 0.2);
+    // The beds: shallow wooden trays of straw, where the crates are pressed.
     for (const b of p.goals) {
-      const x = o.x + (b % p.cols) * CELL;
-      const y = o.y + Math.floor(b / p.cols) * CELL;
-      g.rect(x + 1, y + 1, CELL - 2, CELL - 2, "a");
-      g.rect(x + 2, y + 2, CELL - 4, CELL - 4, "e");
-      for (let k = 3; k < CELL - 3; k += 2) g.rect(x + 3, y + k, CELL - 6, 1, k % 4 === 1 ? "d" : "e");
-      g.rect(x + 2, y + 2, CELL - 4, 1, "f");
+      const x = o.x + (b % p.cols) * S;
+      const y = o.y + Math.floor(b / p.cols) * S;
+      g.rect(x + 1, y + 1, S - 2, S - 2, "0");
+      g.rect(x + 2, y + 2, S - 4, S - 4, "c");
+      g.rect(x + 2, y + 2, S - 4, 1, "d");
+      g.rect(x + 2, y + 2, 1, S - 4, "d");
+      g.rect(x + 4, y + 4, S - 8, S - 8, "e");
+      for (let k = 0; k < S - 8; k++) {
+        for (let j = (k * 3) % 4; j < S - 8; j += 4) g.pixel(x + 4 + j, y + 4 + k, (j + k) % 3 ? "d" : "f");
+      }
+      g.rect(x + 4, y + 4, S - 8, 1, "b");
+      // Juice stains in the corners.
+      g.pixel(x + S - 5, y + S - 5, "h");
+      g.pixel(x + 4, y + S - 5, "g");
     }
   }
 
@@ -503,6 +682,7 @@ export class CiderScene implements Scene {
   private drawPieces(g: Gfx, v: View): void {
     const p = v.puzzle;
     const o = this.origin(v);
+    const S = this.cell(v);
     const live = v === this.cs;
     const done = (c: number) => p.goals.includes(c);
     // Where each piece is drawn this frame.
@@ -528,30 +708,30 @@ export class CiderScene implements Scene {
       for (let c = 0; c < p.cols; c++) {
         const i = r * p.cols + c;
         if (r === 0 || c === 0 || r === p.rows - 1 || c === p.cols - 1 || isFloor(p, i)) continue;
-        g.ellipse(o.x + c * CELL + 9, o.y + r * CELL + 14, 6, 1.5, "0", 0.3);
-        g.sprite("cp_cask", o.x + c * CELL, o.y + r * CELL);
+        g.ellipse(o.x + c * S + S / 2 + 1, o.y + r * S + S - 2, S * 0.38, 1.5, "0", 0.3);
+        g.sprite(`cp_cask_${S}`, o.x + c * S, o.y + r * S);
       }
     }
     const order = [...v.crates.keys()].sort((a, b) => crateAt[a]!.y - crateAt[b]!.y);
     let handDrawn = false;
     const drawHand = () => {
       const frame = walking && Math.floor(this.routeT / (WALK / 2)) % 2 === 1 ? 1 : 0;
-      g.ellipse(hand.x + 8, hand.y + 14, 4, 1, "0", 0.35);
-      g.sprite(`cp_hand_${frame}`, hand.x + 2, hand.y + 1, { flipX: this.facing < 0 });
+      g.ellipse(hand.x + S / 2 + 1, hand.y + S - 2, 5, 1, "0", 0.35);
+      g.sprite(`cp_hand_${frame}`, hand.x + Math.floor((S - HAND_W) / 2), hand.y + S - 1 - HAND_H, { flipX: this.facing < 0 });
       handDrawn = true;
     };
     for (const k of order) {
       const at = crateAt[k]!;
       if (!handDrawn && hand.y < at.y) drawHand();
       const on = done(v.crates[k]!) && !(live && this.slides.has(k));
-      g.rectA(at.x + 3, at.y + CELL - 1, CELL - 4, 1, "0", 0.3);
-      g.sprite("cp_crate", at.x, at.y);
+      g.rectA(at.x + 2, at.y + S - 1, S - 2, 1, "0", 0.35);
+      g.sprite(`cp_crate_${S}`, at.x, at.y);
       if (on) {
-        // Pressed into its bed: a gold rim and juice in the straw.
-        const blink = this.party ? 1 : 0.5 + Math.sin(this.time * 3 + k) * 0.2;
-        g.rectA(at.x + 1, at.y + CELL - 2, CELL - 2, 1, "g", blink);
-        g.pixel(at.x + 2, at.y + 6, "g");
-        g.pixel(at.x + 13, at.y + 6, "g");
+        // Pressed into its bed: juice glowing round its foot.
+        const blink = this.party ? 1 : 0.6 + Math.sin(this.time * 3 + k) * 0.2;
+        g.rectA(at.x + 1, at.y + S - 1, S - 2, 1, "g", blink);
+        g.rectA(at.x + 1, at.y + S - 2, 1, 1, "g", blink);
+        g.rectA(at.x + S - 2, at.y + S - 2, 1, 1, "g", blink);
       }
     }
     if (!handDrawn) drawHand();
@@ -560,10 +740,11 @@ export class CiderScene implements Scene {
     if (live && h && h.kind === "push" && !this.busy()) {
       const on = Math.floor(this.time * 4) % 2 === 0;
       const c = this.cellXY(v.crates[h.crate]!, v);
-      g.frame(c.x - 1, c.y - 1, CELL + 2, CELL + 2, on ? "6" : "g");
+      g.frame(c.x - 1, c.y - 1, S + 2, S + 2, on ? "6" : "g");
       const s = this.cellXY(h.stand, v);
-      g.frame(s.x + 3, s.y + 3, CELL - 6, CELL - 6, on ? "g" : "6");
-      this.drawArrow(g, c.x + CELL / 2 + [0, 1, 0, -1][h.dir]! * 12, c.y + CELL / 2 + [-1, 0, 1, 0][h.dir]! * 12, h.dir);
+      g.frame(s.x + 3, s.y + 3, S - 6, S - 6, on ? "g" : "6");
+      const reach = Math.round(S * 0.75);
+      this.drawArrow(g, c.x + S / 2 + [0, 1, 0, -1][h.dir]! * reach, c.y + S / 2 + [-1, 0, 1, 0][h.dir]! * reach, h.dir);
     }
   }
 
@@ -619,7 +800,7 @@ export class CiderScene implements Scene {
   }
 
   private drawInfo(g: Gfx): void {
-    const y = g.h - 32;
+    const y = g.h - FOOT + 6;
     const s = this.cs;
     let text: string;
     let color: PaletteKey = "f";
