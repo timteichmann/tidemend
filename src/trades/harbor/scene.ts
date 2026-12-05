@@ -28,6 +28,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, restart, slide,
@@ -469,7 +470,7 @@ export class HarborScene implements Scene {
 
   /** Open water everywhere, with glints that drift with the wind. */
   private drawSea(g: Gfx): void {
-    g.rect(0, 18, g.w, this.by + BOARD + 2 - 18, "3");
+    this.seaLayer.draw(g, `${this.by}`, (lg) => this.paintSea(lg));
     for (const wv of this.waves) {
       const x = Math.round(wv.x + Math.sin(this.time * 0.4 + wv.ph) * 3 + ((this.time * 1.2) % g.w));
       const y = Math.round(wv.y);
@@ -495,6 +496,37 @@ export class HarborScene implements Scene {
       g.ellipse(Math.round(gl.x) + 3, y + 9, 2, 1, "0", 0.2);
       g.sprite(flap ? "hb_gull2" : "hb_gull", gl.x, y);
     }
+  }
+
+  private seaLayer = new Layer();
+
+  /**
+   * The water under everything: long low swells, each a dark trough with a
+   * lit crest, and the basin a shade deeper and calmer inside its walls.
+   */
+  private paintSea(g: Gfx): void {
+    const bottom = this.by + BOARD + 2;
+    g.rect(0, 18, g.w, bottom - 18, "3");
+    const { bx, by } = this;
+    const inBasin = (x: number, y: number) => x >= bx && x < bx + BOARD && y >= by && y < by + BOARD;
+    for (let y = 22, row = 0; y < bottom; y += 8, row++) {
+      for (let x = (row * 17) % 41 - 41; x < g.w; x += 41) {
+        const hsh = hash2(x + 40, row);
+        const len = 7 + (hsh % 9);
+        for (let k = 0; k < len; k++) {
+          const px = x + k;
+          const yy = y + Math.round(Math.sin(px / 5 + row) * 0.8);
+          const calm = inBasin(px, yy);
+          // In the basin only the troughs show; the crests are left to the moving glints.
+          g.pixel(px, yy + 1, "2");
+          if (!calm && k > 1 && k < len - 2) g.pixel(px, yy, "4");
+        }
+      }
+    }
+    // The basin water is deeper and a little darker towards its walls.
+    g.rectA(bx, by, BOARD, BOARD, "2", 0.25);
+    g.rectA(bx, by, BOARD, 6, "1", 0.15);
+    g.rectA(bx, by, 6, BOARD, "1", 0.15);
   }
 
   /** Where the far shore of the bay meets the water, or null when the screen is too short to show it. */
@@ -726,10 +758,13 @@ export class HarborScene implements Scene {
     const mouthL = bx + EXIT_COL * CELL;
     const mouthR = mouthL + CELL;
     // Inner edges throw a shadow onto the basin water.
-    g.rectA(bx - 1, by, 2, BOARD, "0", 0.3);
+    g.rectA(bx - 1, by, 3, BOARD, "0", 0.3);
+    g.rectA(bx + 2, by, 2, BOARD, "0", 0.15);
     // The top wall's shadow stops at the mouth: there is no wall there, and the barge sails out through it.
-    g.rectA(bx - 1, by, mouthL - bx + 1, 2, "0", 0.3);
-    g.rectA(mouthR, by, bx + BOARD + 1 - mouthR, 2, "0", 0.3);
+    g.rectA(bx - 1, by, mouthL - bx + 1, 3, "0", 0.3);
+    g.rectA(mouthR, by, bx + BOARD + 1 - mouthR, 3, "0", 0.3);
+    g.rectA(bx + 2, by + 3, mouthL - bx - 2, 1, "0", 0.15);
+    g.rectA(mouthR, by + 3, bx + BOARD + 1 - mouthR, 1, "0", 0.15);
     // Pier-head lights: red to port, green to starboard, softly glowing.
     const pulse = Math.sin(this.time * 1.3) > -0.3;
     for (const [x, c, glow] of [[mouthL - 5, "i", "k"], [mouthR + 1, "o", "p"]] as const) {
@@ -749,13 +784,23 @@ export class HarborScene implements Scene {
     const bottom = by + BOARD;
     const mouthL = bx + EXIT_COL * CELL;
     const mouthR = mouthL + CELL;
+    let n = 0;
     const block = (x: number, y: number, w: number, h: number) => {
+      const hsh = hash2(n++, 13);
       g.rect(x, y, w, h, "0");
       g.rect(x + 1, y + 1, w - 2, h - 2, "8");
+      if (hsh % 5 === 0) g.rectA(x + 1, y + 1, w - 2, h - 2, "9", 0.5);
       g.rect(x + 1, y + 1, w - 2, 1, "7");
       g.rect(x + 1, y + 1, 1, h - 2, "7");
       g.rect(x + w - 2, y + 2, 1, h - 3, "9");
       g.rect(x + 2, y + h - 2, w - 3, 1, "9");
+      // Rounded corners, a chip, and weed or a barnacle where the spray reaches.
+      g.pixel(x + 1, y + 1, "8");
+      if (w > 6 && h > 5) {
+        if (hsh % 3 === 0) g.pixel(x + 3 + ((hsh >>> 4) % (w - 6)), y + 3, "9");
+        if (hsh % 4 === 1) g.rect(x + 2 + ((hsh >>> 6) % (w - 5)), y + h - 3, 2, 1, "o");
+        if (hsh % 7 === 2) g.pixel(x + 2 + ((hsh >>> 8) % (w - 4)), y + h - 3, "6");
+      }
     };
     // Side walls: stacked blocks, staggered.
     for (const [x0, x1] of [[0, bx - 1], [bx + BOARD + 1, g.w]] as const) {
@@ -819,10 +864,18 @@ export class HarborScene implements Scene {
     const y = this.by + BOARD;
     g.rect(0, y, g.w, 1, "0");
     g.rect(0, y + 1, g.w, QUAY - 1, "d");
-    for (let x = 4; x < g.w; x += 9) g.rect(x, y + 1, 1, QUAY - 1, "c");
+    for (let x = 4, k = 0; x < g.w; x += 9, k++) {
+      // Boards of slightly different tones, a seam lit on its left, nails at both ends.
+      if (hash2(k, 5) % 3 === 0) g.rect(x + 1, y + 2, 8, QUAY - 3, "e");
+      g.rect(x, y + 1, 1, QUAY - 1, "c");
+      g.rect(x + 1, y + 1, 1, QUAY - 1, "e");
+      g.pixel(x + 4, y + 3, "b");
+      g.pixel(x + 4, y + QUAY - 3, "b");
+    }
     g.rect(0, y + 1, g.w, 1, "e");
     g.rect(0, y + QUAY - 1, g.w, 1, "c");
     g.rect(0, y + QUAY, g.w, 1, "b");
+    g.rectA(0, y + QUAY + 1, g.w, 2, "0", 0.2);
     // Sandy paving down to the bottom bar, with the odd flagstone.
     const land = y + QUAY + 1;
     const end = this.game.display.h - 36;
@@ -834,8 +887,20 @@ export class HarborScene implements Scene {
         g.rect(x, yy + 3, 9, 1, "c");
       }
     }
-    g.rect(0, Math.max(land, end), g.w, g.h, "b");
-    g.rect(0, Math.max(land, end), g.w, 1, "a");
+    // A low wall of dark timbers along the foot, for the status line and the buttons.
+    const foot = Math.max(land, end);
+    g.rectA(0, foot - 3, g.w, 3, "0", 0.25);
+    g.rect(0, foot, g.w, g.h - foot, "a");
+    g.rect(0, foot, g.w, 1, "0");
+    g.rect(0, foot + 1, g.w, 1, "c");
+    g.rect(0, foot + 2, g.w, 1, "b");
+    for (let yy = foot + 9; yy < g.h; yy += 7) g.rect(0, yy, g.w, 1, "0");
+    for (let row = 0, yy = foot + 3; yy < g.h; row++, yy += 7) {
+      // The top timber stays whole behind the status line.
+      if (row === 0) continue;
+      for (let x = (row * 17) % 37; x < g.w; x += 37) g.rect(x, yy, 1, 6, "0");
+      for (let x = (row * 13) % 23 + 5; x < g.w; x += 23) g.rect(x, yy + 3, 3, 1, "b");
+    }
   }
 
   private drawTopBar(g: Gfx): void {
