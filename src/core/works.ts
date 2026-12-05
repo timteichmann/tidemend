@@ -18,6 +18,7 @@
  * Everything here is plain logic on the saved state; the town draws it.
  */
 import { BUILDINGS } from "./buildings";
+import { todayKey } from "./days";
 import { addBundle, bundleSize, entries, grant } from "./economy";
 import { RESOURCE_IDS, emptyWallet, type Bundle, type ResourceId, type Wallet } from "./resources";
 
@@ -265,11 +266,8 @@ export function withPerks(h: WorksHost, b: Bundle): Bundle {
   return out;
 }
 
-/** Today's date on the player's clock, as the ship's crate counts days. */
-export function today(now = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
-}
+/** Today's date on the player's clock, as the ship's crate counts days (see days.ts). */
+export const today = todayKey;
 
 export function cargoReady(w: WorksState, day: string): boolean {
   return hasWork(w, "ship") && w.cargoDay !== day;

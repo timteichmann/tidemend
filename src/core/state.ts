@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** The whole persistent game state, plus validation and migration of loaded data. */
 import { BUILDINGS } from "./buildings";
+import { newDaily, parseDaily, type DailyState } from "./daily";
 import { parseStages } from "./stages";
 import { RESOURCE_IDS, emptyWallet, type Wallet } from "./resources";
 import { newWorksState, parseWorks, type WorksState } from "./works";
@@ -23,6 +24,8 @@ export interface GameState {
   trades: Record<string, unknown>;
   /** Cove Works, see works.ts. */
   works: WorksState;
+  /** What comes once a day: beach finds, favours (see daily.ts). */
+  daily: DailyState;
 }
 
 export function newGameState(now = Date.now()): GameState {
@@ -37,6 +40,7 @@ export function newGameState(now = Date.now()): GameState {
     seenGuides: [],
     trades: {},
     works: newWorksState(),
+    daily: newDaily(),
   };
 }
 
@@ -85,5 +89,6 @@ export function parseState(raw: unknown): GameState {
     seenGuides: parseSeenGuides(raw.seenGuides),
     trades: isObj(raw.trades) ? { ...raw.trades } : {},
     works: parseWorks(raw.works),
+    daily: parseDaily(raw.daily),
   };
 }

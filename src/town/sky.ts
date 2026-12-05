@@ -9,7 +9,10 @@
  * `?moon=0.25` in the URL pins the phase (0 new, 0.25 first quarter, 0.5 full,
  * 0.75 last quarter), so you can look at any phase without waiting for it.
  */
+import { moonPhase } from "../core/days";
 import { DAWN, DUSK } from "./daylight";
+
+export { moonPhase };
 
 /** Where a body is on its arc. */
 export interface Body {
@@ -42,17 +45,6 @@ export function heavensAt(hour: number, phase = phaseNow()): Heavens {
   const nightHours = 24 - (SUNSET - SUNRISE);
   const moon = arc((((h - SUNSET) % 24) + 24) % 24 / nightHours);
   return { sun, moon, phase };
-}
-
-/** Days from new moon to new moon. */
-const SYNODIC = 29.530588853;
-/** A known new moon: 2000-01-06 18:14 UTC. */
-const NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
-
-/** The moon's phase at time `ms` (0 new, 0.5 full). */
-export function moonPhase(ms: number): number {
-  const days = (ms - NEW_MOON) / 86_400_000;
-  return (((days / SYNODIC) % 1) + 1) % 1;
 }
 
 /** How much of the disc is lit: 0 at new moon, 1 at full. */
