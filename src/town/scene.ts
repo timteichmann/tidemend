@@ -21,6 +21,7 @@ import { RESOURCE_IDS, RESOURCES, type Bundle } from "../core/resources";
 import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
 import { todayKey } from "../core/days";
+import { tideOn, tideOpen } from "../core/tide";
 import { cargoReady, cratesWaiting, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
@@ -60,7 +61,7 @@ type Modal =
 const SHEET_TEXT_X = PORTRAIT_W + 12;
 /** Height of the sheet a building opens at the bottom of the screen. */
 const SHEET_H = 136;
-/** Height a band on the sheet adds, for a keeper's favour. */
+/** Height a band on the sheet adds, for a keeper's favour or the tide puzzle. */
 const BAND_H = 18;
 
 /** The buildings back to front, by the row their walls stand on. */
@@ -143,7 +144,10 @@ export class TownScene implements Scene {
     const day = todayKey();
     const d = this.game.state.daily;
     let changed = washUp(d.beach, day) > 0;
-    if (offerFavour(d.favours, day, this.openTrades())) changed = true;
+    const open = this.openTrades();
+    if (offerFavour(d.favours, day, open)) changed = true;
+    const trades = open.map((t) => getBuilding(t.building).unlocksTrade!);
+    if (tideOn(d.tide, day, trades)) changed = true;
     if (changed) this.game.save();
   }
 
@@ -169,14 +173,28 @@ export class TownScene implements Scene {
     return this.favourAt(id) && canGive(this.game.state.daily.favours, this.game.state.resources);
   }
 
-  /** Bands the building's sheet shows over its upgrades: a favour. */
-  private bands(id: string): "favour"[] {
-    return this.favourAt(id) ? ["favour"] : [];
+  /** Today's tide puzzle is at building `id`, solved or not. */
+  private tideAt(id: string): boolean {
+    const t = this.game.state.daily.tide;
+    return !!t.trade && t.day === todayKey() && getBuilding(id).unlocksTrade === t.trade && this.isRestored(id);
+  }
+
+  /** Today's tide puzzle at building `id` is still to be played. */
+  private tideReady(id: string): boolean {
+    return this.tideAt(id) && tideOpen(this.game.state.daily.tide, todayKey(), this.game.state.daily.tide.trade);
+  }
+
+  /** Bands the building's sheet shows over its upgrades: a favour, the tide puzzle. */
+  private bands(id: string): ("favour" | "tide")[] {
+    const out: ("favour" | "tide")[] = [];
+    if (this.favourAt(id)) out.push("favour");
+    if (this.tideAt(id)) out.push("tide");
+    return out;
   }
 
   /** Something at the building wants a word: a tap opens its sheet rather than the trade. */
   private calls(id: string): boolean {
-    return this.upgradable(id) || this.favourReady(id);
+    return this.upgradable(id) || this.favourReady(id) || this.tideReady(id);
   }
 
   private isRestored(id: string): boolean {
@@ -300,9 +318,14 @@ export class TownScene implements Scene {
         this.ui.add(new Button(w / 2 - 45, y + this.sheetH() - 23, 90, 15, playable ? `Open ${trade.name}` : "Coming soon", () => this.game.openTrade(trade.id), { style: "primary", enabled: playable }));
       }
       const bands = this.bands(b.id);
-      if (bands.includes("favour")) {
-        this.ui.add(new Button(w - 46, y + 57, 42, 13, "Give", () => this.giveFavour(b), { style: "primary", enabled: this.favourReady(b.id) }));
-      }
+      bands.forEach((band, i) => {
+        const at = y + 54 + i * BAND_H;
+        if (band === "favour") {
+          this.ui.add(new Button(w - 46, at, 42, 13, "Give", () => this.giveFavour(b), { style: "primary", enabled: this.favourReady(b.id) }));
+        } else if (this.tideReady(b.id)) {
+          this.ui.add(new Button(w - 46, at, 42, 13, "Play", () => this.game.openTrade(b.unlocksTrade!, true), { style: "primary" }));
+        }
+      });
       const by = y + bands.length * BAND_H;
       nextUpgrade(this.game.state, b.id).forEach((r, i) => {
         this.ui.add(new Button(w - 46, by + 69 + i * 17, 42, 13, "Upgrade", () => this.upgrade(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
@@ -715,6 +738,7 @@ export class TownScene implements Scene {
         g.sprite(getTrade(b.unlocksTrade)!.icon, bx, y - 8 + bob, { center: true, scale: 1 });
         if (this.upgradable(b.id)) this.drawUpgradeBadge(g, bx + 4, y - 18 + bob);
         if (this.favourAt(b.id)) this.drawFavourBadge(g, bx - 12, y - 18 + bob, this.favourReady(b.id));
+        if (this.tideReady(b.id)) this.drawTideBadge(g, bx - (this.favourAt(b.id) ? 22 : 12), y - 18 + bob);
       }
     }
   }
@@ -726,6 +750,12 @@ export class TownScene implements Scene {
     g.rect(x + 2, y + 3, 4, 1, "6");
     g.rect(x + 1, y + 4, 1, 1, "6");
     g.rect(x + 6, y + 4, 1, 1, "6");
+  }
+
+  /** A small wave: today's tide puzzle waits here. */
+  private drawTideBadge(g: Gfx, x: number, y: number): void {
+    g.panel(x, y, 10, 8, "5", "0", "6");
+    g.sprite("tide_wave", x + 2, y + 2);
   }
 
   /** A small heart: the keeper asks a favour; bright once it can be done. */
@@ -835,8 +865,15 @@ export class TownScene implements Scene {
     const hearts = keeper ? this.game.state.daily.favours.hearts[keeper.id] ?? 0 : 0;
     if (hearts > 0 || favour) drawHearts(g, g.w - 19 - MAX_HEARTS * 7, y + 6, hearts);
     wrapText(words, g.w - tx - 6).slice(0, 3).forEach((l, i) => g.text(l, tx, y + 26 + i * LINE_H, "a"));
+    const tideRow = this.bands(b.id).indexOf("tide");
+    if (tideRow >= 0) {
+      const ty = y + 54 + tideRow * BAND_H;
+      const solved = !this.tideReady(b.id);
+      drawSunk(g, 4, ty, solved ? g.w - 8 : g.w - 54, 13, "5");
+      g.sprite("tide_wave", 7, ty + 5);
+      g.text(solved ? "Tide puzzle solved. More tomorrow." : "Tide puzzle: pays double", 16, ty + 3, solved ? "3" : "1");
+    }
     if (favour) {
-      drawSunk(g, 4, y + 54, g.w - 54, 13);
       const wallet = this.game.state.resources;
       let x = 6;
       g.sprite(RESOURCES[favour.want].icon, x, y + 57);

@@ -3,7 +3,8 @@
 /**
  * The logbook, a page of the menu: the keepsakes found on the beach
  * (core/beach.ts) and the keepers befriended through favours
- * (core/favours.ts), with the stories they have told so far.
+ * (core/favours.ts), with the stories they have told so far, and the tide
+ * puzzles solved (core/tide.ts).
  */
 import "../art/keepsakes";
 import { keepsakeSprite } from "../art/keepsakes";
@@ -16,8 +17,10 @@ import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { Button, drawPaper, drawRule, drawSunk, type ButtonGroup } from "../engine/ui";
 import { drawPortrait } from "../art/portraits";
+import { springTide, todayKey } from "../core/days";
+import { TRADES } from "../trades/registry";
 
-export type LogTab = "keepsakes" | "friends";
+export type LogTab = "keepsakes" | "friends" | "tides";
 
 const COLS = 8;
 const CELL = 18;
@@ -66,6 +69,7 @@ export class Logbook {
       }, { style: this.tab === t ? "primary" : "plain" }));
     tab(r.x + 8, 52, "Keepsakes", "keepsakes");
     tab(r.x + 64, 42, "Friends", "friends");
+    tab(r.x + 110, 34, "Tides", "tides");
     ui.add(new Button(r.x + r.w - 48, r.y + r.h - 19, 40, 13, "Back", () => {
       if (this.friend) {
         this.friend = null;
@@ -99,6 +103,7 @@ export class Logbook {
     g.text("Logbook", r.x + r.w / 2, r.y + 5, "b", { align: "center" });
     drawRule(g, r.x + 8, r.y + 34, r.w - 16);
     if (this.tab === "keepsakes") this.drawKeepsakes(g, r);
+    else if (this.tab === "tides") this.drawTides(g, r);
     else if (this.friend) this.drawStories(g, r, this.friend);
     else this.drawFriends(g, r);
   }
@@ -145,6 +150,40 @@ export class Logbook {
     });
     const y = r.y + 54 + met.length * 12;
     if (met.length < CHARACTERS.length) g.text(`${CHARACTERS.length - met.length} more to meet`, r.x + 8, y, "8");
+  }
+
+  private drawTides(g: Gfx, r: Rect): void {
+    const tide = this.game.state.daily.tide;
+    const day = todayKey();
+    const x = r.x + 8;
+    let y = r.y + 40;
+    g.text(springTide(day) ? "Today: spring tide" : "Today: neap tide", x, y, "b");
+    y += LINE_H + 2;
+    const about = springTide(day)
+      ? "Around new and full moon the sea goes out furthest. The beach has more finds, and rarer ones."
+      : "The tide turns gently today. Spring tides come around new and full moon.";
+    const lines = wrapText(about, r.w - 16);
+    lines.forEach((l, i) => g.text(l, x, y + i * LINE_H, "a"));
+    y += lines.length * LINE_H + 8;
+    g.text("Tide puzzle", x, y, "b");
+    y += LINE_H + 2;
+    const trade = tide.day === day && tide.trade ? TRADES.find((t) => t.id === tide.trade) : undefined;
+    const now = !trade ? "The tide puzzle comes once a second trade is open."
+      : tide.solved ? `Solved today, at the ${trade.name}. The next comes tomorrow.`
+      : `Today at the ${trade.name}. Look for the wave over its sign: it pays double.`;
+    const nl = wrapText(now, r.w - 16);
+    nl.forEach((l, i) => g.text(l, x, y + i * LINE_H, "a"));
+    y += nl.length * LINE_H + 8;
+    g.text(`Stamps: ${tide.stamps}`, x, y, "b");
+    y += LINE_H + 2;
+    // A stamp for every tide puzzle solved, up to a page full.
+    const shown = Math.min(tide.stamps, 40);
+    for (let i = 0; i < shown; i++) {
+      const sx = x + (i % 10) * 15;
+      const sy = y + Math.floor(i / 10) * 13;
+      drawSunk(g, sx, sy, 13, 11, "5");
+      g.sprite("tide_wave", sx + 4, sy + 4);
+    }
   }
 
   private drawStories(g: Gfx, r: Rect, id: string): void {
