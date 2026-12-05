@@ -18,7 +18,8 @@
  * one comes out for a nap in the sun. If the dog trots by, they bolt. Once
  * the boardwalk is mended, a cat sometimes goes down to the end of the pier
  * to watch the water: it may hook a fish out and carry it home, or stalk a
- * sparrow that flies off just as it pounces.
+ * sparrow that flies off just as it pounces. And on some nights a cat comes
+ * and curls up beside the sleeping dog, and slips away again at dawn.
  *
  * Every animal runs a queue of small actions (animal.ts), refilled by a
  * little plan when it runs empty. Ambient
@@ -78,7 +79,7 @@ interface Outing {
   cats: Animal[];
   /** The door they came out of and go back into. */
   door: Door;
-  kind: "play" | "nap" | "harbour";
+  kind: "play" | "nap" | "harbour" | "truce";
   rounds: number;
   /** The harbour cat's sparrow, and the fish it caught. */
   bird?: Animal;
@@ -268,6 +269,7 @@ export class Pets {
     this.catT = rand(10, 28);
     const doors = this.doors().filter((d) => d.street < 2 || chance(0.4));
     const harbour = this.doors().filter((d) => d.street === 2);
+    if (this.world.night > 0.5 && this.dog.sleeping && doors.length && chance(0.4)) return this.truce(pickOne(this.doors()));
     if (this.world.restored("boardwalk") && harbour.length && chance(0.25)) return this.toHarbour(pickOne(harbour));
     if (!doors.length) return;
     this.goOut(pickOne(doors), chance(0.65) ? "play" : "nap");
@@ -301,6 +303,25 @@ export class Pets {
       c.pose("groom", rand(2, 4));
       this.home(c, o);
     }
+  }
+
+  /** A cat out to the sleeping dog: a sniff, a wash, and curled up beside it till dawn. */
+  private truce(door: Door): void {
+    const d = this.dog;
+    const coat = pickOne<Coat>(["ginger", "grey"]);
+    const c = new Animal(coat, cat(coat), { x: door.x, y: door.y });
+    c.alpha = 0;
+    c.acts.push({ do: "fade", to: 1, secs: 0.5 });
+    const o: Outing = { cats: [c], door, kind: "truce", rounds: 0, landed: false, fled: false };
+    this.outing = o;
+    c.goTo({ x: d.x - 11, y: d.y });
+    c.acts.push({ do: "call", fn: () => (c.dir = 1) });
+    c.pose("sit_a", rand(1, 2));
+    c.pose("groom", rand(1.5, 3));
+    c.pose("crouch", 0.6);
+    c.acts.push({ do: "pose", pose: "sleep", secs: 4, until: () => this.world.night <= 0.5 || d.hidden });
+    c.pose("sit_a", rand(0.6, 1.2));
+    this.home(c, o);
   }
 
   /** A cat out along the pier to its end, to fish or stalk a sparrow; then home along the beach. */

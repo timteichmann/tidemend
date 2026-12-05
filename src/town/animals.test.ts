@@ -213,3 +213,24 @@ describe("the harbour cat", () => {
     }
   });
 });
+
+describe("the night's truce", () => {
+  it("a cat curls up by the sleeping dog and slips away at dawn", async () => {
+    const { Pets } = await import("./pets");
+    const pets = new Pets(() => ({ left: 0, right: 180 }));
+    const p = pets as unknown as { catT: number; gullT: number; world: { night: number }; outing: { cats: Animal[] } | null; truce(d: unknown): void };
+    p.gullT = Infinity;
+    const night = { restored: () => true, stage: 2, night: 1 };
+    run(40, (dt) => pets.step(dt, night));
+    expect(pets.dog.sleeping).toBe(true);
+    p.outing = null;
+    p.catT = Infinity;
+    p.truce({ id: "workshop", x: 86, y: 164, street: 1 });
+    const [cat] = p.outing!.cats as [Animal];
+    run(30, (dt) => pets.step(dt, night));
+    expect(cat.sleeping).toBe(true);
+    expect(Math.abs(cat.x - pets.dog.x)).toBeLessThan(14);
+    run(30, (dt) => pets.step(dt, { ...night, night: 0 }));
+    expect(p.outing).toBe(null);
+  });
+});
