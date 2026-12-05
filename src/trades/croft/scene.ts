@@ -32,6 +32,7 @@ import {
   UNDOS, VISIBLE, cannotTake, currentPlay, freeSlot, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
   undo, type CroftState, type Play, type Puzzle, type WindStep, type Wound,
 } from "./logic";
+import { prepare, preparedFor } from "./nextPicture";
 import { ballSprite } from "./sprites";
 import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
@@ -264,6 +265,7 @@ export class CroftScene implements Scene {
   }
 
   enter(): void {
+    prepare(this.cs);
     this.layout();
     this.unsubscribe = this.game.display.onResize(() => this.layout());
     this.enterT = 0;
@@ -508,7 +510,8 @@ export class CroftScene implements Scene {
 
   private finish(wait: number): void {
     const puzzle = this.cs.puzzle;
-    const reward = finishPuzzle(this.cs)!;
+    const reward = finishPuzzle(this.cs, preparedFor(this.cs))!;
+    prepare(this.cs);
     this.party = { puzzle, reward, wait, t: -wait, burst: false, leaving: null };
     this.play = currentPlay(this.cs);
     this.undoBtn = null;
