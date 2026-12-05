@@ -14,25 +14,22 @@
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import { RESOURCES, type ResourceId } from "../../core/resources";
+import { RESOURCES } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
-import { Critters, isTap } from "../../art/critters";
-import { Particles, clamp01, easeOutQuad, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
+import { clamp01, easeOutQuad, lerp, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   DRAW, LAYOUTS, adjacent, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered,
-  newTavern, parseTavern, partialReward, play, playable, rankOf, restart, topOf, undo,
+  partialReward, play, playable, rankOf, restart, topOf, undo,
   type Board, type Card, type Deal, type TavernState,
 } from "./logic";
 import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
-import { AT, Room, SLIDE_OUT, THANKS, WALL_TOP, drawArrow, drawOrder } from "./room";
+import type { HouseState } from "./house";
+import { AT, SLIDE_OUT, THANKS, drawArrow, drawOrder } from "./room";
+import { TableScene, loadHouse, tableState } from "./table";
 
 // ---- table geometry ----
 
@@ -44,7 +41,6 @@ const MAX_TAB_H = 6 * STEP_Y + CH;
 /** Where the back wall starts, under the order card. */
 const STOCK_X = 26;
 const PILE_X = 66;
-const TOP_RESOURCES: ResourceId[] = ["tincture"];
 
 // ---- animation records ----
 
@@ -73,70 +69,44 @@ interface Celebration {
 }
 
 const FLY = 0.24;
-/** The house rules, on the chalkboard. */
-const CHALK = ["Tideturn", "One up or down", "K and A meet"] as const;
 
 /** The ranks that fit on `rank`, lowest first, for messages. */
 const neighbours = (rank: number): string[] => RANK_LABELS.filter((_, k) => adjacent(k + 1, rank));
 
-export class TavernScene implements Scene {
+export class TavernScene extends TableScene {
   private tv: TavernState;
-  private ui = new ButtonGroup();
-  private room = new Room();
   private down: number | "stock" | null = null;
-  private deckY = 0;
   private outShown = false;
 
   // ---- visual-only state ----
-  private fx = new Particles();
-  /** A spider on the wall, a coin flipped on the baize, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
-  private downAt: Point | null = null;
   private flights: Flight[] = [];
   private shakes = new Map<number, number>();
   private landT = new Map<number | "pile", number>();
   private stockHop = 10;
-  private rewards: Rewards;
   private party: Celebration | null = null;
-  private cardT = 10;
   private hintMove: number | null = null;
-  private note = "";
-  private noteT = 10;
-  private shake = 0;
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "tavern", TOP_RESOURCES);
-    this.tv = loadTrade(game, "tavern", parseTavern, newTavern);
+  constructor(game: Game, house: HouseState = loadHouse(game)) {
+    super(game, house, "tideturn");
+    this.tv = tableState<TavernState>(game, house, "tideturn");
     // A table saved already cleared is handed in right away.
     const r = finishDeal(this.tv);
     if (r) this.game.grant(r);
     this.persist();
   }
 
-  enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+  protected entered(): void {
     this.dealIn(0.15);
   }
 
-  exit(): void {
-    this.unsubscribe?.();
+  protected tableHeight(): number {
+    return MAX_TAB_H;
   }
 
-  private persist(): void {
-    storeTrade(this.game, "tavern", this.tv);
-    this.game.save();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
-    this.deckY = h - 54;
-    // On tall screens the table grows upward rather than leaving a bare wall.
-    this.room.feltTop = Math.min(this.deckY - 16 - MAX_TAB_H - 8, WALL_TOP + 140);
     this.outShown = !this.party && isOut(this.tv);
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "tavern");
+    this.layoutRoom();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
@@ -246,19 +216,10 @@ export class TavernScene implements Scene {
     if (this.ui.up(p)) return;
     const d = this.down;
     this.down = null;
-    if (d === null && !this.outShown && isTap(this.downAt, p) && this.slotAt(p) === null && !this.onStock(p)) return this.tapBackdrop(p);
+    if (d === null && !this.outShown && this.isBackdropTap(p) && this.slotAt(p) === null && !this.onStock(p)) return this.tapBackdrop(p);
     if (d === null || this.busy() || this.outShown) return;
     if (d === "stock" && this.onStock(p)) this.tapStock();
     else if (typeof d === "number" && this.slotAt(p) === d) this.tapCard(d);
-  }
-
-  /** The bare wall or the baize away from the cards. */
-  private tapBackdrop(p: Point): void {
-    // The order card ends at y 58; the shelf sits just above the table.
-    if (p.y > 62 && p.y < this.room.feltTop - 12) {
-      return this.critters.play("spider", p.x, p.y, { top: Math.max(59, p.y - 34) });
-    }
-    if (p.y > this.room.feltTop + 8 && p.y < this.deckY - 6 && p.x > 6 && p.x < this.game.display.w - 6) this.critters.play("coin", p.x, p.y);
   }
 
   pointerCancel(): void {
@@ -318,11 +279,6 @@ export class TavernScene implements Scene {
 
   private afterMove(): void {
     if (isOut(this.tv) !== this.outShown) this.layout();
-  }
-
-  private say(text: string): void {
-    this.note = text;
-    this.noteT = 0;
   }
 
   /** Land every card in flight at once (when the player is quicker than the animation). */
@@ -432,10 +388,6 @@ export class TavernScene implements Scene {
 
   // ---- effects ----
 
-  private puff(x: number, y: number, colors: PaletteKey[], n: number): void {
-    for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-4, 4), y: y + rand(-2, 2), vx: rand(-15, 15), vy: rand(-25, -8), drag: 0.05, life: rand(0.3, 0.5), color: pickOne(colors) });
-  }
-
   private landFx(f: Flight): void {
     const x = f.to.x + CW / 2;
     const y = f.to.y + CH;
@@ -448,12 +400,9 @@ export class TavernScene implements Scene {
 
   private celebrate(): void {
     audio.sfx("win");
-    const w = this.game.display.w;
     const pp = this.pilePos();
     this.fx.burst(pp.x + CW / 2, pp.y + 8, 14, 50, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
-    for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
-    }
+    this.confetti();
     this.shake = 0.06;
   }
 
@@ -461,11 +410,8 @@ export class TavernScene implements Scene {
 
   update(dt: number): void {
     // Background animation steps on the calm clock (see engine/fx.ts).
-    const calmStep = this.room.tick(dt);
-    this.cardT += dt;
-    this.noteT += dt;
+    const calmStep = this.beginUpdate(dt);
     this.stockHop += dt;
-    this.shake = Math.max(0, this.shake - dt);
     for (const [k, v] of this.shakes) (v + dt > 0.3 ? this.shakes.delete(k) : this.shakes.set(k, v + dt));
     for (const [k, v] of this.landT) (v + dt > 0.4 ? this.landT.delete(k) : this.landT.set(k, v + dt));
 
@@ -498,10 +444,7 @@ export class TavernScene implements Scene {
       }
     }
 
-    this.rewards.update(dt);
-    this.fx.update(dt, this.room.time);
-    this.critters.update(dt);
-    this.room.flicker(calmStep);
+    this.endUpdate(dt, calmStep);
   }
 
   // ---- drawing ----
@@ -512,7 +455,7 @@ export class TavernScene implements Scene {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.room.drawWall(g, CHALK);
+    this.room.drawWall(g, this.chalk);
     this.room.drawTable(g);
     this.critters.draw(g);
     this.drawCards(g);
