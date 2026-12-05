@@ -63,7 +63,7 @@ export interface Layout {
 /** Table width in half cards: cards start in columns 0..16, so at most nine side by side. */
 export const COLS = 18;
 
-function layout(name: string, rows: readonly string[]): Layout {
+export function layout(name: string, rows: readonly string[]): Layout {
   const slots: Slot[] = [];
   rows.forEach((r, row) => {
     for (let col = 0; col < r.length; col++) if (r[col] === "x") slots.push({ col, row });
