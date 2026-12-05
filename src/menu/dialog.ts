@@ -4,7 +4,7 @@
  * The dialog box the townsfolk speak in: the trades' introductions
  * (menu/guide.ts) and Auntie Marrow's letters in town (town/scene.ts).
  * It sits in the middle of the screen with the speaker's large portrait at
- * its top, a title and a line under it beside, and text in large print.
+ * its top, a title in large print and a line under it beside, then the text.
  * Buttons go in its foot, which callers lay out from `foot()`.
  */
 import { BIG_PORTRAIT_H, BIG_PORTRAIT_W, drawBigPortrait } from "../art/bigPortraits";
@@ -12,9 +12,9 @@ import { wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { drawPaper, drawRule } from "../engine/ui";
 
-/** The text is printed at twice the font's size, for easy reading. */
-export const TEXT_SCALE = 2;
-const LINE_H = 13;
+/** The speaker's name is printed at twice the font's size. */
+const TITLE_SCALE = 2;
+const LINE_H = 11;
 /** The box's widest, and its margin to the screen's edges. */
 const MAX_W = 196;
 const MARGIN = 4;
@@ -47,7 +47,7 @@ function boxWidth(w: number): number {
 
 /** `text` broken into the lines of a box on a screen `w` wide. */
 export function dialogLines(text: string, w: number): string[] {
-  return wrapText(text, Math.floor((boxWidth(w) - 2 * PAD) / TEXT_SCALE));
+  return wrapText(text, boxWidth(w) - 2 * PAD);
 }
 
 /** The box on a `w` x `h` screen, tall enough for `lines` lines of text. */
@@ -85,15 +85,15 @@ export function drawDialog(
   g.shadow(px - 1, py - 1, BIG_PORTRAIT_W + 2, BIG_PORTRAIT_H + 2, 0.2);
   drawBigPortrait(g, who.id, px, py, who.frame);
   const nx = px + BIG_PORTRAIT_W + 6;
-  g.text(who.title.toUpperCase(), nx, py + 17, "a", { scale: TEXT_SCALE, shadow: "e" });
-  g.text(who.sub.toUpperCase(), nx, py + 31, "c");
+  g.text(who.title, nx, py + 11, "a", { scale: TITLE_SCALE, shadow: "e" });
+  g.text(who.sub, nx, py + 32, "c");
   drawRule(g, r.x + PAD, r.y + HEAD_H, r.w - 2 * PAD);
 
   let left = Math.floor(typed);
   const ty = r.y + HEAD_H + 6;
   lines.forEach((line, i) => {
     if (left <= 0) return;
-    g.text(line.slice(0, left), r.x + PAD, ty + i * LINE_H, "a", { scale: TEXT_SCALE });
+    g.text(line.slice(0, left), r.x + PAD, ty + i * LINE_H, "a");
     // The space the wrap dropped counts as typed too.
     left -= line.length + 1;
   });

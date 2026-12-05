@@ -16,7 +16,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
+import { wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -578,7 +578,7 @@ export class OrchardScene implements Scene {
   }
 
   private shuffle(perm: number[], skip: ReadonlySet<number>): void {
-    this.game.toasts.show("NO MOVES LEFT - SHUFFLING");
+    this.game.toasts.show("No moves left - shuffling");
     audio.sfx("slide");
     perm.forEach((from, to) => {
       if (skip.has(to)) return;
@@ -847,7 +847,7 @@ export class OrchardScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "ORCHARD", "g");
+    this.rewards.drawTopBar(g, "Orchard", "g");
   }
 
   private drawCard(g: Gfx, slot: number): void {
@@ -879,8 +879,8 @@ export class OrchardScene implements Scene {
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : full ? "q" : "f", thanks || full ? "n" : "a");
     g.text(basket.patron, r.x + r.w / 2, y + 3, "a", { align: "center" });
     if (thanks) {
-      g.text("THANK", r.x + r.w / 2, y + 17, "n", { align: "center" });
-      g.text("YOU!", r.x + r.w / 2, y + 24, "n", { align: "center" });
+      g.text("Thank", r.x + r.w / 2, y + 17, "n", { align: "center" });
+      g.text("you!", r.x + r.w / 2, y + 24, "n", { align: "center" });
       g.sprite("ui_heart", r.x + r.w / 2, y + 38 + Math.round(Math.sin(this.time * 5)), { center: true });
       return;
     }
@@ -897,12 +897,12 @@ export class OrchardScene implements Scene {
       else g.text(String(left), c.x + 1, cy + 11, "a", { align: "center" });
     });
     const items = entries(basket.reward);
-    const totalW = items.reduce((s, [, m]) => s + 9 + String(m).length * 4 + 3, -3);
+    const totalW = items.reduce((s, [, m]) => s + 9 + (textWidth(String(m)) + 1) + 3, -3);
     let x = r.x + Math.floor((r.w - totalW) / 2);
     for (const [id, m] of items) {
       g.sprite(RESOURCES[id].icon, x, y + 35);
       g.text(String(m), x + 9, y + 36, "a");
-      x += 9 + String(m).length * 4 + 3;
+      x += 9 + (textWidth(String(m)) + 1) + 3;
     }
     // Woven progress bar: fills with each piece of produce that lands.
     const bw = r.w - 12;
@@ -1075,27 +1075,27 @@ export class OrchardScene implements Scene {
     g.panel(x0, y0, 64, 40, "d", "a", "e");
     g.rect(x0 + 2, y0 + 20, 60, 1, "c");
     g.sprite("or_bee", x0 + 5, y0 + 6 + Math.round(Math.sin(this.time * 1.8)));
-    g.text("4 IN A", x0 + 20, y0 + 4, "a");
-    g.text("ROW", x0 + 20, y0 + 11, "a");
+    g.text("4 in a", x0 + 20, y0 + 4, "a");
+    g.text("row", x0 + 20, y0 + 11, "a");
     g.sprite(Math.sin(this.time * 2) > 0 ? "or_sun" : "or_sun_2", x0 + 10, y0 + 30, { center: true });
-    g.text("5 OR L", x0 + 20, y0 + 25, "a");
-    g.text("SHAPE", x0 + 20, y0 + 32, "a");
+    g.text("5 or L", x0 + 20, y0 + 25, "a");
+    g.text("shape", x0 + 20, y0 + 32, "a");
 
     const tx = x0 + 70;
     const tw = this.bx + COLS * CELL - tx;
     const sel = this.selected !== null ? this.os.tiles[this.selected] : null;
     let lines: string[];
     if (sel?.stone) {
-      lines = ["STONE", ...wrapText(`MATCH NEXT TO IT OR SEND A BEE OVER. ${sel.stone > 1 ? "TWO HITS" : "ONE MORE HIT"} TO BREAK.`, tw)];
+      lines = ["Stone", ...wrapText(`Match next to it or send a bee over. ${sel.stone > 1 ? "Two hits" : "One more hit"} to break.`, tw)];
     } else if (sel?.bramble) {
-      lines = ["BRAMBLE", ...wrapText("STUCK FAST. LINE IT UP OR SEND A BEE TO CUT IT FREE.", tw)];
+      lines = ["Bramble", ...wrapText("Stuck fast. Line it up or send a bee to cut it free.", tw)];
     } else if (sel) {
-      const what = sel.special === "sun" ? ["SUNBEAM", ...wrapText("SWAP WITH ANY NEIGHBOUR TO CLEAR ALL OF ITS KIND", tw)]
-        : [KIND_DEFS[sel.kind].name, KIND_DEFS[sel.kind].resource === "fruit" ? "FRUIT" : "HERB",
-          ...(sel.special ? wrapText(`BEE: CLEARS ITS ${sel.special === "row" ? "ROW" : "COLUMN"}`, tw) : [])];
+      const what = sel.special === "sun" ? ["Sunbeam", ...wrapText("Swap with any neighbour to clear all of its kind", tw)]
+        : [KIND_DEFS[sel.kind].name, KIND_DEFS[sel.kind].resource === "fruit" ? "Fruit" : "Herb",
+          ...(sel.special ? wrapText(`Bee: clears its ${sel.special === "row" ? "row" : "column"}`, tw) : [])];
       lines = what;
     } else {
-      lines = [...wrapText("SWAP NEIGHBOURS TO LINE UP 3 OR MORE.", tw), ...wrapText("TAP A BASKET TO FILL IT FIRST.", tw), `BASKETS: ${this.os.delivered}`];
+      lines = [...wrapText("Swap neighbours to line up 3 or more.", tw), ...wrapText("Tap a basket to fill it first.", tw), `Baskets: ${this.os.delivered}`];
     }
     lines.slice(0, 5).forEach((l, k) => g.text(l, tx, y0 + 1 + k * 7, k === 0 && sel ? "g" : "f", { shadow: "0" }));
   }

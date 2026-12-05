@@ -152,9 +152,9 @@ export class SmithyScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
     // Scenery in the gaps: tools hung above the plate, the hearth below it.
     const plateBottom = this.by + bh + 8;
     const below = h - 36 - plateBottom;
@@ -344,7 +344,7 @@ export class SmithyScene implements Scene {
     if (block.length > 0) {
       for (const k of block) this.shakes.set(k, 0);
       audio.sfx("invalid");
-      this.note = { text: "CHAINS CAN'T CROSS", t: 0 };
+      this.note = { text: "Chains can't cross", t: 0 };
       return;
     }
     const before = held(this.sm.puzzle, this.spans, this.sm.links);
@@ -405,7 +405,7 @@ export class SmithyScene implements Scene {
     const before = held(this.sm.puzzle, this.spans, this.sm.links);
     const span = undo(this.sm);
     if (span === null) {
-      this.game.toasts.show("NOTHING TO UNDO");
+      this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
@@ -439,7 +439,7 @@ export class SmithyScene implements Scene {
     if (!h) return;
     audio.sfx("tick", 5);
     this.hinted = h;
-    this.note = { text: h.remove ? "TAKE A LINK OFF HERE" : "ADD A LINK HERE", t: 0 };
+    this.note = { text: h.remove ? "Take a link off here" : "Add a link here", t: 0 };
   }
 
   // ---- effects ----
@@ -555,7 +555,7 @@ export class SmithyScene implements Scene {
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawCard(g);
-    this.rewards.drawTopBar(g, "SMITHY", "g");
+    this.rewards.drawTopBar(g, "Smithy", "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
@@ -713,8 +713,8 @@ export class SmithyScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${p!.who.toUpperCase()}:`, x + 8, y + 8, "n");
-      g.text("JUST THE THING, THANK YOU!", x + 8, y + 17, "n");
+      g.text(`${p!.who}:`, x + 8, y + 8, "n");
+      g.text("Just the thing, thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -904,16 +904,16 @@ export class SmithyScene implements Scene {
     const done = v.puzzle.rivets.filter((r, i) => h[i] === r.n).length;
     let text: string;
     let color: PaletteKey = "f";
-    if (this.party && this.party.t >= COOL) text = "ALL IN ONE PIECE!";
+    if (this.party && this.party.t >= COOL) text = "All in one piece!";
     else if (this.party) text = "";
     else if (this.note) {
       text = this.note.text;
-      color = this.note.text.startsWith("CHAINS") ? "k" : "f";
-    } else if (s.moves.length === 0 && s.solved < 1) text = "DRAG FROM A RIVET TO LINK IT";
-    else if (s.moves.length === 0 && s.solved < 3) text = "EACH NUMBER COUNTS ITS LINKS";
-    else if (done === v.puzzle.rivets.length) text = "JOIN IT ALL INTO ONE PIECE";
-    else if (s.moves.length === 0 && s.solved < 5) text = "TWO LINKS AT MOST, NONE CROSS";
-    else text = `ORDER ${s.solved + 1}   RIVETS ${done}/${v.puzzle.rivets.length}`;
+      color = this.note.text.startsWith("Chains") ? "k" : "f";
+    } else if (s.moves.length === 0 && s.solved < 1) text = "Drag from a rivet to link it";
+    else if (s.moves.length === 0 && s.solved < 3) text = "Each number counts its links";
+    else if (done === v.puzzle.rivets.length) text = "Join it all into one piece";
+    else if (s.moves.length === 0 && s.solved < 5) text = "Two links at most, none cross";
+    else text = `Order ${s.solved + 1}   Rivets ${done}/${v.puzzle.rivets.length}`;
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
 }

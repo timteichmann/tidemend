@@ -33,8 +33,8 @@ await withGame(async (browser, url) => {
   console.log(`game loaded at ${url} (180 x ${h})`);
   await page.screenshot(`${OUT}intro.png`);
 
-  // "LET'S BEGIN" on the intro letter; the tap also unlocks audio.
-  await page.tapButton("LET'S BEGIN");
+  // "Let's begin" on the intro letter; the tap also unlocks audio.
+  await page.tapButton("Let's begin");
   await page.wait(1000);
   await page.screenshot(`${OUT}town.png`);
   await page.audioLevels();

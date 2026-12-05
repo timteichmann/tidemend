@@ -90,8 +90,8 @@ describe("cove works", () => {
     expect(festivalCost(0).timber).toBe(800);
   });
 
-  it("each perk with its exchange rate fits the board's two lines", () => {
-    for (const w of WORKS) expect(wrapText(`PERK: ${w.perk} EXCHANGE ${w.swap} FOR 1.`, LOGICAL_W - 12).length, w.id).toBeLessThanOrEqual(2);
+  it("each perk with its exchange rate fits the board's three lines", () => {
+    for (const w of WORKS) expect(wrapText(`Perk: ${w.perk} Exchange ${w.swap} for 1.`, LOGICAL_W - 12).length, w.id).toBeLessThanOrEqual(3);
   });
 
   it("perks add to payouts once their work is finished", () => {

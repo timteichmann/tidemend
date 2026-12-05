@@ -345,9 +345,9 @@ export class ApothecaryScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
     this.dust = Array.from({ length: 10 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
   }
 
@@ -460,7 +460,7 @@ export class ApothecaryScene implements Scene {
     const dir = this.home(i).x >= this.home(from).x ? 1 : -1;
     this.pourAnim = { src: from, dst: i, color, n, t: 0, dir, moving: true };
     if (isSolved(this.ap.bottles)) this.solved();
-    else if (!hasMoves(this.ap.bottles)) this.game.toasts.show("STUCK? TRY UNDO OR RESTART");
+    else if (!hasMoves(this.ap.bottles)) this.game.toasts.show("Stuck? Try undo or restart");
     this.persist();
   }
 
@@ -505,7 +505,7 @@ export class ApothecaryScene implements Scene {
     this.selected = null;
     const m = undo(this.ap);
     if (!m) {
-      this.game.toasts.show("NOTHING TO UNDO");
+      this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
@@ -540,7 +540,7 @@ export class ApothecaryScene implements Scene {
     this.selected = null;
     const m = hint(this.ap);
     if (!m) {
-      this.game.toasts.show("NO WAY ON FROM HERE - TRY UNDO");
+      this.game.toasts.show("No way on from here - try undo");
       audio.sfx("invalid");
       return;
     }
@@ -814,7 +814,7 @@ export class ApothecaryScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "APOTHECARY", "k");
+    this.rewards.drawTopBar(g, "Apothecary", "k");
   }
 
   private drawCard(g: Gfx): void {
@@ -841,7 +841,7 @@ export class ApothecaryScene implements Scene {
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
       g.text(`${brew.patron}:`, x + 8, y + 7, "n");
-      g.text("THANK YOU KINDLY!", x + 8, y + 16, "n");
+      g.text("Thank you kindly!", x + 8, y + 16, "n");
       g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -1136,11 +1136,11 @@ export class ApothecaryScene implements Scene {
     const brewNo = this.ap.brewed + 1;
     const pours = this.ap.moves.length;
     let text: string;
-    if (this.party && this.party.t >= this.party.at) text = "BREWED TO PERFECTION!";
+    if (this.party && this.party.t >= this.party.at) text = "Brewed to perfection!";
     else if (this.party) text = "";
-    else if (this.selected !== null) text = "NOW TAP WHERE TO POUR";
-    else if (pours === 0 && this.ap.brewed < 2) text = "TAP A BOTTLE, THEN ANOTHER";
-    else text = `BREW ${brewNo}   POURS ${pours}`;
+    else if (this.selected !== null) text = "Now tap where to pour";
+    else if (pours === 0 && this.ap.brewed < 2) text = "Tap a bottle, then another";
+    else text = `Brew ${brewNo}   Pours ${pours}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

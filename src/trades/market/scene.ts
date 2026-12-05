@@ -16,6 +16,7 @@
  * until the reward icons arrive.
  */
 import { entries } from "../../core/economy";
+import { textWidth } from "../../engine/font";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
@@ -264,14 +265,14 @@ export class MarketScene implements Scene {
     // The buttons keep a wider row than the short tray so they don't crowd each other.
     const row = Math.max(TRAY_SLOTS * SLOT - 1, BUTTON_ROW);
     const rowX = Math.floor((w - row) / 2);
-    this.undoBtn = this.ui.add(new Button(rowX, btnY, 54, 14, "UNDO", () => this.doUndo(), {
+    this.undoBtn = this.ui.add(new Button(rowX, btnY, 54, 14, "Undo", () => this.doUndo(), {
       icon: (g, x, y) => g.sprite("mk_icon_undo", x, y),
     }));
-    this.shuffleBtn = this.ui.add(new Button(rowX + row - 64, btnY, 64, 14, "SHUFFLE", () => this.doShuffle(), {
+    this.shuffleBtn = this.ui.add(new Button(rowX + row - 64, btnY, 64, 14, "Shuffle", () => this.doShuffle(), {
       icon: (g, x, y) => g.sprite("mk_icon_shuffle", x, y),
     }));
     this.lostUi.clear();
-    this.lostUi.add(new Button(w / 2 - 34, 0, 68, 15, "TRY AGAIN", () => this.tryAgain(), { style: "primary" }));
+    this.lostUi.add(new Button(w / 2 - 34, 0, 68, 15, "Try again", () => this.tryAgain(), { style: "primary" }));
   }
 
   /** Centre the current heap in the space between the card and the tray. */
@@ -509,7 +510,7 @@ export class MarketScene implements Scene {
     });
     if (!this.crateHinted && !r.lost) {
       this.crateHinted = true;
-      this.game.toasts.show(`SELL ${c.hits} SET${c.hits > 1 ? "S" : ""} TO OPEN THE CRATE`);
+      this.game.toasts.show(`Sell ${c.hits} set${c.hits > 1 ? "s" : ""} to open the crate`);
     }
     this.persist();
   }
@@ -538,13 +539,13 @@ export class MarketScene implements Scene {
 
   private doUndo(): void {
     if (this.ms.undosLeft <= 0) {
-      this.game.toasts.show("NO UNDOS LEFT THIS ORDER");
+      this.game.toasts.show("No undos left this order");
       audio.sfx("invalid");
       return;
     }
     const i = undo(this.ms);
     if (i === null) {
-      this.game.toasts.show(this.ms.tray.length ? "CAN'T UNDO PAST A CLEARED SET" : "NOTHING TO UNDO");
+      this.game.toasts.show(this.ms.tray.length ? "Can't undo past a cleared set" : "Nothing to undo");
       audio.sfx("invalid");
       return;
     }
@@ -597,13 +598,13 @@ export class MarketScene implements Scene {
   private doShuffle(): void {
     if (this.ms.lost) return;
     if (this.ms.shufflesLeft <= 0) {
-      this.game.toasts.show("NO SHUFFLES LEFT THIS ORDER");
+      this.game.toasts.show("No shuffles left this order");
       audio.sfx("invalid");
       return;
     }
     const old = this.ms.tiles.map((t) => t.kind);
     if (!shuffle(this.ms)) {
-      this.game.toasts.show(this.ms.undosLeft > 0 ? "TRAY TOO FULL - TRY UNDO" : "TRAY TOO FULL TO SHUFFLE");
+      this.game.toasts.show(this.ms.undosLeft > 0 ? "Tray too full - try undo" : "Tray too full to shuffle");
       audio.sfx("invalid");
       return;
     }
@@ -739,8 +740,8 @@ export class MarketScene implements Scene {
     this.ambient(dt, free);
     this.undoBtn.enabled = this.ms.undo.length > 0 && this.ms.undosLeft > 0;
     this.shuffleBtn.enabled = !this.ms.lost && this.ms.shufflesLeft > 0 && this.ms.tiles.some((t) => t.at === "heap");
-    this.undoBtn.label = `UNDO ${this.ms.undosLeft}`;
-    this.shuffleBtn.label = `SHUFFLE ${this.ms.shufflesLeft}`;
+    this.undoBtn.label = `Undo ${this.ms.undosLeft}`;
+    this.shuffleBtn.label = `Shuffle ${this.ms.shufflesLeft}`;
 
   }
 
@@ -753,7 +754,7 @@ export class MarketScene implements Scene {
     this.fx.burst(x, y, 7, 50, { g: 90, drag: 0.08, size: 2 }, colors);
     this.fx.burst(x, y - 2, 4, 26, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
     if (this.tray.filter((o) => o.clear !== undefined && o.clear < 1 && o.clearTo === e.clearTo).length === 0) {
-      this.rewards.floaters.say("SOLD!", x, y - 14, "6");
+      this.rewards.floaters.say("Sold!", x, y - 14, "6");
     }
   }
 
@@ -763,7 +764,7 @@ export class MarketScene implements Scene {
     const y = this.slotY() + FH / 2;
     this.fx.burst(x, y, 10, 60, { g: 140, drag: 0.06, size: 2 }, ["c", "d", "b", "a"]);
     this.fx.burst(x, y - 2, 5, 28, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
-    this.rewards.floaters.say("OPEN!", x, y - 14, "e");
+    this.rewards.floaters.say("Open!", x, y - 14, "e");
   }
 
   /** Little bits of life: an occasional glint across a free tile. */
@@ -1041,7 +1042,7 @@ export class MarketScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "MARKET STALL", "g");
+    this.rewards.drawTopBar(g, "Market Stall", "g");
   }
 
   private drawCard(g: Gfx): void {
@@ -1071,18 +1072,18 @@ export class MarketScene implements Scene {
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : "f", thanks ? "n" : "a");
     g.text(info.patron, r.x + 6, y + 4, "a");
     if (thanks) {
-      g.text("THANK YOU!", r.x + 6, y + 12, "n");
-      g.text("JUST IN TIME.", r.x + 6, y + 20, "n");
+      g.text("Thank you!", r.x + 6, y + 12, "n");
+      g.text("Just in time.", r.x + 6, y + 20, "n");
       g.sprite("ui_heart", r.x + r.w - 16, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
-    g.text("STOCK MY STALL FOR", r.x + 6, y + 12, "8");
+    g.text("Stock my stall for", r.x + 6, y + 12, "8");
     g.text(info.occasion, r.x + 6, y + 19, "b");
     // Reward, right-aligned.
     const items = entries(info.reward);
     let x = r.x + r.w - 5;
     for (const [id, n] of [...items].reverse()) {
-      x -= String(n).length * 4;
+      x -= (textWidth(String(n)) + 1);
       g.text(String(n), x, y + 5, "a");
       x -= 9;
       g.sprite(RESOURCES[id].icon, x, y + 4);
@@ -1111,10 +1112,10 @@ export class MarketScene implements Scene {
     g.rectA(0, this.cardY + 32, g.w, this.trayY - this.cardY - 34, "0", 0.35 * clamp01((this.lostT - 0.25) / 0.2));
     g.rectA(x + 2, y + h, w - 2, 3, "0", 0.3);
     g.panel(x, y, w, h, "f", "a");
-    g.text("THE TRAY IS FULL", g.w / 2, y + 6, "a", { align: "center" });
-    g.text("NO HARM DONE -", g.w / 2, y + 17, "c", { align: "center" });
-    g.text("SAME HEAP, FRESH START", g.w / 2, y + 24, "c", { align: "center" });
-    if (this.ms.undosLeft > 0) g.text("OR UNDO A TILE", g.w / 2, y + 52, "8", { align: "center" });
+    g.text("The tray is full", g.w / 2, y + 6, "a", { align: "center" });
+    g.text("No harm done -", g.w / 2, y + 17, "c", { align: "center" });
+    g.text("Same heap, fresh start", g.w / 2, y + 24, "c", { align: "center" });
+    if (this.ms.undosLeft > 0) g.text("Or undo a tile", g.w / 2, y + 52, "8", { align: "center" });
     const b = this.lostUi.buttons[0]!;
     b.y = y + 33;
   }

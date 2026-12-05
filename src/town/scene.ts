@@ -21,7 +21,7 @@ import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { cargoReady, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
-import { shortCount, wrapText } from "../engine/font";
+import { shortCount, wrapText, textWidth, LINE_H } from "../engine/font";
 import { CalmClock, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { Scene } from "../engine/scene";
@@ -51,6 +51,8 @@ type Modal =
 
 /** Where a restored building's sheet starts its text, right of the keeper. */
 const SHEET_TEXT_X = PORTRAIT_W + 12;
+/** Height of the sheet a building opens at the bottom of the screen. */
+const SHEET_H = 136;
 
 /** The buildings back to front, by the row their walls stand on. */
 const BY_DEPTH = [...PLACEMENTS].sort((a, b) => a.y + a.art.h - (b.y + b.art.h));
@@ -181,9 +183,9 @@ export class TownScene implements Scene {
     this.ui.clear();
     const m = this.modal;
     // The resource row fills the header's width, so the button is a little shorter than in the trades.
-    this.ui.add(menuButton(this.game, 3, 9));
+    this.ui.add(menuButton(this.game, 1, 11));
     if (m.kind === "intro") {
-      this.ui.add(new Button(w / 2 - 32, dialogFoot(this.letterBox()), 64, 15, "LET'S BEGIN", () => {
+      this.ui.add(new Button(w / 2 - 32, dialogFoot(this.letterBox()), 64, 15, "Let's begin", () => {
         this.game.state.seenIntro = true;
         this.game.save();
         this.setModal({ kind: "none" });
@@ -193,14 +195,14 @@ export class TownScene implements Scene {
     } else if (m.kind === "board") {
       this.board.layout(this.ui);
     } else if (m.kind === "letter") {
-      this.ui.add(new Button(w / 2 - 36, dialogFoot(this.letterBox()), 72, 15, "TO THE BOARD", () => {
+      this.ui.add(new Button(w / 2 - 36, dialogFoot(this.letterBox()), 72, 15, "To the board", () => {
         this.game.state.works.seenLetter = true;
         this.game.save();
         this.board.tab = "works";
         this.setModal({ kind: "board" });
       }, { style: "primary" }));
     } else if (m.kind === "finished") {
-      this.ui.add(new Button(w / 2 - 20, h / 2 + 34, 40, 13, "LOVELY", () => this.setModal({ kind: "none" }), { style: "primary" }));
+      this.ui.add(new Button(w / 2 - 20, h / 2 + 34, 40, 13, "Lovely", () => this.setModal({ kind: "none" }), { style: "primary" }));
     }
   }
 
@@ -215,7 +217,7 @@ export class TownScene implements Scene {
   }
 
   private sheetY(): number {
-    return this.game.display.h - 124;
+    return this.game.display.h - SHEET_H;
   }
 
   private layoutBuilding(b: BuildingDef): void {
@@ -226,15 +228,15 @@ export class TownScene implements Scene {
       const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
       if (trade) {
         const playable = !!trade.createScene;
-        this.ui.add(new Button(w / 2 - 45, y + 104, 90, 15, playable ? `OPEN ${trade.name}` : "COMING SOON", () => this.game.openTrade(trade.id), { style: "primary", enabled: playable }));
+        this.ui.add(new Button(w / 2 - 45, y + SHEET_H - 23, 90, 15, playable ? `Open ${trade.name}` : "Coming soon", () => this.game.openTrade(trade.id), { style: "primary", enabled: playable }));
       }
       nextUpgrade(this.game.state, b.id).forEach((r, i) => {
-        this.ui.add(new Button(w - 46, y + 50 + i * 16, 42, 13, "UPGRADE", () => this.upgrade(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
+        this.ui.add(new Button(w - 46, y + 69 + i * 17, 42, 13, "Upgrade", () => this.upgrade(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
       });
       return;
     }
     b.recipes.forEach((r, i) => {
-      this.ui.add(new Button(w - 42, y + 50 + i * 18, 36, 13, "MEND", () => this.restore(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
+      this.ui.add(new Button(w - 42, y + 61 + i * 18, 36, 13, "Mend", () => this.restore(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
     });
   }
 
@@ -248,9 +250,9 @@ export class TownScene implements Scene {
     this.game.save();
     this.celebrate(b.id);
     audio.sfx("restore");
-    this.game.toasts.show(`${b.name} RESTORED!`);
+    this.game.toasts.show(`${b.name} restored!`);
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-    if (trade) this.game.toasts.show(trade.createScene ? `NEW TRADE: ${trade.name}` : `${trade.name}: COMING IN AN UPDATE`);
+    if (trade) this.game.toasts.show(trade.createScene ? `New trade: ${trade.name}` : `${trade.name}: coming in an update`);
     this.setModal({ kind: "building", id: b.id });
     if (this.lettersDue()) this.queued = { modal: { kind: "letter" }, t: 2 };
   }
@@ -261,8 +263,8 @@ export class TownScene implements Scene {
     this.game.save();
     this.celebrate(b.id);
     audio.sfx("restore");
-    this.game.toasts.show(`${b.name}: STAGE ${stage}!`);
-    this.game.toasts.show("HARDER PUZZLES, BIGGER PAY");
+    this.game.toasts.show(`${b.name}: stage ${stage}!`);
+    this.game.toasts.show("Harder puzzles, bigger pay");
     this.setModal({ kind: "building", id: b.id });
   }
 
@@ -273,12 +275,12 @@ export class TownScene implements Scene {
     this.flash = 0.25;
     const fx = this.scenery.fx;
     if (f.kind === "work") {
-      this.game.toasts.show(`${f.work.name} BUILT!`);
+      this.game.toasts.show(`${f.work.name} built!`);
       const p = workSpot(f.work.id);
       fx.burst(p.x, this.f.y(p.y), 28, 70, { g: 90, drag: 0.15, life: 1.4, size: 2 }, ["g", "k", "5", "p", "6", "h"]);
       fx.burst(p.x, this.f.y(p.y), 14, 40, { life: 0.9, twinkle: true, drag: 0.1 }, ["6", "f"]);
     } else {
-      this.game.toasts.show(`COVE FESTIVAL ${f.n}!`);
+      this.game.toasts.show(`Cove Festival ${f.n}!`);
       this.fireworks = 5;
     }
     this.queued = { modal: { kind: "finished", f }, t: 1.6 };
@@ -287,12 +289,12 @@ export class TownScene implements Scene {
   private unloadCargo(): void {
     const got = takeCargo(this.game.state, today());
     if (!got) {
-      this.game.toasts.show("NEXT CRATE TOMORROW");
+      this.game.toasts.show("Next crate tomorrow");
       return;
     }
     this.game.save();
     audio.sfx("reward");
-    this.game.toasts.show("THE TIDEMEND BROUGHT A CRATE!");
+    this.game.toasts.show("The Tidemend brought a crate!");
     const x = SHIP.x + 21;
     const y = this.f.y(SHIP.y) - 4;
     this.scenery.fx.burst(x, y, 22, 60, { g: 90, drag: 0.15, life: 1.2, size: 2 }, ["g", "d", "6", "f"]);
@@ -611,14 +613,14 @@ export class TownScene implements Scene {
   }
 
   private drawHeader(g: Gfx): void {
-    drawBar(g, 24);
-    drawWell(g, 1, 12, g.w - 2, 9);
-    g.text(TOWN_NAME, 4, 4, "g");
+    drawBar(g, 26);
+    drawWell(g, 1, 13, g.w - 2, 11);
+    g.text(TOWN_NAME, 4, 3, "g");
     // Spread over the whole width: 22 px apart on the 180 px design.
     const step = Math.floor((g.w - 4) / RESOURCE_IDS.length);
     let x = 3;
     for (const id of RESOURCE_IDS) {
-      g.sprite(RESOURCES[id].icon, x, 14);
+      g.sprite(RESOURCES[id].icon, x, 15);
       g.text(shortCount(this.game.state.resources[id]), x + 9, 15, "6");
       x += step;
     }
@@ -635,17 +637,17 @@ export class TownScene implements Scene {
       drawDialog(g, this.letterBox(), who, dialogLines(this.letterText(), g.w));
     } else if (m.kind === "finished") {
       const f = m.f;
-      const title = f.kind === "work" ? `${f.work.name} BUILT!` : `COVE FESTIVAL ${f.n}!`;
+      const title = f.kind === "work" ? `${f.work.name} built!` : `Cove Festival ${f.n}!`;
       const body = f.kind === "work"
-        ? `PERK: ${f.work.perk}`
+        ? `Perk: ${f.work.perk}`
         : "The whole cove danced on the lanes until late. The next festival will be grander still.";
       const lines = wrapText(body, 132);
-      const ph = lines.length * 7 + 40;
+      const ph = lines.length * LINE_H + 44;
       const py = Math.floor(g.h / 2 + 46 - ph);
       const px = Math.floor(g.w / 2) - 74;
       drawPaper(g, px, py, 148, ph);
       g.text(title, g.w / 2, py + 6, "b", { align: "center" });
-      lines.forEach((l, i) => g.text(l, px + 8, py + 17 + i * 7, "a"));
+      lines.forEach((l, i) => g.text(l, px + 8, py + 20 + i * LINE_H, "a"));
     }
   }
 
@@ -654,25 +656,25 @@ export class TownScene implements Scene {
     g.rect(0, y - 1, g.w, 1, "0");
     g.panel(0, y, g.w, g.h - y + 2, "f", "a");
     const restored = this.isRestored(b.id);
-    g.text(b.name, restored && keeperOf(b.id) ? SHEET_TEXT_X : 6, y + 6, "b");
+    g.text(b.name, restored && keeperOf(b.id) ? SHEET_TEXT_X : 6, y + 5, "b");
     if (restored) return this.drawStageSheet(g, b, y);
-    g.text("NEEDS MENDING", 6, y + 14, "8");
-    wrapText(b.blurb, g.w - 12).slice(0, 3).forEach((l, i) => g.text(l, 6, y + 24 + i * 7, "a"));
-    g.text("MEND WITH ANY ONE OF:", 6, y + 44, "b");
+    g.text("Needs mending", 6, y + 15, "8");
+    wrapText(b.blurb, g.w - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 27 + i * LINE_H, "a"));
+    g.text("Mend with any one of:", 6, y + 50, "b");
     b.recipes.forEach((r, i) => {
       let x = 6;
-      const ry = y + 53 + i * 18;
+      const ry = y + 64 + i * 18;
       drawSunk(g, 4, ry - 3, g.w - 50, 13);
       for (const [id, n] of entries(r)) {
         const have = this.game.state.resources[id];
         g.sprite(RESOURCES[id].icon, x, ry);
         const s = `${Math.min(have, 99)}/${n}`;
-        g.text(s, x + 9, ry + 1, have >= n ? "n" : "i");
-        x += 9 + s.length * 4 + 5;
+        g.text(s, x + 9, ry, have >= n ? "n" : "i");
+        x += 9 + (textWidth(s) + 1) + 5;
       }
     });
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-    if (trade) g.text(`OPENS: ${trade.name} (${trade.kind})`, 6, g.h - 10, "3");
+    if (trade) g.text(`Opens: ${trade.name} (${trade.kind})`, 6, g.h - 13, "3");
   }
 
   /** A restored building: its stage, and the ways to pay for the next one. */
@@ -685,28 +687,28 @@ export class TownScene implements Scene {
       g.shadow(5, y + 4, PORTRAIT_W + 2, PORTRAIT_H + 2, 0.2);
       drawPortrait(g, keeper.id, 6, y + 5);
     }
-    g.text(`STAGE ${stage} OF ${STAGES}`, tx, y + 14, "o");
-    this.drawStagePips(g, g.w - 50, y + 14, stage);
+    g.text(`Stage ${stage} of ${STAGES}`, tx, y + 15, "o");
+    this.drawStagePips(g, g.w - 50, y + 16, stage);
     const words = keeper ? `${keeper.name}: ${b.restoredText}` : b.restoredText;
-    wrapText(words, g.w - tx - 6).slice(0, 3).forEach((l, i) => g.text(l, tx, y + 22 + i * 7, "a"));
+    wrapText(words, g.w - tx - 6).slice(0, 3).forEach((l, i) => g.text(l, tx, y + 26 + i * LINE_H, "a"));
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
     const next = nextUpgrade(this.game.state, b.id);
     if (!next.length) {
-      g.text("FULLY UPGRADED", g.w / 2, y + 52, "o", { align: "center" });
-      if (trade) g.text(`THE HARDEST ${trade.kind} PUZZLES`, g.w / 2, y + 62, "b", { align: "center" });
-      g.text("AND THE BEST PAY IN THE COVE", g.w / 2, y + 70, "b", { align: "center" });
+      g.text("Fully upgraded", g.w / 2, y + 62, "o", { align: "center" });
+      if (trade) g.text(`The hardest ${trade.kind.toLowerCase()} puzzles`, g.w / 2, y + 75, "b", { align: "center" });
+      g.text("and the best pay in the cove", g.w / 2, y + 85, "b", { align: "center" });
       return;
     }
-    g.text("UPGRADE: HARDER PUZZLES, MORE PAY", 6, y + 43, "b");
+    g.text("Upgrade: harder puzzles, more pay", 6, y + 58, "b");
     next.forEach((r, i) => {
       let x = 6;
-      const ry = y + 53 + i * 16;
+      const ry = y + 72 + i * 17;
       drawSunk(g, 4, ry - 3, g.w - 54, 13);
       for (const [id, n] of entries(r)) {
         const s = shortCount(n);
         g.sprite(RESOURCES[id].icon, x, ry);
-        g.text(s, x + 9, ry + 1, this.game.state.resources[id] >= n ? "n" : "i");
-        x += 9 + s.length * 4 + 5;
+        g.text(s, x + 9, ry, this.game.state.resources[id] >= n ? "n" : "i");
+        x += 9 + (textWidth(s) + 1) + 5;
       }
     });
   }

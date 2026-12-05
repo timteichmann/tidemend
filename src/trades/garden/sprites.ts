@@ -23,15 +23,15 @@ export interface Herb {
 
 /** The herbs in order: herb v in the rules is HERBS[v - 1]. Small plots use the first four or six, so those differ most. */
 export const HERBS: readonly Herb[] = [
-  { name: "MINT", sprite: "gd_mint", color: "o", light: "p", dark: "n" },
-  { name: "LAVENDER", sprite: "gd_lavender", color: "l", light: "k", dark: "m" },
-  { name: "MARIGOLD", sprite: "gd_marigold", color: "h", light: "g", dark: "i" },
-  { name: "CHAMOMILE", sprite: "gd_chamomile", color: "6", light: "6", dark: "7" },
-  { name: "BORAGE", sprite: "gd_borage", color: "4", light: "5", dark: "3" },
-  { name: "RADISH", sprite: "gd_radish", color: "i", light: "k", dark: "j" },
-  { name: "SAGE", sprite: "gd_sage", color: "u", light: "v", dark: "t" },
-  { name: "CHIVES", sprite: "gd_chives", color: "k", light: "6", dark: "l" },
-  { name: "DILL", sprite: "gd_dill", color: "q", light: "6", dark: "g" },
+  { name: "Mint", sprite: "gd_mint", color: "o", light: "p", dark: "n" },
+  { name: "Lavender", sprite: "gd_lavender", color: "l", light: "k", dark: "m" },
+  { name: "Marigold", sprite: "gd_marigold", color: "h", light: "g", dark: "i" },
+  { name: "Chamomile", sprite: "gd_chamomile", color: "6", light: "6", dark: "7" },
+  { name: "Borage", sprite: "gd_borage", color: "4", light: "5", dark: "3" },
+  { name: "Radish", sprite: "gd_radish", color: "i", light: "k", dark: "j" },
+  { name: "Sage", sprite: "gd_sage", color: "u", light: "v", dark: "t" },
+  { name: "Chives", sprite: "gd_chives", color: "k", light: "6", dark: "l" },
+  { name: "Dill", sprite: "gd_dill", color: "q", light: "6", dark: "g" },
 ];
 
 // All plants are 12x12 and stand on the bottom row.

@@ -21,7 +21,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
+import { wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -154,9 +154,9 @@ export class HarborScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
     this.waves = Array.from({ length: Math.round((h - 80) / 9) }, () => ({ x: rand(0, w), y: rand(this.seaTop, this.by + BOARD), ph: rand(0, 10), len: pickOne([2, 3, 3, 4]) }));
     this.gulls = Array.from({ length: h > 400 ? 2 : 1 }, () => ({ x: rand(0, w), y: rand(this.seaTop + 4, this.by - 16), v: rand(5, 9), ph: rand(0, 10) }));
   }
@@ -307,7 +307,7 @@ export class HarborScene implements Scene {
     this.hintMove = null;
     const m = undo(this.hs);
     if (!m) {
-      this.game.toasts.show("NOTHING TO UNDO");
+      this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
@@ -904,7 +904,7 @@ export class HarborScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "HARBOR", "5");
+    this.rewards.drawTopBar(g, "Harbor", "5");
   }
 
   private drawCard(g: Gfx): void {
@@ -931,7 +931,7 @@ export class HarborScene implements Scene {
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
       g.text(`${c.skipper}:`, x + 8, y + 7, "n");
-      g.text(p?.best ? "FINEST SEAMANSHIP!" : "FAIR WINDS, THANK YOU!", x + 8, y + 16, "n");
+      g.text(p?.best ? "Finest seamanship!" : "Fair winds, thank you!", x + 8, y + 16, "n");
       g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -956,24 +956,24 @@ export class HarborScene implements Scene {
     const c = this.hs.charter;
     const moves = this.hs.moves.length;
     if (p) {
-      const text = p.t < SAIL ? "" : p.best ? `BEST ROUTE! +${p.charter.bonus} BONUS` : "SAFE PASSAGE!";
+      const text = p.t < SAIL ? "" : p.best ? `Best route! +${p.charter.bonus} bonus` : "Safe passage!";
       g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
       return;
     }
     if (moves === 0 && this.hs.solved < 2) {
-      g.text("DRAG BOATS TO FREE THE GOLD BARGE", g.w / 2, y, "f", { align: "center", shadow: "0" });
+      g.text("Drag boats to free the gold barge", g.w / 2, y, "f", { align: "center", shadow: "0" });
       return;
     }
     // Moves on the left, the soft goal on the right.
     // The bonus fades once it is out of reach, but there is never a penalty.
     const over = moves > c.optimal;
-    const left = `MOVES ${moves}`;
-    const right = `BEST ${c.optimal}  +${c.bonus}`;
-    const total = (left.length + 3 + right.length) * 4 - 1 + 9;
+    const left = `Moves ${moves}`;
+    const right = `Best ${c.optimal}  +${c.bonus}`;
+    const total = textWidth(`${left}   ${right}`) + 9;
     const x0 = Math.round((g.w - total) / 2);
     g.text(left, x0, y, "f", { shadow: "0" });
     const rx = x0 + (left.length + 3) * 4;
     g.text(right, rx, y, over ? "8" : "g", { shadow: "0" });
-    g.sprite(RESOURCES.timber.icon, rx + right.length * 4 + 1, y - 1, { alpha: over ? 0.5 : 1 });
+    g.sprite(RESOURCES.timber.icon, rx + textWidth(right) + 2, y - 1, { alpha: over ? 0.5 : 1 });
   }
 }

@@ -118,7 +118,7 @@ describe.runIf(process.env.SHOTS)("kitchen garden screenshots", () => {
       s.render();
       save("garden_conflict", s.canvas);
       s.seed(s.live().cells[j]!);
-      const hb = tb.find((b) => b.label === "HINT")!;
+      const hb = tb.find((b) => b.label === "Hint")!;
       s.press({ x: hb.x + 5, y: hb.y + 5 });
       s.step(0.1);
       s.render();

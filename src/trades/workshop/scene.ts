@@ -14,7 +14,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
+import { wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -231,7 +231,7 @@ export class WorkshopScene implements Scene {
     else if (!this.dragging && this.downAt) {
       const i = this.cellAt(p);
       if (i !== null && this.ws.dust[i] && i === this.cellAt(this.downAt)) {
-        this.game.toasts.show("MERGE NEXT TO A DUST SHEET");
+        this.game.toasts.show("Merge next to a dust sheet");
         audio.sfx("invalid");
         this.squash(i, 0.3, 0.05);
       } else if (isTap(this.downAt, p) && this.onBench(p)) {
@@ -355,7 +355,7 @@ export class WorkshopScene implements Scene {
     if (c.level === top) {
       for (let k = 0; k < 18; k++) this.fx.add({ x: x + rand(-8, 8), y, vx: rand(-40, 40), vy: rand(-120, -60), g: 160, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
-    const label = itemName(c.chain, c.level).toUpperCase() + (this.combo > 1 ? ` x${this.combo}` : "");
+    const label = itemName(c.chain, c.level) + (this.combo > 1 ? ` x${this.combo}` : "");
     this.rewards.floaters.say(label, x, y - 10, this.combo > 1 ? "g" : "6");
   }
 
@@ -394,7 +394,7 @@ export class WorkshopScene implements Scene {
       audio.sfx("tick", 2);
       this.squash(i, 0.35, 0.14, 0.06);
       this.fx.burst(p.x, p.y, 10, 55, { g: 160, size: 2 }, BANDS);
-      this.rewards.floaters.say("CRACK!", p.x, p.y - 10, "7");
+      this.rewards.floaters.say("Crack!", p.x, p.y - 10, "7");
       return;
     }
     audio.sfx("drop");
@@ -411,7 +411,7 @@ export class WorkshopScene implements Scene {
     const p = this.cellCenter(i);
     audio.sfx("scuttle");
     this.fx.burst(p.x, p.y, 14, 60, { g: 170, size: 2 }, SHELLS);
-    this.rewards.floaters.say("SCRAPED CLEAN!", p.x, p.y - 18, "5");
+    this.rewards.floaters.say("Scraped clean!", p.x, p.y - 18, "5");
   }
 
   /** Barnacles crust onto an item with a wet crunch. */
@@ -420,7 +420,7 @@ export class WorkshopScene implements Scene {
     audio.sfx("scuttle");
     this.squash(i, 0.4, 0.14, 0.06);
     this.fx.burst(p.x, p.y + 4, 10, 35, { g: 120, size: 2 }, ["5", "4", "7"]);
-    this.rewards.floaters.say("BARNACLES!", p.x, p.y - 10, "7");
+    this.rewards.floaters.say("Barnacles!", p.x, p.y - 10, "7");
   }
 
   /** A crate drifts in from the side of the board and lands with a splash. */
@@ -432,7 +432,7 @@ export class WorkshopScene implements Scene {
       audio.sfx("splash");
       this.squash(at, 0.45, 0.18);
       this.fx.burst(p.x, p.y + 8, 12, 45, { g: 140, size: 2 }, ["5", "4", "6"]);
-      this.rewards.floaters.say("WASHED IN!", p.x, p.y - 10, "5");
+      this.rewards.floaters.say("Washed in!", p.x, p.y - 10, "5");
     });
   }
 
@@ -448,7 +448,7 @@ export class WorkshopScene implements Scene {
       const at = spawnFrom(this.ws, i);
       this.squash(i, 0.3, 0.12);
       if (at === null) {
-        this.game.toasts.show("BOARD FULL - MERGE OR PACK ITEMS");
+        this.game.toasts.show("Board full - merge or pack items");
         audio.sfx("invalid");
         return;
       }
@@ -465,7 +465,7 @@ export class WorkshopScene implements Scene {
           audio.sfx("merge", 4);
           this.fx.burst(p.x, p.y, 14, 40, { life: 0.8, twinkle: true, drag: 0.05 }, RARE_GLINT);
           this.ring(p.x, p.y, 12);
-          this.rewards.floaters.say("RARE FIND!", p.x, p.y - 10, "g");
+          this.rewards.floaters.say("Rare find!", p.x, p.y - 10, "g");
         } else {
           this.squash(at, 0.35, 0.12);
         }
@@ -481,11 +481,11 @@ export class WorkshopScene implements Scene {
     } else if (c.kind === "flotsam") {
       this.squash(i, 0.3, 0.1);
       audio.sfx("invalid");
-      this.game.toasts.show(c.hits > 1 ? "MERGE NEXT TO IT TWICE TO BREAK IT" : "MERGE NEXT TO IT TO BREAK IT");
+      this.game.toasts.show(c.hits > 1 ? "Merge next to it twice to break it" : "Merge next to it to break it");
     } else if (c.stuck) {
       this.squash(i, 0.3, 0.06);
       audio.sfx("invalid");
-      this.game.toasts.show("STUCK! DROP A TWIN ONTO IT");
+      this.game.toasts.show("Stuck! Drop a twin onto it");
     } else {
       this.squash(i, 0.3, 0.08);
       audio.sfx("tick");
@@ -498,7 +498,7 @@ export class WorkshopScene implements Scene {
     if (!order || this.cards.has(slot)) return;
     const cells = findOrderItems(this.ws, order);
     if (!cells) {
-      this.game.toasts.show(`${order.patron.toUpperCase()} IS STILL WAITING`);
+      this.game.toasts.show(`${order.patron} is still waiting`);
       audio.sfx("invalid");
       return;
     }
@@ -535,7 +535,7 @@ export class WorkshopScene implements Scene {
       if (p.moved !== undefined) this.flyInto(p.moved, this.cellCenter(p.at), 0.3, 12, () => this.squash(p.moved!, 0.3, 0.1));
       this.anims.set(p.at, { t: -delay, dur: 0.6, amount: 0.25, flash: 0.1 });
       this.unlocking.set(p.at, delay);
-      this.game.toasts.show(`NEW: ${CHAIN_DEFS[p.chain].generator!.toUpperCase()}!`);
+      this.game.toasts.show(`New: ${CHAIN_DEFS[p.chain].generator!}!`);
     }
   }
 
@@ -567,7 +567,7 @@ export class WorkshopScene implements Scene {
       this.fx.burst(p.x, p.y, 20, 60, { g: 80, size: 2 }, CHAIN_FX[c.chain].colors);
       this.fx.burst(p.x, p.y, 10, 35, { life: 0.8, twinkle: true, drag: 0.05 }, ["6", "g"]);
       this.ring(p.x, p.y, 14);
-      this.rewards.floaters.say(CHAIN_DEFS[c.chain].generator!.toUpperCase(), p.x, p.y - 12, "g");
+      this.rewards.floaters.say(CHAIN_DEFS[c.chain].generator!, p.x, p.y - 12, "g");
       this.selected = k;
     }
     for (const [k, c] of this.cards) {
@@ -680,7 +680,7 @@ export class WorkshopScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "WORKSHOP", "g");
+    this.rewards.drawTopBar(g, "Workshop", "g");
   }
 
   private drawOrder(g: Gfx, slot: number): void {
@@ -711,19 +711,19 @@ export class WorkshopScene implements Scene {
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : ready ? "q" : "f", ready || thanks ? "n" : "a");
     g.text(order.patron, r.x + r.w / 2, y + 3, "a", { align: "center" });
     if (thanks) {
-      g.text("THANK", r.x + r.w / 2, y + 17, "n", { align: "center" });
-      g.text("YOU!", r.x + r.w / 2, y + 24, "n", { align: "center" });
+      g.text("Thank", r.x + r.w / 2, y + 17, "n", { align: "center" });
+      g.text("you!", r.x + r.w / 2, y + 24, "n", { align: "center" });
       g.sprite("ui_heart", r.x + r.w / 2, y + 38 + Math.round(Math.sin(this.time * 5)), { center: true });
       return;
     }
     this.drawWants(g, order, r.x, y + 10, r.w);
     const items = entries(order.reward);
-    const totalW = items.reduce((s, [, n]) => s + 9 + String(n).length * 4 + 3, -3);
+    const totalW = items.reduce((s, [, n]) => s + 9 + (textWidth(String(n)) + 1) + 3, -3);
     let x = r.x + Math.floor((r.w - totalW) / 2);
     for (const [id, n] of items) {
       g.sprite(RESOURCES[id].icon, x, y + 30);
       g.text(String(n), x + 9, y + 31, "a");
-      x += 9 + String(n).length * 4 + 3;
+      x += 9 + (textWidth(String(n)) + 1) + 3;
     }
     if (ready) {
       g.panel(r.x + 10, y + 39, r.w - 20, 10, "g", "a", "f");
@@ -731,9 +731,9 @@ export class WorkshopScene implements Scene {
       // Slowly, with a pause between sweeps.
       const sweep = ((this.time * 25) % 110) - 10;
       if (sweep > 0 && sweep < r.w - 22) g.rect(r.x + 11 + sweep, y + 40, 2, 8, "f");
-      g.text("GIVE", r.x + r.w / 2, y + 41, "a", { align: "center" });
+      g.text("Give", r.x + r.w / 2, y + 41, "a", { align: "center" });
     } else {
-      g.text("WANTS", r.x + r.w / 2, y + 42, "8", { align: "center" });
+      g.text("Wants", r.x + r.w / 2, y + 42, "8", { align: "center" });
     }
   }
 
@@ -912,7 +912,7 @@ export class WorkshopScene implements Scene {
     g.rect(c.x - 1, c.y + lid, c.w + 2, 4, "0");
     g.rect(c.x, c.y + 1 + lid, c.w, 2, hot ? "h" : "b");
     g.sprite("res_goods", c.x + c.w / 2, c.y + 16, { center: true, sx: gulp[0], sy: gulp[1] });
-    g.text("CRATE", c.x + c.w / 2, c.y + c.h + 3, "f", { align: "center", shadow: "0" });
+    g.text("Crate", c.x + c.w / 2, c.y + c.h + 3, "f", { align: "center", shadow: "0" });
 
     const tx = c.x + c.w + 6;
     const tw = this.bx + COLS * CELL - tx;
@@ -920,17 +920,17 @@ export class WorkshopScene implements Scene {
     let lines: string[];
     if (sel?.kind === "item") {
       const top = maxLevel(sel.chain);
-      const next = sel.level < top ? `MERGE TWO FOR: ${itemName(sel.chain, sel.level + 1)}` : "FINEST OF ITS KIND!";
-      const crate = sel.chain === RARE ? `. CRATE PAYS ${HAUL[sel.level]}.` : "";
-      const info = sel.stuck ? "BARNACLED! DROP A TWIN ONTO IT." : next + crate;
+      const next = sel.level < top ? `Merge two for: ${itemName(sel.chain, sel.level + 1)}` : "Finest of its kind!";
+      const crate = sel.chain === RARE ? `. Crate pays ${HAUL[sel.level]}.` : "";
+      const info = sel.stuck ? "Barnacled! Drop a twin onto it." : next + crate;
       lines = [`${itemName(sel.chain, sel.level)}`, `${CHAIN_DEFS[sel.chain].name} ${sel.level}/${top}`, ...wrapText(info, tw)];
     } else if (sel?.kind === "flotsam") {
-      const how = sel.hits > 1 ? "IRON BANDS: MERGE NEXT TO IT TWICE." : "MERGE NEXT TO IT TO BREAK IT OPEN.";
-      lines = [sel.hits > 1 ? "Banded Crate" : "Flotsam Crate", ...wrapText(`WASHED IN BY THE TIDE. ${how}`, tw)];
+      const how = sel.hits > 1 ? "Iron bands: merge next to it twice." : "Merge next to it to break it open.";
+      lines = [sel.hits > 1 ? "Banded Crate" : "Flotsam Crate", ...wrapText(`Washed in by the tide. ${how}`, tw)];
     } else if (sel?.kind === "gen") {
-      lines = [CHAIN_DEFS[sel.chain].generator!, ...wrapText(`TAP FOR ${CHAIN_DEFS[sel.chain].items[0]}. SOMETIMES A RARE BEACH FIND!`, tw)];
+      lines = [CHAIN_DEFS[sel.chain].generator!, ...wrapText(`Tap for ${CHAIN_DEFS[sel.chain].items[0]}. Sometimes a rare beach find!`, tw)];
     } else {
-      lines = wrapText("TAP A PILE OR BASKET FOR ITEMS. DRAG TWIN ITEMS TOGETHER TO MERGE.", tw);
+      lines = wrapText("Tap a pile or basket for items. Drag twin items together to merge.", tw);
     }
     lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y + 1 + k * 7, k === 0 && sel ? "g" : "f", { shadow: "a" }));
     if (sel?.kind === "item") {

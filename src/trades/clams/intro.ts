@@ -6,5 +6,5 @@ export const INTRO = [
   "Tap sand to dig it. A dug hole shows how many clams hide in the eight squares around it.",
   "Mark a clam with the flag, or hold a square. Tap a number whose clams are all marked to dig round it.",
   "Dig every empty square to fill the order. Dig into a clam and it gets away, so the order pays a bit less.",
-  "You never need to guess: HINT shows a square the numbers already prove. Clams pay in fish.",
+  "You never need to guess: Hint shows a square the numbers already prove. Clams pay in fish.",
 ];

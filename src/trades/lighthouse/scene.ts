@@ -149,9 +149,9 @@ export class LighthouseScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
     this.glints = Array.from({ length: Math.floor(h / 14) }, () => ({ x: rand(0, w), y: rand(top - 6, h - 24), ph: rand(0, 10) }));
     this.placeScenery(top, p.rows * this.cell);
   }
@@ -322,7 +322,7 @@ export class LighthouseScene implements Scene {
     const before = [...this.lh.orient];
     const c = undo(this.lh);
     if (c === null) {
-      this.game.toasts.show("NOTHING TO UNDO");
+      this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
@@ -595,7 +595,7 @@ export class LighthouseScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "LAMP ROOM", "g");
+    this.rewards.drawTopBar(g, "Lamp Room", "g");
   }
 
   private drawCard(g: Gfx): void {
@@ -623,7 +623,7 @@ export class LighthouseScene implements Scene {
     const boat = `lh_boat_${this.hullFor(puzzle.vessel.length)}`;
     if (thanks) {
       g.text(`${p!.vessel}:`, x + 8, y + 8, "n");
-      g.text("HOME SAFE, THANK YOU!", x + 8, y + 17, "n");
+      g.text("Home safe, thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -904,12 +904,12 @@ export class LighthouseScene implements Scene {
     const boats = [...p.cells].filter((k) => k === BOAT).length;
     const lit = [...this.lanterns.keys()].length;
     let text: string;
-    if (this.party && this.party.t >= this.party.at) text = "EVERY BOAT SEES THE LIGHT!";
+    if (this.party && this.party.t >= this.party.at) text = "Every boat sees the light!";
     else if (this.party) text = "";
-    else if (this.lh.moves.length === 0 && this.lh.solved < 2) text = "TAP A MIRROR TO TURN IT";
-    else if (this.lh.moves.length === 0 && /[sS]/.test(p.cells) && this.lh.solved < 8) text = "GLASS SPLITS THE BEAM IN TWO";
-    else if (this.lh.moves.length === 0 && boats > 1 && this.lh.solved < 4) text = `LIGHT ALL ${boats} BOATS AT ONCE`;
-    else text = `NIGHT ${this.lh.solved + 1}   LIT ${lit}/${boats}`;
+    else if (this.lh.moves.length === 0 && this.lh.solved < 2) text = "Tap a mirror to turn it";
+    else if (this.lh.moves.length === 0 && /[sS]/.test(p.cells) && this.lh.solved < 8) text = "Glass splits the beam in two";
+    else if (this.lh.moves.length === 0 && boats > 1 && this.lh.solved < 4) text = `Light all ${boats} boats at once`;
+    else text = `Night ${this.lh.solved + 1}   Lit ${lit}/${boats}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

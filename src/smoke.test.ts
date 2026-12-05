@@ -101,7 +101,7 @@ describe("smoke", () => {
       frame(3);
       expect(scenes.current).toBeInstanceOf(TownScene);
 
-      tapTown("LET'S BEGIN");
+      tapTown("Let's begin");
       expect(game.state.seenIntro).toBe(true);
 
       const f = new TownFrame(180, h);
@@ -112,19 +112,19 @@ describe("smoke", () => {
       // Old Hobb explains the workshop the first time: a tap on the box types the page out, the next turns it.
       expect(game.guide.isOpen).toBe(true);
       const pages = getTrade("workshop")!.intro!.length;
-      expect(guideButtons().map((b) => b.label)).toEqual(["X", "NEXT"]);
+      expect(guideButtons().map((b) => b.label)).toEqual(["X", "Next"]);
       tap(90, h / 2); // on the text
       tap(90, h / 2); // now on the second page
-      expect(guideButtons().map((b) => b.label)).toEqual(["X", "BACK", "NEXT"]);
-      tapGuide("BACK");
-      for (let p = 0; p < pages - 1; p++) tapGuide("NEXT");
-      expect(guideButtons().map((b) => b.label)).toEqual(["X", "BACK", "LET'S GO"]);
-      tapGuide("LET'S GO");
+      expect(guideButtons().map((b) => b.label)).toEqual(["X", "Back", "Next"]);
+      tapGuide("Back");
+      for (let p = 0; p < pages - 1; p++) tapGuide("Next");
+      expect(guideButtons().map((b) => b.label)).toEqual(["X", "Back", "Let's go"]);
+      tapGuide("Let's go");
       expect(game.guide.isOpen).toBe(false);
       expect(game.state.seenGuides).toEqual(["workshop"]);
       // ... and again on request, from the menu.
       tap(180 - 31 + 14, 8); // MENU
-      tapLabel("HOW TO PLAY");
+      tapLabel("How to play");
       expect(game.menu.isOpen).toBe(false);
       expect(game.guide.isOpen).toBe(true);
       tapGuide("X");
@@ -170,21 +170,21 @@ describe("smoke", () => {
       expect(scenes.current).toBeInstanceOf(TownScene);
 
       tap(90, f.y(232) + 6); // boardwalk
-      const sheetY = h - 124;
-      tap(180 - 42 + 18, sheetY + 50 + 6); // MEND (first recipe)
+      const sheetY = h - 136;
+      tap(180 - 42 + 18, sheetY + 61 + 6); // Mend (first recipe)
       expect(game.state.restored).toContain("boardwalk");
       frame(20);
 
       // Menu opens and closes; about renders.
       tap(180 - 10, sheetY + 9); // X closes the building sheet
       tap(180 - 31 + 14, 7); // MENU
-      tapLabel("MUSIC: ON");
-      tapLabel("MUSIC: OFF"); // toggles back, menu stays open
-      tapLabel("ABOUT");
+      tapLabel("Music: on");
+      tapLabel("Music: off"); // toggles back, menu stays open
+      tapLabel("About");
       frame(2);
-      expect(menuButtons().map((b) => b.label)).toEqual(["SOURCE CODE", "BACK"]);
-      tapLabel("BACK");
-      tapLabel("CLOSE");
+      expect(menuButtons().map((b) => b.label)).toEqual(["Source code", "Back"]);
+      tapLabel("Back");
+      tapLabel("Close");
       frame(2);
       expect(game.menu.isOpen).toBe(false);
       expect(scenes.current).toBeInstanceOf(TownScene);
@@ -203,25 +203,25 @@ describe("smoke", () => {
       const sheetY = h - BOARD_SHEET_H;
       const town = () => scenes.current as unknown as { modal: { kind: string } };
       expect(town().modal.kind).toBe("letter");
-      tapTown("TO THE BOARD");
+      tapTown("To the board");
       expect(st.works.seenLetter).toBe(true);
       expect(town().modal.kind).toBe("board");
 
       // Exchange: 10 timber (first GIVE icon) for 1 fish (preselected GET).
       st.resources.timber = 35;
       tap(70, sheetY + 9); // EXCHANGE tab
-      tap(90, sheetY + 136 + 6); // X10
+      tap(90, sheetY + 156 + 6); // x10
       expect(st.resources).toMatchObject({ timber: 5, fish: 3 });
 
       // Pay the breakwater in two goes; it is built when the last bit is in.
       for (const id of RESOURCE_IDS) st.resources[id] = 4;
       tap(20, sheetY + 9); // WORKS tab
-      tap(90, sheetY + 140 + 6); // GIVE ALL
+      tap(90, sheetY + 170 + 6); // Give all
       expect(st.works.given.timber).toBe(4);
       expect(st.works.done).toBe(0);
       for (const id of RESOURCE_IDS) st.resources[id] = 5000;
       tap(20, sheetY + 9); // (re-lays out the sheet for the new wallet)
-      tap(90, sheetY + 140 + 6);
+      tap(90, sheetY + 170 + 6);
       expect(st.works.done).toBe(1);
       expect(town().modal.kind).toBe("none");
       frame(20);
@@ -261,9 +261,9 @@ describe("smoke", () => {
         tap(180 - 31 + 14, 8); // MENU
         expect(game.menu.isOpen).toBe(true);
         tap(20, 8); // would be < TOWN, but the menu is in the way
-        tapLabel("ABOUT");
-        tapLabel("BACK");
-        tapLabel("CLOSE");
+        tapLabel("About");
+        tapLabel("Back");
+        tapLabel("Close");
         expect(game.menu.isOpen).toBe(false);
         frame(5);
         expect(scenes.current).toBe(tradeScene);
@@ -290,7 +290,7 @@ describe("smoke", () => {
       game.goTown();
       frame(3);
       const f = new TownFrame(180, h);
-      const sheetY = h - 124;
+      const sheetY = h - 136;
       const town = () => scenes.current as unknown as { modal: { kind: string } };
 
       // Nothing to pay with: a tap opens the trade.
@@ -312,13 +312,13 @@ describe("smoke", () => {
       for (const id of RESOURCE_IDS) st.resources[id] = 1000;
       tap(84, f.y(140));
       expect(town().modal.kind).toBe("building");
-      tap(180 - 46 + 20, sheetY + 50 + 6); // UPGRADE (first recipe)
+      tap(180 - 46 + 20, sheetY + 69 + 6); // Upgrade (first recipe)
       expect(st.stages.workshop).toBe(2);
       expect(st.resources.timber).toBe(1000 - 4 * 5);
       frame(5);
 
-      // OPEN WORKSHOP: the trade now plays at stage 2.
-      tap(90, sheetY + 104 + 7);
+      // Open Workshop: the trade now plays at stage 2.
+      tap(90, sheetY + 136 - 23 + 7);
       frame(5);
       expect(scenes.current).toBeInstanceOf(WorkshopScene);
       expect((st.trades.workshop as WorkshopState).stage).toBe(2);

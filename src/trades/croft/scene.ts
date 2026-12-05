@@ -290,16 +290,16 @@ export class CroftScene implements Scene {
     const p = this.party;
     if (p) {
       if (p.t >= 0.8 && p.leaving === null) {
-        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "NEXT PICTURE", () => this.next(), { style: "primary" }));
+        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "Next picture", () => this.next(), { style: "primary" }));
       }
     } else {
       this.undoBtn = this.ui.add(new Button(ox + 3, by, 62, 14, "", () => this.doUndo(), { icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a") }));
-      this.ui.add(new Button(ox + 109, by, 68, 14, "START AGAIN", () => this.doRestart()));
+      this.ui.add(new Button(ox + 109, by, 68, 14, "Start again", () => this.doRestart()));
       // The stuck notice offers the same two ways out, right where the eye is.
       const geo = this.geo();
       this.stuckY = geo.fy + Math.round(geo.fh / 2) - 23;
       this.stuckUndoBtn = this.stuckUi.add(new Button(Math.round(w / 2 - 62), this.stuckY + 27, 58, 14, "", () => this.doUndo()));
-      this.stuckUi.add(new Button(Math.round(w / 2 + 4), this.stuckY + 27, 58, 14, "START AGAIN", () => this.doRestart(), { style: "primary" }));
+      this.stuckUi.add(new Button(Math.round(w / 2 + 4), this.stuckY + 27, 58, 14, "Start again", () => this.doRestart(), { style: "primary" }));
     }
     this.syncUndoLabel();
     this.sheep = Array.from({ length: 3 }, (_, k) => ({ x: rand(0, 1), ph: rand(0, 10), dir: k % 2 ? 1 : -1 }));
@@ -307,11 +307,11 @@ export class CroftScene implements Scene {
 
   private syncUndoLabel(): void {
     if (this.stuckUndoBtn) {
-      this.stuckUndoBtn.label = `UNDO ${this.cs.undosLeft}`;
+      this.stuckUndoBtn.label = `Undo ${this.cs.undosLeft}`;
       this.stuckUndoBtn.enabled = this.cs.undosLeft > 0;
     }
     if (!this.undoBtn) return;
-    this.undoBtn.label = `UNDO ${this.cs.undosLeft}`;
+    this.undoBtn.label = `Undo ${this.cs.undosLeft}`;
     this.undoBtn.enabled = this.cs.undosLeft > 0 && this.cs.moves.length > 0;
   }
 
@@ -436,7 +436,7 @@ export class CroftScene implements Scene {
     // The winder as shown decides: a spool only goes where the last one has visibly left.
     const why = cannotTake(this.cs.puzzle, this.play, col) ?? (this.slotBusy(freeSlot(this.play)) ? "full" : null);
     if (why) {
-      if (why === "full") this.game.toasts.show("THE WINDER IS FULL");
+      if (why === "full") this.game.toasts.show("The winder is full");
       if (why !== "done") {
         audio.sfx("invalid");
         this.refused = { col, t: this.now };
@@ -541,13 +541,13 @@ export class CroftScene implements Scene {
   private doUndo(): void {
     if (this.party) return;
     if (this.cs.moves.length === 0) {
-      this.game.toasts.show("NOTHING TO UNDO");
+      this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
     const play = undo(this.cs);
     if (!play) {
-      this.game.toasts.show(`NO UNDOS LEFT - START AGAIN?`);
+      this.game.toasts.show(`No undos left - start again?`);
       audio.sfx("invalid");
       return;
     }
@@ -570,7 +570,7 @@ export class CroftScene implements Scene {
       const c = this.cellCenter(i, geo);
       this.fx.add({ x: c.x, y: c.y, vx: rand(-8, 8), vy: rand(-16, -6), life: 0.35, twinkle: true, color: pickOne(["6", "g"]) });
     }
-    this.game.toasts.show(`FRESH START - ${UNDOS} UNDOS`);
+    this.game.toasts.show(`Fresh start - ${UNDOS} undos`);
     this.syncUndoLabel();
     this.persist();
   }
@@ -714,7 +714,7 @@ export class CroftScene implements Scene {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
-    this.rewards.drawTopBar(g, "WOOL CROFT", "k");
+    this.rewards.drawTopBar(g, "Wool Croft", "k");
     this.drawInfo(g);
     if (this.stuckShown()) this.drawStuck(g);
     this.rewards.drawFloaters(g);
@@ -866,14 +866,14 @@ export class CroftScene implements Scene {
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
       g.text(`${pz.patron}:`, x + 8, y + 7, "n");
-      g.text("GOOD AS NEW YARN, THANK YOU!", x + 8, y + 16, "n");
+      g.text("Good as new yarn, thank you!", x + 8, y + 16, "n");
       return;
     }
     g.sprite("cr_sign", x + 3, y + 7);
     const tx = x + 22;
-    g.text(`${pz.patron}'S OLD`, tx, y + 5, "a");
+    g.text(`${pz.patron}'s old`, tx, y + 5, "a");
     g.text(pz.garment, tx, y + 13, "c");
-    g.text(`WITH ${pz.name.toUpperCase()}`, tx, y + 21, "c");
+    g.text(`with ${pz.name}`, tx, y + 21, "c");
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(pz.reward);
     items.forEach(([id, amount], k) => {
@@ -950,8 +950,8 @@ export class CroftScene implements Scene {
   /** After the last stitch, the picture's name on a ribbon across the empty frame. */
   private drawBanner(g: Gfx, geo: Geo, p: Party): void {
     const k = clamp01(p.t / 0.35);
-    const text = `${p.puzzle.name.toUpperCase()}, UNRAVELLED!`;
-    const short = textWidth(text) + 12 > g.w - 8 ? "ALL UNRAVELLED!" : text;
+    const text = `${p.puzzle.name}, unravelled!`;
+    const short = textWidth(text) + 12 > g.w - 8 ? "All unravelled!" : text;
     const w = textWidth(short) + 12;
     const x = Math.round(Math.max(4, Math.min(g.w - 4 - w, geo.px + geo.size / 2 - w / 2)));
     const y = geo.py + Math.round(geo.size / 2) - 6 - Math.round((1 - easeOutBack(k)) * 6);
@@ -1090,8 +1090,8 @@ export class CroftScene implements Scene {
     g.rectA(0, 0, g.w, g.h, "0", 0.25 * clamp01((t - 0.25) / 0.3));
     g.rectA(x + 2, y + h, w - 2, 3, "0", 0.35);
     g.panel(x, y, w, h, "f", "a");
-    g.text("THE WINDER IS FULL", x + w / 2, y + 6, "a", { align: "center" });
-    g.text("AND NOTHING ON IT CAN WIND", x + w / 2, y + 15, "c", { align: "center" });
+    g.text("The winder is full", x + w / 2, y + 6, "a", { align: "center" });
+    g.text("and nothing on it can wind", x + w / 2, y + 15, "c", { align: "center" });
     this.stuckUi.draw(g);
   }
 
@@ -1099,11 +1099,11 @@ export class CroftScene implements Scene {
     const y = g.h - 32;
     const p = this.party;
     let text: string;
-    if (p) text = p.t >= 0 ? "READY FOR THE LOOM!" : "";
-    else if (this.cs.solved === 0 && this.cs.moves.length === 0) text = "TAP A SPOOL TO WIND ITS COLOUR";
-    else if (this.cs.solved < 2 && this.play.slots.some((s) => s && s.got < s.n) && this.settled()) text = "SPOOLS WAIT TILL THEIR COLOUR IS FREE";
-    else if (this.cs.solved < 3 && this.cs.moves.length < 3) text = "YARN COMES OFF FROM THE EDGE IN";
-    else text = `PICTURE ${this.cs.solved + 1}`;
+    if (p) text = p.t >= 0 ? "Ready for the loom!" : "";
+    else if (this.cs.solved === 0 && this.cs.moves.length === 0) text = "Tap a spool to wind its colour";
+    else if (this.cs.solved < 2 && this.play.slots.some((s) => s && s.got < s.n) && this.settled()) text = "Spools wait till their colour is free";
+    else if (this.cs.solved < 3 && this.cs.moves.length < 3) text = "Yarn comes off from the edge in";
+    else text = `Picture ${this.cs.solved + 1}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

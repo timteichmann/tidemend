@@ -139,9 +139,9 @@ export class NetsScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
   }
 
   private persist(): void {
@@ -298,7 +298,7 @@ export class NetsScene implements Scene {
     const net = this.s.net;
     if (this.gapToast || !net.ends.every((_, i) => isJoined(net, this.s.paths, i))) return;
     this.gapToast = true;
-    this.game.toasts.show("EVERY HOLE NEEDS TWINE");
+    this.game.toasts.show("Every hole needs twine");
     audio.sfx("invalid");
   }
 
@@ -315,7 +315,7 @@ export class NetsScene implements Scene {
     if (this.busy()) return;
     this.finishHint();
     if (!undo(this.s)) {
-      this.game.toasts.show("NOTHING TO UNDO");
+      this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
@@ -575,7 +575,7 @@ export class NetsScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "NET MENDER", "5");
+    this.rewards.drawTopBar(g, "Net Mender", "5");
   }
 
   private drawCard(g: Gfx): void {
@@ -602,7 +602,7 @@ export class NetsScene implements Scene {
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
       g.text(`${net.fisher}:`, x + 8, y + 7, "n");
-      g.text("GOOD AS NEW, THANK YOU!", x + 8, y + 16, "n");
+      g.text("Good as new, thank you!", x + 8, y + 16, "n");
       g.sprite("ui_heart", x + w - 12, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -850,11 +850,11 @@ export class NetsScene implements Scene {
     const pct = Math.floor((covered(this.viewPaths()) / (net.size * net.size)) * 100);
     const allJoined = net.ends.every((_, i) => isJoined(net, this.s.paths, i));
     let text: string;
-    if (this.party && this.party.t >= SHINE) text = "MENDED, GOOD AS NEW!";
+    if (this.party && this.party.t >= SHINE) text = "Mended, good as new!";
     else if (this.party) text = "";
-    else if (this.s.mended < 2 && !this.stroke && this.s.paths.every((p) => p.length === 0)) text = "DRAG A FLOAT TO ITS TWIN";
-    else if (allJoined && !this.stroke) text = "FILL EVERY HOLE IN THE NET";
-    else text = `NET ${this.s.mended + 1}   MENDED ${pct}%`;
+    else if (this.s.mended < 2 && !this.stroke && this.s.paths.every((p) => p.length === 0)) text = "Drag a float to its twin";
+    else if (allJoined && !this.stroke) text = "Fill every hole in the net";
+    else text = `Net ${this.s.mended + 1}   Mended ${pct}%`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

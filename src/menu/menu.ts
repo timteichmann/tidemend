@@ -14,7 +14,7 @@ import { exportSave, importSave } from "../core/saves";
 import { newGameState } from "../core/state";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
-import { wrapText } from "../engine/font";
+import { LINE_H, wrapText } from "../engine/font";
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClick } from "../engine/fullscreen";
 import type { Gfx } from "../engine/gfx";
 import type { PointerHandler } from "../engine/input";
@@ -26,7 +26,7 @@ type Page = "closed" | "menu" | "confirmReset" | "about" | "stats";
 
 /** The MENU button for a scene's top bar. Its right edge lines up on every screen. */
 export function menuButton(game: Game, y: number, h: number): Button {
-  return new Button(game.display.w - 31, y, 28, h, "MENU", () => game.menu.open(), { style: "quiet" });
+  return new Button(game.display.w - 31, y, 28, h, "Menu", () => game.menu.open(), { style: "quiet" });
 }
 
 export class Menu implements PointerHandler {
@@ -80,47 +80,47 @@ export class Menu implements PointerHandler {
       };
       const trade = this.game.trade;
       if (trade && this.game.guide.has(trade)) {
-        add("HOW TO PLAY", () => {
+        add("How to play", () => {
           this.close();
           this.game.guide.open(trade);
         });
       }
       if (canFullscreen()) {
-        add(isFullscreen() ? "EXIT FULLSCREEN" : "FULLSCREEN", toggleFullscreenOnClick);
+        add(isFullscreen() ? "Exit fullscreen" : "Fullscreen", toggleFullscreenOnClick);
       }
-      add(audio.settings.music ? "MUSIC: ON" : "MUSIC: OFF", () => {
+      add(audio.settings.music ? "Music: on" : "Music: off", () => {
         audio.setMusic(!audio.settings.music);
         this.layout();
       });
-      add(audio.settings.sounds ? "SOUNDS: ON" : "SOUNDS: OFF", () => {
+      add(audio.settings.sounds ? "Sounds: on" : "Sounds: off", () => {
         audio.setSounds(!audio.settings.sounds);
         this.layout();
       });
       // Idle animation can make some players motion sick: Normal > Reduced > Off.
-      add(`MOTION: ${getMotion().toUpperCase()}`, () => {
+      add(`Motion: ${getMotion()}`, () => {
         setMotion(nextMotion(getMotion()));
         this.layout();
       });
-      add("EXPORT SAVE", () => this.exportSave());
-      add("IMPORT SAVE", () => void this.importSave());
-      add("PLAY STATS", () => this.show("stats"));
-      add("ABOUT", () => this.show("about"));
-      add("START OVER", () => this.show("confirmReset"), "danger");
-      add("CLOSE", () => this.close(), "primary");
+      add("Export save", () => this.exportSave());
+      add("Import save", () => void this.importSave());
+      add("Play stats", () => this.show("stats"));
+      add("About", () => this.show("about"));
+      add("Start over", () => this.show("confirmReset"), "danger");
+      add("Close", () => this.close(), "primary");
     } else if (this.page === "confirmReset") {
-      this.ui.add(new Button(w / 2 - 62, h / 2 + 10, 60, 13, "KEEP TOWN", () => this.show("menu"), { style: "primary" }));
-      this.ui.add(new Button(w / 2 + 2, h / 2 + 10, 60, 13, "ERASE", () => void this.reset(), { style: "danger" }));
+      this.ui.add(new Button(w / 2 - 62, h / 2 + 10, 60, 13, "Keep town", () => this.show("menu"), { style: "primary" }));
+      this.ui.add(new Button(w / 2 + 2, h / 2 + 10, 60, 13, "Erase", () => void this.reset(), { style: "danger" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
       const by = r.y + r.h - 19;
-      this.ui.add(new Button(r.x + 10, by, 66, 13, "SOURCE CODE", () => void window.open(SOURCE_URL, "_blank", "noopener")));
-      this.ui.add(new Button(r.x + r.w - 60, by, 50, 13, "BACK", () => this.show("menu"), { style: "primary" }));
+      this.ui.add(new Button(r.x + 10, by, 66, 13, "Source code", () => void window.open(SOURCE_URL, "_blank", "noopener")));
+      this.ui.add(new Button(r.x + r.w - 60, by, 50, 13, "Back", () => this.show("menu"), { style: "primary" }));
     } else if (this.page === "stats") {
       const r = this.statsRect();
       const by = r.y + r.h - 19;
-      this.ui.add(new Button(r.x + 8, by, 52, 13, "EXPORT CSV", () => this.exportStats()));
-      this.ui.add(new Button(r.x + 64, by, 44, 13, this.clearArmed ? "SURE?" : "CLEAR", () => void this.clearStats(), { style: "danger" }));
-      this.ui.add(new Button(r.x + r.w - 48, by, 40, 13, "BACK", () => this.show("menu"), { style: "primary" }));
+      this.ui.add(new Button(r.x + 8, by, 52, 13, "Export CSV", () => this.exportStats()));
+      this.ui.add(new Button(r.x + 64, by, 44, 13, this.clearArmed ? "Sure?" : "Clear", () => void this.clearStats(), { style: "danger" }));
+      this.ui.add(new Button(r.x + r.w - 48, by, 40, 13, "Back", () => this.show("menu"), { style: "primary" }));
     }
   }
 
@@ -136,13 +136,13 @@ export class Menu implements PointerHandler {
   }
 
   private aboutRect() {
-    const h = this.aboutLines().length * 7 + 54;
+    const h = this.aboutLines().length * LINE_H + 60;
     return { x: Math.floor(this.game.display.w / 2) - 80, y: Math.floor(this.game.display.h / 2 - h / 2), w: 160, h };
   }
 
   /** Trades with recorded play, most played first. */
   private statsRows(): { name: string; t: TradeTotals }[] {
-    const name = (id: string) => (TRADES.find((d) => d.id === id)?.name ?? id).toUpperCase();
+    const name = (id: string) => (TRADES.find((d) => d.id === id)?.name ?? id);
     return Object.entries(this.game.stats.data.trades)
       .filter(([, t]) => t.ms >= 1000 || t.payouts > 0)
       .map(([id, t]) => ({ name: name(id), t }))
@@ -151,7 +151,7 @@ export class Menu implements PointerHandler {
 
   private statsRect() {
     const rows = Math.max(1, this.statsRows().length);
-    const h = rows * 7 + 84;
+    const h = rows * LINE_H + 98;
     return { x: Math.floor(this.game.display.w / 2) - 80, y: Math.floor(this.game.display.h / 2 - h / 2), w: 160, h };
   }
 
@@ -160,13 +160,13 @@ export class Menu implements PointerHandler {
   private exportSave(): void {
     const date = new Date().toISOString().slice(0, 10);
     downloadText(`tidemend-save-${date}.json`, exportSave(this.game.state));
-    this.game.toasts.show("SAVE EXPORTED");
+    this.game.toasts.show("Save exported");
   }
 
   private exportStats(): void {
     const date = new Date().toISOString().slice(0, 10);
     downloadText(`tidemend-stats-${date}.csv`, this.game.stats.toCsv(), "text/csv");
-    this.game.toasts.show("STATS EXPORTED");
+    this.game.toasts.show("Stats exported");
   }
 
   private async clearStats(): Promise<void> {
@@ -177,7 +177,7 @@ export class Menu implements PointerHandler {
     }
     await this.game.stats.clear();
     this.show("stats");
-    this.game.toasts.show("STATS CLEARED");
+    this.game.toasts.show("Stats cleared");
   }
 
   private async importSave(): Promise<void> {
@@ -187,16 +187,16 @@ export class Menu implements PointerHandler {
       const s = importSave(text);
       this.close();
       await this.game.replaceState(s);
-      this.game.toasts.show("SAVE IMPORTED");
+      this.game.toasts.show("Save imported");
     } catch (e) {
-      this.game.toasts.show((e instanceof Error ? e.message : "IMPORT FAILED").toUpperCase());
+      this.game.toasts.show(e instanceof Error ? e.message : "Import failed");
     }
   }
 
   private async reset(): Promise<void> {
     this.close();
     await this.game.replaceState(newGameState());
-    this.game.toasts.show("A FRESH START");
+    this.game.toasts.show("A fresh start");
   }
 
   // ---- input: the open menu takes everything, otherwise the scene gets it ----
@@ -229,22 +229,22 @@ export class Menu implements PointerHandler {
     if (this.page === "menu") {
       const r = this.menuRect();
       drawPaper(g, r.x, r.y, r.w, r.h);
-      g.text("MENU", g.w / 2, r.y + 5, "b", { align: "center" });
+      g.text("Menu", g.w / 2, r.y + 4, "b", { align: "center" });
       const cx = Math.floor(g.w / 2);
       drawRule(g, r.x + 10, r.y + 7, cx - r.x - 22);
       drawRule(g, cx + 12, r.y + 7, r.x + r.w - cx - 22);
     } else if (this.page === "confirmReset") {
       drawPaper(g, Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60);
-      wrapText("START OVER? THIS ERASES YOUR WHOLE TOWN. EXPORT A SAVE FIRST IF YOU MAY WANT IT BACK.", 136).forEach((l, i) =>
-        g.text(l, g.w / 2, g.h / 2 - 22 + i * 7, "a", { align: "center" }));
+      wrapText("Start over? This erases your whole town. Export a save first if you may want it back.", 136).forEach((l, i) =>
+        g.text(l, g.w / 2, g.h / 2 - 24 + i * LINE_H, "a", { align: "center" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
       drawPaper(g, r.x, r.y, r.w, r.h);
-      g.text(`TIDEMEND ${__APP_VERSION__}`, g.w / 2, r.y + 6, "b", { align: "center" });
-      g.text(COPYRIGHT, g.w / 2, r.y + 14, "b", { align: "center" });
-      g.text(`BUILD ${__APP_BUILD__}`, g.w / 2, r.y + 22, "8", { align: "center" });
-      const url = SOURCE_URL.replace("https://", "").toUpperCase();
-      this.aboutLines().forEach((l, i) => g.text(l, r.x + 8, r.y + 32 + i * 7, l.toUpperCase() === url ? "3" : "a"));
+      g.text(`Tidemend ${__APP_VERSION__}`, g.w / 2, r.y + 6, "b", { align: "center" });
+      g.text(COPYRIGHT, g.w / 2, r.y + 16, "b", { align: "center" });
+      g.text(__APP_BUILD__, g.w / 2, r.y + 26, "8", { align: "center" });
+      const url = SOURCE_URL.replace("https://", "");
+      this.aboutLines().forEach((l, i) => g.text(l, r.x + 8, r.y + 38 + i * LINE_H, l === url ? "3" : "a"));
     } else if (this.page === "stats") {
       this.drawStats(g);
     }
@@ -254,19 +254,19 @@ export class Menu implements PointerHandler {
   private drawStats(g: Gfx): void {
     const r = this.statsRect();
     drawPaper(g, r.x, r.y, r.w, r.h);
-    g.text("PLAY STATS", g.w / 2, r.y + 6, "b", { align: "center" });
+    g.text("Play stats", g.w / 2, r.y + 6, "b", { align: "center" });
     const since = new Date(this.game.stats.data.since).toISOString().slice(0, 10);
-    g.text(`SINCE ${since}`, g.w / 2, r.y + 14, "8", { align: "center" });
+    g.text(`Since ${since}`, g.w / 2, r.y + 16, "8", { align: "center" });
     const left = r.x + 8;
     const timeX = r.x + r.w - 40;
     const rateX = r.x + r.w - 8;
-    let y = r.y + 25;
-    g.text("TRADE", left, y, "8");
-    g.text("ACTIVE", timeX, y, "8", { align: "right" });
-    g.text("/MIN", rateX, y, "8", { align: "right" });
-    y += 9;
+    let y = r.y + 29;
+    g.text("Trade", left, y, "8");
+    g.text("Active", timeX, y, "8", { align: "right" });
+    g.text("/min", rateX, y, "8", { align: "right" });
+    y += 11;
     const rows = this.statsRows();
-    if (rows.length === 0) g.text("NOTHING PLAYED YET", left, y, "a");
+    if (rows.length === 0) g.text("Nothing played yet", left, y, "a");
     const all: TradeTotals = { ms: 0, openMs: 0, payouts: 0, base: {}, got: {} };
     for (const { name, t } of rows) {
       g.text(name, left, y, "a");
@@ -274,25 +274,25 @@ export class Menu implements PointerHandler {
       g.text(rate(perMinute(t)), rateX, y, "b", { align: "right" });
       all.ms += t.ms;
       addBundle(all.got, t.got);
-      y += 7;
+      y += LINE_H;
     }
-    y = r.y + 25 + 9 + Math.max(1, rows.length) * 7 + 1;
+    y = r.y + 29 + 11 + Math.max(1, rows.length) * LINE_H + 1;
     g.rect(left, y, r.w - 16, 1, "8");
     y += 3;
-    g.text("ALL", left, y, "a");
+    g.text("All", left, y, "a");
     g.text(playTime(all.ms), timeX, y, "a", { align: "right" });
     g.text(rate(perMinute(all)), rateX, y, "b", { align: "right" });
-    wrapText("/MIN: RESOURCES EARNED PER MINUTE OF ACTIVE PLAY.", r.w - 16).forEach((l, i) =>
-      g.text(l, left, y + 10 + i * 7, "8"));
+    wrapText("/min: resources earned per minute of active play.", r.w - 16).forEach((l, i) =>
+      g.text(l, left, y + 12 + i * LINE_H, "8"));
   }
 }
 
-/** Active time for the stats page: <1M, 12M, 3H05. */
+/** Active time for the stats page: <1m, 12m, 3h05. */
 function playTime(ms: number): string {
   const m = Math.floor(ms / 60_000);
-  if (m < 1) return "<1M";
-  if (m < 60) return `${m}M`;
-  return `${Math.floor(m / 60)}H${String(m % 60).padStart(2, "0")}`;
+  if (m < 1) return "<1m";
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
 }
 
 function rate(n: number): string {

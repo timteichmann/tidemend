@@ -131,9 +131,9 @@ export class CiderScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
   }
 
   private persist(): void {
@@ -238,14 +238,14 @@ export class CiderScene implements Scene {
     const p = s.puzzle;
     if (s.crates.includes(i)) {
       const d = ([0, 1, 2, 3] as Dir[]).find((d) => step(p, s.worker, d) === i);
-      if (d === undefined) return this.warn("STAND NEXT TO A CRATE TO PUSH IT");
+      if (d === undefined) return this.warn("Stand next to a crate to push it");
       return this.doMove(d);
     }
     if (!isFloor(p, i)) return this.tapScenery(this.centre(i));
     if (i === s.worker) return;
     const from = s.worker;
     const route = walkTo(s, i);
-    if (!route) return this.warn("NO WAY THROUGH THERE");
+    if (!route) return this.warn("No way through there");
     this.finishAnimation();
     this.startWalk(from, route);
     audio.sfx("tap");
@@ -340,7 +340,7 @@ export class CiderScene implements Scene {
     this.finishAnimation();
     this.shownHint = null;
     audio.sfx("slide");
-    this.note = { text: "BACK TO THE START. UNDO TAKES IT BACK", t: 0, warn: false };
+    this.note = { text: "Back to the start. Undo takes it back", t: 0, warn: false };
     this.persist();
   }
 
@@ -350,8 +350,8 @@ export class CiderScene implements Scene {
     if (!h) return;
     this.shownHint = h;
     audio.sfx("tick", 5);
-    if (h.kind === "stuck") this.note = { text: "A CRATE IS STUCK: UNDO A FEW MOVES", t: 0, warn: true };
-    else this.note = { text: "PUSH THIS CRATE THE WAY OF THE ARROW", t: 0, warn: false };
+    if (h.kind === "stuck") this.note = { text: "A crate is stuck: undo a few moves", t: 0, warn: true };
+    else this.note = { text: "Push this crate the way of the arrow", t: 0, warn: false };
   }
 
   private finish(): void {
@@ -460,7 +460,7 @@ export class CiderScene implements Scene {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, "CIDER PRESS", "i");
+    this.rewards.drawTopBar(g, "Cider Press", "i");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
@@ -780,8 +780,8 @@ export class CiderScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${p!.who.toUpperCase()}:`, x + 8, y + 8, "n");
-      g.text("SWEET AS SUMMER! THANK YOU!", x + 8, y + 17, "n");
+      g.text(`${p!.who}:`, x + 8, y + 8, "n");
+      g.text("Sweet as summer! Thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -804,14 +804,14 @@ export class CiderScene implements Scene {
     const s = this.cs;
     let text: string;
     let color: PaletteKey = "f";
-    if (this.party) text = "PRESSED! THE CIDER RUNS";
+    if (this.party) text = "Pressed! The cider runs";
     else if (this.note) {
       text = this.note.text;
       color = this.note.warn ? "k" : "f";
-    } else if (s.solved < 1 && s.history.length === 0) text = "PUSH EVERY CRATE ONTO A BED";
+    } else if (s.solved < 1 && s.history.length === 0) text = "Push every crate onto a bed";
     else {
       const left = s.crates.filter((c) => !s.puzzle.goals.includes(c)).length;
-      text = `CRATES TO GO ${left}   PUSHES ${s.pushes}`;
+      text = `Crates to go ${left}   Pushes ${s.pushes}`;
     }
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }

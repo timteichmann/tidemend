@@ -200,15 +200,15 @@ export class SailloftScene implements Scene {
     const by = h - 19;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
-        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "NEXT SAIL", () => this.next(), { style: "primary" }));
+        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "Next sail", () => this.next(), { style: "primary" }));
       }
     } else {
       const ox = contentX(w);
-      this.ui.add(new Button(ox + 3, by, 38, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
+      this.ui.add(new Button(ox + 3, by, 38, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
       const tb = this.ui.add(new Button(ox + 44, by, 54, 14, "", () => this.toggleMode()));
       tb.icon = (g) => this.drawToggle(g, tb);
-      this.ui.add(new Button(ox + 101, by, 38, 14, "CLEAR", () => this.doClear()));
-      this.ui.add(new Button(ox + 142, by, 35, 14, "HINT", () => this.doHint(), { style: "primary" }));
+      this.ui.add(new Button(ox + 101, by, 38, 14, "Clear", () => this.doClear()));
+      this.ui.add(new Button(ox + 142, by, 35, 14, "Hint", () => this.doHint(), { style: "primary" }));
     }
     this.flags = Array.from({ length: Math.ceil(w / 12) }, (_, k) => ({ ph: rand(0, 10), c: k % 4 }));
     this.dust = Array.from({ length: 9 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
@@ -474,7 +474,7 @@ export class SailloftScene implements Scene {
     const before = this.doneLines();
     const cells = undo(this.sl);
     if (!cells) {
-      this.game.toasts.show("NOTHING TO UNDO");
+      this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
@@ -491,7 +491,7 @@ export class SailloftScene implements Scene {
     if (clearAll(this.sl) === 0) return;
     audio.sfx("slide");
     this.popCells(marked, BLANK);
-    this.game.toasts.show("UNPICKED - UNDO BRINGS IT BACK");
+    this.game.toasts.show("Unpicked - undo brings it back");
     this.persist();
   }
 
@@ -501,7 +501,7 @@ export class SailloftScene implements Scene {
     this.shownHint = h;
     this.hintT = 0;
     if (h) audio.sfx("ping", 2);
-    else this.game.toasts.show("ALL STITCHED!");
+    else this.game.toasts.show("All stitched!");
   }
 
   // ---- effects ----
@@ -781,7 +781,7 @@ export class SailloftScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "SAIL LOFT", "5");
+    this.rewards.drawTopBar(g, "Sail Loft", "5");
   }
 
   private drawCard(g: Gfx): void {
@@ -807,7 +807,7 @@ export class SailloftScene implements Scene {
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
       g.text(`${puzzle.patron}:`, x + 8, y + 7, "n");
-      g.text("JUST WHAT I WANTED!", x + 8, y + 16, "n");
+      g.text("Just what I wanted!", x + 8, y + 16, "n");
       g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -817,7 +817,7 @@ export class SailloftScene implements Scene {
     const n = widthOf(puzzle.rows);
     g.text(puzzle.patron, tx, y + 5, "a");
     g.text(`${n}X${n}`, x + w - 38, y + 5, "d", { align: "right" });
-    g.text("A SAIL FOR", tx, y + 13, "c");
+    g.text("A sail for", tx, y + 13, "c");
     g.text(puzzle.boat, tx, y + 20, "c");
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(puzzle.reward);
@@ -945,7 +945,7 @@ export class SailloftScene implements Scene {
   private drawBanner(g: Gfx, geo: Geo, p: Celebration): void {
     const k = clamp01((p.t - p.done) / 0.35);
     if (k <= 0) return;
-    const text = `${p.puzzle.name.toUpperCase()}!`;
+    const text = `${p.puzzle.name}!`;
     const w = textWidth(text) + 12;
     const cx = geo.gx + Math.floor(geo.size / 2);
     const x = Math.round(Math.max(geo.fx + 2, Math.min(geo.fx + geo.fw - 2 - w, cx - w / 2)));
@@ -1114,13 +1114,13 @@ export class SailloftScene implements Scene {
     const p = this.party;
     let text: string;
     const h = this.shownHint;
-    if (p) text = p.t >= p.done ? "STITCHED TO PERFECTION!" : "";
-    else if (h?.kind === "mistake") text = "THIS SQUARE DOESN'T BELONG";
-    else if (h?.kind === "step") text = `${h.row ? "ROW" : "COLUMN"} ${h.line + 1} DECIDES THIS ONE`;
-    else if (this.stroke) text = this.stroke.to === BLANK ? "UNPICKING" : this.stroke.to === CROSS ? "MARKING PLAIN CANVAS" : "STITCHING";
-    else if (this.sl.solved < 2 && this.sl.history.length === 0) text = "DRAG TO STITCH TO THE NUMBERS";
-    else if (this.mode === CROSS) text = "MARK SQUARES THAT STAY PLAIN";
-    else text = `SAIL ${this.sl.solved + 1}`;
+    if (p) text = p.t >= p.done ? "Stitched to perfection!" : "";
+    else if (h?.kind === "mistake") text = "This square doesn't belong";
+    else if (h?.kind === "step") text = `${h.row ? "Row" : "Column"} ${h.line + 1} decides this one`;
+    else if (this.stroke) text = this.stroke.to === BLANK ? "Unpicking" : this.stroke.to === CROSS ? "Marking plain canvas" : "Stitching";
+    else if (this.sl.solved < 2 && this.sl.history.length === 0) text = "Drag to stitch to the numbers";
+    else if (this.mode === CROSS) text = "Mark squares that stay plain";
+    else text = `Sail ${this.sl.solved + 1}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

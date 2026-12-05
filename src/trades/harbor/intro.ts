@@ -5,5 +5,5 @@ export const INTRO = [
   "Well done, love, the office is dry again. Now, the basin's a muddle. Boats moored every which way.",
   "Drag a boat to slide it. Boats only move along their length, and the rocks never move at all.",
   "Get the gold timber barge out through the harbor mouth at the top. The fewer moves, the finer the seamanship.",
-  "UNDO, RESTART and HINT are free. Every charter pays in timber.",
+  "Undo, Restart and Hint are free. Every charter pays in timber.",
 ];

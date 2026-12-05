@@ -4,7 +4,7 @@
 import { audio } from "./audio";
 import type { Point } from "./display";
 import { easeOutBack } from "./fx";
-import { textWidth } from "./font";
+import { CAP_H, textWidth } from "./font";
 import type { Gfx } from "./gfx";
 import { DARK, type PaletteKey } from "./palette";
 
@@ -62,8 +62,8 @@ export class Button {
     const iconW = this.icon ? 9 : 0;
     const tw = textWidth(this.label) + iconW;
     const tx = this.x + Math.floor((this.w - tw) / 2);
-    const ty = this.y + off + Math.floor((this.h - 5) / 2);
-    this.icon?.(g, tx, ty - 1);
+    const ty = this.y + off + Math.floor((this.h - CAP_H) / 2);
+    this.icon?.(g, tx, ty);
     g.text(this.label, tx + iconW, ty, textC);
   }
 }
@@ -152,10 +152,10 @@ export class Toasts {
       const x = Math.round((g.w - w) / 2);
       // Drops in from above with a little spring.
       const slide = it.t < POP ? Math.round((1 - easeOutBack(it.t / POP)) * -8) : 0;
-      g.shadow(x, y + slide, w, 11, 0.3);
-      g.panel(x, y + slide, w, 11, "1", "0", "2");
+      g.shadow(x, y + slide, w, 14, 0.3);
+      g.panel(x, y + slide, w, 14, "1", "0", "2");
       g.text(it.text, g.w / 2, y + slide + 3, "f", { align: "center" });
-      y += 13;
+      y += 16;
     }
   }
 }
@@ -190,7 +190,7 @@ export function drawSunk(g: Gfx, x: number, y: number, w: number, h: number, fil
   g.rect(x + w - 1, y + 1, 1, h - 2, "6");
 }
 
-/** The curled-back arrow of UNDO buttons: pass as a Button's `icon`. */
+/** The curled-back arrow of Undo buttons: pass as a Button's `icon`. */
 export function undoIcon(g: Gfx, x: number, y: number, color: PaletteKey = "a"): void {
   g.rect(x + 1, y + 2, 1, 3, color);
   g.rect(x + 2, y + 1, 1, 5, color);

@@ -67,8 +67,8 @@ export const PATRONS = ["Bram", "Nell", "Pip", "Marisol", "Odalys", "Tove", "Wyn
 
 /** What the patron needs the stall stocked for (flavour on the order card). */
 export const OCCASIONS = [
-  "MARKET DAY", "THE TIDE FAIR", "A RAINY WEEK", "THE HARVEST", "VISITORS", "THE LIGHTHOUSE", "A WEDDING",
-  "THE FERRY", "WINTER", "THE SCHOOL",
+  "market day", "the tide fair", "a rainy week", "the harvest", "visitors", "the lighthouse", "a wedding",
+  "the ferry", "winter", "the school",
 ] as const;
 
 /** Off-trade resources the market yields as a trickle (soft interdependence). */
@@ -782,7 +782,7 @@ export function parseMarket(raw: unknown, stage = 1): MarketState | null {
     stocked: isInt(r.stocked, 0, 1e6) ? r.stocked : 0,
     roundId: isInt(r.roundId, 0, 1e9) ? r.roundId : 0,
     patron: typeof r.patron === "string" && r.patron ? r.patron.slice(0, 12) : PATRONS[0],
-    occasion: typeof r.occasion === "string" && r.occasion ? r.occasion.slice(0, 20) : OCCASIONS[0],
+    occasion: typeof r.occasion === "string" && r.occasion ? r.occasion.slice(0, 20).toLowerCase() : OCCASIONS[0],
     reward: parseBundle(r.reward, 99),
     tiles: [],
     crates: [],

@@ -16,7 +16,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
+import { wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -146,15 +146,15 @@ export class TavernScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary", enabled: !this.outShown }));
+    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary", enabled: !this.outShown }));
     if (this.outShown) {
       const p = this.outPanel();
       const cleared = clearedCount(board(this.tv));
       const pay = partialReward(this.tv.deal, cleared).tincture ?? 0;
-      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, "TRY AGAIN", () => this.doRestart()));
-      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? "COLLECT" : "NEXT DEAL", () => this.doCollect(), { style: "primary" }));
+      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, "Try again", () => this.doRestart()));
+      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? "Collect" : "Next deal", () => this.doCollect(), { style: "primary" }));
     }
   }
 
@@ -281,9 +281,9 @@ export class TavernScene implements Scene {
       // A soft "no", with the reason underneath.
       this.shakes.set(i, 0);
       audio.sfx("invalid");
-      if (!isUncovered(l, before, i)) this.say("CLEAR THE CARDS ON TOP FIRST");
+      if (!isUncovered(l, before, i)) this.say("Clear the cards on top first");
       else {
-        this.say(`NEEDS ${neighbours(rankOf(topOf(before))).join(" OR ")}`);
+        this.say(`Needs ${neighbours(rankOf(topOf(before))).join(" or ")}`);
       }
       return;
     }
@@ -359,7 +359,7 @@ export class TavernScene implements Scene {
     const before = board(this.tv);
     const m = undo(this.tv);
     if (m === null) {
-      this.game.toasts.show("NOTHING TO UNDO");
+      this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
@@ -395,7 +395,7 @@ export class TavernScene implements Scene {
     this.landAll();
     const m = hint(this.tv);
     if (m === null) {
-      this.game.toasts.show("NO CLEAR FROM HERE - TRY UNDO");
+      this.game.toasts.show("No clear from here - try undo");
       audio.sfx("invalid");
       return;
     }
@@ -660,9 +660,9 @@ export class TavernScene implements Scene {
     g.rect(x + 3, y + 3, w - 6, h - 6, "0");
     g.rect(x + 4, y + 4, w - 8, h - 8, "2");
     g.rect(x + 4, y + 4, w - 8, 1, "9");
-    g.text("TIDETURN", x + w / 2, y + 6, "f", { align: "center" });
-    g.text("ONE UP OR DOWN", x + w / 2, y + 13, "7", { align: "center" });
-    g.text("K AND A MEET", x + w / 2, y + 20, "7", { align: "center" });
+    g.text("Tideturn", x + w / 2, y + 6, "f", { align: "center" });
+    g.text("One up or down", x + w / 2, y + 13, "7", { align: "center" });
+    g.text("K and A meet", x + w / 2, y + 20, "7", { align: "center" });
     // A stub of chalk on the ledge.
     g.rect(x + w - 14, y + h - 2, 4, 1, "6");
   }
@@ -782,7 +782,7 @@ export class TavernScene implements Scene {
     if (left > 0) {
       // How many are left, on a brass tag.
       const t = String(left);
-      const tw = t.length * 4 + 3;
+      const tw = (textWidth(t) + 1) + 3;
       g.panel(s.x + CW / 2 - tw / 2, this.deckY + CH - 3, tw, 9, "g", "a", "f");
       g.text(t, s.x + CW / 2 + 1, this.deckY + CH - 1, "a", { align: "center" });
     }
@@ -839,7 +839,7 @@ export class TavernScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "TAVERN", "g");
+    this.rewards.drawTopBar(g, "Tavern", "g");
   }
 
   private drawOrder(g: Gfx): void {
@@ -865,7 +865,7 @@ export class TavernScene implements Scene {
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
       g.text(`${deal.patron}:`, x + 8, y + 7, "n");
-      g.text("CHEERS, THAT HITS THE SPOT!", x + 8, y + 16, "n");
+      g.text("Cheers, that hits the spot!", x + 8, y + 16, "n");
       g.sprite("ui_heart", x + w - 12, y + 22 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -888,22 +888,22 @@ export class TavernScene implements Scene {
     const { deal, board: b } = this.view();
     let text: string;
     let c: PaletteKey = "f";
-    if (this.party) text = this.party.t >= AT ? "TABLE CLEARED!" : "";
+    if (this.party) text = this.party.t >= AT ? "Table cleared!" : "";
     else if (this.outShown) text = "";
     else if (this.note && this.noteT < 2.2) {
       text = this.note;
       c = "e";
     } else if (this.flights.some((f) => f.delay > 0)) text = "";
-    else if (this.tv.moves.length === 0 && this.tv.solved < 2) text = "TAP A CARD ONE UP OR DOWN";
-    else if (playable(this.tv).length === 0 && b.drawn < deal.stock.length) text = "NOTHING FITS - TURN THE STOCK";
-    else text = `${deal.table.length - clearedCount(b)} CARDS LEFT ON THE TABLE`;
+    else if (this.tv.moves.length === 0 && this.tv.solved < 2) text = "Tap a card one up or down";
+    else if (playable(this.tv).length === 0 && b.drawn < deal.stock.length) text = "Nothing fits - turn the stock";
+    else text = `${deal.table.length - clearedCount(b)} cards left on the table`;
     if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });
     // Numbers beside the pile.
     const ix = PILE_X + CW + 12;
-    g.text(LAYOUTS[deal.layout]!.name.toUpperCase(), ix, this.deckY + 3, "e", { shadow: "0" });
-    g.text(`DEAL ${this.tv.rounds + (this.party ? 0 : 1)}`, ix, this.deckY + 12, "p", { shadow: "0" });
+    g.text(LAYOUTS[deal.layout]!.name, ix, this.deckY + 3, "e", { shadow: "0" });
+    g.text(`Deal ${this.tv.rounds + (this.party ? 0 : 1)}`, ix, this.deckY + 12, "p", { shadow: "0" });
     const run = this.party ? 0 : this.chain();
-    if (run >= 2) g.text(`RUN ${run}`, ix, this.deckY + 20, run >= 6 ? "g" : "f", { shadow: "0" });
+    if (run >= 2) g.text(`Run ${run}`, ix, this.deckY + 20, run >= 6 ? "g" : "f", { shadow: "0" });
   }
 
   private drawOut(g: Gfx): void {
@@ -914,15 +914,15 @@ export class TavernScene implements Scene {
     const b = board(this.tv);
     const cleared = clearedCount(b);
     const pay = partialReward(this.tv.deal, cleared).tincture ?? 0;
-    g.text("OUT OF CARDS", p.x + p.w / 2, p.y + 6, "a", { align: "center" });
-    g.text(`CLEARED ${cleared} OF ${b.removed.length}`, p.x + p.w / 2, p.y + 15, "c", { align: "center" });
+    g.text("Out of cards", p.x + p.w / 2, p.y + 6, "a", { align: "center" });
+    g.text(`Cleared ${cleared} of ${b.removed.length}`, p.x + p.w / 2, p.y + 15, "c", { align: "center" });
     if (pay > 0) {
-      const t = `PAYS ${pay}`;
-      const tw = t.length * 4 + 9;
+      const t = `Pays ${pay}`;
+      const tw = (textWidth(t) + 1) + 9;
       g.text(t, p.x + p.w / 2 - tw / 2, p.y + 25, "c");
       g.sprite(RESOURCES.tincture.icon, p.x + p.w / 2 + tw / 2 - 7, p.y + 24);
     } else {
-      g.text("UNDO OR TRY AGAIN?", p.x + p.w / 2, p.y + 25, "c", { align: "center" });
+      g.text("Undo or try again?", p.x + p.w / 2, p.y + 25, "c", { align: "center" });
     }
   }
 }

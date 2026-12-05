@@ -123,8 +123,8 @@ export class Guide implements PointerHandler {
     const by = dialogFoot(r);
     const last = this.page + 1 >= this.pages.length;
     this.ui.add(new Button(r.x + r.w - 19, r.y + 6, 13, 13, "X", () => this.close()));
-    if (this.page > 0) this.ui.add(new Button(r.x + PAD, by, 44, 15, "BACK", () => this.back()));
-    this.ui.add(new Button(r.x + r.w - PAD - 56, by, 56, 15, last ? "LET'S GO" : "NEXT", () => this.next(), { style: "primary" }));
+    if (this.page > 0) this.ui.add(new Button(r.x + PAD, by, 44, 15, "Back", () => this.back()));
+    this.ui.add(new Button(r.x + r.w - PAD - 56, by, 56, 15, last ? "Let's go" : "Next", () => this.next(), { style: "primary" }));
   }
 
   // ---- input: the open guide takes everything, otherwise the scene gets it ----

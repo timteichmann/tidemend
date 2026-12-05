@@ -5,5 +5,5 @@ export const INTRO = [
   "Morning! I'm Tilly. The oven's hot and the trays are waiting.",
   "Drag pastries from the counter onto the tray. Tap one to turn it a quarter. It goes where it glows.",
   "Fill every square of the tray, and leave the burnt spots be. Any way that fits counts, not only mine.",
-  "UNDO, RESTART and HINT are all free. Full trays pay in goods. Mind your fingers, it's hot!",
+  "Undo, Restart and Hint are all free. Full trays pay in goods. Mind your fingers, it's hot!",
 ];

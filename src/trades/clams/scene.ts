@@ -146,7 +146,7 @@ export class ClamsScene implements Scene {
     const by = h - 19;
     const tb = this.ui.add(new Button(Math.round(w / 2) - 64, by, 68, 14, "", () => this.toggleTool()));
     tb.icon = (g) => this.drawToggle(g, tb);
-    this.ui.add(new Button(Math.round(w / 2) + 14, by, 50, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(Math.round(w / 2) + 14, by, 50, 14, "Hint", () => this.doHint(), { style: "primary" }));
   }
 
   private persist(): void {
@@ -226,7 +226,7 @@ export class ClamsScene implements Scene {
   private toggleTool(): void {
     this.tool = this.tool === "dig" ? "mark" : "dig";
     audio.sfx("tap");
-    this.note = { text: this.tool === "dig" ? "TAP SAND TO DIG" : "TAP SAND TO MARK A CLAM", t: 0, warn: false };
+    this.note = { text: this.tool === "dig" ? "Tap sand to dig" : "Tap sand to mark a clam", t: 0, warn: false };
   }
 
   /** Dig or mark a covered square; on an open number, dig round it. */
@@ -243,7 +243,7 @@ export class ClamsScene implements Scene {
       this.persist();
       return;
     }
-    if (s.marks.includes(i)) return this.warn("TAKE THE MARK OFF FIRST");
+    if (s.marks.includes(i)) return this.warn("Take the mark off first");
     this.applyDigs([dig(s, i)], i);
   }
 
@@ -297,7 +297,7 @@ export class ClamsScene implements Scene {
     for (let k = 0; k < 7; k++) {
       this.fx.add({ x, y: y - 2, vx: rand(-12, 12), vy: rand(-70, -40), g: 160, life: rand(0.5, 0.8), color: pickOne<PaletteKey>(["5", "6", "4"]) });
     }
-    this.note = { text: "A CLAM GOT AWAY!", t: 0, warn: true };
+    this.note = { text: "A clam got away!", t: 0, warn: true };
   }
 
   /** Bare sand gets a crab, the sea a fish. */
@@ -322,7 +322,7 @@ export class ClamsScene implements Scene {
     if (!h) return;
     this.shownHint = h;
     audio.sfx("tick", 5);
-    const text = h.kind === "wrong" ? "THAT MARK IS ON EMPTY SAND" : h.kind === "clam" ? "PROVED: A CLAM UNDER THERE" : "PROVED: EMPTY SAND THERE";
+    const text = h.kind === "wrong" ? "That mark is on empty sand" : h.kind === "clam" ? "Proved: a clam under there" : "Proved: empty sand there";
     this.note = { text, t: 0, warn: false };
   }
 
@@ -429,7 +429,7 @@ export class ClamsScene implements Scene {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, "CLAM FLATS", "e");
+    this.rewards.drawTopBar(g, "Clam Flats", "e");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
@@ -703,7 +703,7 @@ export class ClamsScene implements Scene {
         g.rect(x, y, w, 1, "h");
       }
       g.sprite(m === "dig" ? "cf_spade" : "cf_flag", x + 3, y + 1);
-      g.text(m === "dig" ? "DIG" : "MARK", x + 11, y + 3, on ? "a" : "c");
+      g.text(m === "dig" ? "Dig" : "Mark", x + 11, y + 3, on ? "a" : "c");
     }
   }
 
@@ -731,8 +731,8 @@ export class ClamsScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${p!.who.toUpperCase()}:`, x + 8, y + 8, "n");
-      g.text("A FINE HAUL! THANK YOU!", x + 8, y + 17, "n");
+      g.text(`${p!.who}:`, x + 8, y + 8, "n");
+      g.text("A fine haul! Thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -755,15 +755,15 @@ export class ClamsScene implements Scene {
     const s = this.cf;
     let text: string;
     let color: PaletteKey = "a";
-    if (this.party) text = "THE TIDE COMES IN";
+    if (this.party) text = "The tide comes in";
     else if (this.pendingParty) text = "";
     else if (this.note) {
       text = this.note.text;
       color = this.note.warn ? "i" : "a";
-    } else if (s.solved < 1 && s.marks.length === 0 && s.escaped.length === 0) text = "TAP SAND TO DIG, HOLD TO MARK";
+    } else if (s.solved < 1 && s.marks.length === 0 && s.escaped.length === 0) text = "Tap sand to dig, hold to mark";
     else {
-      text = `CLAMS LEFT ${Math.max(0, clamsLeft(s))}`;
-      if (s.escaped.length) text += `   GOT AWAY ${s.escaped.length}`;
+      text = `Clams left ${Math.max(0, clamsLeft(s))}`;
+      if (s.escaped.length) text += `   Got away ${s.escaped.length}`;
     }
     // Dark ink on the dry sand, with a lit edge under it.
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "f" });

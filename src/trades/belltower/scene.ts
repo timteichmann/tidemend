@@ -21,7 +21,7 @@ import type { Game } from "../../core/game";
 import { RESOURCES, type ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
+import { wrapText, textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -146,9 +146,9 @@ export class BellTowerScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "CLEAR", () => this.doClear()));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "HINT", () => this.doHint()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "RING", () => this.doRing(), { style: "primary" }));
+    this.ui.add(new Button(gap, by, bw, 14, "Clear", () => this.doClear()));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Hint", () => this.doHint()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Ring", () => this.doRing(), { style: "primary" }));
   }
 
   private persist(): void {
@@ -237,8 +237,8 @@ export class BellTowerScene implements Scene {
     this.hintSlot = null;
     const slot = this.bt.draft.indexOf(-1);
     const r = place(this.bt, b);
-    if (r === "twice") return this.warn("EACH BELL RINGS ONCE HERE");
-    if (r === "full") return this.warn("TAP A PLACE TO EMPTY IT");
+    if (r === "twice") return this.warn("Each bell rings once here");
+    if (r === "full") return this.warn("Tap a place to empty it");
     this.note = null;
     this.pops.set(slot, 0);
     this.persist();
@@ -285,15 +285,15 @@ export class BellTowerScene implements Scene {
     if (h.kind === "place") {
       this.hintSlot = h.slot;
       this.pops.set(h.slot, 0);
-      this.note = { text: `PROVED: BELL ${h.bell + 1} GOES THERE`, t: 0, warn: false };
+      this.note = { text: `Proved: bell ${h.bell + 1} goes there`, t: 0, warn: false };
     } else if (h.kind === "absent") {
       this.hintSlot = null;
       this.swing(h.bell);
-      this.note = { text: `PROVED: NO BELL ${h.bell + 1} IN THIS PEAL`, t: 0, warn: false };
+      this.note = { text: `Proved: no bell ${h.bell + 1} in this peal`, t: 0, warn: false };
     } else {
       this.hintSlot = null;
       this.bt.draft.forEach((_, i) => this.pops.set(i, -i * 0.05));
-      this.note = { text: "THIS PEAL FITS EVERY ANSWER", t: 0, warn: false };
+      this.note = { text: "This peal fits every answer", t: 0, warn: false };
     }
     this.persist();
   }
@@ -301,8 +301,8 @@ export class BellTowerScene implements Scene {
   private doRing(): void {
     if (this.busy()) return;
     const r = ring(this.bt);
-    if (r === "unfinished") return this.warn("FILL EVERY PLACE FIRST");
-    if (r === "again") return this.warn("ALREADY RUNG THAT ONE");
+    if (r === "unfinished") return this.warn("Fill every place first");
+    if (r === "again") return this.warn("Already rung that one");
     this.note = null;
     this.hintSlot = null;
     const peal = this.bt.tries[this.bt.tries.length - 1]!;
@@ -433,7 +433,7 @@ export class BellTowerScene implements Scene {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, "BELL TOWER", "g");
+    this.rewards.drawTopBar(g, "Bell Tower", "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
@@ -520,8 +520,8 @@ export class BellTowerScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${p!.who.toUpperCase()}:`, x + 8, y + 8, "n");
-      g.text("THE OLD PEAL! THANK YOU!", x + 8, y + 17, "n");
+      g.text(`${p!.who}:`, x + 8, y + 8, "n");
+      g.text("The old peal! Thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -572,12 +572,12 @@ export class BellTowerScene implements Scene {
     // The key along the foot of the board.
     const ky = bottom - 11;
     g.rect(x0 + 4, ky - 2, x1 - x0 - 8, 1, "b");
-    const legend = "RIGHT PLACE";
-    const other = "WRONG PLACE";
-    const lx = Math.floor((g.w - (6 + legend.length * 4 + 8 + 6 + other.length * 4)) / 2);
+    const legend = "Right place";
+    const other = "Wrong place";
+    const lx = Math.floor((g.w - (6 + (textWidth(legend) + 1) + 8 + 6 + (textWidth(other) + 1))) / 2);
     this.drawPeg(g, lx, ky + 1, "gold");
     g.text(legend, lx + 6, ky + 1, "e");
-    const lx2 = lx + 6 + legend.length * 4 + 8;
+    const lx2 = lx + 6 + (textWidth(legend) + 1) + 8;
     this.drawPeg(g, lx2, ky + 1, "white");
     g.text(other, lx2 + 6, ky + 1, "e");
     // Rows: the ones that fit, newest last. A try still ringing isn't on the board yet.
@@ -699,15 +699,15 @@ export class BellTowerScene implements Scene {
     const s = this.bt;
     let text: string;
     let color: PaletteKey = "f";
-    if (this.party) text = "THE OLD PEAL, RUNG TRUE!";
+    if (this.party) text = "The old peal, rung true!";
     else if (this.ringing) text = "";
     else if (this.note) {
       text = this.note.text;
       color = this.note.warn ? "k" : "f";
-    } else if (s.tries.length === 0 && s.solved < 1) text = "TAP BELLS, THEN RING THEM";
-    else if (s.tries.length === 0 && s.puzzle.repeats && s.solved < 9) text = "A BELL MAY RING TWICE NOW";
-    else if (s.tries.length === 0 && s.solved < 3) text = "FIND THE OLD PEAL";
-    else text = `PEAL ${s.solved + 1}   RINGS ${s.tries.length}`;
+    } else if (s.tries.length === 0 && s.solved < 1) text = "Tap bells, then ring them";
+    else if (s.tries.length === 0 && s.puzzle.repeats && s.solved < 9) text = "A bell may ring twice now";
+    else if (s.tries.length === 0 && s.solved < 3) text = "Find the old peal";
+    else text = `Peal ${s.solved + 1}   Rings ${s.tries.length}`;
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
 }

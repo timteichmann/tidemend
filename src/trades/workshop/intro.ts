@@ -4,6 +4,6 @@
 export const INTRO = [
   "Ah, a fresh pair of hands! I'm Old Hobb. This bench has seen better days, but there's plenty of mending left in it, and in this town.",
   "Tap a pile or a basket and out comes an item. Drag two the same together and they merge into something finer.",
-  "The neighbours pin their wishes up top. Make what they ask for and tap GIVE. They pay in timber, ironwork and canvas, to mend the town with.",
+  "The neighbours pin their wishes up top. Make what they ask for and tap Give. They pay in timber, ironwork and canvas, to mend the town with.",
   "Board filling up? Drag odds and ends into the crate, they pay a little too. Dust sheets lift when you merge beside them. And there's never a rush.",
 ];

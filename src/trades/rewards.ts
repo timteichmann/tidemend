@@ -260,7 +260,7 @@ export class Rewards {
     b.saved = savedFor(this.landed, nextUpgrade(st, this.building));
     const ready = b.saved >= 1;
     if (ready && this.ready === false) {
-      this.game.toasts.show("READY TO UPGRADE IN TOWN");
+      this.game.toasts.show("Ready to upgrade in town");
       const at = topBar.pipPos(this.game.display.w, this.counters(), b.stage);
       this.sparks.burst(at.x, at.y, 10, 30, { life: 0.6, drag: 0.05, twinkle: true }, ["p", "q", "f", "6"]);
     }

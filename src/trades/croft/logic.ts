@@ -56,7 +56,7 @@ const RECENT = 10;
 
 /** Villagers whose old knits get unravelled. */
 export const PATRONS = ["Tove", "Nell", "Bram", "Pip", "Marisol", "Odalys", "Wynn", "Ada", "Kofi", "Ruth", "Ivo", "Saoirse"] as const;
-export const GARMENTS = ["JUMPER", "SCARF", "TEA COSY", "CUSHION", "BLANKET", "MITTENS", "WALL HANGING", "BOBBLE HAT", "CARDIGAN", "SHAWL"] as const;
+export const GARMENTS = ["jumper", "scarf", "tea cosy", "cushion", "blanket", "mittens", "wall hanging", "bobble hat", "cardigan", "shawl"] as const;
 
 /** Off-trade resources the croft yields as a trickle (soft interdependence): dye plants and odds and ends. */
 export const TRICKLE: readonly ResourceId[] = ["herbs", "goods"];
@@ -895,7 +895,7 @@ export function parseCroft(raw: unknown, stage = 1): CroftState | null {
     motif: shortString(p.motif, 24) ? p.motif : "knit",
     name: shortString(p.name, 30) ? p.name : "a pattern",
     patron: shortString(p.patron, 12) ? p.patron : pick(s, PATRONS),
-    garment: shortString(p.garment, 16) ? p.garment : pick(s, GARMENTS),
+    garment: shortString(p.garment, 16) ? p.garment.toLowerCase() : pick(s, GARMENTS),
     rows,
     columns,
     slots: slots as number,

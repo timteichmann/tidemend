@@ -197,9 +197,9 @@ export class BakeryScene implements Scene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "UNDO", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "RESTART", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "HINT", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
     this.motes = Array.from({ length: 12 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
   }
 
@@ -451,7 +451,7 @@ export class BakeryScene implements Scene {
     const before = this.bk.spots.map((s) => [...s] as Spot);
     const i = undo(this.bk);
     if (i === null) {
-      this.game.toasts.show("NOTHING TO UNDO");
+      this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
@@ -485,7 +485,7 @@ export class BakeryScene implements Scene {
     audio.sfx("ping", 2);
     this.hintShown = { h, t: 0 };
     if (h.kind === "lift") {
-      this.game.toasts.show(h.pieces.length === 1 ? "LIFT THIS ONE OFF" : "LIFT THESE OFF");
+      this.game.toasts.show(h.pieces.length === 1 ? "Lift this one off" : "Lift these off");
       for (const i of h.pieces) this.shakes.set(i, 0);
     }
   }
@@ -968,7 +968,7 @@ export class BakeryScene implements Scene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "BAKERY", "g");
+    this.rewards.drawTopBar(g, "Bakery", "g");
   }
 
   private drawCard(g: Gfx): void {
@@ -994,7 +994,7 @@ export class BakeryScene implements Scene {
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
       g.text(`${batch.patron}:`, x + 8, y + 7, "n");
-      g.text("SMELLS WONDERFUL!", x + 8, y + 16, "n");
+      g.text("Smells wonderful!", x + 8, y + 16, "n");
       g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
@@ -1018,16 +1018,16 @@ export class BakeryScene implements Scene {
     const left = this.bk.spots.filter((s) => !onTray(s)).length;
     let text: string;
     const p = this.party;
-    if (p && p.t >= p.at && p.t < p.at + THANKS + SLIDE_OUT) text = "FRESH FROM THE OVEN!";
+    if (p && p.t >= p.at && p.t < p.at + THANKS + SLIDE_OUT) text = "Fresh from the oven!";
     else if (p) text = "";
-    else if (this.drag) text = "DROP IT ON THE TRAY";
+    else if (this.drag) text = "Drop it on the tray";
     else if (this.hintShown?.h.kind === "place") {
       const hp = this.hintShown.h;
-      text = this.bk.spots[hp.piece]![0] === hp.spot[0] ? "IT GOES WHERE IT GLOWS" : "TAP TO TURN IT, THEN PLACE IT";
+      text = this.bk.spots[hp.piece]![0] === hp.spot[0] ? "It goes where it glows" : "Tap to turn it, then place it";
     }
-    else if (this.bk.moves.length === 0 && this.bk.baked < 2) text = "DRAG PASTRIES ONTO THE TRAY";
-    else if (this.bk.baked < 2 && left > 0 && this.bk.moves.length < 6) text = "TAP A PASTRY TO TURN IT";
-    else text = `BATCH ${this.bk.baked + 1}   LEFT ${left}`;
+    else if (this.bk.moves.length === 0 && this.bk.baked < 2) text = "Drag pastries onto the tray";
+    else if (this.bk.baked < 2 && left > 0 && this.bk.moves.length < 6) text = "Tap a pastry to turn it";
+    else text = `Batch ${this.bk.baked + 1}   Left ${left}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The bar at the top of every trade: "< TOWN" on the left, MENU on the right,
+ * The bar at the top of every trade: "< Town" on the left, Menu on the right,
  * the trade's resource counters left of MENU and the title centred in the gap.
  *
  * Under the title, a pip per building stage (core/stages.ts): the stages
@@ -9,6 +9,7 @@
  * blinking green once it can be paid. Tapping the title spells that out.
  */
 import type { Game } from "../core/game";
+import { textWidth } from "../engine/font";
 import { RESOURCES, type ResourceId } from "../core/resources";
 import { STAGES, nextUpgrade, savedFor, stageOf } from "../core/stages";
 import type { Point } from "../engine/display";
@@ -42,8 +43,8 @@ export interface StageBadge {
 export function addButtons(ui: ButtonGroup, game: Game, tradeId: string): void {
   // Added first, so the buttons on either side win where their slack overlaps it.
   ui.add(new Button(TOWN_RIGHT + 3, 1, game.display.w - COUNTERS_RIGHT_GAP - TOWN_RIGHT - 6, 15, "", () => tellStage(game, tradeId), { style: "bare" }));
-  ui.add(new Button(3, 3, 34, 11, "< TOWN", () => game.goTown(), { style: "quiet" }));
-  ui.add(menuButton(game, 3, 11));
+  ui.add(new Button(3, 2, 34, 13, "< Town", () => game.goTown(), { style: "quiet" }));
+  ui.add(menuButton(game, 2, 13));
 }
 
 /** Left edges of the counters' icons, in the order given. */
@@ -51,14 +52,14 @@ function counterXs(w: number, counters: readonly Counter[]): number[] {
   const xs: number[] = [];
   let x = w - COUNTERS_RIGHT_GAP;
   for (let i = counters.length - 1; i >= 0; i--) {
-    x -= String(counters[i]!.amount).length * 4 + 8;
+    x -= (textWidth(String(counters[i]!.amount)) + 1) + 8;
     xs[i] = x;
     x -= 4;
   }
   return xs;
 }
 
-/** The title's centre: midway between "< TOWN" and the counters. */
+/** The title's centre: midway between "< Town" and the counters. */
 function titleX(w: number, counters: readonly Counter[]): number {
   const left = counterXs(w, counters)[0] ?? w - COUNTERS_RIGHT_GAP;
   return Math.round((TOWN_RIGHT + left) / 2);
@@ -68,12 +69,12 @@ function titleX(w: number, counters: readonly Counter[]): number {
 function tellStage(game: Game, tradeId: string): void {
   const id = buildingOf(tradeId);
   const stage = Math.max(1, stageOf(game.state, id));
-  game.toasts.show(`STAGE ${stage} OF ${STAGES}`);
+  game.toasts.show(`Stage ${stage} of ${STAGES}`);
   const next = nextUpgrade(game.state, id);
-  if (!next.length) return game.toasts.show("FULLY UPGRADED");
+  if (!next.length) return game.toasts.show("Fully upgraded");
   const saved = savedFor(game.state.resources, next);
   // Rounded down: 100% only once it can be paid.
-  game.toasts.show(saved >= 1 ? "READY TO UPGRADE IN TOWN" : `NEXT UPGRADE: ${Math.floor(saved * 100)}% SAVED`);
+  game.toasts.show(saved >= 1 ? "Ready to upgrade in town" : `Next upgrade: ${Math.floor(saved * 100)}% saved`);
 }
 
 const PIP_W = 5;
@@ -101,17 +102,17 @@ function drawPips(g: Gfx, cx: number, y: number, b: StageBadge): void {
 export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonly Counter[], stage: StageBadge): void {
   drawBar(g, 17);
   const tx = titleX(g.w, counters);
-  g.text(title, tx, 3, color, { align: "center", shadow: "0" });
-  drawPips(g, tx, 11, stage);
+  g.text(title, tx, 2, color, { align: "center", shadow: "0" });
+  drawPips(g, tx, 12, stage);
   const xs = counterXs(g.w, counters);
   if (counters.length) drawWell(g, xs[0]! - 3, 3, g.w - COUNTERS_RIGHT_GAP - xs[0]! + 2, 11);
   counters.forEach((c, i) => {
     const x = xs[i]!;
     const bump = c.bump ? -1 : 0;
     // The counter a reward just landed on glows warm in its well.
-    if (bump) g.rectA(x - 2, 4, String(c.amount).length * 4 + 12, 9, "g", 0.3);
+    if (bump) g.rectA(x - 2, 4, (textWidth(String(c.amount)) + 1) + 12, 9, "g", 0.3);
     g.sprite(RESOURCES[c.id].icon, x, 5 + bump);
-    g.text(String(c.amount), x + 9, 6 + bump, bump ? "g" : "6");
+    g.text(String(c.amount), x + 9, 5 + bump, bump ? "g" : "6");
   });
 }
 
@@ -137,7 +138,7 @@ export function drawWell(g: Gfx, x: number, y: number, w: number, h: number): vo
 /** The middle of the pip of stage `stage + 1`: the next one, saved up for. */
 export function pipPos(w: number, counters: readonly Counter[], stage: number): Point {
   const x0 = titleX(w, counters) - Math.floor((STAGES * PIP_STEP - 1) / 2);
-  return { x: x0 + stage * PIP_STEP + 2, y: 12 };
+  return { x: x0 + stage * PIP_STEP + 2, y: 13 };
 }
 
 /** Where a reward flying to the bar should land: its counter, or the title for other resources. */

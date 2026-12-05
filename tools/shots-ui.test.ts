@@ -50,7 +50,7 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
         s.state.restored.push(id);
         s.game.openTrade(id);
         s.step(1);
-        if (k === 0) { s.toasts.show("STAGE 1 OF 5"); s.toasts.show("NEXT UPGRADE: 40% SAVED"); s.step(0.3); }
+        if (k === 0) { s.toasts.show("Stage 1 of 5"); s.toasts.show("Next upgrade: 40% saved"); s.step(0.3); }
         s.render();
         out.getContext().drawImage(s.canvas, 0, 0, 180, 80, k * 184, 0, 180, 80);
         out.getContext().drawImage(s.canvas, 0, s.canvas.height - 40, 180, 40, k * 184, 80, 180, 40);
