@@ -194,3 +194,59 @@ defineSprite("hog_ball", [
   ".0abab0.",
   "..0000..",
 ]);
+
+// ---- a herring gull, landed on the market stall ----
+
+const GULL_LEGS = "....h.h....";
+defineSprite("gull_stand", [
+  "......000..",
+  ".....06660.",
+  ".....0606gg",
+  "00..066660.",
+  "0700666660.",
+  ".077777760.",
+  "..0777760..",
+  "...00000...",
+  GULL_LEGS,
+]);
+// Turned to look back over its shoulder.
+defineSprite("gull_look", [
+  "..000......",
+  ".06660.....",
+  "gg6060.....",
+  ".0666600..0",
+  ".06666660070",
+  ".077777770.",
+  "..0777760..",
+  "...00000...",
+  GULL_LEGS,
+]);
+// Head down in a crate (a), and tugging (b).
+defineSprite("gull_peck_a", [
+  "...........",
+  "...........",
+  "00.........",
+  "07000000...",
+  ".07766660..",
+  ".0777776600",
+  "..07777060.",
+  "...00000gg.",
+  GULL_LEGS,
+]);
+defineSprite("gull_peck_b", [
+  "...........",
+  "...........",
+  "00......00.",
+  "07000000660",
+  ".07766660gg",
+  ".07777760..",
+  "..0777760..",
+  "...00000...",
+  GULL_LEGS,
+]);
+// The fish it makes off with.
+defineSprite("gull_catch", [
+  "0..000.",
+  "00vuuv0",
+  "0.0000.",
+]);

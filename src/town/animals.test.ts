@@ -143,3 +143,46 @@ describe("the sheep", () => {
     expect(Math.max(...xs)).toBeLessThan(20);
   });
 });
+
+describe("the market gull", () => {
+  const world = { restored: () => true, stage: 2, night: 0 };
+
+  it("lands on the stall and makes off with a fish", async () => {
+    const { Pets } = await import("./pets");
+    const pets = new Pets(() => ({ left: 0, right: 180 }));
+    const p = pets as unknown as { gullT: number; catT: number; raid: { fish: boolean; landed: boolean; chased: boolean } | null };
+    p.gullT = 0;
+    p.catT = Infinity;
+    pets.dog.stop();
+    pets.dog.acts.push({ do: "away", secs: Infinity });
+    pets.step(1 / 15, world);
+    const raid = p.raid!;
+    let landed = false;
+    run(30, (dt) => {
+      pets.step(dt, world);
+      landed ||= raid.landed;
+    });
+    expect(landed).toBe(true);
+    expect(raid.fish).toBe(true);
+    expect(p.raid).toBe(null);
+  });
+
+  it("is chased off by the dog before it gets one", async () => {
+    const { Pets } = await import("./pets");
+    const pets = new Pets(() => ({ left: 0, right: 180 }));
+    const p = pets as unknown as { gullT: number; catT: number; raid: { fish: boolean; landed: boolean; chased: boolean } | null };
+    p.gullT = 0;
+    p.catT = Infinity;
+    pets.step(1 / 15, world);
+    const raid = p.raid!;
+    run(3, (dt) => pets.step(dt, world));
+    // Spotted at once.
+    Object.assign(pets.dog, { x: 140, y: 220 });
+    raid.chased = true;
+    pets.dog.stop();
+    pets.dog.goTo({ x: 150, y: 220 });
+    run(3, (dt) => pets.step(dt, world));
+    expect(raid.landed).toBe(false);
+    expect(raid.fish).toBe(false);
+  });
+});

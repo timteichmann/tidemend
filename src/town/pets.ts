@@ -9,6 +9,10 @@
  * it curls up by the Workshop door. Now and then it herds the croft's sheep
  * into a bunch and sits back, pleased with itself.
  *
+ * Now and then by day a gull lands on the market stall, digs a fish out of a
+ * crate and makes off with it; if the dog spots it, it races over barking
+ * and the gull flies off at once.
+ *
  * Once the town wakes up (stage 1), cats come out of the restored buildings
  * now and then: two chase each other, pounce and tumble about on a lane, or
  * one comes out for a nap in the sun. If the dog trots by, they bolt.
@@ -23,7 +27,8 @@ import { Particles, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { Animal, DOORS, MAP_X, RUN, STREETS, TROT, clampX, streetOf, type Door, type Gait } from "./animal";
-import type { TownFrame } from "./layout";
+import { getSprite } from "../engine/sprites";
+import { PLACEMENTS, type TownFrame } from "./layout";
 import type { Flock } from "./flock";
 import { Hens } from "./hens";
 import { COATS, type Coat } from "./petArt";
@@ -33,6 +38,26 @@ const cat = (coat: Coat): Gait => ({
   prefix: `cat_${coat}`, rest: "sit_a", halt: "walk_a", walk: ["walk_a", "walk_b"], stride: 3, run: ["run_a", "run_b"], runStride: 5,
   voice: ["meow", coat === "ginger" ? 2 : 0],
 });
+
+/** A gull flying (the tap critter's sprites) and landed. */
+const GULL_FLY: Gait = { prefix: "cr_gull", rest: "up", halt: "up", walk: ["up", "down"], stride: 5 };
+const GULL: Gait = { prefix: "gull", rest: "stand", halt: "stand", walk: ["stand", "stand"], stride: 3, voice: ["squawk", 0] };
+/** Where the gull lands: on the market stall's first crate (feet, base frame). */
+const MARKET = PLACEMENTS.find((p) => p.id === "market")!;
+const STALL = { x: MARKET.x + 8, y: MARKET.y + MARKET.art.h - 16 };
+/** Where each pose holds its beak (from the sprite's top left, facing right), for the fish it carries. */
+const BEAK: Record<string, [number, number]> = { gull_stand: [10, 2], gull_look: [0, 2], gull_peck_b: [9, 4], cr_gull_up: [10, 4], cr_gull_down: [10, 3] };
+
+/** A gull after the market's fish. */
+interface Raid {
+  gull: Animal;
+  /** Down on the stall, and not chased off yet. */
+  landed: boolean;
+  /** Has a fish in its beak. */
+  fish: boolean;
+  /** The dog has seen it and is on its way. */
+  chased: boolean;
+}
 
 /** Two cats at play, or one out for a nap. */
 interface Outing {
@@ -67,6 +92,9 @@ export class Pets {
   /** Sand from the dog's digging, fur from a tumble, the sleepers' z's. */
   readonly fx = new Particles(true);
   private world: PetsWorld = { restored: () => false, stage: 0, night: 0 };
+  private raid: Raid | null = null;
+  /** Seconds until a gull tries the market again. */
+  private gullT = rand(30, 70);
   /** The croft's hens, who scatter from the dog. */
   readonly hens = new Hens(this.fx);
 
@@ -77,7 +105,7 @@ export class Pets {
   }
 
   private get animals(): Animal[] {
-    return [this.dog, ...(this.outing?.cats ?? []), ...this.hens.shown];
+    return [this.dog, ...(this.outing?.cats ?? []), ...this.hens.shown, ...(this.raid ? [this.raid.gull] : [])];
   }
 
   private doors(): Door[] {
@@ -93,6 +121,7 @@ export class Pets {
     this.dogStep(dt);
     this.catsStep(dt);
     this.hens.step(dt, { restored: world.restored("croft"), night: world.night, dog: this.dog });
+    this.gullStep(dt);
     this.fx.update(dt, this.time);
   }
 
@@ -307,6 +336,99 @@ export class Pets {
     d.pose("sit", rand(2, 4), 4);
   }
 
+  // ---- the gull ----
+
+  private gullStep(dt: number): void {
+    const r = this.raid;
+    const w = this.world;
+    if (!r) {
+      if (w.stage < 1 || w.night > 0.3 || !w.restored("market") || (this.gullT -= dt) > 0) return;
+      this.gullT = rand(60, 140);
+      this.raid = this.newRaid();
+      return;
+    }
+    r.gull.step(dt);
+    if (!r.gull.busy) {
+      this.raid = null;
+      return;
+    }
+    if (!r.landed) return;
+    const d = this.dog;
+    // The dog spots it and races over, barking all the way.
+    if (!r.chased && !d.hidden && !d.sleeping && d.alpha === 1 && !this.outing?.fled && chance(dt * 0.5)) {
+      r.chased = true;
+      d.stop();
+      d.call = 0.6;
+      d.goTo({ x: STALL.x + 4, y: STREETS[2] }, RUN);
+      d.pose("stand", 0.3);
+      d.acts.push({ do: "call", fn: () => (d.call = 0.8) });
+      d.pose("sit", rand(2, 4), 4);
+    }
+    if (r.chased && Math.abs(d.x - r.gull.x) < 26 && Math.abs(d.y - r.gull.y) < 30) this.scare(r);
+  }
+
+  /** In from one side on the wind, down onto the stall, a rummage in the crate, and off with a fish. */
+  private newRaid(): Raid {
+    const { left, right } = this.bounds();
+    const from = chance(0.5) ? 1 : -1;
+    const g = new Animal("gull", GULL_FLY, { x: from > 0 ? left - 14 : right + 14, y: STALL.y - 70 });
+    g.airborne = true;
+    g.front = 999;
+    const r: Raid = { gull: g, landed: false, fish: false, chased: false };
+    g.acts.push({ do: "go", path: [{ x: STALL.x - from * 30, y: STALL.y - 26 }, { x: STALL.x - from * 6, y: STALL.y - 8 }, STALL], speed: 30 });
+    g.acts.push({ do: "call", fn: () => {
+      g.gait = GULL;
+      g.airborne = false;
+      // On the stall, in front of it.
+      g.front = MARKET.y + MARKET.art.h - STALL.y + 4;
+      g.dir = 1;
+      r.landed = true;
+    } });
+    g.pose("stand", rand(0.6, 1.2));
+    g.pose("look", rand(0.5, 1));
+    g.pose("stand", rand(0.3, 0.6));
+    g.acts.push({ do: "pose", pose: "peck", secs: rand(1.2, 2), wag: 4 });
+    g.acts.push({ do: "call", fn: () => (r.fish = true) });
+    g.pose("stand", rand(0.6, 1));
+    g.acts.push({ do: "call", fn: () => this.takeOff(r, chance(0.5) ? 1 : -1) });
+    return r;
+  }
+
+  /** Up and away off the side of the map. */
+  private takeOff(r: Raid, dir: 1 | -1): void {
+    const g = r.gull;
+    const { left, right } = this.bounds();
+    r.landed = false;
+    g.stop();
+    g.gait = GULL_FLY;
+    g.airborne = true;
+    g.front = 999;
+    g.dir = dir;
+    g.acts.push({ do: "go", path: [{ x: g.x + dir * 16, y: g.y - 14 }, { x: dir > 0 ? right + 16 : left - 16, y: g.y - 70 }], speed: 36 });
+  }
+
+  /** Chased off the stall: up in a flurry, away from the dog, with or without its fish. */
+  private scare(r: Raid): void {
+    const g = r.gull;
+    this.fx.burst(g.x, g.y - 4, 4, 14, { g: 10, drag: 0.6, life: 0.8, calm: true }, ["6", "7"]);
+    this.takeOff(r, g.x >= this.dog.x ? 1 : -1);
+  }
+
+  /** The fish in the gull's beak. */
+  private drawFish(g: Gfx, feet: number): void {
+    const r = this.raid;
+    if (!r?.fish) return;
+    const a = r.gull;
+    const name = a.sprite(a.look(this.time)[0]);
+    const beak = BEAK[name];
+    if (!beak) return;
+    const s = getSprite(name);
+    const x = Math.round(a.x - s.w / 2);
+    const top = feet - s.h + 1;
+    const bx = a.dir < 0 ? x + s.w - 1 - beak[0] : x + beak[0];
+    g.sprite("gull_catch", a.dir < 0 ? bx - 1 : bx - 5, top + beak[1], { flipX: a.dir < 0 });
+  }
+
   // ---- taps ----
 
   /** The animal under map point (x, y), nearest first, if any. */
@@ -318,6 +440,12 @@ export class Pets {
   tap(x: number, y: number, f: TownFrame): boolean {
     const hit = this.at(x, y, f);
     if (!hit) return false;
+    if (hit === this.raid?.gull) {
+      // Off it goes with a squawk.
+      audio.sfx("squawk");
+      if (this.raid.landed) this.scare(this.raid);
+      return true;
+    }
     hit.hop = 0;
     hit.call = 0.5;
     const [voice, level] = hit.gait.voice!;
@@ -341,8 +469,12 @@ export class Pets {
    * the scene can tuck them in between the buildings (like the critters).
    */
   drawRows(g: Gfx, f: TownFrame, from: number, to: number): void {
-    const list = this.animals.filter((a) => !a.hidden).map((a) => ({ a, feet: f.y(Math.round(a.y)) }));
-    list.sort((p, q) => p.feet - q.feet);
-    for (const { a, feet } of list) if (feet >= from && feet < to) a.draw(g, feet, this.time);
+    const list = this.animals.filter((a) => !a.hidden).map((a) => ({ a, feet: f.y(Math.round(a.y)), row: f.y(Math.round(a.y)) + a.front }));
+    list.sort((p, q) => p.row - q.row);
+    for (const { a, feet, row } of list) {
+      if (row < from || row >= to) continue;
+      a.draw(g, feet, this.time);
+      if (a === this.raid?.gull) this.drawFish(g, feet);
+    }
   }
 }

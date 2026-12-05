@@ -123,6 +123,8 @@ export class Animal {
   readonly phase = rand(0, 10);
   /** In the water: drawn in its swimming pose, with ripples instead of a shadow. */
   swim = false;
+  /** Up in the air (its y is where it flies, not the ground below): no shadow. */
+  airborne = false;
   /** Rows added to its feet when sorting it among the buildings: to stand in front of one it is on. */
   front = 0;
 
@@ -293,6 +295,10 @@ export class Animal {
       const r = Math.floor((time + this.phase) * 2) % 3;
       g.rectA(x - 1 - r, feet + 1, 2, 1, "5", 0.6 * alpha);
       g.rectA(x + s.w - 1 + r, feet + 1, 2, 1, "5", 0.6 * alpha);
+      g.sprite(name, x, feet - s.h + 1, { flipX: this.dir < 0, alpha: alpha < 1 ? alpha : undefined });
+      return;
+    }
+    if (this.airborne) {
       g.sprite(name, x, feet - s.h + 1, { flipX: this.dir < 0, alpha: alpha < 1 ? alpha : undefined });
       return;
     }
