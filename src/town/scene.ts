@@ -612,7 +612,7 @@ export class TownScene implements Scene {
     if (calmStep > 0) this.works.step(calmStep, this.time);
     if (calmStep > 0) this.pets.step(calmStep, { restored: (id) => this.isRestored(id), stage: this.stage(), night: this.light.night });
     this.pets.update(dt);
-    if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night });
+    if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night, season: this.scenery.season });
     this.wildlife.update(dt);
     if (this.queued && (this.queued.t -= dt) <= 0) {
       const busy = this.modal.kind !== "none" && this.modal.kind !== "building";
@@ -684,6 +684,7 @@ export class TownScene implements Scene {
       }
       this.works.drawLights(g, f, this.time, this.game.state.works, night);
       this.scenery.drawLights(g, night, (id) => this.isRestored(id), (x, y) => this.works.covers(f, this.game.state.works, x, y));
+      this.wildlife.drawNight(g, f, night);
       this.drawSigns(g);
     });
   }

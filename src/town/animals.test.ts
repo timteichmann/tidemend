@@ -61,12 +61,12 @@ describe("the ducks", () => {
     const wild = new Wildlife(() => ({ left: 0, right: 180 }));
     const w = wild as unknown as { duckT: number; family: { duck: Animal; ducklings: Animal[] } | null };
     w.duckT = 0;
-    wild.step(1 / 15, { stage: 1, night: 0 });
+    wild.step(1 / 15, { stage: 1, night: 0, season: "summer" });
     const { duck, ducklings } = w.family!;
     let swam = false;
     let n = 0;
     while (w.family && n++ < 15 * 120) {
-      wild.step(1 / 15, { stage: 1, night: 0 });
+      wild.step(1 / 15, { stage: 1, night: 0, season: "summer" });
       if (duck.swim && ducklings.every((c) => c.swim)) swam = true;
       // Each duckling keeps behind the one before.
       for (const [i, c] of ducklings.entries()) expect(Math.hypot(c.x - (ducklings[i - 1] ?? duck).x, c.y - (ducklings[i - 1] ?? duck).y)).toBeLessThan(10);
@@ -78,7 +78,7 @@ describe("the ducks", () => {
   it("stay away at night", async () => {
     const { Wildlife } = await import("./wildlife");
     const wild = new Wildlife(() => ({ left: 0, right: 180 }));
-    run(300, (dt) => wild.step(dt, { stage: 2, night: 1 }));
+    run(300, (dt) => wild.step(dt, { stage: 2, night: 1, season: "summer" }));
     expect((wild as unknown as { family: unknown }).family).toBe(null);
   });
 });
@@ -90,17 +90,43 @@ describe("the seal", () => {
     const w = wild as unknown as { sealT: number; duckT: number; seal: Animal | null };
     w.sealT = 0;
     w.duckT = Infinity;
-    wild.step(1 / 15, { stage: 1, night: 0 });
+    wild.step(1 / 15, { stage: 1, night: 0, season: "summer" });
     const seal = w.seal!;
     expect(seal.swim).toBe(true);
     let ashore = 0;
     let n = 0;
     while (w.seal && n++ < 15 * 200) {
-      wild.step(1 / 15, { stage: 1, night: 0 });
+      wild.step(1 / 15, { stage: 1, night: 0, season: "summer" });
       if (!seal.swim) ashore++;
     }
     expect(ashore / 15).toBeGreaterThan(8);
     expect(w.seal).toBe(null);
     expect(seal.swim).toBe(true);
+  });
+});
+
+describe("the night animals", () => {
+  it("come out at night and are gone by day", async () => {
+    const { Wildlife } = await import("./wildlife");
+    const wild = new Wildlife(() => ({ left: 0, right: 180 }));
+    const w = wild as unknown as { bats: { out: number }[]; fireflies: unknown[]; sealT: number; duckT: number };
+    w.sealT = w.duckT = Infinity;
+    run(60, (dt) => wild.step(dt, { stage: 1, night: 1, season: "summer" }));
+    expect(w.bats.every((b) => b.out === 1)).toBe(true);
+    expect(wild.owl.alpha).toBe(1);
+    expect(wild.hog.alpha).toBe(1);
+    expect(w.fireflies.length).toBeGreaterThan(5);
+    run(30, (dt) => wild.step(dt, { stage: 1, night: 0, season: "summer" }));
+    expect(w.bats.every((b) => b.out === 0)).toBe(true);
+    expect(wild.owl.alpha).toBe(0);
+    expect(wild.hog.hidden).toBe(true);
+    expect(w.fireflies).toEqual([]);
+  });
+
+  it("show fireflies only in summer", async () => {
+    const { Wildlife } = await import("./wildlife");
+    const wild = new Wildlife(() => ({ left: 0, right: 180 }));
+    run(30, (dt) => wild.step(dt, { stage: 1, night: 1, season: "autumn" }));
+    expect((wild as unknown as { fireflies: unknown[] }).fireflies).toEqual([]);
   });
 });

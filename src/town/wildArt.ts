@@ -116,3 +116,81 @@ defineSprite("seal_swim", [
   "0777790",
   "0888880",
 ]);
+
+// ---- night: bats, an owl and a hedgehog ----
+
+defineSprite("bat_a", [
+  "0.....0",
+  "20.0.02",
+  ".20002.",
+  "...0...",
+]);
+defineSprite("bat_b", [
+  "...0...",
+  ".20002.",
+  "20...02",
+  "0.....0",
+]);
+
+// A tawny owl, facing out: ear tufts, a pale face, lamplight eyes.
+const OWL_TOP = [".0....0.", "0c0000c0", "0cffffc0"];
+const OWL_BODY = [
+  "0ffbbff0",
+  "0cedeec0",
+  "0cdedec0",
+  "0cedecc0",
+  ".0cccc0.",
+  "..h00h..",
+];
+defineSprite("owl_sit", [...OWL_TOP, "0g0ff0g0", ...OWL_BODY]);
+defineSprite("owl_blink", [...OWL_TOP, "0bbffbb0", ...OWL_BODY]);
+// Looking off to one side.
+defineSprite("owl_look", [...OWL_TOP, "0fg0fg00", ...OWL_BODY]);
+// Hooting: puffed out, beak open.
+defineSprite("owl_hoot", [
+  ".0....0.",
+  "0c0000c0",
+  "0cffffc0",
+  "0g0ff0g0",
+  "0ffb0ff0",
+  "0cefbeec0",
+  "0cdedeec0",
+  "0cedeecc0",
+  ".0ccccc0.",
+  "..h00h...",
+]);
+
+defineSprite("hog_walk_a", [
+  "..00000...",
+  ".0cbcbc0..",
+  "0cbcbcbd0.",
+  "0bababd0d0",
+  ".0aaaadd90",
+  "..0d..0d..",
+]);
+defineSprite("hog_walk_b", [
+  "..00000...",
+  ".0cbcbc0..",
+  "0cbcbcbd0.",
+  "0bababd0d0",
+  ".0aaaadd90",
+  "...0dd0...",
+]);
+// Nose down, snuffling.
+defineSprite("hog_sniff", [
+  "..00000...",
+  ".0cbcbc0..",
+  "0cbcbcbd0.",
+  "0bababd0d0",
+  ".0aaaaddd0",
+  "..0d..0d90",
+]);
+// Curled up in a prickly ball.
+defineSprite("hog_ball", [
+  "..0000..",
+  ".0cbcb0.",
+  "0cbcbcb0",
+  "0bcbcbc0",
+  ".0abab0.",
+  "..0000..",
+]);
