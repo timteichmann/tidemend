@@ -10,7 +10,8 @@
  * missed wash up too, up to MAX_DAYS of them and MAX_FINDS on the beach at
  * once. Spring tides, around new and full moon, leave one more and the rarer
  * things turn up more often. Everything a day brings follows from its date,
- * so it can't be rerolled.
+ * so it can't be rerolled. Some keepsakes only wash up in their season
+ * (see seasons.ts).
  */
 import { dayFromNumber, dayNumber, isDayKey, springTide } from "./days";
 import { hash2, nextRandom, pick, type RngState } from "../engine/rng";
@@ -62,6 +63,14 @@ export const KEEPSAKES: Keepsake[] = [
   { id: "ammonite", name: "Ammonite", about: "A shell turned to stone, older than the cliffs it fell out of.", rarity: 2, gift: one("iron", 2) },
   { id: "pearl", name: "Pearl", about: "Small, round and faintly pink. Wrapped in kelp, as if it was sent.", rarity: 2, gift: one("goods", 2) },
   { id: "bottle", name: "Message in a bottle", about: "'Whoever finds this: the cove is lucky to have you.' No name.", rarity: 2, gift: all(5) },
+  { id: "glass_pink", name: "Pink sea glass", about: "Rose pink and rare. It turns up with the spring tides.", rarity: 1, gift: one("goods", 1), season: "spring" },
+  { id: "feather", name: "Gull feather", about: "Grey and white, dropped by a gull busy building a nest.", rarity: 1, gift: one("cloth", 1), season: "spring" },
+  { id: "seapotato", name: "Sea potato", about: "A heart-shaped urchin shell, thin as paper. Summer's gift.", rarity: 1, gift: one("tincture", 1), season: "summer" },
+  { id: "toyboat", name: "Toy sailboat", about: "Some child's summer boat, sailed off on its own. It made it here.", rarity: 2, gift: one("timber", 2), season: "summer" },
+  { id: "conker", name: "Conker", about: "Shiny as a new boot. It rolled down the stream and out to sea.", rarity: 1, gift: one("fruit", 1), season: "autumn" },
+  { id: "float", name: "Glass float", about: "A green glass ball from a fishing net, blown loose in an autumn gale.", rarity: 2, gift: one("fish", 2), season: "autumn" },
+  { id: "glass_frost", name: "Frosted sea glass", about: "White as the frost on the slipway. Only the winter sea makes it.", rarity: 1, gift: one("goods", 1), season: "winter" },
+  { id: "mitten", name: "Lost mitten", about: "Red wool, knitted with care. Granny Fenn says it's one of hers.", rarity: 1, gift: one("cloth", 1), season: "winter" },
 ];
 
 export function getKeepsake(id: string): Keepsake | undefined {

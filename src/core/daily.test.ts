@@ -259,3 +259,28 @@ describe("tide puzzle", () => {
     expect(parseState(JSON.parse(JSON.stringify(s))).daily.tide).toEqual(s.daily.tide);
   });
 });
+
+describe("seasons", () => {
+  it("follow the calendar", async () => {
+    const { seasonOf } = await import("./seasons");
+    expect(["2026-03-01", "2026-06-30", "2026-09-15", "2026-12-05", "2027-02-28"].map(seasonOf)).toEqual(["spring", "summer", "autumn", "winter", "winter"]);
+  });
+
+  it("bring their own keepsakes, and only then", async () => {
+    const { SEASONS, seasonOf } = await import("./seasons");
+    for (const season of SEASONS) expect(KEEPSAKES.filter((k) => k.season === season).length, season).toBeGreaterThanOrEqual(2);
+    const seen = new Set<string>();
+    const b = newBeach();
+    for (let d = 0; d < 730; d++) {
+      b.finds = [];
+      const day = dayFromNumber(dayNumber("2026-01-01") + d);
+      washUp(b, day, seasonOf);
+      for (const f of b.finds) {
+        const k = KEEPSAKES.find((k) => k.id === f.id)!;
+        if (k.season) expect(k.season, `${k.id} on ${day}`).toBe(seasonOf(day));
+        seen.add(f.id);
+      }
+    }
+    expect(seen.size).toBe(KEEPSAKES.length);
+  });
+});

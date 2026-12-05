@@ -130,7 +130,10 @@ export class Logbook {
     g.text(n ? k.name : "Not found yet", r.x + 8, y, "b");
     g.text(RARITY_NAMES[k.rarity], r.x + r.w - 8, y, RARITY_COLOR[k.rarity]!, { align: "right" });
     y += LINE_H + 2;
-    if (!n) return;
+    if (!n) {
+      if (k.season) g.text(`Washes up in ${k.season}`, r.x + 8, y, "8");
+      return;
+    }
     wrapText(k.about, r.w - 16).forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, "a"));
     y += 3 * LINE_H + 2;
     g.text(n === 1 ? "Found once" : `Found ${n} times`, r.x + 8, y, "8");
