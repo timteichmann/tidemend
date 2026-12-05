@@ -25,6 +25,9 @@ const SAVE = 8;
 const RESTORE = 9;
 const TRANSLATE = 10;
 const SCALE = 11;
+const BEGIN_PATH = 12;
+const PATH_RECT = 13;
+const CLIP = 14;
 
 export class FrameRecorder {
   private cur: unknown[] = [];
@@ -135,6 +138,22 @@ export class FrameRecorder {
     this.push(x);
     this.push(y);
   }
+
+  beginPath(): void {
+    this.push(BEGIN_PATH);
+  }
+
+  rect(x: number, y: number, w: number, h: number): void {
+    this.push(PATH_RECT);
+    this.push(x);
+    this.push(y);
+    this.push(w);
+    this.push(h);
+  }
+
+  clip(): void {
+    this.push(CLIP);
+  }
 }
 
 function replay(ops: unknown[], n: number, ctx: CanvasRenderingContext2D): void {
@@ -180,6 +199,16 @@ function replay(ops: unknown[], n: number, ctx: CanvasRenderingContext2D): void 
       case SCALE:
         ctx.scale(num(i), num(i + 1));
         i += 2;
+        break;
+      case BEGIN_PATH:
+        ctx.beginPath();
+        break;
+      case PATH_RECT:
+        ctx.rect(num(i), num(i + 1), num(i + 2), num(i + 3));
+        i += 4;
+        break;
+      case CLIP:
+        ctx.clip();
         break;
       default:
         throw new Error("FrameRecorder: corrupt op list");

@@ -111,6 +111,19 @@ export class Gfx {
     }
   }
 
+  /** Draw with everything outside the rectangle cut away, e.g. a list scrolled under a header. */
+  clip(x: number, y: number, w: number, h: number, fn: () => void): void {
+    this.ctx.save();
+    this.ctx.beginPath();
+    this.ctx.rect(x, y, w, h);
+    this.ctx.clip();
+    try {
+      fn();
+    } finally {
+      this.ctx.restore();
+    }
+  }
+
   clear(c: PaletteKey): void {
     this.rect(this.left, 0, this.w, this.h, c);
   }

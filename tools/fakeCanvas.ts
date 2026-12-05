@@ -3,7 +3,7 @@
 /**
  * Just enough of a 2D canvas, in plain TypeScript, to render the game outside
  * a browser: fillRect, drawImage (nearest neighbour), globalAlpha, a
- * scale/translate transform and whole-canvas get/putImageData. Used by the screenshot tool.
+ * scale/translate transform, rectangular clips and whole-canvas get/putImageData. Used by the screenshot tool.
  */
 import { deflateSync } from "node:zlib";
 
@@ -29,17 +29,34 @@ class FakeContext {
   globalAlpha = 1;
   imageSmoothingEnabled = false;
   private m = [1, 0, 0, 1, 0, 0]; // a b c d e f (only scale+translate used)
-  private stack: { m: number[]; a: number }[] = [];
+  /** Device pixels drawing may touch: x0 y0 x1 y1, from clip(); the path is a single rect(). */
+  private box = [-Infinity, -Infinity, Infinity, Infinity];
+  private path: number[] | null = null;
+  private stack: { m: number[]; a: number; box: number[] }[] = [];
   constructor(private c: FakeCanvas) {}
 
-  save() { this.stack.push({ m: [...this.m], a: this.globalAlpha }); }
-  restore() { const s = this.stack.pop(); if (s) { this.m = s.m; this.globalAlpha = s.a; } }
+  save() { this.stack.push({ m: [...this.m], a: this.globalAlpha, box: this.box }); }
+  restore() { const s = this.stack.pop(); if (s) { this.m = s.m; this.globalAlpha = s.a; this.box = s.box; } }
+  beginPath() { this.path = null; }
+  rect(x: number, y: number, w: number, h: number) {
+    const [x0, y0] = this.tx(x, y);
+    const [x1, y1] = this.tx(x + w, y + h);
+    this.path = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+  }
+  clip() {
+    const p = this.path;
+    if (!p) throw new Error("FakeContext.clip: only a single rect() path is supported");
+    const b = this.box;
+    this.box = [Math.max(b[0]!, p[0]!), Math.max(b[1]!, p[1]!), Math.min(b[2]!, p[2]!), Math.min(b[3]!, p[3]!)];
+  }
   scale(x: number, y: number) { this.m[0]! *= x; this.m[3]! *= y; }
   translate(x: number, y: number) { this.m[4]! += x * this.m[0]!; this.m[5]! += y * this.m[3]!; }
   setTransform(a = 1, b = 0, c = 0, d = 1, e = 0, f = 0) { this.m = [a, b, c, d, e, f]; }
 
   private blend(x: number, y: number, r: number, g: number, b: number, a: number) {
     if (x < 0 || y < 0 || x >= this.c.width || y >= this.c.height || a <= 0) return;
+    const k = this.box;
+    if (x + 0.5 < k[0]! || y + 0.5 < k[1]! || x + 0.5 > k[2]! || y + 0.5 > k[3]!) return;
     const i = (y * this.c.width + x) * 4;
     const d = this.c.data;
     const da = d[i + 3]! / 255;
