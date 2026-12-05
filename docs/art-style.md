@@ -82,6 +82,10 @@ items and scenery.
   in grass, a gull in the sky, a crab on sand or rocks, a bird from a tree, a
   mouse on a floor or table, a spider down a wall. Match the critter to what
   was tapped, and draw them behind boards and trays, not over them.
+- **Town pets:** the dog and cats in `src/town/pets.ts` live on the lanes
+  and the beach, drawn between the buildings by the row their feet stand
+  on. Give them new errands as small action queues (walk, pose, leap,
+  fade). `tools/shots-pets.test.ts` renders their poses and a play session.
 
 ## Drawing cheaply
 
