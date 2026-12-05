@@ -191,7 +191,7 @@ export class TavernScene extends TableScene {
     return this.flights.some((f) => f.dest.kind === "slot" && f.dest.i === i);
   }
 
-  private busy(): boolean {
+  protected busy(): boolean {
     return this.party !== null;
   }
 
@@ -455,7 +455,8 @@ export class TavernScene extends TableScene {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.room.drawWall(g, this.chalk);
+    this.room.drawWall(g, this.chalk, this.signs);
+    this.drawSigns(g);
     this.room.drawTable(g);
     this.critters.draw(g);
     this.drawCards(g);

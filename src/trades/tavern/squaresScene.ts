@@ -1,0 +1,562 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The Poker Squares table: the five by five grid on the baize, each row's
+ * score to its right and each column's below it; along the bottom the
+ * stock, the card in hand and the coming cards, with the score and the
+ * patron's target beside them. Hands (the scoring card) and Hint below.
+ *
+ * A tap on an empty square sends the card in hand there and turns the next
+ * one. A line that scores more says so with a label rising from its score.
+ * The rules live in squares.ts; this only animates the result.
+ */
+import { entries } from "../../core/economy";
+import type { Game } from "../../core/game";
+import { RESOURCES } from "../../core/resources";
+import { audio } from "../../engine/audio";
+import type { Point } from "../../engine/display";
+import { textWidth } from "../../engine/font";
+import { clamp01, easeOutQuad, lerp, shakeOffset, wobble } from "../../engine/fx";
+import type { Gfx } from "../../engine/gfx";
+import type { PaletteKey } from "../../engine/palette";
+import { Button } from "../../engine/ui";
+import type { HouseState } from "./house";
+import type { Card } from "./logic";
+import { AT, SLIDE_OUT, THANKS, drawArrow, drawOrder } from "./room";
+import { CH, CW, cardSprite } from "./sprites";
+import {
+  CELLS, HAND_LIST, LINES, SIZE, coming, current, finishGrid, grid, handOf, hint, isFull, lineScore, partialReward,
+  place, reachedTarget, score, totalScore, tryAgain, type SquaresDeal, type SquaresState,
+} from "./squares";
+import { TableScene, loadHouse, tableState } from "./table";
+
+const GAP_X = 3;
+const GAP_Y = 2;
+const GRID_W = SIZE * CW + (SIZE - 1) * GAP_X;
+const GRID_H = SIZE * CH + (SIZE - 1) * GAP_Y;
+/** Room for the row scores right of the grid, and the column scores under it. */
+const LABEL_W = 16;
+const LABEL_H = 10;
+const STOCK_X = 8;
+const HAND_X = 32;
+const NEXT_X = 58;
+/** Each coming card shows this much of the one before it. */
+const NEXT_STEP = 11;
+const INFO_X = 100;
+
+type Dest = { kind: "cell"; i: number } | { kind: "hand" };
+
+interface Flight {
+  card: Card;
+  from: Point;
+  to: Point;
+  t: number;
+  dur: number;
+  delay: number;
+  arc: number;
+  flip: number;
+  dest: Dest;
+  /** Dealt back in (a saved grid): the lines it completes aren't announced. */
+  quiet?: boolean;
+}
+
+/** A grid that reached its target, shown until the thanks are over. */
+interface Celebration {
+  t: number;
+  deal: SquaresDeal;
+  grid: Card[];
+  burst: boolean;
+}
+
+const FLY = 0.22;
+
+export class SquaresScene extends TableScene {
+  private sq: SquaresState;
+  private down: number | null = null;
+  private outShown = false;
+  private handsShown = false;
+  private flights: Flight[] = [];
+  private landT = new Map<number | "hand", number>();
+  /** Each line's score as last shown, to tell when one goes up. */
+  private shownScores: number[] = [];
+  /** Lines that just went up, with the time since. */
+  private lineUp = new Map<number, number>();
+  private party: Celebration | null = null;
+  private hintCell: number | null = null;
+
+  constructor(game: Game, house: HouseState = loadHouse(game)) {
+    super(game, house, "squares");
+    this.sq = tableState<SquaresState>(game, house, "squares");
+    // A grid saved full at its target is handed in right away.
+    if (reachedTarget(this.sq)) this.game.grant(finishGrid(this.sq)!.reward);
+    this.shownScores = LINES.map((_, k) => lineScore(grid(this.sq), k));
+    this.persist();
+  }
+
+  protected entered(): void {
+    this.dealIn(0.15);
+  }
+
+  protected tableHeight(): number {
+    return GRID_H + LABEL_H;
+  }
+
+  protected layout(): void {
+    const { w, h } = this.game.display;
+    this.outShown = !this.party && isFull(this.sq) && !reachedTarget(this.sq);
+    this.layoutRoom();
+    const by = h - 19;
+    const bw = 52;
+    const gap = Math.floor((w - 2 * bw) / 3);
+    this.ui.add(new Button(gap, by, bw, 14, this.handsShown ? "Close" : "Hands", () => this.toggleHands()));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Hint", () => this.doHint(), { style: "primary", enabled: !this.outShown && !this.handsShown }));
+    if (this.outShown && !this.handsShown) {
+      const p = this.outPanel();
+      const pay = partialReward(this.sq.deal, score(this.sq)).tincture ?? 0;
+      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, "Try again", () => this.doTryAgain()));
+      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? "Collect" : "Next deal", () => this.doCollect(), { style: "primary" }));
+    }
+  }
+
+  // ---- geometry ----
+
+  private view(): { deal: SquaresDeal; grid: Card[] } {
+    const p = this.party;
+    if (p && p.t < AT + THANKS + SLIDE_OUT) return { deal: p.deal, grid: p.grid };
+    return { deal: this.sq.deal, grid: this.liveGrid() };
+  }
+
+  /** The live grid, less the cards still flying to it. */
+  private liveGrid(): Card[] {
+    const g = grid(this.sq);
+    for (const f of this.flights) if (f.dest.kind === "cell") g[f.dest.i] = -1;
+    return g;
+  }
+
+  private gridBox(): { x: number; y: number } {
+    const y0 = this.room.feltTop + 8;
+    const h = this.deckY - 16 - y0;
+    return {
+      x: Math.round((this.game.display.w - (GRID_W + LABEL_W)) / 2) + 2,
+      y: y0 + Math.floor((h - (GRID_H + LABEL_H)) / 2),
+    };
+  }
+
+  private cellPos(i: number): Point {
+    const b = this.gridBox();
+    return { x: b.x + (i % SIZE) * (CW + GAP_X), y: b.y + Math.floor(i / SIZE) * (CH + GAP_Y) };
+  }
+
+  /** Where line `k`'s score is written: right of a row, under a column. */
+  private labelPos(k: number): Point {
+    const b = this.gridBox();
+    if (k < SIZE) return { x: b.x + GRID_W + 3 + LABEL_W / 2, y: b.y + k * (CH + GAP_Y) + CH / 2 - 3 };
+    return { x: b.x + (k - SIZE) * (CW + GAP_X) + CW / 2, y: b.y + GRID_H + 3 };
+  }
+
+  private handPos(): Point {
+    return { x: HAND_X, y: this.deckY };
+  }
+
+  private stockPos(left: number): Point {
+    return { x: STOCK_X, y: this.deckY - Math.min(3, Math.floor(left / 4)) };
+  }
+
+  private outPanel() {
+    const w = 150;
+    const h = 68;
+    const b = this.gridBox();
+    return { x: Math.round((this.game.display.w - w) / 2), y: b.y + Math.floor((GRID_H - h) / 2), w, h };
+  }
+
+  private handsPanel() {
+    const w = 150;
+    const h = 18 + HAND_LIST.length * 10;
+    const b = this.gridBox();
+    return { x: Math.round((this.game.display.w - w) / 2), y: b.y + Math.floor((GRID_H + LABEL_H - h) / 2), w, h };
+  }
+
+  private cellAt(p: Point): number | null {
+    for (let i = 0; i < CELLS; i++) {
+      const c = this.cellPos(i);
+      if (p.x >= c.x - 1 && p.x < c.x + CW + 2 && p.y >= c.y - 1 && p.y < c.y + CH + 1) return i;
+    }
+    return null;
+  }
+
+  protected busy(): boolean {
+    return this.party !== null;
+  }
+
+  // ---- input ----
+
+  pointerDown(p: Point): void {
+    this.downAt = null;
+    if (this.ui.down(p)) return;
+    this.downAt = p;
+    if (this.handsShown) {
+      this.down = null;
+      return;
+    }
+    this.down = this.busy() || this.outShown ? null : this.cellAt(p);
+  }
+
+  pointerMove(p: Point): void {
+    this.ui.move(p);
+  }
+
+  pointerUp(p: Point): void {
+    if (this.ui.up(p)) return;
+    if (this.handsShown) return this.toggleHands();
+    const d = this.down;
+    this.down = null;
+    if (d === null && !this.outShown && this.isBackdropTap(p) && this.cellAt(p) === null) return this.tapBackdrop(p);
+    if (d === null || this.busy() || this.outShown) return;
+    if (this.cellAt(p) === d) this.tapCell(d);
+  }
+
+  pointerCancel(): void {
+    this.ui.cancel();
+    this.down = null;
+  }
+
+  private tapCell(i: number): void {
+    this.landAll();
+    this.hintCell = null;
+    const card = current(this.sq);
+    if (card === null) return;
+    if (!place(this.sq, i)) {
+      audio.sfx("invalid");
+      this.say("That square is taken");
+      return;
+    }
+    audio.sfx("card");
+    this.flights.push({ card, from: this.handPos(), to: this.cellPos(i), t: 0, dur: FLY, delay: 0, arc: 10, flip: 0, dest: { kind: "cell", i } });
+    this.note = "";
+    if (reachedTarget(this.sq)) this.reached();
+    else {
+      this.turnNext(0.08);
+      if (isFull(this.sq) !== this.outShown) this.layout();
+    }
+    this.persist();
+  }
+
+  /** The next card comes off the stock into the hand. */
+  private turnNext(delay: number): void {
+    const s = this.sq;
+    const card = current(s);
+    if (card === null) return;
+    const left = CELLS - s.moves.length - 1 - s.deal.preview;
+    this.flights.push({ card, from: this.stockPos(Math.max(0, left)), to: this.handPos(), t: 0, dur: FLY + 0.04, delay, arc: 8, flip: 1, dest: { kind: "hand" } });
+  }
+
+  private reached(): void {
+    const deal = this.sq.deal;
+    const g = grid(this.sq);
+    const r = finishGrid(this.sq)!;
+    this.party = { t: 0, deal, grid: g, burst: false };
+    this.outShown = false;
+    this.rewards.pay(r.reward, this.game.display.w - 30, 40, AT + 0.35);
+  }
+
+  private toggleHands(): void {
+    this.handsShown = !this.handsShown;
+    audio.sfx(this.handsShown ? "pick" : "drop");
+    this.layout();
+  }
+
+  private doHint(): void {
+    if (this.busy() || this.outShown) return;
+    this.landAll();
+    const c = hint(this.sq);
+    if (c === null) return;
+    audio.sfx("ping", 2);
+    this.hintCell = c;
+  }
+
+  private doTryAgain(): void {
+    if (this.busy()) return;
+    tryAgain(this.sq);
+    this.flights = [];
+    this.lineUp.clear();
+    this.shownScores = LINES.map(() => 0);
+    this.note = "";
+    this.layout();
+    this.dealIn(0);
+    this.persist();
+  }
+
+  private doCollect(): void {
+    if (this.busy()) return;
+    const p = this.outPanel();
+    const r = finishGrid(this.sq);
+    if (!r) return;
+    this.flights = [];
+    this.lineUp.clear();
+    this.shownScores = LINES.map(() => 0);
+    this.note = "";
+    this.layout();
+    if (entries(r.reward).length) {
+      audio.sfx("reward");
+      // A share for a grid short of its target: no tide puzzle solved.
+      this.rewards.pay(r.reward, p.x + p.w / 2, p.y + 20, 0, false);
+    }
+    this.cardT = 0;
+    this.dealIn(0.2);
+    this.persist();
+  }
+
+  /** Bring the cards in: those already placed (a saved grid) fly to their squares, then the hand is turned. */
+  private dealIn(delay: number): void {
+    const s = this.sq;
+    const from = this.stockPos(CELLS);
+    s.moves.forEach((cell, k) => {
+      this.flights.push({ card: s.deal.deck[k]!, from, to: this.cellPos(cell), t: 0, dur: 0.22, delay: delay + k * 0.03, arc: 6, flip: 1, dest: { kind: "cell", i: cell }, quiet: true });
+    });
+    if (current(s) !== null) {
+      audio.sfx("card");
+      this.turnNext(delay + s.moves.length * 0.03 + 0.05);
+    }
+  }
+
+  private landAll(): void {
+    if (this.party) return;
+    const landed = this.flights;
+    this.flights = [];
+    for (const f of landed) this.land(f);
+  }
+
+  private land(f: Flight): void {
+    if (f.dest.kind === "hand") return void this.landT.set("hand", 0);
+    this.landT.set(f.dest.i, 0);
+    this.scoreLines(!f.quiet);
+  }
+
+  /** Tell the lines that went up since last shown, with a label of the hand they make now (`announce`), or only note them. */
+  private scoreLines(announce: boolean): void {
+    const g = this.view().grid;
+    LINES.forEach((line, k) => {
+      const now = lineScore(g, k);
+      const was = this.shownScores[k] ?? 0;
+      this.shownScores[k] = now;
+      if (now <= was || !announce) return;
+      const cards = line.flatMap((i) => (g[i]! >= 0 ? [g[i]!] : []));
+      const name = handOf(cards)?.name ?? "";
+      const at = this.labelPos(k);
+      this.lineUp.set(k, 0);
+      this.rewards.floaters.say(name, k < SIZE ? at.x - 12 : at.x, at.y - 4, now >= 20 ? "g" : "f");
+      audio.sfx("match", Math.min(6, Math.floor(now / 10)));
+      this.fx.burst(at.x, at.y + 3, now >= 20 ? 10 : 5, 30, { life: 0.4, twinkle: true, drag: 0.05 }, ["6", "g", "f"]);
+    });
+  }
+
+  private celebrate(): void {
+    audio.sfx("win");
+    const b = this.gridBox();
+    this.fx.burst(b.x + GRID_W / 2, b.y + GRID_H / 2, 16, 60, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
+    this.confetti();
+    this.shake = 0.06;
+  }
+
+  // ---- frame ----
+
+  update(dt: number): void {
+    const calmStep = this.beginUpdate(dt);
+    for (const [k, v] of this.landT) (v + dt > 0.4 ? this.landT.delete(k) : this.landT.set(k, v + dt));
+    for (const [k, v] of this.lineUp) (v + dt > 0.6 ? this.lineUp.delete(k) : this.lineUp.set(k, v + dt));
+
+    const done: Flight[] = [];
+    for (const f of this.flights) {
+      if (f.delay > 0) f.delay -= dt;
+      else f.t += dt / f.dur;
+      if (f.t >= 1) done.push(f);
+    }
+    if (done.length) {
+      this.flights = this.flights.filter((f) => f.t < 1);
+      for (const f of done) this.land(f);
+    }
+
+    const p = this.party;
+    if (p) {
+      const before = p.t;
+      p.t += dt;
+      if (!p.burst && p.t >= AT) {
+        p.burst = true;
+        this.celebrate();
+      }
+      if (before < AT + THANKS + SLIDE_OUT && p.t >= AT + THANKS + SLIDE_OUT) {
+        this.party = null;
+        this.cardT = 0;
+        this.lineUp.clear();
+        this.shownScores = LINES.map(() => 0);
+        this.layout();
+        this.dealIn(0.2);
+      }
+    }
+    this.endUpdate(dt, calmStep);
+  }
+
+  // ---- drawing ----
+
+  draw(g: Gfx): void {
+    const sh = shakeOffset(this.shake, 8);
+    if (sh) {
+      g.ctx.save();
+      g.ctx.translate(sh, 0);
+    }
+    this.room.drawWall(g, this.chalk, this.signs);
+    this.drawSigns(g);
+    this.room.drawTable(g);
+    this.critters.draw(g);
+    this.drawGrid(g);
+    this.drawDeck(g);
+    for (const f of this.flights) this.drawFlight(g, f);
+    if (this.hintCell !== null && this.flights.length === 0 && !this.handsShown) {
+      const c = this.cellPos(this.hintCell);
+      drawArrow(g, c.x + CW / 2, c.y - 6 + Math.round(Math.sin(this.room.time * 3)), "g");
+    }
+    this.fx.draw(g);
+    this.rewards.drawIcons(g);
+    if (sh) g.ctx.restore();
+    const p = this.party;
+    if (p) drawOrder(g, p.deal, p.t >= AT ? p.t - AT : null, Infinity, this.room.time);
+    else drawOrder(g, this.sq.deal, null, this.cardT, this.room.time);
+    this.rewards.drawTopBar(g, "Tavern", "g");
+    this.drawInfo(g);
+    if (this.handsShown) this.drawHands(g);
+    else if (this.outShown) this.drawOut(g);
+    this.rewards.drawFloaters(g);
+    this.ui.draw(g);
+  }
+
+  private drawCard(g: Gfx, card: Card, x: number, y: number, o: { sx?: number; sy?: number; back?: boolean } = {}): void {
+    g.sprite(o.back ? "tv_back" : cardSprite(card), x + CW / 2, y + CH / 2, { center: true, sx: o.sx, sy: o.sy });
+  }
+
+  private drawGrid(g: Gfx): void {
+    const { grid: cards } = this.view();
+    for (let i = 0; i < CELLS; i++) {
+      const c = this.cellPos(i);
+      const card = cards[i]!;
+      if (card < 0) {
+        // An empty square: a chalk outline on the baize.
+        g.frame(c.x + 1, c.y + 1, CW - 2, CH - 2, "o");
+        continue;
+      }
+      const land = this.landT.get(i);
+      const [sx, sy] = land !== undefined ? wobble(land / 0.4, 0.12) : [1, 1];
+      g.rectA(c.x + 2, c.y + 2, CW, CH, "0", 0.3);
+      this.drawCard(g, card, c.x, c.y, { sx, sy });
+    }
+    // Each line's score as it stands.
+    LINES.forEach((_, k) => {
+      const n = this.shownScores[k] ?? 0;
+      const at = this.labelPos(k);
+      const up = this.lineUp.get(k);
+      const hop = up !== undefined && up < 0.2 ? 1 : 0;
+      const color: PaletteKey = n === 0 ? "o" : n >= 20 ? "g" : "f";
+      g.text(n === 0 ? "-" : String(n), at.x, at.y - hop, color, { align: "center", shadow: n === 0 ? undefined : "0" });
+    });
+  }
+
+  private drawDeck(g: Gfx): void {
+    const s = this.sq;
+    const party = this.party !== null;
+    const toHand = this.flights.filter((f) => f.dest.kind === "hand").length;
+    // The stock: what is left after the hand and the coming cards on show.
+    const left = party ? CELLS : Math.max(0, CELLS - s.moves.length - 1 - s.deal.preview + toHand);
+    const st = this.stockPos(left);
+    if (left > 0) {
+      g.ellipse(st.x + CW / 2, this.deckY + CH, CW / 2 + 1, 2, "0", 0.25);
+      for (let k = Math.min(3, Math.floor(left / 4)); k > 0; k--) g.sprite("tv_back", st.x, st.y + k);
+      this.drawCard(g, 0, st.x, st.y, { back: true });
+    } else {
+      g.frame(st.x + 1, this.deckY + 1, CW - 2, CH - 2, "o");
+    }
+    // The card in hand, in a brass frame.
+    const h = this.handPos();
+    g.rectA(h.x - 2, h.y - 2, CW + 4, CH + 4, "g", 0.18 + Math.sin(this.room.time * 3) * 0.06);
+    g.frame(h.x - 1, h.y - 1, CW + 2, CH + 2, "o");
+    const hand = current(s);
+    if (hand !== null && !party && toHand === 0) {
+      const land = this.landT.get("hand");
+      const [sx, sy] = land !== undefined ? wobble(land / 0.4, 0.15) : [1, 1];
+      g.rectA(h.x + 1, h.y + CH, CW - 2, 1, "0", 0.35);
+      this.drawCard(g, hand, h.x, h.y, { sx, sy });
+    }
+    // The coming cards, in the shade, each over the edge of the one before.
+    const next = party ? [] : coming(s);
+    next.forEach((c, k) => {
+      const x = NEXT_X + k * NEXT_STEP;
+      g.rectA(x + 2, this.deckY + 2, CW, CH, "0", 0.3);
+      this.drawCard(g, c, x, this.deckY);
+      g.rectA(x, this.deckY, CW, CH, "0", 0.18);
+    });
+  }
+
+  private drawFlight(g: Gfx, f: Flight): void {
+    if (f.delay > 0) return;
+    const t = clamp01(f.t);
+    const k = easeOutQuad(t);
+    const x = lerp(f.from.x, f.to.x, k);
+    const y = lerp(f.from.y, f.to.y, k) - Math.sin(t * Math.PI) * f.arc;
+    g.ellipse(x + CW / 2, lerp(f.from.y, f.to.y, k) + CH + 2, CW / 2 - 2, 1.5, "0", 0.2);
+    if (f.flip === 0) return this.drawCard(g, f.card, x, y, { sx: 1.08, sy: 1.08 });
+    const faceUp = t >= 0.5;
+    this.drawCard(g, f.card, x, y, { sx: Math.max(0.08, Math.abs(1 - t * 2)), back: !faceUp });
+  }
+
+  private drawInfo(g: Gfx): void {
+    const { deal, grid: cards } = this.view();
+    const pts = totalScore(cards);
+    let text: string;
+    let c: PaletteKey = "f";
+    if (this.party) text = this.party.t >= AT ? "Target reached!" : "";
+    else if (this.outShown || this.handsShown) text = "";
+    else if (this.note && this.noteT < 2.2) {
+      text = this.note;
+      c = "e";
+    } else if (this.sq.moves.length === 0 && this.sq.rounds < 2) text = "Tap a square for the card in hand";
+    else if (this.sq.tries > 0 && this.sq.moves.length === 0) text = "The same cards again";
+    else text = `${CELLS - this.sq.moves.length} cards to go`;
+    if (text) g.text(text, g.w / 2, this.deckY - 11, c, { align: "center", shadow: "0" });
+    const reached = pts >= deal.target;
+    g.text(`Score ${pts}`, INFO_X, this.deckY + 1, reached ? "g" : "f", { shadow: "0" });
+    g.text(`Target ${deal.target}`, INFO_X, this.deckY + 11, "e", { shadow: "0" });
+    const placed = this.party ? CELLS : this.sq.moves.length;
+    g.text(`Card ${Math.min(CELLS, placed + 1)} of ${CELLS}`, INFO_X, this.deckY + 21, "p", { shadow: "0" });
+  }
+
+  /** The scoring card: every hand and what it scores. */
+  private drawHands(g: Gfx): void {
+    const p = this.handsPanel();
+    g.dim(0.25);
+    g.rectA(p.x + 2, p.y + p.h + 1, p.w - 4, 2, "0", 0.35);
+    g.panel(p.x, p.y, p.w, p.h, "f", "a");
+    g.text("Each row and column", p.x + p.w / 2, p.y + 5, "a", { align: "center" });
+    HAND_LIST.forEach((h, k) => {
+      const y = p.y + 16 + k * 10;
+      g.text(h.name, p.x + 10, y, "c");
+      g.text(String(h.points), p.x + p.w - 10, y, "a", { align: "right" });
+    });
+  }
+
+  private drawOut(g: Gfx): void {
+    const p = this.outPanel();
+    g.dim(0.25);
+    g.rectA(p.x + 2, p.y + p.h + 1, p.w - 4, 2, "0", 0.35);
+    g.panel(p.x, p.y, p.w, p.h, "f", "a");
+    const pts = score(this.sq);
+    const pay = partialReward(this.sq.deal, pts).tincture ?? 0;
+    g.text("Short of the mark", p.x + p.w / 2, p.y + 6, "a", { align: "center" });
+    g.text(`Scored ${pts} of ${this.sq.deal.target}`, p.x + p.w / 2, p.y + 17, "c", { align: "center" });
+    if (pay > 0) {
+      const t = `Pays ${pay}`;
+      const tw = (textWidth(t) + 1) + 9;
+      g.text(t, p.x + p.w / 2 - tw / 2, p.y + 28, "c");
+      g.sprite(RESOURCES.tincture.icon, p.x + p.w / 2 + tw / 2 - 7, p.y + 28);
+    } else {
+      g.text("Try the same cards again?", p.x + p.w / 2, p.y + 28, "c", { align: "center" });
+    }
+  }
+}

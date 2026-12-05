@@ -18,6 +18,17 @@ import { hash2 } from "../../engine/rng";
 
 /** Where the back wall starts, under the order card. */
 export const WALL_TOP = 58;
+/** The signs to switch tables hang just under the order card, this tall; the wall's things move down below them. */
+export const SIGN_Y = WALL_TOP;
+export const SIGN_H = 11;
+const SIGNS_ROOM = SIGN_H + 3;
+
+/** Where each of `n` signs `w` wide hangs on a screen `screenW` wide. */
+export function signXs(screenW: number, n: number, w: number): number[] {
+  const gap = 3;
+  const x0 = Math.round((screenW - (n * w + (n - 1) * gap)) / 2);
+  return Array.from({ length: n }, (_, k) => x0 + k * (w + gap));
+}
 
 /** What a patron orders and pays: every table's deal has one. */
 export interface Order {
@@ -56,17 +67,37 @@ export class Room {
     if (calmStep > 0 && chance(calmStep * 4)) this.flame = Math.floor(rand(0, 4));
   }
 
-  /** Back wall: panelling, lanterns, the chalkboard with the house rules and shelves of the tavern's stock. */
-  drawWall(g: Gfx, chalk: Chalk): void {
+  /**
+   * Back wall: panelling, lanterns, the chalkboard with the house rules and
+   * shelves of the tavern's stock. `signs`: leave room for the table signs.
+   */
+  drawWall(g: Gfx, chalk: Chalk, signs = false): void {
     this.wallLayer.draw(g, `${this.feltTop}`, (lg) => this.paintWall(lg));
-    const top = WALL_TOP;
+    const top = WALL_TOP + (signs ? SIGNS_ROOM : 0);
     const room = this.feltTop - 10 - top;
     // The house rules on a chalkboard, a window on the harbour if there is room, and a shelf of stock.
-    if (room >= 70) this.drawChalkboard(g, Math.round(g.w / 2) - 38, top + 3, chalk);
+    if (room >= (signs ? 58 : 70)) this.drawChalkboard(g, Math.round(g.w / 2) - 38, top + 3, chalk);
     if (room >= 125) this.drawWindow(g, Math.round(g.w / 2) - 30, top + 40);
     this.drawShelf(g, this.feltTop - 8, 0);
     // Lanterns hang on either side; their light pools on the wall.
-    for (const [k, x] of [14, g.w - 15].entries()) this.drawLantern(g, x, top - 4, k);
+    for (const [k, x] of [14, g.w - 15].entries()) this.drawLantern(g, x, WALL_TOP - 4, k);
+  }
+
+  /** The signs that switch tables, hanging on cords: the one on show lit up, a pressed one sunk a pixel. */
+  drawSigns(g: Gfx, names: readonly string[], current: number, w: number, pressed: number | null): void {
+    signXs(g.w, names.length, w).forEach((x, k) => {
+      const on = k === current;
+      const y = SIGN_Y + (pressed === k && !on ? 1 : 0);
+      // Cords up to the beam behind the order card.
+      for (const cx of [x + 4, x + w - 5]) {
+        g.rect(cx, SIGN_Y - 4, 1, 4 + (y - SIGN_Y), "0");
+        g.pixel(cx, SIGN_Y - 4, "t");
+      }
+      g.rectA(x + 2, y + 2, w, SIGN_H, "0", 0.3);
+      g.panel(x, y, w, SIGN_H, on ? "f" : "d", on ? "a" : "0", on ? "6" : "e");
+      if (!on) g.rect(x + 3, y + SIGN_H - 3, w - 6, 1, "c");
+      g.text(names[k]!, x + Math.floor(w / 2), y + 3, on ? "a" : "f", { align: "center" });
+    });
   }
 
   /** Panelling: boards in slightly different tones with grain, knots and nails, darker up under the beams. Painted once. */

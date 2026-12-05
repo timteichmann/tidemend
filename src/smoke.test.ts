@@ -21,6 +21,9 @@ import { BOARD_SHEET_H } from "./town/board";
 import { TownScene } from "./town/scene";
 import { BOARD, SHIP } from "./town/works";
 import { TRADES, getTrade } from "./trades/registry";
+import { PyramidScene } from "./trades/tavern/pyramidScene";
+import { SIGN_Y } from "./trades/tavern/room";
+import { SquaresScene } from "./trades/tavern/squaresScene";
 import { COLS, ROWS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
 import { BOARD_Y, WorkshopScene } from "./trades/workshop/scene";
 
@@ -244,6 +247,41 @@ describe("smoke", () => {
       frame(40);
     });
   }
+
+  it("switches the Tavern's tables, keeping each deal, with each table's own introduction", () => {
+    const { game, scenes, frame, tap, tapGuide } = setup(320);
+    game.openTrade("tavern");
+    frame(15);
+    tapGuide("X");
+    const signY = SIGN_Y + 4;
+    const sign = (k: number) => 24 + k * 45 + 20;
+    const house = () => game.state.trades.tavern as { table: string; tideturn?: { deal: unknown }; pyramid?: { deal: unknown }; squares?: unknown };
+    const tideDeal = house().tideturn!.deal;
+    tap(sign(1), signY);
+    frame(5);
+    expect(scenes.current).toBeInstanceOf(PyramidScene);
+    expect(house().table).toBe("pyramid");
+    expect(game.guide.isOpen).toBe(true);
+    tapGuide("X");
+    expect(game.state.seenGuides).toEqual(["tavern", "tavern:pyramid"]);
+    tap(sign(2), signY);
+    frame(5);
+    expect(scenes.current).toBeInstanceOf(SquaresScene);
+    tapGuide("X");
+    tap(sign(0), signY);
+    frame(5);
+    expect(game.guide.isOpen).toBe(false);
+    expect(house().tideturn!.deal).toEqual(tideDeal);
+    // Back in town and in again: the Tavern opens on the table left last.
+    tap(sign(1), signY);
+    frame(5);
+    game.goTown();
+    frame(5);
+    game.openTrade("tavern");
+    frame(5);
+    expect(scenes.current).toBeInstanceOf(PyramidScene);
+    expect(game.guide.isOpen).toBe(false);
+  });
 
   for (const trade of TRADES.filter((t) => t.createScene)) {
     for (const h of [320, 640]) {

@@ -17,14 +17,26 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
-import { ButtonGroup } from "../../engine/ui";
+import { Button, ButtonGroup } from "../../engine/ui";
+import { textWidth } from "../../engine/font";
+import { audio } from "../../engine/audio";
 import { Rewards } from "../rewards";
 import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
-import { TABLE_INFO, newHouse, openTable, parseHouse, tideTable, type HouseState, type TableId } from "./house";
-import { Room, WALL_TOP } from "./room";
+import { TABLES, TABLE_INFO, newHouse, openTable, parseHouse, tideTable, type HouseState, type TableId } from "./house";
+import { Room, SIGN_H, SIGN_Y, WALL_TOP, signXs } from "./room";
 
 export const TOP_RESOURCES: ResourceId[] = ["tincture"];
+
+const SIGN_NAMES = TABLES.map((id) => TABLE_INFO[id].name);
+const SIGN_W = Math.max(...SIGN_NAMES.map((n) => textWidth(n))) + 6;
+
+/** Makes the scene of the house's table on show; set by index.ts (the scenes import this module). */
+let makeScene: ((game: Game, house: HouseState) => Scene) | null = null;
+
+export function setTableScenes(make: (game: Game, house: HouseState) => Scene): void {
+  makeScene = make;
+}
 
 export abstract class TableScene implements Scene {
   protected ui = new ButtonGroup();
@@ -45,6 +57,8 @@ export abstract class TableScene implements Scene {
 
   constructor(protected game: Game, protected house: HouseState, readonly table: TableId) {
     this.rewards = new Rewards(game, "tavern", TOP_RESOURCES);
+    // Each table tells its own introduction (Tideturn's is the trade's).
+    game.tradeTopic = table === "tideturn" ? null : table;
   }
 
   enter(): void {
@@ -59,6 +73,31 @@ export abstract class TableScene implements Scene {
 
   abstract update(dt: number): void;
   abstract draw(g: Gfx): void;
+
+  /** Something is playing out (a finished deal's thanks) and taps wait. */
+  protected busy(): boolean {
+    return false;
+  }
+
+  /** The signs to switch tables show: not while today's tide puzzle is played, which has one table. */
+  protected get signs(): boolean {
+    return this.game.tideTrade !== "tavern";
+  }
+
+  /** Move to another table. Its deal is kept, and so is this one's. */
+  protected switchTo(table: TableId): void {
+    if (table === this.table || this.busy() || !makeScene) return;
+    audio.sfx("card");
+    this.house.table = table;
+    this.persist();
+    this.game.scenes.go(makeScene(this.game, this.house));
+    this.game.guide.openFirstTime("tavern");
+  }
+
+  /** Draw the signs over the table, on the wall. */
+  protected drawSigns(g: Gfx): void {
+    if (this.signs) this.room.drawSigns(g, SIGN_NAMES, TABLES.indexOf(this.table), SIGN_W, null);
+  }
 
   /** Called once the scene is on screen and laid out: deal the cards in. */
   protected abstract entered(): void;
@@ -91,13 +130,18 @@ export abstract class TableScene implements Scene {
     this.room.feltTop = Math.min(this.deckY - 16 - this.tableHeight() - 8, WALL_TOP + 140);
     this.ui.clear();
     topBar.addButtons(this.ui, this.game, "tavern");
+    if (this.signs) {
+      signXs(this.game.display.w, TABLES.length, SIGN_W).forEach((x, k) => {
+        this.ui.add(new Button(x, SIGN_Y, SIGN_W, SIGN_H, "", () => this.switchTo(TABLES[k]!), { style: "bare" }));
+      });
+    }
   }
 
   /** The bare wall or the baize away from the cards. */
   protected tapBackdrop(p: Point): void {
     // The order card ends at y 58; the shelf sits just above the table.
-    if (p.y > 62 && p.y < this.room.feltTop - 12) {
-      return this.critters.play("spider", p.x, p.y, { top: Math.max(59, p.y - 34) });
+    if (p.y > (this.signs ? SIGN_Y + SIGN_H + 3 : 62) && p.y < this.room.feltTop - 12) {
+      return this.critters.play("spider", p.x, p.y, { top: Math.max(this.signs ? SIGN_Y + SIGN_H + 2 : 59, p.y - 34) });
     }
     if (p.y > this.room.feltTop + 8 && p.y < this.deckY - 6 && p.x > 6 && p.x < this.game.display.w - 6) this.critters.play("coin", p.x, p.y);
   }
