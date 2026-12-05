@@ -32,6 +32,12 @@ items and scenery.
   - cloth `6 s r`
   - brass `f g h`
   - leaves `p o n`
+- **Workshop chains:** each generator and its items share one colour, so a
+  request shows at a glance which generator makes it: wood brown `e d c b`,
+  iron grey `v u t`, cloth rose `k j` (with `6`), carving painted blue
+  `5 4 3 2`, brass gold `f g h`, rope green `q p o n`. Small accents (a flame,
+  a beak) are fine; a whole item in another chain's colour is not. Beach finds
+  are never ordered and stay varied.
 - **Sizes:** items are 16x16, generators 18x18, resource icons 7x7. Items sit on
   the bottom rows so a ground shadow fits underneath.
 - **Shading ramps:** `LIGHT` and `DARK` in `src/engine/palette.ts` give each
