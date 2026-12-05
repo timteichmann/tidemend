@@ -16,8 +16,12 @@ import type { PaletteKey } from "../engine/palette";
 import { Animal, RUN, type Gait, type Pt } from "./animal";
 import { HENS, type Hen } from "./henArt";
 
-/** The yard in front of the croft, as feet positions in the base frame; and how far they may scatter. */
-const YARD = { x0: 4, x1: 44, y0: 164, y1: 175 };
+/**
+ * The yard in front of the croft, as feet positions in the base frame; and
+ * how far they may scatter. It stays above row 175, where the bottom row
+ * starts and tall screens open a gap (TownFrame).
+ */
+const YARD = { x0: 4, x1: 44, y0: 164, y1: 173 };
 const SCATTER = { x0: 2, x1: 62 };
 /** Where they go in and out. */
 const DOOR: Pt = { x: 20, y: 164 };
