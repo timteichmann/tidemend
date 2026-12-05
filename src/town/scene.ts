@@ -21,7 +21,7 @@ import { RESOURCE_IDS, RESOURCES, type Bundle } from "../core/resources";
 import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
 import { todayKey } from "../core/days";
-import { cargoReady, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
+import { cargoReady, cratesWaiting, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
 import { shortCount, wrapText, textWidth, LINE_H } from "../engine/font";
@@ -361,6 +361,7 @@ export class TownScene implements Scene {
   }
 
   private unloadCargo(): void {
+    const n = cratesWaiting(this.game.state.works, today());
     const got = takeCargo(this.game.state, today());
     if (!got) {
       this.game.toasts.show("Next crate tomorrow");
@@ -368,7 +369,7 @@ export class TownScene implements Scene {
     }
     this.game.save();
     audio.sfx("reward");
-    this.game.toasts.show("The Tidemend brought a crate!");
+    this.game.toasts.show(n > 1 ? `The Tidemend brought ${n} crates!` : "The Tidemend brought a crate!");
     const x = SHIP.x + 21;
     const y = this.f.y(SHIP.y) - 4;
     this.scenery.fx.burst(x, y, 22, 60, { g: 90, drag: 0.15, life: 1.2, size: 2 }, ["g", "d", "6", "f"]);

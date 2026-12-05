@@ -18,7 +18,7 @@
  * Everything here is plain logic on the saved state; the town draws it.
  */
 import { BUILDINGS } from "./buildings";
-import { todayKey } from "./days";
+import { dayNumber, isDayKey, todayKey } from "./days";
 import { addBundle, bundleSize, entries, grant } from "./economy";
 import { RESOURCE_IDS, emptyWallet, type Bundle, type ResourceId, type Wallet } from "./resources";
 
@@ -76,7 +76,7 @@ export const WORKS: WorkDef[] = [
     id: "ship",
     name: "The Tidemend",
     blurb: "The cove's old trading ship, rebuilt plank by plank.",
-    perk: "Once a day the ship brings a crate: 30 of everything.",
+    perk: "Once a day the ship brings a crate: 30 of everything. Crates wait up to 3 days.",
     swap: 2,
     cost: cost({ timber: 18, iron: 12, cloth: 16, fruit: 8, herbs: 8, tincture: 8, goods: 10, fish: 12 }),
   },
@@ -89,6 +89,8 @@ export const UNLOCK_AFTER = 3;
 /** Payouts between two gifts from the fountain. */
 export const FOUNTAIN_EVERY = 5;
 export const CARGO_EACH = 30;
+/** Crates the ship keeps for a player who stays away: one a day, this many at most. */
+export const MAX_CRATES = 3;
 
 export function festivalCost(n: number): Wallet {
   const each = (8 + 3 * n) * COST_SCALE;
@@ -269,15 +271,23 @@ export function withPerks(h: WorksHost, b: Bundle): Bundle {
 /** Today's date on the player's clock, as the ship's crate counts days (see days.ts). */
 export const today = todayKey;
 
-export function cargoReady(w: WorksState, day: string): boolean {
-  return hasWork(w, "ship") && w.cargoDay !== day;
+/** Crates waiting on `day`: one for each day since the last were unloaded, at most MAX_CRATES. */
+export function cratesWaiting(w: WorksState, day: string): number {
+  if (!hasWork(w, "ship") || w.cargoDay === day) return 0;
+  if (!isDayKey(w.cargoDay) || !isDayKey(day)) return 1;
+  return Math.max(0, Math.min(MAX_CRATES, dayNumber(day) - dayNumber(w.cargoDay)));
 }
 
-/** Unload the ship's crate for `day`, if it has not been taken yet. */
+export function cargoReady(w: WorksState, day: string): boolean {
+  return cratesWaiting(w, day) > 0;
+}
+
+/** Unload the crates waiting on `day`, if there are any. */
 export function takeCargo(h: WorksHost, day: string): Bundle | null {
-  if (!cargoReady(h.works, day)) return null;
+  const n = cratesWaiting(h.works, day);
+  if (n === 0) return null;
   h.works.cargoDay = day;
-  const b = Object.fromEntries(RESOURCE_IDS.map((id) => [id, CARGO_EACH])) as Bundle;
+  const b = Object.fromEntries(RESOURCE_IDS.map((id) => [id, CARGO_EACH * n])) as Bundle;
   grant(h.resources, b);
   return b;
 }

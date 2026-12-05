@@ -7,7 +7,7 @@ import { BUILDINGS } from "./buildings";
 import { RESOURCE_IDS, emptyWallet } from "./resources";
 import { newGameState, parseState } from "./state";
 import {
-  CARGO_EACH, FIRST_SWAP, FOUNTAIN_EVERY, UNLOCK_AFTER, WORKS, cargoReady, contribute, contributeAll, currentWork, exchange,
+  CARGO_EACH, FIRST_SWAP, MAX_CRATES, cratesWaiting, FOUNTAIN_EVERY, UNLOCK_AFTER, WORKS, cargoReady, contribute, contributeAll, currentWork, exchange,
   exchangeRate, festivalCost, finishProject, isFunded, parseWorks, projectCost, stillNeeded, takeCargo, withPerks,
   worksUnlocked,
 } from "./works";
@@ -126,6 +126,18 @@ describe("cove works", () => {
     expect(cargoReady(s.works, "2026-11-29")).toBe(false);
     expect(takeCargo(s, "2026-11-29")).toBeNull();
     expect(cargoReady(s.works, "2026-11-30")).toBe(true);
+  });
+
+  it("keeps a few days' crates for a player who stays away", () => {
+    const s = rich();
+    build(s, WORKS.length);
+    takeCargo(s, "2026-11-29");
+    expect(cratesWaiting(s.works, "2026-12-01")).toBe(2);
+    expect(cratesWaiting(s.works, "2026-12-29")).toBe(MAX_CRATES);
+    expect(cratesWaiting(s.works, "2026-11-20")).toBe(0);
+    for (const id of RESOURCE_IDS) s.resources[id] = 0;
+    expect(takeCargo(s, "2026-12-01")?.goods).toBe(2 * CARGO_EACH);
+    expect(cratesWaiting(s.works, "2026-12-01")).toBe(0);
   });
 
   it("survives saving, and repairs bad data", () => {
