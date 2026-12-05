@@ -25,6 +25,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
@@ -869,7 +870,7 @@ export class MarketScene implements Scene {
       const t = this.spot(i);
       if (t.z !== 0 || (this.drops.get(i) ?? 1) < 0.3) continue;
       const p = this.tilePos(t);
-      g.rectA(p.x + 2, p.y + FH + THICK - 1, FW + 1, 3, "0", 0.12);
+      g.rectA(p.x + 2, p.y + FH + THICK - 1, FW + 1, 3, "0", 0.22);
     }
     for (let z = 0; z <= MAX_Z; z++) {
       const layer = order.filter((i) => this.spot(i).z === z);
@@ -902,8 +903,9 @@ export class MarketScene implements Scene {
     const y = this.trayY;
     const w = TRAY_SLOTS * SLOT - 1 + 10;
     const h = 34;
-    g.rectA(x + 2, y + h, w - 2, 3, "0", 0.3);
-    g.panel(x, y, w, h, "c", "0", "d");
+    g.rectA(x + 3, y + 3, w, h, "0", 0.3);
+    g.panel(x, y, w, h, "c", "0", "e");
+    g.rect(x + 1, y + h - 2, w - 2, 1, "b");
     if (this.trayGlow > 0.02) {
       const pulse = 0.5 + Math.sin(this.time * 2.5) * 0.5;
       const a = this.trayGlow * (0.25 + pulse * 0.2);
@@ -914,8 +916,9 @@ export class MarketScene implements Scene {
     for (let k = 0; k < TRAY_SLOTS; k++) {
       const sx = this.slotX(k);
       g.rect(sx, this.slotY(), FW, FH + 2, "b");
-      g.rect(sx, this.slotY(), FW, 1, "a");
+      g.rect(sx, this.slotY(), FW, 2, "a");
       g.rect(sx, this.slotY(), 1, FH + 2, "a");
+      g.rect(sx + 1, this.slotY() + FH + 1, FW - 1, 1, "d");
     }
     for (const e of this.tray) {
       if (e.arriving) continue;
@@ -954,21 +957,64 @@ export class MarketScene implements Scene {
     this.drawTile(g, x, y, f.kind, { thick: 3, sx: 1 + lift * 0.04, sy: 1 + lift * 0.04 });
   }
 
+  private backLayer = new Layer();
+
   private drawBackdrop(g: Gfx): void {
-    g.clear("b");
-    // The stall's back wall: upright boards with seams and a few nails.
-    for (let x = 0; x < g.w; x += 15) {
-      g.rect(x, 0, 1, g.h, "a");
-      g.rect(x + 1, 0, 1, g.h, "c");
-      const nail = 40 + ((x * 37) % 50);
-      for (let y = nail; y < g.h; y += 90) g.pixel(x + 7, y, "a");
-    }
-    // Counter top under the tray.
+    this.backLayer.draw(g, `${this.trayY},${this.cardY}`, (lg) => this.paintStall(lg));
+  }
+
+  /**
+   * The stall's back wall: upright boards in slightly different tones with
+   * grain, knots and nails, in shade under the awning; and the counter the
+   * tray stands on. Painted once.
+   */
+  private paintStall(g: Gfx): void {
+    const { w, h } = g;
     const cy = this.trayY + 14;
-    g.rect(0, cy, g.w, g.h - cy, "c");
-    g.rect(0, cy, g.w, 1, "e");
-    g.rect(0, cy + 1, g.w, 1, "d");
-    for (let y = cy + 9; y < g.h; y += 9) g.rect(0, y, g.w, 1, "b");
+    g.clear("b");
+    for (let k = 0, x = 0; x < w; k++, x += 15) {
+      const hsh = hash2(k, 43);
+      if (hsh % 3 === 0) g.rectA(x, 0, 15, cy, "a", 0.3);
+      else if (hsh % 3 === 1) g.rectA(x, 0, 15, cy, "c", 0.15);
+      // Grain in long streaks, and now and then a knot.
+      for (let s = 0; s < 2; s++) {
+        const gx = x + 3 + ((hsh >>> (4 + s * 3)) % 10);
+        for (let y = 20 + ((hsh >>> (6 + s)) % 40); y < cy; ) {
+          const len = 14 + (hash2(k * 5 + s, y) % 30);
+          for (let j = 0; j < len && y + j < cy; j++) g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s ? "c" : "a");
+          y += len + 8 + (hash2(y, s) % 20);
+        }
+      }
+      if (hsh % 4 === 0) {
+        const kx = x + 4 + ((hsh >>> 9) % 7);
+        const ky = 50 + ((hsh >>> 12) % Math.max(1, cy - 70));
+        g.ellipse(kx, ky, 2, 3, "c");
+        g.ellipse(kx, ky, 1, 2, "a");
+        g.pixel(kx, ky, "0");
+      }
+      g.rect(x, 0, 1, cy, "a");
+      g.rect(x + 1, 0, 1, cy, "c");
+      const nail = 40 + ((x * 37) % 50);
+      for (let y = nail; y < cy; y += 90) {
+        g.pixel(x + 7, y, "0");
+        g.pixel(x + 7, y - 1, "8");
+      }
+    }
+    // Shade under the awning, fading down the wall, and a little gathered above the counter.
+    for (let y = 17; y < 90; y += 2) g.rectA(0, y, w, 2, "0", 0.3 * (1 - (y - 17) / 73));
+    for (let y = cy - 30; y < cy; y += 2) g.rectA(0, y, w, 2, "0", 0.15 * ((y - cy + 30) / 30));
+    // The counter: a worn, lit front edge, then planks running across it.
+    g.rectA(0, cy - 3, w, 3, "0", 0.3);
+    g.rect(0, cy, w, h - cy, "c");
+    g.rect(0, cy, w, 1, "f");
+    g.rect(0, cy + 1, w, 1, "e");
+    g.rect(0, cy + 2, w, 1, "d");
+    for (let row = 0, y = cy + 9; y < h; row++, y += 9) {
+      g.rect(0, y, w, 1, "b");
+      g.rect(0, y + 1, w, 1, "d");
+      for (let x = (row * 29) % 53 + 10; x < w; x += 53) g.rect(x, y + 2, 1, 7, "b");
+      for (let x = (row * 13) % 31 + 4; x < w; x += 31) g.rect(x, y + 5, 5, 1, "b");
+    }
   }
 
   /** Striped awning with a scalloped edge that flutters in the wind. */
