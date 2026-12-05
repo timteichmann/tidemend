@@ -15,7 +15,10 @@
  *
  * Once the town wakes up (stage 1), cats come out of the restored buildings
  * now and then: two chase each other, pounce and tumble about on a lane, or
- * one comes out for a nap in the sun. If the dog trots by, they bolt.
+ * one comes out for a nap in the sun. If the dog trots by, they bolt. Once
+ * the boardwalk is mended, a cat sometimes goes down to the end of the pier
+ * to watch the water: it may hook a fish out and carry it home, or stalk a
+ * sparrow that flies off just as it pounces.
  *
  * Every animal runs a queue of small actions (animal.ts), refilled by a
  * little plan when it runs empty. Ambient
@@ -26,8 +29,9 @@ import { audio } from "../engine/audio";
 import { Particles, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
-import { Animal, DOORS, MAP_X, RUN, STREETS, TROT, clampX, streetOf, type Door, type Gait } from "./animal";
+import { Animal, DOORS, MAP_X, RUN, STREETS, TROT, clampX, streetOf, type Door, type Gait, type Pt } from "./animal";
 import { getSprite } from "../engine/sprites";
+import { PIER_TOP } from "./dressing";
 import { PLACEMENTS, type TownFrame } from "./layout";
 import type { Flock } from "./flock";
 import { Hens } from "./hens";
@@ -47,6 +51,16 @@ const MARKET = PLACEMENTS.find((p) => p.id === "market")!;
 const STALL = { x: MARKET.x + 8, y: MARKET.y + MARKET.art.h - 16 };
 /** Where each pose holds its beak (from the sprite's top left, facing right), for the fish it carries. */
 const BEAK: Record<string, [number, number]> = { gull_stand: [10, 2], gull_look: [0, 2], gull_peck_b: [9, 4], cr_gull_up: [10, 4], cr_gull_down: [10, 3] };
+/** Where a cat's mouth is in each pose (as BEAK), for the fish it carries home. */
+const MOUTH: Record<string, [number, number]> = { walk_a: [12, 5], walk_b: [12, 5], sit_a: [6, 5], sit_b: [6, 5], stand: [12, 5] };
+
+/** The boardwalk's deck, where the harbour cat sits (feet, base frame), and where it jumps down from the sand. */
+const PIER = PLACEMENTS.find((p) => p.id === "boardwalk")!;
+const DECK = { x0: PIER.x + 4, x1: PIER.x + PIER.art.w - 6, y: PIER.y + PIER_TOP + 1 };
+/** Rows the deck's walkers are sorted further down by, to stand in front of the pier. */
+const ON_DECK = PIER.art.h - PIER_TOP + 2;
+const SPARROW_FLY: Gait = { prefix: "cr_bird", rest: "up", halt: "up", walk: ["up", "down"], stride: 3 };
+const SPARROW: Gait = { prefix: "bird", rest: "stand", halt: "stand", walk: ["stand", "stand"], stride: 3 };
 
 /** A gull after the market's fish. */
 interface Raid {
@@ -64,8 +78,11 @@ interface Outing {
   cats: Animal[];
   /** The door they came out of and go back into. */
   door: Door;
-  kind: "play" | "nap";
+  kind: "play" | "nap" | "harbour";
   rounds: number;
+  /** The harbour cat's sparrow, and the fish it caught. */
+  bird?: Animal;
+  fish?: boolean;
   /** The pouncer has landed, this round. */
   landed: boolean;
   /** They've bolted from the dog. */
@@ -105,7 +122,8 @@ export class Pets {
   }
 
   private get animals(): Animal[] {
-    return [this.dog, ...(this.outing?.cats ?? []), ...this.hens.shown, ...(this.raid ? [this.raid.gull] : [])];
+    const o = this.outing;
+    return [this.dog, ...(o?.cats ?? []), ...(o?.bird ? [o.bird] : []), ...this.hens.shown, ...(this.raid ? [this.raid.gull] : [])];
   }
 
   private doors(): Door[] {
@@ -116,7 +134,7 @@ export class Pets {
   step(dt: number, world: PetsWorld): void {
     this.world = world;
     this.time += dt;
-    for (const a of [this.dog, ...(this.outing?.cats ?? [])]) a.step(dt);
+    for (const a of [this.dog, ...(this.outing?.cats ?? []), ...(this.outing?.bird ? [this.outing.bird] : [])]) a.step(dt);
     if (!this.dog.busy) this.planDog();
     this.dogStep(dt);
     this.catsStep(dt);
@@ -228,6 +246,17 @@ export class Pets {
     const o = this.outing;
     if (o) {
       if (o.kind === "play" && !o.fled) this.watchForDog(o);
+      const b = o.bird;
+      const c = o.cats[0]!;
+      if (b && !b.airborne && b.gait === SPARROW && c.acts[0]?.do === "leap" && c.t > 0.15) {
+        // Off just in time.
+        b.stop();
+        b.gait = SPARROW_FLY;
+        b.airborne = true;
+        b.front = 999;
+        b.dir = chance(0.5) ? 1 : -1;
+        b.acts.push({ do: "go", path: [{ x: b.x + b.dir * 10, y: b.y - 14 }, { x: b.x + b.dir * 60, y: b.y - 80 }], speed: 40 });
+      }
       if (o.cats.every((c) => !c.busy)) {
         if (o.kind === "play" && !o.fled && o.rounds > 0) this.round(o);
         else this.outing = null;
@@ -238,6 +267,8 @@ export class Pets {
     if (this.world.stage < 1 || (this.catT -= dt) > 0) return;
     this.catT = rand(10, 28);
     const doors = this.doors().filter((d) => d.street < 2 || chance(0.4));
+    const harbour = this.doors().filter((d) => d.street === 2);
+    if (this.world.restored("boardwalk") && harbour.length && chance(0.25)) return this.toHarbour(pickOne(harbour));
     if (!doors.length) return;
     this.goOut(pickOne(doors), chance(0.65) ? "play" : "nap");
   }
@@ -270,6 +301,80 @@ export class Pets {
       c.pose("groom", rand(2, 4));
       this.home(c, o);
     }
+  }
+
+  /** A cat out along the pier to its end, to fish or stalk a sparrow; then home along the beach. */
+  private toHarbour(door: Door): void {
+    const coat = pickOne<Coat>(["ginger", "grey"]);
+    const c = new Animal(coat, cat(coat), { x: door.x, y: door.y });
+    c.alpha = 0;
+    c.acts.push({ do: "fade", to: 1, secs: 0.5 });
+    const o: Outing = { cats: [c], door, kind: "harbour", rounds: 0, landed: false, fled: false };
+    this.outing = o;
+    // Down onto the deck at its landward end, and out to the far end.
+    const sand = { x: DECK.x0 + 2, y: STREETS[2] };
+    const end = { x: DECK.x1 - Math.round(rand(0, 6)), y: DECK.y };
+    c.goTo(sand);
+    c.pose("sit_a", rand(0.3, 0.8));
+    c.acts.push({ do: "call", fn: () => (c.front = ON_DECK) });
+    c.acts.push({ do: "leap", to: { x: DECK.x0 + 6, y: DECK.y }, secs: 0.4 });
+    c.acts.push({ do: "go", path: [end], speed: TROT - 4 });
+    c.acts.push({ do: "call", fn: () => (c.dir = 1) });
+    c.pose("sit", rand(2.5, 5), 1.2);
+    if (chance(0.55)) {
+      // Watching the water; a swipe, and maybe a fish.
+      c.pose("crouch", rand(1.5, 3));
+      c.acts.push({ do: "call", fn: () => {
+        o.fish = chance(0.55);
+        this.fx.burst(c.x + 7, DECK.y + 4, 6, 14, { g: 40, drag: 0.3, life: 0.5, calm: true }, ["5", "6"]);
+      } });
+      c.pose("sit", rand(1.5, 3), 1.2);
+      c.acts.push({ do: "call", fn: () => this.homeFromPier(c, o, sand) });
+    } else {
+      c.acts.push({ do: "call", fn: () => this.sparrow(c, o, sand) });
+    }
+  }
+
+  /** A sparrow lands on the deck behind the cat; it creeps up and pounces, and the sparrow is off just in time. */
+  private sparrow(c: Animal, o: Outing, sand: Pt): void {
+    const { right } = this.bounds();
+    const at = { x: Math.round(rand(DECK.x0 + 14, c.x - 24)), y: DECK.y };
+    const b = new Animal("sparrow", SPARROW_FLY, { x: right + 10, y: DECK.y - 40 });
+    b.airborne = true;
+    b.front = 999;
+    b.dir = -1;
+    o.bird = b;
+    b.acts.push({ do: "go", path: [{ x: at.x + 10, y: at.y - 10 }, at], speed: 30 });
+    b.acts.push({ do: "call", fn: () => {
+      b.gait = SPARROW;
+      b.airborne = false;
+      b.front = ON_DECK;
+    } });
+    // Pecking about until the cat pounces (see catsStep).
+    for (let n = 0; n < 40; n++) b.pose(chance(0.5) ? "peck" : "stand", rand(0.4, 0.9));
+    // The cat hears it land, turns, creeps up low, waits, and pounces.
+    c.acts.push({ do: "pose", pose: "sit", secs: 0.5, wag: 1.2, until: () => b.gait === SPARROW });
+    c.pose("sit_a", rand(0.6, 1.2));
+    c.acts.push({ do: "call", fn: () => {
+      c.dir = -1;
+      c.gait = { ...c.gait, walk: ["crouch", "crouch"] };
+    } });
+    c.pose("crouch", rand(0.8, 1.4));
+    c.acts.push({ do: "go", path: [{ x: at.x + 16, y: DECK.y }], speed: 5 });
+    c.acts.push({ do: "call", fn: () => (c.gait = cat(c.kind as Coat)) });
+    c.pose("crouch", rand(0.8, 1.6));
+    c.acts.push({ do: "leap", to: { x: at.x + 3, y: DECK.y }, secs: 0.45 });
+    // Missed: a look up after it, and a wash as if nothing happened.
+    c.pose("sit_a", rand(1, 2));
+    c.pose("groom", rand(1.5, 3));
+    c.acts.push({ do: "call", fn: () => this.homeFromPier(c, o, sand) });
+  }
+
+  private homeFromPier(c: Animal, o: Outing, sand: Pt): void {
+    c.acts.push({ do: "go", path: [{ x: DECK.x0 + 6, y: DECK.y }], speed: o.fish ? TROT : TROT - 4 });
+    c.acts.push({ do: "leap", to: sand, secs: 0.4 });
+    c.acts.push({ do: "call", fn: () => (c.front = 0) });
+    this.home(c, o);
   }
 
   /** One round of chase: the runner dashes off and rolls about; the chaser stalks, pounces, and they tumble. */
@@ -414,19 +519,17 @@ export class Pets {
     this.takeOff(r, g.x >= this.dog.x ? 1 : -1);
   }
 
-  /** The fish in the gull's beak. */
-  private drawFish(g: Gfx, feet: number): void {
-    const r = this.raid;
-    if (!r?.fish) return;
-    const a = r.gull;
-    const name = a.sprite(a.look(this.time)[0]);
-    const beak = BEAK[name];
-    if (!beak) return;
+  /** A fish in a beak or mouth, held where `held` says for the pose drawn. */
+  private drawCarried(g: Gfx, a: Animal, feet: number, held: Record<string, [number, number]>): void {
+    const [pose, lift] = a.look(this.time);
+    const name = a.sprite(pose);
+    const at = held[name] ?? held[pose];
+    if (!at) return;
     const s = getSprite(name);
     const x = Math.round(a.x - s.w / 2);
-    const top = feet - s.h + 1;
-    const bx = a.dir < 0 ? x + s.w - 1 - beak[0] : x + beak[0];
-    g.sprite("gull_catch", a.dir < 0 ? bx - 1 : bx - 5, top + beak[1], { flipX: a.dir < 0 });
+    const top = feet - s.h + 1 - (a.airborne ? 0 : lift);
+    const bx = a.dir < 0 ? x + s.w - 1 - at[0] : x + at[0];
+    g.sprite("gull_catch", a.dir < 0 ? bx - 1 : bx - 5, top + at[1], { flipX: a.dir < 0 });
   }
 
   // ---- taps ----
@@ -474,7 +577,8 @@ export class Pets {
     for (const { a, feet, row } of list) {
       if (row < from || row >= to) continue;
       a.draw(g, feet, this.time);
-      if (a === this.raid?.gull) this.drawFish(g, feet);
+      if (a === this.raid?.gull && this.raid.fish) this.drawCarried(g, a, feet, BEAK);
+      if (this.outing?.fish && a === this.outing.cats[0]) this.drawCarried(g, a, feet, MOUTH);
     }
   }
 }

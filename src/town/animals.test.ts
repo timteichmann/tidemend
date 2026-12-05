@@ -186,3 +186,30 @@ describe("the market gull", () => {
     expect(raid.fish).toBe(false);
   });
 });
+
+describe("the harbour cat", () => {
+  it("goes out along the pier and back home, and never catches the sparrow", async () => {
+    const { Pets } = await import("./pets");
+    const world = { restored: () => true, stage: 2, night: 0 };
+    for (let n = 0; n < 6; n++) {
+      const pets = new Pets(() => ({ left: 0, right: 180 }));
+      const p = pets as unknown as { catT: number; gullT: number; outing: { cats: Animal[]; bird?: Animal } | null; toHarbour(d: unknown): void };
+      p.catT = p.gullT = Infinity;
+      pets.dog.stop();
+      pets.dog.acts.push({ do: "away", secs: Infinity });
+      p.toHarbour({ id: "harbor", x: 114, y: 216, street: 2 });
+      const o = p.outing!;
+      const [cat] = o.cats as [Animal];
+      let onDeck = false;
+      for (let t = 0; t < 120 && p.outing; t += 1 / 15) {
+        pets.step(1 / 15, world);
+        onDeck ||= cat.y > 230;
+        // Wherever the cat lands, the sparrow is gone from there.
+        if (o.bird && cat.acts[0]?.do === "leap" && cat.t > 0.3 && cat.y > 230) expect(o.bird.airborne).toBe(true);
+      }
+      expect(onDeck).toBe(true);
+      expect(p.outing).toBe(null);
+      expect(cat.alpha).toBe(0);
+    }
+  });
+});

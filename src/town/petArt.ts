@@ -348,3 +348,24 @@ for (const [coat, k] of Object.entries(COATS)) {
     defineSprite(`cat_${coat}_${pose}`, rows.map((r) => r.replace(/[ABCW]/g, (ch) => k[ch as keyof typeof k])));
   }
 }
+
+// ---- a sparrow on the pier, for the harbour cat to stalk ----
+
+defineSprite("bird_stand", [
+  "....000.",
+  "...0dd0g",
+  "00.0ddd0",
+  "0c00ccc0",
+  ".0cccff0",
+  "..0fff0.",
+  "...0.0..",
+]);
+defineSprite("bird_peck", [
+  "........",
+  "........",
+  "00......",
+  "0c0000..",
+  ".0ccccd0",
+  "..0fff0dg",
+  "...0.0.0",
+]);
