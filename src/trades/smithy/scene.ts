@@ -23,6 +23,7 @@ import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
@@ -43,6 +44,8 @@ const THANKS = 1.6;
 const COOL = 0.45;
 const CARD_Y = 22;
 const CARD_H = 32;
+/** Flagstones along the foot, under the status line and the buttons. */
+const FOOT = 38;
 /** How far a drag from a rivet must go before it counts as a drag. */
 const DRAG = 7;
 /** How long a fresh chain glows. */
@@ -155,7 +158,8 @@ export class SmithyScene implements Scene {
     // Scenery in the gaps: tools hung above the plate, the hearth below it.
     const plateBottom = this.by + bh + 8;
     const below = h - 36 - plateBottom;
-    this.hearth = below >= 44 ? { y: plateBottom + Math.floor((below - 36) / 2), h: 36 } : null;
+    // The hearth stands on the floor.
+    this.hearth = below >= 44 ? { y: h - FOOT - 36, h: 36 } : null;
     const above = this.by - 8 - top;
     this.rail = above >= 18 ? top - 4 + Math.floor((above - 14) / 2) : null;
     const mid = Math.floor(w / 2);
@@ -329,7 +333,7 @@ export class SmithyScene implements Scene {
     const { h } = this.game.display;
     if (p.y < CARD_Y + CARD_H + 4 || p.y > h - 22) return;
     if (this.hearth && p.y >= this.hearth.y - 4 && p.y < this.hearth.y + this.hearth.h + 4 && Math.abs(p.x - this.game.display.w / 2) < 44) return;
-    if (p.y > h - 32) this.critters.play("mouse", p.x, h - 23);
+    if (p.y > h - FOOT) this.critters.play("mouse", p.x, h - 23);
     else this.critters.play("spider", p.x, p.y);
   }
 
@@ -557,47 +561,92 @@ export class SmithyScene implements Scene {
     this.ui.draw(g);
   }
 
-  /** Soot-browned stone blocks, warmed from below by the forge; a packed earth floor under the buttons. Painted once. */
+  /**
+   * Soot-browned stone blocks, each bevelled, darkest up under the roof and
+   * warmed from below by the forge; flagstones along the foot. Painted once.
+   */
   private paintWall(g: Gfx): void {
     const { w, h } = g;
     g.clear("0");
-    const floor = h - 26;
+    const floor = h - FOOT;
     for (let row = 0, y = 18; y < floor; row++, y += 8) {
       const shift = row % 2 ? 0 : 9;
-      for (let x = -shift; x < w; x += 18) {
-        // Now and then a block a shade lighter, so the wall isn't a grid.
-        const odd = ((x * 7 + row * 13) >>> 0) % 7 === 0;
-        g.rect(x + 1, y + 1, 16, 7, odd ? "b" : "a");
-        g.rect(x + 1, y + 1, 16, 1, odd ? "c" : "b");
+      for (let x = -shift, k = 0; x < w; x += 18, k++) {
+        // Now and then a block a shade lighter or darker, so the wall isn't a grid.
+        const hsh = hash2(k + row * 23, 3);
+        const tone = hsh % 7;
+        const base: PaletteKey = tone === 0 ? "b" : "a";
+        g.rect(x + 1, y + 1, 16, 7, base);
+        g.rect(x + 1, y + 1, 16, 1, base === "b" ? "c" : "b");
+        g.rect(x + 1, y + 2, 1, 5, base === "b" ? "c" : "b");
+        // A sooty block.
+        if (tone === 1) g.rectA(x + 1, y + 1, 16, 7, "0", 0.45);
+        g.rect(x + 2, y + 7, 15, 1, "0");
         g.rect(x + 16, y + 2, 1, 6, "1");
+        if (hsh % 3 === 0) g.pixel(x + 4 + ((hsh >>> 4) % 10), y + 3 + ((hsh >>> 8) % 3), "0");
+        if (hsh % 5 === 0) g.rect(x + 3 + ((hsh >>> 6) % 9), y + 5, 3, 1, base === "b" ? "a" : "0");
       }
     }
+    // Soot gathered up under the roof.
+    for (let y = 18; y < 70; y += 2) g.rectA(0, y, w, 2, "0", 0.4 * (1 - (y - 18) / 52));
     // Warm light from the hearth, strongest low down.
     const glowTop = Math.floor(h * 0.4);
     for (let y = glowTop; y < floor; y += 2) {
-      g.rectA(0, y, w, 2, "h", 0.12 * ((y - glowTop) / (floor - glowTop)));
+      g.rectA(0, y, w, 2, "h", 0.14 * ((y - glowTop) / (floor - glowTop)));
     }
-    g.rect(0, floor, w, h - floor, "b");
-    g.rect(0, floor, w, 1, "0");
-    g.rect(0, floor + 1, w, 1, "c");
-    for (let k = 0; k < Math.floor(w / 9); k++) {
-      const x = (k * 37 + 5) % w;
-      const y = floor + 4 + ((k * 5) % (h - floor - 6));
-      g.pixel(x, y, k % 3 ? "a" : "t");
+    // Flagstones, worn and sooty, the forge light catching their front edges.
+    g.rectA(0, floor - 3, w, 3, "0", 0.3);
+    g.rect(0, floor, w, h - floor, "0");
+    for (let row = 0, y = floor + 1; y < h; row++, y += 9) {
+      for (let x = row % 2 ? -14 : -4, k = 0; x < w; x += 22, k++) {
+        const hsh = hash2(k + row * 11, 19);
+        const c: PaletteKey = hsh % 3 === 0 ? "9" : "2";
+        g.rect(x + 1, y, 20, 8, c);
+        g.rect(x + 1, y, 20, 1, c === "9" ? "8" : "9");
+        g.rect(x + 1, y + 7, 20, 1, "1");
+        if (hsh % 4 === 0) g.pixel(x + 4 + ((hsh >>> 4) % 14), y + 3, "1");
+      }
     }
-    // The peg rail above the plate, tools hanging from it.
+    g.rectA(0, floor, w, 6, "h", 0.12);
+    if (this.hearth) this.paintChimney(g, this.hearth);
+    // The peg rail above the plate, tools hanging from it with their shadows on the stone.
     if (this.rail !== null) {
       const y = this.rail;
-      g.rectA(9, y + 3, w - 16, 2, "0", 0.35);
+      g.rectA(10, y + 3, w - 16, 3, "0", 0.4);
       g.rect(8, y - 1, w - 16, 5, "0");
       g.rect(9, y, w - 18, 3, "c");
       g.rect(9, y, w - 18, 1, "d");
       g.rect(9, y + 2, w - 18, 1, "b");
       for (const t of this.tools) {
         g.rect(t.x + 4, y + 1, 2, 2, "a");
+        g.sprite(t.sprite, t.x + 2, y + 5, { variant: "shadow", alpha: 0.35 });
         g.sprite(t.sprite, t.x, y + 3);
       }
     }
+  }
+
+  /** The chimney breast running up the wall from the hearth's hood: sooty brick, behind the plate and the rail. */
+  private paintChimney(g: Gfx, hr: { y: number; h: number }): void {
+    const x = Math.floor(g.w / 2) - 26;
+    const y = hr.y;
+    const cx0 = x + 8;
+    const cw = 36;
+    g.rectA(cx0 + cw, 18, 4, y - 18, "0", 0.4);
+    g.rect(cx0 - 1, 18, cw + 2, y - 18, "0");
+    for (let r = 0, by = y - 4; by > 14; r++, by -= 4) {
+      const off = r % 2 ? 0 : 3;
+      for (let k = -off; k < cw; k += 7) {
+        const bx = Math.max(0, k);
+        const bw = Math.min(6, cw - bx, k + 6 - bx);
+        if (bw <= 0) continue;
+        const top = Math.max(18, by);
+        if (by + 3 <= top) continue;
+        g.rect(cx0 + bx, top, bw, by + 3 - top, (r + k) % 3 ? "i" : "j");
+        if (by >= 18) g.rect(cx0 + bx, by, bw, 1, (r + k) % 3 ? "k" : "i");
+      }
+    }
+    // Soot thickens towards the top.
+    for (let yy = 18; yy < y; yy += 2) g.rectA(cx0, yy, cw, 2, "0", 0.25 + 0.35 * (1 - (yy - 18) / Math.max(1, y - 18)));
   }
 
   /** A brick hearth with glowing coals and a bucket beside it, below the plate on tall screens. */
@@ -607,14 +656,18 @@ export class SmithyScene implements Scene {
     const cx = Math.floor(g.w / 2);
     const x = cx - 26;
     const y = hr.y;
-    // The hood and chimney breast.
+    // The hood and chimney breast, standing out from the wall with its shadow to the right.
+    g.rectA(x + 53, y + 2, 4, hr.h - 2, "0", 0.4);
     g.rect(x - 1, y - 1, 54, hr.h + 2, "0");
     for (let r = 0; r < hr.h; r += 4) {
       const off = (r / 4) % 2 ? 0 : 3;
       for (let k = -off; k < 52; k += 7) {
         const bx = Math.max(0, k);
         const bw = Math.min(6, 52 - bx, k + 6 - bx);
-        if (bw > 0) g.rect(x + bx, y + r, bw, 3, (r + k) % 3 ? "i" : "j");
+        if (bw > 0) {
+          g.rect(x + bx, y + r, bw, 3, (r + k) % 3 ? "i" : "j");
+          g.rect(x + bx, y + r, bw, 1, (r + k) % 3 ? "k" : "i");
+        }
       }
     }
     // The fire mouth, glowing.
@@ -697,8 +750,21 @@ export class SmithyScene implements Scene {
     g.rect(x0 - m, y0 - m, 1, bh + m * 2, "u");
     g.rect(x0 - m, y0 + bh + m - 1, bw + m * 2, 1, "9");
     g.rect(x0 + bw + m - 1, y0 - m, 1, bh + m * 2, "9");
+    // Hammer marks on the rim.
+    for (let k = 0; k < (bw + bh) / 3; k++) {
+      const hsh = hash2(k, rows * 31 + cols);
+      const side = hsh % 4;
+      const along = (hsh >>> 3) % (side < 2 ? bw + m : bh + m);
+      const across = 1 + ((hsh >>> 12) % (m - 2));
+      const [px, py] = side === 0 ? [x0 - m / 2 + along, y0 - m + across] : side === 1 ? [x0 - m / 2 + along, y0 + bh + across - 1]
+        : side === 2 ? [x0 - m + across, y0 - m / 2 + along] : [x0 + bw + across - 1, y0 - m / 2 + along];
+      g.pixel(px, py, (hsh >>> 9) % 3 ? "9" : "u");
+    }
     g.rect(x0 - 2, y0 - 2, bw + 4, bh + 4, "9");
     g.rect(x0 - 1, y0 - 1, bw + 2, bh + 2, "2");
+    // The face is sunk a little: shade under the rim along its top and left.
+    g.rectA(x0 - 1, y0 - 1, bw + 2, 2, "0", 0.35);
+    g.rectA(x0 - 1, y0 + 1, 2, bh, "0", 0.35);
     // Bolts in the corners.
     for (const [bx, by] of [[x0 - m + 1, y0 - m + 1], [x0 + bw + m - 4, y0 - m + 1], [x0 - m + 1, y0 + bh + m - 4], [x0 + bw + m - 4, y0 + bh + m - 4]] as const) {
       g.rect(bx, by, 3, 3, "9");
@@ -831,7 +897,7 @@ export class SmithyScene implements Scene {
   }
 
   private drawInfo(g: Gfx): void {
-    const y = g.h - 32;
+    const y = g.h - FOOT + 9;
     const s = this.sm;
     const v = this.view();
     const h = held(v.puzzle, v.spans, v.links);
