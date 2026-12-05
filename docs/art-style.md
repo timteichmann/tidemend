@@ -49,6 +49,66 @@ items and scenery.
 - Check new art with `npm run shots`. It renders the scenes, an item sheet and
   all sprites into `shots/`.
 
+## Trade screens
+
+Every trade's screen is a place in the town, built the same way as the town
+itself: solid materials, light from the top left, and shadows down and to the
+right.
+
+- **A backdrop with texture:** walls, floors and ground are never one flat
+  colour. Paint them once into a `Layer` and give them texture from the
+  material's ramp:
+  - **Boards and planks:** each board a slightly different tone, dark gaps
+    between them, a few lit grain streaks, knots drawn long along the grain
+    (round knots read as holes), and nails in pairs at the joists.
+  - **Stone and brick:** bevelled blocks, lit along the top and left edges,
+    shaded along the bottom and right. Vary them with soot, weed, chips or
+    the odd darker block.
+  - **Ground:** soft patches of the next tone, tufts, pebbles and windfalls.
+- **Light and shade across the room:** gather shade at the top under a roof
+  or awning and near the floor, and let a lamp, window or hearth warm one
+  side.
+- **Seeded detail:** texture comes from `hash2` (`src/engine/rng.ts`) on the
+  position, never from `Math.random`, so a layer paints the same pixels every
+  time (`tools/layers.test.ts` checks this).
+- **Things stand in the room:** boards, trays, frames and furniture cast a
+  shadow down and to the right in ink at 20-30%. Pieces sit in sunk hollows
+  or slots: shaded along the top and left walls, lit along the bottom and
+  right lips.
+- **A dark foot:** the bottom 36-38 px (a `FOOT` constant) is a dark strip in
+  the room's material (floorboards, a counter, flagstones, tarred timbers, a
+  night beach). The status line sits on it at `g.h - FOOT + 9` in `"f"` with
+  an ink shadow, so it reads on any background. Keep busy detail such as
+  joints and nails out from behind the text.
+- **Calm the background:** the board is what the player looks at. Keep
+  texture low in contrast, and thin it out if a screenshot looks busy;
+  stripes, dotted rows and blotches are the usual culprits.
+- **Use the height:** on tall screens, fill the extra room with scenery that
+  belongs there (apple trees above the orchard's tray, the smithy's chimney
+  breast) instead of stretching the board.
+
+## Interface
+
+The interface shares one kit, so the menu, dialogs, sheets and cards look
+like they belong to the same game:
+
+- **Panels:** `g.panel` is bevelled when it has a highlight: lit along the
+  top and left, one step darker along the bottom and right. Pass `hi`
+  as null for flat frames and pressed buttons.
+- **Shadows:** `g.shadow(x, y, w, h, alpha)` casts a rounded panel's shadow
+  2 px down and right. Draw it before the panel, under every card, button,
+  toast and dialog that floats over the scene.
+- **Paper:** dialogs and menu pages use `drawPaper` (`src/engine/ui.ts`): a
+  cream panel with its shadow and a thin rule just inside the edge. Divide
+  it with `drawRule`, an engraved line, and put rows in `drawSunk` trays.
+- **Bars:** the top bars of town and trades use `drawBar`, night blue and lit
+  along the top edge, with the resource counters in a sunk `drawWell`
+  (`src/trades/topbar.ts`).
+- **Order cards:** a bevelled cream panel (green to say thanks) with
+  `g.shadow` under it while it rests.
+- `npm run shots` renders the menu, top bars, cards and a payout into
+  `shots/ui_*.png` (`tools/shots-ui.test.ts`).
+
 ## Motion
 
 - Everything outdoors moves with one wind: `wind()` and `sway()` in
@@ -57,7 +117,12 @@ items and scenery.
 - Give repeating motion a random phase, so things never move in lockstep.
 - **Feedback:** squash and stretch (`wobble`) on landing and merging, short
   white flashes, particles in the material's colours, and small screen shakes
-  only for big moments.
+  only for big moments. Shake with `shakeOffset` (`src/engine/fx.ts`): it
+  draws without randomness and follows the player's MOTION setting, since a
+  shake moves the whole view.
+- **Rewards:** `Rewards` flies the icons up to the top bar; where they land
+  the counter glows warm and throws a few sparks, and the next stage's pip
+  twinkles once its upgrade can be paid.
 - Animation is visual only. The rules change instantly; scenes hide or delay
   what they show until the animation catches up. Never let animation state
   affect saves or game logic.
@@ -70,8 +135,8 @@ items and scenery.
   its step, and mark ambient particles `calm: true`. Bursts from player
   actions keep the full frame rate.
 - The player's **MOTION** setting (Normal, Reduced, Off; `src/engine/motion.ts`)
-  slows the calm clock to half speed or stops it in the trades, for players
-  who get motion sick. So all idle motion in a trade must run on the calm
+  slows the calm clock to half speed or stops it in the trades, and halves or
+  stops screen shakes, for players who get motion sick. So all idle motion in a trade must run on the calm
   clock: anything driven by `dt` or wall time instead keeps moving when the
   player has turned motion off. The town is exempt and keeps moving: its
   clocks are `new CalmClock(true)` and `new Particles(true)` (steady).

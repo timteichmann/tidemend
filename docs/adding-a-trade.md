@@ -14,6 +14,9 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      counters and the MENU button that opens the game menu over the scene).
      Lay it out for any screen size, not just 180 x 320 (see "Canvas and
      palette" in `docs/art-style.md`), and check it with `npm run fit`.
+     Build the screen as a room like the other trades: a textured backdrop
+     in a `Layer`, cast shadows, and the status line on a dark foot (see
+     "Trade screens" and "Interface" in `docs/art-style.md`).
      Store state in `game.state.trades.<id>` and call `game.save()` after
      changes. Pay out through a `Rewards` (`src/trades/rewards.ts`):
      `rewards.pay(bundle, x, y)` grants the bundle with Cove Works perks
