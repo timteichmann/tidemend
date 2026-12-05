@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The logbook, a page of the menu: the keepsakes found on the beach
+ * The logbook, a tab of the notice board's sheet (board.ts): the keepsakes found on the beach
  * (core/beach.ts) and the keepers befriended through favours
  * (core/favours.ts), with the stories they have told so far, and the tide
  * puzzles solved (core/tide.ts).
@@ -15,7 +15,7 @@ import type { Game } from "../core/game";
 import { LINE_H, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
-import { Button, drawPaper, drawRule, drawSunk, type ButtonGroup } from "../engine/ui";
+import { Button, drawRule, drawSunk, type ButtonGroup } from "../engine/ui";
 import { drawPortrait } from "../art/portraits";
 import { springTide, todayKey } from "../core/days";
 import { TRADES } from "../trades/registry";
@@ -26,7 +26,7 @@ const COLS = 8;
 const CELL = 18;
 const RARITY_COLOR: readonly PaletteKey[] = ["8", "3", "h"];
 
-interface Rect {
+export interface Rect {
   x: number;
   y: number;
   w: number;
@@ -42,13 +42,6 @@ export class Logbook {
 
   constructor(private game: Game) {}
 
-  rect(): Rect {
-    const { w, h } = this.game.display;
-    const bw = Math.min(172, w - 8);
-    const bh = Math.min(h - 40, 270);
-    return { x: Math.floor((w - bw) / 2), y: Math.floor((h - bh) / 2), w: bw, h: bh };
-  }
-
   /** Keepers whose building is mended: the ones the player has met. */
   private met(): string[] {
     const st = this.game.state;
@@ -59,8 +52,8 @@ export class Logbook {
     return r.x + Math.floor((r.w - COLS * CELL) / 2);
   }
 
-  layout(ui: ButtonGroup, relayout: () => void, back: () => void): void {
-    const r = this.rect();
+  /** The logbook's buttons, inside `r` (its tabs on the first row). */
+  layout(ui: ButtonGroup, r: Rect, relayout: () => void): void {
     const tab = (x: number, w: number, label: string, t: LogTab) =>
       ui.add(new Button(x, r.y + 18, w, 13, label, () => {
         this.tab = t;
@@ -70,12 +63,12 @@ export class Logbook {
     tab(r.x + 8, 52, "Keepsakes", "keepsakes");
     tab(r.x + 64, 42, "Friends", "friends");
     tab(r.x + 110, 34, "Tides", "tides");
-    ui.add(new Button(r.x + r.w - 48, r.y + r.h - 19, 40, 13, "Back", () => {
-      if (this.friend) {
+    if (this.friend) {
+      ui.add(new Button(r.x + r.w - 48, r.y + r.h - 19, 40, 13, "Back", () => {
         this.friend = null;
         relayout();
-      } else back();
-    }, { style: "primary" }));
+      }, { style: "primary" }));
+    }
     if (this.tab === "keepsakes") {
       KEEPSAKES.forEach((k, i) => {
         const x = this.gridX(r) + (i % COLS) * CELL;
@@ -97,10 +90,7 @@ export class Logbook {
     }
   }
 
-  draw(g: Gfx): void {
-    const r = this.rect();
-    drawPaper(g, r.x, r.y, r.w, r.h);
-    g.text("Logbook", r.x + r.w / 2, r.y + 5, "b", { align: "center" });
+  draw(g: Gfx, r: Rect): void {
     drawRule(g, r.x + 8, r.y + 34, r.w - 16);
     if (this.tab === "keepsakes") this.drawKeepsakes(g, r);
     else if (this.tab === "tides") this.drawTides(g, r);

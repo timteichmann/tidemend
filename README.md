@@ -71,7 +71,7 @@ A little comes every day, and nothing is lost by staying away:
   its own that come back every year.
 - **The ship's crate** from the last Cove Work waits up to three days too.
 
-**Menu, then Logbook** shows your keepsakes, your friends' hearts and
+**The notice board's Logbook tab** shows your keepsakes, your friends' hearts and
 stories, and your tide stamps.
 
 ## Repository layout

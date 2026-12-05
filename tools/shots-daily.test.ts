@@ -108,26 +108,26 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     s.game.goTown();
     s.step(0.1);
     st.works.seenLetter = true;
-    const menu = s.game.menu as unknown as { open(): void; show(p: string): void; draw(g: unknown): void; logbook: { picked: string; tab: string; friend: string | null } };
+    const town = s.scenes.current as unknown as {
+      setModal(m: unknown): void;
+      board: { tab: string; logbook: { picked: string; tab: string; friend: string | null } };
+    };
+    const log = town.board.logbook;
     const shot = (name: string) => {
+      town.setModal({ kind: "board" });
       s.render();
-      menu.draw(s.g);
       save(name, s.canvas);
     };
-    menu.open();
-    menu.logbook.picked = "scallop";
-    menu.show("logbook");
+    town.board.tab = "logbook";
+    log.picked = "scallop";
     shot("daily_logbook");
-    menu.logbook.tab = "friends";
-    menu.show("logbook");
+    log.tab = "friends";
     shot("daily_logbook_friends");
     st.daily.tide.stamps = 13;
-    menu.logbook.tab = "tides";
-    menu.show("logbook");
+    log.tab = "tides";
     shot("daily_logbook_tides");
-    menu.logbook.tab = "friends";
-    menu.logbook.friend = "lowen";
-    menu.show("logbook");
+    log.tab = "friends";
+    log.friend = "lowen";
     shot("daily_logbook_stories");
   });
 

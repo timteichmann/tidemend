@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The notice board's sheet: the current Cove Work (or festival) with a bar
- * per resource to pay into, and the exchange, where traders swap resources
- * at a loss. Lives at the bottom of the town screen like the building sheet.
+ * per resource to pay into, the exchange, where traders swap resources at a
+ * loss, and the logbook (logbook.ts). Lives at the bottom of the town screen
+ * like the building sheet; the logbook's tab pulls it up taller.
  */
 import type { Game } from "../core/game";
 import { RESOURCE_IDS, RESOURCES, type ResourceId } from "../core/resources";
@@ -16,10 +17,15 @@ import { LOGICAL_W, contentX } from "../engine/display";
 import { LINE_H, shortCount, textWidth, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { Button, drawSunk, type ButtonGroup } from "../engine/ui";
+import { Logbook, type Rect } from "./logbook";
 
-export type BoardTab = "works" | "exchange";
+export type BoardTab = "works" | "exchange" | "logbook";
 
 export const BOARD_SHEET_H = 190;
+/** The logbook's tab is taller: room for every friend in the list. */
+const LOGBOOK_H = 270;
+/** The town's header (name, Menu, resources), which the sheet never covers. */
+const HEADER_H = 26;
 
 const CELL_W = 84;
 const ROW_H = 19;
@@ -28,6 +34,7 @@ export class BoardSheet {
   tab: BoardTab = "works";
   private from: ResourceId = "timber";
   private to: ResourceId = "fish";
+  readonly logbook: Logbook;
 
   constructor(
     private game: Game,
@@ -35,10 +42,19 @@ export class BoardSheet {
     private relayout: () => void,
     private close: () => void,
     private finished: (f: Finished) => void,
-  ) {}
+  ) {
+    this.logbook = new Logbook(game);
+  }
 
   top(): number {
-    return this.game.display.h - BOARD_SHEET_H;
+    const { h } = this.game.display;
+    return this.tab === "logbook" ? Math.max(HEADER_H, h - LOGBOOK_H - 3) : h - BOARD_SHEET_H;
+  }
+
+  /** The logbook's area: below the board's tabs, as wide as the old menu page. */
+  private logRect(): Rect {
+    const y = this.top() + 3;
+    return { x: this.ox() + 4, y, w: LOGICAL_W - 8, h: this.game.display.h - y };
   }
 
   /** The sheet spans the screen; its contents are laid out 180 px wide, centred from here. */
@@ -61,9 +77,11 @@ export class BoardSheet {
       }, { style: this.tab === t ? "primary" : "plain" }));
     tab(this.ox() + 4, 36, "Works", "works");
     tab(this.ox() + 43, 48, "Exchange", "exchange");
+    tab(this.ox() + 94, 46, "Logbook", "logbook");
     ui.add(new Button(w - 16, y + 4, 12, 11, "X", this.close, { style: "plain" }));
     if (this.tab === "works") this.layoutWorks(ui);
-    else this.layoutExchange(ui);
+    else if (this.tab === "exchange") this.layoutExchange(ui);
+    else this.logbook.layout(ui, this.logRect(), this.relayout);
   }
 
   private layoutWorks(ui: ButtonGroup): void {
@@ -130,6 +148,7 @@ export class BoardSheet {
     const y = this.top();
     g.rect(0, y - 1, g.w, 1, "0");
     g.panel(0, y, g.w, g.h - y + 2, "f", "a");
+    if (this.tab === "logbook") return this.logbook.draw(g, this.logRect());
     g.content(this.ox(), () => {
       if (this.tab === "works") this.drawWorks(g, y);
       else this.drawExchange(g, y);

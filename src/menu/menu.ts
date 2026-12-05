@@ -21,9 +21,8 @@ import type { PointerHandler } from "../engine/input";
 import { getMotion, nextMotion, setMotion } from "../engine/motion";
 import { Button, ButtonGroup, drawPaper, drawRule } from "../engine/ui";
 import { TRADES } from "../trades/registry";
-import { Logbook } from "./logbook";
 
-type Page = "closed" | "menu" | "confirmReset" | "about" | "stats" | "logbook";
+type Page = "closed" | "menu" | "confirmReset" | "about" | "stats";
 
 /** The MENU button for a scene's top bar. Its right edge lines up on every screen. */
 export function menuButton(game: Game, y: number, h: number): Button {
@@ -36,12 +35,9 @@ export class Menu implements PointerHandler {
   private unsubscribe: (() => void)[] = [];
   /** CLEAR on the stats page asks once more before it erases. */
   private clearArmed = false;
-  private logbook: Logbook;
 
   /** `scenes` gets the input while the menu is closed. */
-  constructor(private game: Game, private scenes: PointerHandler) {
-    this.logbook = new Logbook(game);
-  }
+  constructor(private game: Game, private scenes: PointerHandler) {}
 
   get isOpen(): boolean {
     return this.page !== "closed";
@@ -89,7 +85,6 @@ export class Menu implements PointerHandler {
           this.game.guide.open(trade);
         });
       }
-      add("Logbook", () => this.show("logbook"));
       if (canFullscreen()) {
         add(isFullscreen() ? "Exit fullscreen" : "Fullscreen", toggleFullscreenOnClick);
       }
@@ -120,8 +115,6 @@ export class Menu implements PointerHandler {
       const by = r.y + r.h - 19;
       this.ui.add(new Button(r.x + 10, by, 66, 13, "Source code", () => void window.open(SOURCE_URL, "_blank", "noopener")));
       this.ui.add(new Button(r.x + r.w - 60, by, 50, 13, "Back", () => this.show("menu"), { style: "primary" }));
-    } else if (this.page === "logbook") {
-      this.logbook.layout(this.ui, () => this.layout(), () => this.show("menu"));
     } else if (this.page === "stats") {
       const r = this.statsRect();
       const by = r.y + r.h - 19;
@@ -133,7 +126,7 @@ export class Menu implements PointerHandler {
 
   private menuRect() {
     const trade = this.game.trade;
-    const items = 10 + (canFullscreen() ? 1 : 0) + (trade && this.game.guide.has(trade) ? 1 : 0);
+    const items = 9 + (canFullscreen() ? 1 : 0) + (trade && this.game.guide.has(trade) ? 1 : 0);
     const h = items * 17 + 19;
     return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
   }
@@ -254,8 +247,6 @@ export class Menu implements PointerHandler {
       this.aboutLines().forEach((l, i) => g.text(l, r.x + 8, r.y + 38 + i * LINE_H, l === url ? "3" : "a"));
     } else if (this.page === "stats") {
       this.drawStats(g);
-    } else if (this.page === "logbook") {
-      this.logbook.draw(g);
     }
     this.ui.draw(g);
   }
