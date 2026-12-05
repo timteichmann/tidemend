@@ -16,14 +16,12 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { LINE_H, wrapText, textWidth } from "../../engine/font";
+import { textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
+import { Particles, clamp01, easeOutQuad, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
-import { Layer } from "../../engine/layer";
-import { hash2 } from "../../engine/rng";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   DRAW, LAYOUTS, adjacent, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered,
@@ -34,6 +32,7 @@ import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
 import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
+import { AT, Room, SLIDE_OUT, THANKS, WALL_TOP, drawArrow, drawOrder } from "./room";
 
 // ---- table geometry ----
 
@@ -43,7 +42,6 @@ const STEP_Y = 12;
 /** Height of the tallest layout (seven rows). */
 const MAX_TAB_H = 6 * STEP_Y + CH;
 /** Where the back wall starts, under the order card. */
-const WALL_TOP = 58;
 const STOCK_X = 26;
 const PILE_X = 66;
 const TOP_RESOURCES: ResourceId[] = ["tincture"];
@@ -75,9 +73,8 @@ interface Celebration {
 }
 
 const FLY = 0.24;
-const AT = 0.4;
-const THANKS = 1.5;
-const SLIDE_OUT = 0.35;
+/** The house rules, on the chalkboard. */
+const CHALK = ["Tideturn", "One up or down", "K and A meet"] as const;
 
 /** The ranks that fit on `rank`, lowest first, for messages. */
 const neighbours = (rank: number): string[] => RANK_LABELS.filter((_, k) => adjacent(k + 1, rank));
@@ -85,11 +82,9 @@ const neighbours = (rank: number): string[] => RANK_LABELS.filter((_, k) => adja
 export class TavernScene implements Scene {
   private tv: TavernState;
   private ui = new ButtonGroup();
-  private time = 0;
-  private calm = new CalmClock();
+  private room = new Room();
   private down: number | "stock" | null = null;
   private deckY = 0;
-  private feltTop = 0;
   private outShown = false;
 
   // ---- visual-only state ----
@@ -108,7 +103,6 @@ export class TavernScene implements Scene {
   private note = "";
   private noteT = 10;
   private shake = 0;
-  private flame = 0;
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
@@ -139,7 +133,7 @@ export class TavernScene implements Scene {
     const { w, h } = this.game.display;
     this.deckY = h - 54;
     // On tall screens the table grows upward rather than leaving a bare wall.
-    this.feltTop = Math.min(this.deckY - 16 - MAX_TAB_H - 8, WALL_TOP + 140);
+    this.room.feltTop = Math.min(this.deckY - 16 - MAX_TAB_H - 8, WALL_TOP + 140);
     this.outShown = !this.party && isOut(this.tv);
     this.ui.clear();
     topBar.addButtons(this.ui, this.game, "tavern");
@@ -181,7 +175,7 @@ export class TavernScene implements Scene {
 
   /** The part of the cloth above the stock where the layout is centred. */
   private tabArea(): { y: number; h: number } {
-    const y = this.feltTop + 8;
+    const y = this.room.feltTop + 8;
     return { y, h: this.deckY - 16 - y };
   }
 
@@ -261,10 +255,10 @@ export class TavernScene implements Scene {
   /** The bare wall or the baize away from the cards. */
   private tapBackdrop(p: Point): void {
     // The order card ends at y 58; the shelf sits just above the table.
-    if (p.y > 62 && p.y < this.feltTop - 12) {
+    if (p.y > 62 && p.y < this.room.feltTop - 12) {
       return this.critters.play("spider", p.x, p.y, { top: Math.max(59, p.y - 34) });
     }
-    if (p.y > this.feltTop + 8 && p.y < this.deckY - 6 && p.x > 6 && p.x < this.game.display.w - 6) this.critters.play("coin", p.x, p.y);
+    if (p.y > this.room.feltTop + 8 && p.y < this.deckY - 6 && p.x > 6 && p.x < this.game.display.w - 6) this.critters.play("coin", p.x, p.y);
   }
 
   pointerCancel(): void {
@@ -467,8 +461,7 @@ export class TavernScene implements Scene {
 
   update(dt: number): void {
     // Background animation steps on the calm clock (see engine/fx.ts).
-    const calmStep = this.calm.tick(dt);
-    this.time = this.calm.t;
+    const calmStep = this.room.tick(dt);
     this.cardT += dt;
     this.noteT += dt;
     this.stockHop += dt;
@@ -506,9 +499,9 @@ export class TavernScene implements Scene {
     }
 
     this.rewards.update(dt);
-    this.fx.update(dt, this.time);
+    this.fx.update(dt, this.room.time);
     this.critters.update(dt);
-    if (calmStep > 0 && chance(calmStep * 4)) this.flame = Math.floor(rand(0, 4));
+    this.room.flicker(calmStep);
   }
 
   // ---- drawing ----
@@ -519,8 +512,8 @@ export class TavernScene implements Scene {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.drawWall(g);
-    this.drawTable(g);
+    this.room.drawWall(g, CHALK);
+    this.room.drawTable(g);
     this.critters.draw(g);
     this.drawCards(g);
     this.drawDeck(g);
@@ -535,206 +528,6 @@ export class TavernScene implements Scene {
     if (this.outShown) this.drawOut(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
-  }
-
-  /** Back wall: panelling, lanterns, the chalkboard with the house rules and shelves of the tavern's stock. */
-  private drawWall(g: Gfx): void {
-    this.wallLayer.draw(g, `${this.feltTop}`, (lg) => this.paintWall(lg));
-    const top = WALL_TOP;
-    const room = this.feltTop - 10 - top;
-    // The house rules on a chalkboard, a window on the harbour if there is room, and a shelf of stock.
-    if (room >= 70) this.drawChalkboard(g, Math.round(g.w / 2) - 38, top + 3);
-    if (room >= 125) this.drawWindow(g, Math.round(g.w / 2) - 30, top + 40);
-    this.drawShelf(g, this.feltTop - 8, 0);
-    // Lanterns hang on either side; their light pools on the wall.
-    for (const [k, x] of [14, g.w - 15].entries()) this.drawLantern(g, x, top - 4, k);
-  }
-
-  private wallLayer = new Layer();
-
-  /** Panelling: boards in slightly different tones with grain, knots and nails, darker up under the beams. Painted once. */
-  private paintWall(g: Gfx): void {
-    g.clear("b");
-    const bottom = this.feltTop;
-    for (let k = 0, x = 0; x < g.w; k++, x += 15) {
-      const hsh = hash2(k, 37);
-      if (hsh % 3 === 0) g.rectA(x, 18, 15, bottom - 18, "a", 0.3);
-      else if (hsh % 3 === 1) g.rectA(x, 18, 15, bottom - 18, "c", 0.15);
-      for (let s = 0; s < 2; s++) {
-        const gx = x + 3 + ((hsh >>> (4 + s * 3)) % 10);
-        for (let y = 20 + ((hsh >>> (6 + s)) % 40); y < bottom; ) {
-          const len = 14 + (hash2(k * 5 + s, y) % 30);
-          for (let j = 0; j < len && y + j < bottom; j++) g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s ? "c" : "a");
-          y += len + 8 + (hash2(y, s) % 20);
-        }
-      }
-      if (hsh % 4 === 0) {
-        const kx = x + 4 + ((hsh >>> 9) % 7);
-        const ky = 40 + ((hsh >>> 12) % Math.max(1, bottom - 60));
-        g.ellipse(kx, ky, 2, 3, "c");
-        g.ellipse(kx, ky, 1, 2, "a");
-        g.pixel(kx, ky, "0");
-      }
-      g.rect(x, 18, 1, bottom - 18, "a");
-      g.rect(x + 1, 18, 1, bottom - 18, "c");
-      g.pixel(x + 4, 24, "0");
-      g.pixel(x + 4, 23, "8");
-      g.pixel(x + 11, 24, "0");
-      g.pixel(x + 11, 23, "8");
-    }
-    // Smoke-darkened up under the beams.
-    for (let y = 18; y < 60; y += 2) g.rectA(0, y, g.w, 2, "0", 0.3 * (1 - (y - 18) / 42));
-  }
-
-  /** A night view of the cove: moon, stars, the lighthouse blinking across moving water. */
-  private drawWindow(g: Gfx, x: number, y: number): void {
-    const w = 60;
-    const h = 40;
-    g.rectA(x + 3, y + 3, w, h, "0", 0.3);
-    g.rect(x, y, w, h, "0");
-    g.rect(x + 1, y + 1, w - 2, h - 2, "d");
-    g.rect(x + 1, y + 1, w - 2, 1, "e");
-    g.rect(x + 3, y + 3, w - 6, h - 6, "0");
-    const ix = x + 4;
-    const iy = y + 4;
-    const iw = w - 8;
-    const ih = h - 8;
-    const sea = iy + 19;
-    g.rect(ix, iy, iw, sea - iy, "1");
-    g.rect(ix, iy + 9, iw, sea - iy - 9, "2");
-    for (const [sx, sy, ph] of [[5, 3, 0], [17, 6, 2], [38, 2, 4], [46, 8, 1], [27, 1, 3]] as const) {
-      if (Math.sin(this.time * 1 + ph * 1.9) > -0.3) g.pixel(ix + sx, iy + sy, ph % 2 ? "5" : "6");
-    }
-    // Moon.
-    g.rect(ix + 31, iy + 3, 4, 4, "f");
-    g.rect(ix + 32, iy + 2, 2, 6, "f");
-    g.rect(ix + 30, iy + 4, 6, 2, "f");
-    g.pixel(ix + 34, iy + 4, "e");
-    // Far headland and lighthouse.
-    g.rect(ix + 38, sea - 3, 14, 3, "0");
-    g.rect(ix + 41, sea - 4, 9, 1, "0");
-    g.rect(ix + 44, sea - 10, 3, 6, "6");
-    g.rect(ix + 44, sea - 8, 3, 1, "i");
-    g.rect(ix + 44, sea - 11, 3, 1, "0");
-    const beam = Math.floor(this.time * 0.7) % 3 === 0;
-    g.pixel(ix + 45, sea - 10, beam ? "g" : "f");
-    if (beam) g.rectA(ix + 30, sea - 10, 14, 1, "g", 0.35);
-    // Water with moonlight rippling on it.
-    g.rect(ix, sea, iw, iy + ih - sea, "3");
-    g.rect(ix, sea + 5, iw, iy + ih - sea - 5, "2");
-    for (let k = 0; k < 7; k++) {
-      const wx = ix + ((k * 13 + Math.floor(this.time * 1.5) + k * k) % (iw - 3));
-      const wy = sea + 1 + ((k * 5) % 9);
-      g.rect(wx, wy, 3, 1, wy > sea + 5 ? "3" : "4");
-    }
-    const glint = Math.round(Math.sin(this.time * 1.2) * 1);
-    g.rect(ix + 31 + glint, sea + 1, 4, 1, "f");
-    g.rect(ix + 32 - glint, sea + 3, 3, 1, "e");
-    g.rect(ix + 32 + glint, sea + 6, 2, 1, "4");
-    // Mullions and a sill.
-    g.rect(ix + iw / 2, iy, 1, ih, "c");
-    g.rect(ix, iy + 13, iw, 1, "c");
-    g.rect(x - 2, y + h - 2, w + 4, 3, "0");
-    g.rect(x - 1, y + h - 2, w + 2, 1, "e");
-    g.rect(x - 1, y + h - 1, w + 2, 1, "c");
-  }
-
-  private drawLantern(g: Gfx, x: number, y: number, k: number): void {
-    const flick = (this.flame + k) % 2;
-    for (const [r, al] of [[24, 0.05], [13, 0.06]] as const) g.ellipse(x, y + 14, r + flick, r * 0.8 + flick, "g", al);
-    g.rect(x, y, 1, 6, "t");
-    g.sprite("tv_lantern", x - 3, y + 6);
-    const fl = (this.flame + k * 2) % 4;
-    g.rect(x - 2, y + 10, 3, 3, fl === 1 ? "f" : "g");
-    g.pixel(x - 2, y + 10, "6");
-    g.rect(x - 2, y + 13, 3, 1, "h");
-    if (fl === 2) g.pixel(x - 1, y + 9, "g");
-  }
-
-  private drawChalkboard(g: Gfx, x: number, y: number): void {
-    const w = 76;
-    const h = 34;
-    g.rectA(x + 3, y + 3, w, h, "0", 0.3);
-    g.rect(x, y, w, h, "0");
-    g.rect(x + 1, y + 1, w - 2, h - 2, "d");
-    g.rect(x + 1, y + 1, w - 2, 1, "e");
-    g.rect(x + 3, y + 3, w - 6, h - 6, "0");
-    g.rect(x + 4, y + 4, w - 8, h - 8, "2");
-    g.rect(x + 4, y + 4, w - 8, 1, "9");
-    g.text("Tideturn", x + w / 2, y + 5, "f", { align: "center" });
-    g.text("One up or down", x + w / 2, y + 14, "7", { align: "center" });
-    g.text("K and A meet", x + w / 2, y + 23, "7", { align: "center" });
-    // A stub of chalk on the ledge.
-    g.rect(x + w - 14, y + h - 2, 4, 1, "6");
-  }
-
-  private drawShelf(g: Gfx, y: number, k: number): void {
-    const props: [string, number, number][] = [
-      ["tv_mug", 8, 9], ["tv_bottle", 9, 7], ["tv_mug", 8, 9], ["tv_keg", 8, 10], ["tv_bottle", 9, 7], ["tv_mug", 8, 9],
-      ["tv_bottle", 9, 7], ["tv_keg", 8, 10],
-    ];
-    g.rectA(4, y + 4, g.w - 8, 3, "0", 0.3);
-    g.rect(3, y, g.w - 6, 4, "0");
-    g.rect(4, y + 1, g.w - 8, 1, "e");
-    g.rect(4, y + 2, g.w - 8, 1, "d");
-    g.rect(4, y + 3, g.w - 8, 1, "c");
-    for (const bx of [20, g.w - 26]) {
-      g.rectA(bx + 2, y + 5, 6, 6, "0", 0.25);
-      g.rect(bx, y + 4, 6, 2, "0");
-      g.rect(bx + 3, y + 6, 3, 2, "0");
-      g.rect(bx + 4, y + 8, 2, 2, "0");
-      g.rect(bx + 1, y + 4, 4, 1, "u");
-      g.rect(bx + 4, y + 5, 1, 4, "t");
-    }
-    let x = 32 + (k % 2) * 6;
-    for (let n = 0; x < g.w - 38; n++) {
-      const [name, h, w] = props[(n + k * 3) % props.length]!;
-      g.ellipse(x + w / 2, y, w / 2, 1, "0", 0.2);
-      g.sprite(name, x, y - h);
-      x += w + 6 + ((n * 7 + k) % 3) * 2;
-    }
-  }
-
-  /** The table and its cloth, painted once (see engine/layer.ts). */
-  private tableLayer = new Layer();
-
-  /** The card table: a wooden rim round green baize, with the edge the buttons sit on. */
-  private drawTable(g: Gfx): void {
-    // The shadow falls on the wall, so it is drawn live; the rest is opaque (the lamplight lands on the cloth).
-    g.rectA(0, this.feltTop - 3, g.w, 3, "0", 0.3);
-    this.tableLayer.draw(g, `${this.feltTop}`, (lg) => this.paintTable(lg));
-  }
-
-  private paintTable(g: Gfx): void {
-    const top = this.feltTop;
-    const bottom = g.h - 25;
-    g.rect(0, top, g.w, g.h - top, "0");
-    g.rect(0, top + 1, g.w, 2, "d");
-    g.rect(0, top + 1, g.w, 1, "e");
-    g.rect(0, top + 3, g.w, 1, "c");
-    g.rect(3, top + 4, g.w - 6, bottom - top - 4, "a");
-    g.rect(4, top + 5, g.w - 8, bottom - top - 6, "n");
-    g.rect(4, top + 5, g.w - 8, 1, "o");
-    g.rect(4, top + 5, 1, bottom - top - 6, "o");
-    // A soft weave in the baize.
-    for (let y = top + 9; y < bottom - 2; y += 4) for (let x = 8 + ((y >> 2) % 2) * 4; x < g.w - 6; x += 8) g.pixel(x, y, "o");
-    // Lamplight falls on the cloth; its edges, under the rim, lie in shade.
-    g.ellipse(g.w / 2, top + 30, 80, 26, "g", 0.04);
-    g.rectA(4, top + 5, g.w - 8, 4, "0", 0.25);
-    g.rectA(4, top + 9, 4, bottom - top - 10, "0", 0.2);
-    g.rectA(g.w - 8, top + 9, 4, bottom - top - 10, "0", 0.12);
-    g.rectA(8, bottom - 5, g.w - 16, 4, "0", 0.12);
-    // Grain along the table's rim.
-    for (let x = 6; x < g.w - 8; x += 17) g.rect(x + (x % 5), top + 2, 6, 1, "c");
-    g.rect(0, bottom, g.w, g.h - bottom, "0");
-    g.rect(0, bottom + 1, g.w, g.h - bottom - 1, "c");
-    g.rect(0, bottom + 1, g.w, 1, "e");
-    g.rect(0, bottom + 2, g.w, 1, "d");
-    for (let x = 30; x < g.w; x += 44) {
-      g.rect(x, bottom + 3, 1, g.h - bottom - 3, "b");
-      g.rect(x + 1, bottom + 3, 1, g.h - bottom - 3, "d");
-    }
-    for (let x = 8; x < g.w; x += 19) g.rect(x + (x % 7), bottom + 6 + (x % 3) * 4, 7, 1, "b");
   }
 
   private drawCard(g: Gfx, card: Card, x: number, y: number, o: { sx?: number; sy?: number; back?: boolean; white?: boolean } = {}): void {
@@ -755,7 +548,7 @@ export class TavernScene implements Scene {
       const [sx, sy] = land !== undefined ? wobble(land / 0.4, 0.12) : [1, 1];
       g.rectA(x + 2, h.y + 2, CW, CH, "0", 0.3);
       if (glow.has(i)) {
-        const pulse = 0.35 + Math.sin(this.time * 3) * 0.15;
+        const pulse = 0.35 + Math.sin(this.room.time * 3) * 0.15;
         g.rectA(x - 1, h.y - 1, CW + 2, CH + 2, "g", pulse);
       }
       this.drawCard(g, card, x, h.y, { sx, sy });
@@ -821,67 +614,19 @@ export class TavernScene implements Scene {
   }
 
   private drawHint(g: Gfx, m: number): void {
-    const bob = Math.round(Math.sin(this.time * 3));
+    const bob = Math.round(Math.sin(this.room.time * 3));
     const p = m === DRAW ? this.stockPos(this.tv.deal.stock.length - board(this.tv).drawn) : this.home(m);
-    this.drawArrow(g, p.x + CW / 2, p.y - 8 + bob, m === DRAW ? "6" : "g");
-  }
-
-  private drawArrow(g: Gfx, x: number, y: number, c: PaletteKey): void {
-    g.rect(x - 3, y - 1, 7, 1, "0");
-    g.rect(x - 4, y, 9, 1, "0");
-    g.rect(x - 3, y, 7, 1, c);
-    g.rect(x - 3, y + 1, 7, 1, "0");
-    g.rect(x - 2, y + 1, 5, 1, c);
-    g.rect(x - 2, y + 2, 5, 1, "0");
-    g.rect(x - 1, y + 2, 3, 1, c);
-    g.rect(x - 1, y + 3, 3, 1, "0");
-    g.pixel(x, y + 3, c);
-    g.pixel(x, y + 4, "0");
-  }
-
-  private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Tavern", "g");
+    drawArrow(g, p.x + CW / 2, p.y - 8 + bob, m === DRAW ? "6" : "g");
   }
 
   private drawOrder(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = 32;
-    let y = 22;
-    let deal = this.tv.deal;
-    let thanks = false;
-    if (p) {
-      deal = p.deal;
-      if (p.t >= AT) {
-        thanks = true;
-        const k = p.t - AT;
-        y -= k < 0.3 ? Math.round(Math.sin((k / 0.3) * Math.PI) * 3) : 0;
-        if (k > THANKS) y -= Math.round(easeInQuad(clamp01((k - THANKS) / SLIDE_OUT)) * 70);
-      }
-    } else if (this.cardT < 0.5) {
-      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
-    }
-    g.shadow(x, y, w, h);
-    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
-    if (thanks) {
-      g.text(`${deal.patron}:`, x + 8, y + 6, "n");
-      g.text("Cheers, that hits the spot!", x + 8, y + 18, "n");
-      g.sprite("ui_heart", x + w - 12, y + 22 + Math.round(Math.sin(this.time * 4)), { center: true });
-      return;
-    }
-    g.sprite("tv_sign", x + 3, y + 8);
-    const tx = x + 22;
-    g.text(deal.patron, tx, y + 4, "a");
-    const lines = wrapText(`would like ${deal.order}`, w - 22 - 34);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
-    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
-    const items = entries(deal.reward);
-    items.forEach(([id, n], k) => {
-      const ry = y + (items.length === 1 ? 12 : 6 + k * 11);
-      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry, "a");
-    });
+    if (p) drawOrder(g, p.deal, p.t >= AT ? p.t - AT : null, Infinity, this.room.time);
+    else drawOrder(g, this.tv.deal, null, this.cardT, this.room.time);
+  }
+
+  private drawTopBar(g: Gfx): void {
+    this.rewards.drawTopBar(g, "Tavern", "g");
   }
 
   private drawInfo(g: Gfx): void {
