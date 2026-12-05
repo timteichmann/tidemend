@@ -130,3 +130,16 @@ describe("the night animals", () => {
     expect((wild as unknown as { fireflies: unknown[] }).fireflies).toEqual([]);
   });
 });
+
+describe("the sheep", () => {
+  it("bunch up away from the dog when it herds them", async () => {
+    const { Flock } = await import("./flock");
+    const flock = new Flock();
+    const sheep = (flock as unknown as { sheep: { x: number; y: number }[] }).sheep.filter((s) => s.x >= 0);
+    expect(flock.herd(40, 115)).toBe(true);
+    run(4.5, (dt) => flock.step(dt));
+    const xs = sheep.map((s) => s.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(16);
+    expect(Math.max(...xs)).toBeLessThan(20);
+  });
+});

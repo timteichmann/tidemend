@@ -4,6 +4,8 @@
  * The wool croft's sheep, grazing on the grass around it once it is restored.
  * Each one grazes, looks up now and then and ambles a few steps within its
  * patch; a lamb keeps close to its mother. A tap makes one hop and bleat.
+ * Now and then the dog herds them (pets.ts): they trot together into a
+ * bunch away from it, then amble back to their own patches.
  *
  * Ambient motion steps on the town's calm clock (see "Motion" in
  * docs/art-style.md); the hop answers the player at the full frame rate.
@@ -98,7 +100,7 @@ const PATCHES: Patch[] = [
   { x0: -30, x1: -18, y0: 112, y1: 158 },
 ];
 
-type Mode = "graze" | "look" | "walk";
+type Mode = "graze" | "look" | "walk" | "trot";
 
 interface Sheep {
   x: number;
@@ -145,10 +147,10 @@ export class Flock {
   step(dt: number): void {
     for (const s of this.sheep) {
       s.left -= dt;
-      if (s.mode === "walk") {
+      if (s.mode === "walk" || s.mode === "trot") {
         s.stepT -= dt;
         if (s.stepT <= 0) {
-          s.stepT = s.lamb ? 0.25 : 0.4;
+          s.stepT = s.mode === "trot" ? 0.09 : s.lamb ? 0.25 : 0.4;
           if (s.x !== s.tx) s.x += Math.sign(s.tx - s.x);
           else if (s.y !== s.ty) s.y += Math.sign(s.ty - s.y);
           s.steps++;
@@ -187,6 +189,28 @@ export class Flock {
     }
   }
 
+  /**
+   * The dog runs at them from (x, y): the sheep within reach start, and trot
+   * into a bunch on the far side of their field. Whether any did.
+   */
+  herd(x: number, y: number): boolean {
+    const near = this.sheep.filter((s) => Math.abs(s.x + 7 - x) < 40 && Math.abs(s.y - y) < 20);
+    if (!near.length) return false;
+    const [a, , b] = PATCHES as [Patch, Patch, Patch];
+    // The far side of the croft's field from the dog.
+    const to = x < (a.x0 + b.x1) / 2 ? { x: b.x1 - 4, y: 114 } : { x: a.x0 + 4, y: 114 };
+    for (const s of near) {
+      s.mode = "trot";
+      s.hop = 0;
+      s.tx = Math.round(to.x + (s.lamb ? rand(-3, 3) : rand(-7, 7)));
+      s.ty = Math.round(to.y + (s.lamb ? rand(3, 6) : rand(-3, 3)));
+      if (s.tx !== s.x) s.dir = s.tx > s.x ? 1 : -1;
+      s.stepT = rand(0, 0.15);
+      s.steps = 0;
+    }
+    return true;
+  }
+
   /** The sheep under map point (x, y), told to hop and bleat. Whether there was one. */
   tap(x: number, y: number, f: TownFrame): boolean {
     // Nearest first, so a tap on the lamb in front of its mother reaches the lamb.
@@ -217,7 +241,7 @@ export class Flock {
       // A soft shadow back and to the right, and a darker one where the feet touch the grass.
       g.ellipse(s.x + w / 2 + 1, feet, w / 2 + 1, 1, "0", 0.2);
       if (!lift) g.rectA(s.x + 2, feet - 1, w - 5, 1, "0", 0.15);
-      const frame = lift ? "stand" : s.mode === "graze" ? "graze" : s.mode === "walk" && s.steps % 2 ? "walk" : "stand";
+      const frame = lift ? "stand" : s.mode === "graze" ? "graze" : (s.mode === "walk" || s.mode === "trot") && s.steps % 2 ? "walk" : "stand";
       g.sprite(`${kind}_${frame}`, s.x, feet - h - lift, { flipX: s.dir < 0 });
     }
   }

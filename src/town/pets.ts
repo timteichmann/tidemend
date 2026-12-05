@@ -6,7 +6,8 @@
  * The dog trots along the lanes from door to door: it sniffs at each one, sits
  * and wags, scratches an ear, now and then dashes down to the beach to dig, or
  * wanders off the edge of the map and comes back along another lane. At night
- * it curls up by the Workshop door.
+ * it curls up by the Workshop door. Now and then it herds the croft's sheep
+ * into a bunch and sits back, pleased with itself.
  *
  * Once the town wakes up (stage 1), cats come out of the restored buildings
  * now and then: two chase each other, pounce and tumble about on a lane, or
@@ -23,6 +24,7 @@ import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { Animal, DOORS, MAP_X, RUN, STREETS, TROT, clampX, streetOf, type Door, type Gait } from "./animal";
 import type { TownFrame } from "./layout";
+import type { Flock } from "./flock";
 import { Hens } from "./hens";
 import { COATS, type Coat } from "./petArt";
 
@@ -52,6 +54,8 @@ export interface PetsWorld {
   stage: number;
   /** 0 by day, 1 at full night (daylight.ts). */
   night: number;
+  /** The croft's sheep, once it is restored. */
+  flock?: Flock;
 }
 
 export class Pets {
@@ -112,6 +116,7 @@ export class Pets {
       d.pose("scratch", rand(0.8, 1.4), 8);
       return;
     }
+    if (this.world.flock && chance(0.08)) return this.herd(this.world.flock);
     const r = Math.random();
     const visits = doors.filter((x) => Math.abs(x.x - d.x) > 4 || x.street !== streetOf(d.y));
     if (r < 0.58 && visits.length) {
@@ -147,6 +152,30 @@ export class Pets {
         d.dir = back ? 1 : -1;
       } });
     }
+  }
+
+  /**
+   * Off to the croft's field: a run at the sheep, a sweep round behind them
+   * and back while they bunch up, then a sit, wagging, to admire the work.
+   */
+  private herd(flock: Flock): void {
+    const d = this.dog;
+    const lane = STREETS[0];
+    d.goTo({ x: 46, y: lane }, TROT);
+    d.pose("stand", rand(0.5, 1));
+    const sweep = (x: number, y: number) => {
+      d.acts.push({ do: "call", fn: () => {
+        if (flock.herd(d.x, d.y)) d.call = 0.5;
+      } });
+      d.acts.push({ do: "go", path: [{ x, y }], speed: RUN });
+    };
+    sweep(38, lane + 10);
+    sweep(32, lane + 20);
+    sweep(40, lane + 13);
+    sweep(34, lane + 9);
+    d.acts.push({ do: "call", fn: () => (d.dir = -1) });
+    d.pose("sit", rand(3, 5), 4);
+    d.pose("stand", rand(0.4, 0.8));
   }
 
   /** Sand flying from the digging, z's over the sleeper. */

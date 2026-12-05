@@ -610,7 +610,10 @@ export class TownScene implements Scene {
       this.setModal({ kind: "building", id: on });
     }
     if (calmStep > 0) this.works.step(calmStep, this.time);
-    if (calmStep > 0) this.pets.step(calmStep, { restored: (id) => this.isRestored(id), stage: this.stage(), night: this.light.night });
+    if (calmStep > 0) this.pets.step(calmStep, {
+      restored: (id) => this.isRestored(id), stage: this.stage(), night: this.light.night,
+      flock: this.isRestored("croft") ? this.scenery.flock : undefined,
+    });
     this.pets.update(dt);
     if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night, season: this.scenery.season });
     this.wildlife.update(dt);
