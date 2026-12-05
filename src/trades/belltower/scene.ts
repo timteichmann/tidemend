@@ -49,7 +49,7 @@ const BEAT = 0.3;
 const PEG = 0.14;
 const SWING = 0.7;
 const ROW_H = 12;
-const SOCKET = 18;
+const SOCKET = 22;
 /** Floorboards along the foot, under the status line and the buttons. */
 const FOOT = 38;
 
@@ -138,7 +138,7 @@ export class BellTowerScene implements Scene {
   private layout(): void {
     const { w, h } = this.game.display;
     this.beamY = h - 72;
-    this.draftY = this.beamY - 30;
+    this.draftY = this.beamY - 34;
     this.boardTop = CARD_Y + CARD_H + 6;
     this.boardBottom = this.draftY - 8;
     this.ui.clear();
@@ -336,7 +336,7 @@ export class BellTowerScene implements Scene {
     const x = xs[b]! + BELL_W / 2;
     const y = this.beamY + 8;
     for (const side of [-1, 1]) {
-      this.fx.add({ x: x + side * 8, y, vx: side * 16, vy: rand(-6, 2), drag: 0.2, life: 0.4, color: "6" });
+      this.fx.add({ x: x + side * 10, y, vx: side * 16, vy: rand(-6, 2), drag: 0.2, life: 0.4, color: "6" });
     }
   }
 
@@ -656,14 +656,14 @@ export class BellTowerScene implements Scene {
         g.frame(x - 2, y - 2, SOCKET + 4, SOCKET + 4, on ? "6" : "g");
       }
       if (b < 0) {
-        g.text(String(i + 1), x + 8, y + 7, "1", { small: true });
+        g.text(String(i + 1), x + 10, y + 9, "1", { small: true });
         return;
       }
       const pop = this.pops.get(i);
       const [sx, sy] = pop !== undefined && pop >= 0 ? [1 + Math.sin((pop / 0.3) * Math.PI) * 0.2, 1 - Math.sin((pop / 0.3) * Math.PI) * 0.15] : [1, 1];
       const bx = x + Math.floor((SOCKET - BELL_W) / 2);
       g.sprite(`bt_bell_${b}`, bx + BELL_W / 2, y + 1 + BELL_H / 2, { center: true, sx, sy });
-      g.text(String(b + 1), bx + 5, y + 8, BELL_INK[b]!, { small: true });
+      g.text(String(b + 1), bx + 7, y + 10, BELL_INK[b]!, { small: true });
     });
   }
 
@@ -684,11 +684,11 @@ export class BellTowerScene implements Scene {
       g.rect(cx, top - 2, 1, 3 + Math.abs(dx) / 2, "a");
       g.sprite(`bt_bell_${b}`, x + dx + 3, top + 3, { variant: "shadow", alpha: 0.3 });
       g.sprite(`bt_bell_${b}`, x + dx, top, { alpha: ruled ? 0.45 : 1 });
-      g.text(String(b + 1), x + dx + 5, top + 7, BELL_INK[b]!, { small: true });
+      g.text(String(b + 1), x + dx + 7, top + 9, BELL_INK[b]!, { small: true });
       if (ruled) {
-        for (let i = 0; i < 7; i++) {
-          g.pixel(x + 3 + i + dx, top + 4 + i, "0");
-          g.pixel(x + 9 - i + dx, top + 4 + i, "0");
+        for (let i = 0; i < 9; i++) {
+          g.pixel(x + 4 + i + dx, top + 5 + i, "0");
+          g.pixel(x + 12 - i + dx, top + 5 + i, "0");
         }
       }
     });

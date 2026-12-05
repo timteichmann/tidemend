@@ -14,8 +14,8 @@ import { defineSprite, defineSpriteFromGrid } from "../../engine/sprites";
 export const BELL_COLORS: readonly PaletteKey[] = ["i", "h", "g", "p", "4", "l", "k"];
 export const BELL_INK: readonly PaletteKey[] = ["6", "0", "0", "0", "0", "6", "0"];
 
-export const BELL_W = 13;
-export const BELL_H = 16;
+export const BELL_W = 17;
+export const BELL_H = 20;
 export const DOT = 9;
 
 // ---- Sign icon: a brass bell with its clapper swinging ----
@@ -49,7 +49,7 @@ function bell(name: string, c: PaletteKey): void {
   set(cx - 1, 1, "0");
   set(cx + 1, 1, "0");
   // Body: half-widths flaring towards the lip.
-  const hw = [2, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6];
+  const hw = [3, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8];
   hw.forEach((h, r) => {
     const y = r + 2;
     for (let x = cx - h; x <= cx + h; x++) {
@@ -59,10 +59,10 @@ function bell(name: string, c: PaletteKey): void {
     }
   });
   // Lip: a darker band, then ink.
-  for (let x = 0; x < w; x++) set(x, 13, x === 0 || x === w - 1 ? "0" : DARK[c]);
-  for (let x = 1; x < w - 1; x++) set(x, 14, "0");
+  for (let x = 0; x < w; x++) set(x, 16, x === 0 || x === w - 1 ? "0" : DARK[c]);
+  for (let x = 1; x < w - 1; x++) set(x, 17, "0");
   // The clapper, just showing under the lip.
-  for (const x of [cx - 1, cx, cx + 1]) set(x, 15, "0");
+  for (const y of [18, 19]) for (const x of [cx - 1, cx, cx + 1]) set(x, y, "0");
   defineSpriteFromGrid(name, w, BELL_H, px);
 }
 
