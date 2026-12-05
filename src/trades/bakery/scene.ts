@@ -24,6 +24,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { getSprite } from "../../engine/sprites";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   extent, finishBatch, fits, hint, isSolved, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
@@ -37,6 +38,8 @@ import { Rewards } from "../rewards";
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 /** Tin rim around the tray cells. */
 const RIM = 4;
+/** The table's front edge along the foot, under the status line and the buttons. */
+const FOOT = 38;
 const DRAG_START = 3;
 /** The dragged piece floats a little above the finger so it stays in view. */
 const LIFT = 6;
@@ -624,32 +627,42 @@ export class BakeryScene implements Scene {
 
   /** Tiled back wall with a shelf of bread where tall screens leave room. */
   private paintWall(g: Gfx): void {
-    g.clear("e");
+    g.clear("d");
     const tableY = this.lay.tableY;
-    // Glazed tiles: cream with sand grout, every other row offset.
-    for (let y = 18; y < tableY; y += 8) {
-      g.rect(0, y + 7, g.w, 1, "d");
-      const off = ((y - 18) / 8) % 2 ? 6 : 0;
-      for (let x = off - 12; x < g.w; x += 12) {
-        g.rect(x + 11, y, 1, 7, "d");
-        g.rect(x, y, 11, 1, "f");
+    // Glazed tiles, every other row offset: each one lit along its top and left, in shade at its foot.
+    for (let y = 18, row = 0; y < tableY; y += 8, row++) {
+      const off = row % 2 ? 6 : 0;
+      for (let x = off - 12, k = 0; x < g.w; x += 12, k++) {
+        const hsh = hash2(k + row * 31, 9);
+        g.rect(x, y, 11, 7, hsh % 5 === 0 ? "f" : "e");
+        g.rect(x, y, 11, 1, "6");
+        g.rect(x, y, 1, 6, "f");
+        g.rect(x + 1, y + 6, 10, 1, "d");
+        // A glint on the glaze now and then.
+        if (hsh % 4 === 1) g.pixel(x + 2 + (hsh >>> 5) % 6, y + 2, "6");
       }
     }
+    // Warmth from the oven: the tiles glow faintly towards the table.
+    for (let y = Math.max(18, tableY - 40); y < tableY; y += 2) g.rectA(0, y, g.w, 2, "h", 0.1 * ((y - tableY + 40) / 40));
     // A rail of utensils under the card, if there is room.
     const railY = 21 + this.cardH() + 6;
     if (tableY - railY > 26) {
+      g.rectA(8, railY + 2, g.w - 14, 1, "0", 0.25);
       g.rect(6, railY, g.w - 12, 2, "0");
       g.rect(7, railY, g.w - 14, 1, "u");
       const items: [string, number][] = [["bk_whisk", 18], ["bk_mitt", 44], ["bk_whisk", g.w - 52], ["bk_mitt", g.w - 26]];
       for (const [name, x] of items) {
         const sp = getSprite(name);
         g.rect(x + Math.floor(sp.w / 2), railY + 2, 1, 2, "a");
+        // Each hangs with its shadow on the tiles, down and to the right.
+        g.sprite(name, x + 2, railY + 6, { variant: "shadow", alpha: 0.2 });
         g.sprite(name, x, railY + 4);
       }
       if (tableY - railY > 34) {
         // A loaf or two cooling on a little shelf in the middle.
         const sx = Math.round(g.w / 2 - 22);
         const sy = railY + 18;
+        g.rectA(sx + 2, sy + 3, 44, 3, "0", 0.25);
         g.sprite(pastrySprite([[0, 0], [1, 0]], 2, 8), sx + 4, sy - 8);
         g.sprite(pastrySprite([[0, 0], [1, 0]], 0, 8), sx + 24, sy - 8);
         g.rect(sx, sy, 44, 3, "0");
@@ -659,16 +672,61 @@ export class BakeryScene implements Scene {
     }
   }
 
-  /** The table's planks (part of the cached backdrop). */
+  /** The table's planks and its front edge along the foot (part of the cached backdrop). */
   private paintPlanks(g: Gfx): void {
     const y0 = this.lay.tableY;
+    const foot = g.h - FOOT;
+    // The wall's shadow line where it meets the table, then the lit back edge.
     g.rect(0, y0 - 1, g.w, 1, "0");
-    g.rect(0, y0, g.w, g.h - y0, "d");
-    g.rect(0, y0, g.w, 1, "e");
-    for (let y = y0 + 14; y < g.h; y += 14) {
+    g.rect(0, y0, g.w, foot - y0, "d");
+    g.rectA(0, y0, g.w, 3, "0", 0.15);
+    for (let row = 0, y = y0; y < foot; row++, y += 14) {
+      const bottom = Math.min(foot, y + 14);
+      // Each plank its own shade, with butt joints staggered row to row.
+      const hsh = hash2(row, 41);
+      if (hsh % 3 === 0) g.rectA(0, y + 1, g.w, bottom - y - 1, "c", 0.25);
+      else if (hsh % 3 === 1) g.rectA(0, y + 1, g.w, bottom - y - 1, "e", 0.25);
       g.rect(0, y, g.w, 1, "c");
       g.rect(0, y + 1, g.w, 1, "e");
-      for (let x = ((y / 14) % 3) * 37 + 20; x < g.w; x += 111) g.rect(x, y - 13, 1, 13, "c");
+      for (let x = (row % 3) * 37 + 20; x < g.w; x += 111) {
+        g.rect(x, y + 1, 1, bottom - y - 1, "c");
+        g.rect(x + 1, y + 1, 1, bottom - y - 1, "e");
+      }
+      // Grain running along the plank, and the odd knot.
+      for (let s = 0; s < 3; s++) {
+        const gy = y + 3 + ((hsh >>> (3 + s * 2)) % 9);
+        if (gy >= bottom - 1) continue;
+        for (let x = (hsh >>> (5 + s)) % 30; x < g.w; x += 30 + s * 7) {
+          const len = 8 + ((x + s) % 11);
+          g.rect(x, gy, len, 1, "c");
+          g.rect(x + len, gy + (s % 2 ? 1 : -1), 4, 1, "c");
+        }
+      }
+      if (hsh % 2 === 0 && bottom - y > 8) {
+        const kx = 10 + (hsh >>> 9) % Math.max(1, g.w - 20);
+        g.ellipse(kx, y + 7, 3, 1, "c");
+        g.pixel(kx, y + 7, "b");
+      }
+    }
+    // Flour spilled where the dough was worked.
+    for (let k = 0; k < 40; k++) {
+      const hsh = hash2(k, 88);
+      const cx = k < 20 ? 28 : g.w - 30;
+      const x = cx + ((hsh % 40) - 20);
+      const y = y0 + 6 + ((hsh >>> 8) % Math.max(1, foot - y0 - 12));
+      g.pixel(x, y, (hsh >>> 4) % 3 ? "f" : "6");
+    }
+    // The table's thick front edge: lit along the top, the dark apron below.
+    g.rectA(0, foot - 3, g.w, 3, "0", 0.2);
+    g.rect(0, foot, g.w, g.h - foot, "b");
+    g.rect(0, foot, g.w, 1, "e");
+    g.rect(0, foot + 1, g.w, 2, "c");
+    g.rect(0, foot + 3, g.w, 1, "a");
+    g.rect(0, foot + 4, g.w, 1, "0");
+    for (let y = foot + 11; y < g.h; y += 7) g.rect(0, y, g.w, 1, "a");
+    for (let row = 0, y = foot + 5; y < g.h; row++, y += 7) {
+      for (let x = (row * 17) % 41 + 6; x < g.w; x += 41) g.rect(x, y, 1, 6, "a");
+      for (let x = (row * 13) % 23 + 3; x < g.w; x += 23) g.rect(x, y + 3, 4, 1, "c");
     }
   }
 
@@ -678,7 +736,7 @@ export class BakeryScene implements Scene {
     // Flour dusted about the planks.
     for (const m of this.motes) {
       const x = Math.round(m.x);
-      const y = Math.round(y0 + 4 + ((m.y + m.ph * 13) % Math.max(8, g.h - y0 - 30)));
+      const y = Math.round(y0 + 4 + ((m.y + m.ph * 13) % Math.max(8, g.h - FOOT - y0 - 6)));
       g.pixel(x, y, "f");
       if (m.ph > 5) g.pixel(x + 1, y + 1, "e");
     }
@@ -696,8 +754,13 @@ export class BakeryScene implements Scene {
       g.rect(tx + 1, sy + 2, tw - 2, 1, "4");
     }
     g.rect(tx + 1, ty + th - 2, tw - 2, 1, "r");
+    // A fringe at both ends.
+    for (let fy = ty + 1; fy < ty + th - 1; fy += 2) {
+      g.pixel(tx - 1, fy, "s");
+      g.pixel(tx + tw, fy, "s");
+    }
     // Kitchen things on the table where tall screens leave room below the towel.
-    const free = g.h - 38 - (ty + th);
+    const free = g.h - FOOT - (ty + th);
     if (free >= 22) {
       const py = ty + th + Math.floor(free / 2) + 6;
       g.ellipse(22, py, 10, 2, "0", 0.2);
@@ -834,7 +897,7 @@ export class BakeryScene implements Scene {
     const w = b.cols * c + RIM * 2;
     const h = b.rows * c + RIM * 2;
     // Shadow, handles, rim.
-    g.rectA(x + 2, y + 3, w, h, "0", 0.25);
+    g.rectA(x + 3, y + 4, w, h + 1, "0", 0.3);
     for (const hx of [x - 5, x + w - 1]) {
       const hy = y + Math.floor(h / 2) - 6;
       g.rect(hx, hy, 6, 12, "0");
@@ -842,6 +905,9 @@ export class BakeryScene implements Scene {
       g.rect(hx + 2, hy + 3, 2, 6, "0");
       g.rect(hx + 1, hy + 1, 4, 1, "v");
     }
+    // The tin's front side, seen from a little above, under the rim.
+    g.rect(x, y + h - 1, w, 3, "0");
+    g.rect(x + 1, y + h, w - 2, 1, "t");
     g.rect(x, y, w, h, "0");
     g.rect(x + 1, y + 1, w - 2, h - 2, "u");
     g.rect(x + 1, y + 1, w - 2, 1, "v");
@@ -948,7 +1014,7 @@ export class BakeryScene implements Scene {
   }
 
   private drawInfo(g: Gfx): void {
-    const y = g.h - 31;
+    const y = g.h - FOOT + 9;
     const left = this.bk.spots.filter((s) => !onTray(s)).length;
     let text: string;
     const p = this.party;
@@ -962,6 +1028,6 @@ export class BakeryScene implements Scene {
     else if (this.bk.moves.length === 0 && this.bk.baked < 2) text = "DRAG PASTRIES ONTO THE TRAY";
     else if (this.bk.baked < 2 && left > 0 && this.bk.moves.length < 6) text = "TAP A PASTRY TO TURN IT";
     else text = `BATCH ${this.bk.baked + 1}   LEFT ${left}`;
-    g.text(text, g.w / 2, y, "a", { align: "center", shadow: "e" });
+    g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }
