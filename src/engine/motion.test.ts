@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-/** The motion setting slows or stops the trades' calm clocks and their particles, nothing else. */
+/** The motion setting slows or stops the trades' calm clocks, their particles and screen shakes, nothing else. */
 import { afterEach, describe, expect, it } from "vitest";
-import { CalmClock, Particles } from "./fx";
+import { CalmClock, Particles, shakeOffset } from "./fx";
 import { MOTIONS, calmRate, getMotion, nextMotion, setMotion } from "./motion";
 
 afterEach(() => setMotion("normal"));
@@ -71,5 +71,18 @@ describe("motion setting", () => {
     const p = fx.add({ x: 0, y: 0, vx: 10 });
     fx.update(0.5);
     expect(p.x).toBeCloseTo(5);
+  });
+
+  it("shakes the view half as far when reduced, and not at all when off", () => {
+    const shakes = Array.from({ length: 12 }, (_, i) => 0.01 * (i + 1));
+    const far = (scale: number) => Math.max(...shakes.map((t) => Math.abs(shakeOffset(t, scale))));
+    expect(far(80)).toBeGreaterThan(0);
+    // Steady: the same shake always gives the same offset, so drawing stays free of randomness.
+    expect(shakes.map((t) => shakeOffset(t, 8))).toEqual(shakes.map((t) => shakeOffset(t, 8)));
+    const normal = shakes.map((t) => shakeOffset(t, 80));
+    setMotion("reduced");
+    shakes.forEach((t, i) => expect(Math.abs(shakeOffset(t, 80) - normal[i]! / 2)).toBeLessThanOrEqual(1));
+    setMotion("off");
+    for (const t of shakes) expect(shakeOffset(t, 80)).toBe(0);
   });
 });

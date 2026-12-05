@@ -23,7 +23,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
@@ -447,7 +447,7 @@ export class HarborScene implements Scene {
   // ---- drawing ----
 
   draw(g: Gfx): void {
-    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
+    const sh = shakeOffset(this.shake, 8);
     if (sh) {
       g.ctx.save();
       g.ctx.translate(sh, 0);

@@ -21,7 +21,7 @@ import { audio } from "../../engine/audio";
 import { bake, type Baked } from "../../engine/bake";
 import { contentX, type Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
@@ -693,7 +693,7 @@ export class CroftScene implements Scene {
   // ---- drawing ----
 
   draw(g: Gfx): void {
-    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
+    const sh = shakeOffset(this.shake, 8);
     if (sh) {
       g.ctx.save();
       g.ctx.translate(sh, 0);

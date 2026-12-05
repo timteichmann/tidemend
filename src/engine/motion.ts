@@ -5,7 +5,8 @@
  * Idle animation (swaying grass, bobbing boats, drifting clouds, ambient
  * particles) all runs on the calm clock (see `CalmClock` in fx.ts), which
  * scales its time by `calmRate()`. It is meant for the trades: the town's
- * clocks are steady and keep moving. Responses to the player are not affected.
+ * clocks are steady and keep moving. Responses to the player are not affected,
+ * except screen shakes (`shakeOffset` in fx.ts), which move the whole view.
  */
 
 export type Motion = "normal" | "reduced" | "off";

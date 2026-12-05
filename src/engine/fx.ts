@@ -9,6 +9,21 @@ import type { Gfx } from "./gfx";
 import { calmRate } from "./motion";
 import type { PaletteKey } from "./palette";
 
+// ---- screen shake ----
+
+/**
+ * How far to move the view for a screen shake with `shake` seconds left: up
+ * to `scale` px per 0.1 s still to go. Steady for a given `shake`, so drawing
+ * stays free of randomness; `axis` gives a second, unrelated offset (for y).
+ * Shakes move the whole view, so they follow the player's MOTION setting:
+ * half as far when reduced, not at all when off.
+ */
+export function shakeOffset(shake: number, scale: number, axis = 0): number {
+  if (shake <= 0) return 0;
+  // "|| 0" turns a -0 into 0.
+  return Math.round(Math.sin(shake * 997 + axis * 2.3) * shake * scale * calmRate()) || 0;
+}
+
 // ---- easing ----
 
 export const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);

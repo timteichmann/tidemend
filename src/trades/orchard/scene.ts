@@ -18,7 +18,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
@@ -712,8 +712,8 @@ export class OrchardScene implements Scene {
   }
 
   draw(g: Gfx): void {
-    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
-    const sv = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 6) : 0;
+    const sh = shakeOffset(this.shake, 8);
+    const sv = shakeOffset(this.shake, 6, 1);
     if (sh || sv) {
       g.ctx.save();
       g.ctx.translate(sh, sv);

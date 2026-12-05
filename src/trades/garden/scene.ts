@@ -19,7 +19,7 @@ import { Critters, isTap } from "../../art/critters";
 import { audio } from "../../engine/audio";
 import { contentX, type Point } from "../../engine/display";
 import { GLYPH_H, textWidth } from "../../engine/font";
-import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, wobble } from "../../engine/fx";
+import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
@@ -579,7 +579,7 @@ export class GardenScene implements Scene {
   // ---- drawing ----
 
   draw(g: Gfx): void {
-    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 8) : 0;
+    const sh = shakeOffset(this.shake, 8);
     if (sh) {
       g.ctx.save();
       g.ctx.translate(sh, 0);

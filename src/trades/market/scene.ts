@@ -21,7 +21,7 @@ import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -781,7 +781,7 @@ export class MarketScene implements Scene {
   }
 
   draw(g: Gfx): void {
-    const sh = this.shake > 0 ? Math.round(rand(-1, 1) * this.shake * 10) : 0;
+    const sh = shakeOffset(this.shake, 10);
     if (sh) {
       g.ctx.save();
       g.ctx.translate(sh, 0);
