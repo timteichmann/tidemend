@@ -82,3 +82,25 @@ describe("the ducks", () => {
     expect((wild as unknown as { family: unknown }).family).toBe(null);
   });
 });
+
+describe("the seal", () => {
+  it("swims up to the flats, hauls out a while, and slips back in", async () => {
+    const { Wildlife } = await import("./wildlife");
+    const wild = new Wildlife(() => ({ left: 0, right: 180 }));
+    const w = wild as unknown as { sealT: number; duckT: number; seal: Animal | null };
+    w.sealT = 0;
+    w.duckT = Infinity;
+    wild.step(1 / 15, { stage: 1, night: 0 });
+    const seal = w.seal!;
+    expect(seal.swim).toBe(true);
+    let ashore = 0;
+    let n = 0;
+    while (w.seal && n++ < 15 * 200) {
+      wild.step(1 / 15, { stage: 1, night: 0 });
+      if (!seal.swim) ashore++;
+    }
+    expect(ashore / 15).toBeGreaterThan(8);
+    expect(w.seal).toBe(null);
+    expect(seal.swim).toBe(true);
+  });
+});

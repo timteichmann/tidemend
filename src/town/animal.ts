@@ -123,6 +123,8 @@ export class Animal {
   readonly phase = rand(0, 10);
   /** In the water: drawn in its swimming pose, with ripples instead of a shadow. */
   swim = false;
+  /** Rows added to its feet when sorting it among the buildings: to stand in front of one it is on. */
+  front = 0;
 
   constructor(readonly kind: string, public gait: Gait, at: Pt) {
     this.x = at.x;
@@ -245,8 +247,8 @@ export class Animal {
   look(time: number): [string, number] {
     const a = this.acts[0];
     const g = this.gait;
-    if (this.call > 0 && g.call && !this.sleeping) return [g.call, this.lift()];
     if (this.swim && g.swim && (!a || a.do === "go" || a.do === "fade")) return [g.swim, 0];
+    if (this.call > 0 && g.call && !this.sleeping) return [g.call, this.lift()];
     if (!a) return [this.rest, this.lift()];
     switch (a.do) {
       case "go": {
