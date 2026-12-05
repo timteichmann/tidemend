@@ -99,6 +99,8 @@ export interface Gait {
   call?: string;
   /** Its call when tapped, and how far up the scale. */
   voice?: readonly [SfxName, number];
+  /** The pose while swimming, for those that do (`Animal.swim`). */
+  swim?: string;
 }
 
 export class Animal {
@@ -119,6 +121,8 @@ export class Animal {
   call = 0;
   /** Offsets the tail wag, so no two animals wag in step. */
   readonly phase = rand(0, 10);
+  /** In the water: drawn in its swimming pose, with ripples instead of a shadow. */
+  swim = false;
 
   constructor(readonly kind: string, public gait: Gait, at: Pt) {
     this.x = at.x;
@@ -242,6 +246,7 @@ export class Animal {
     const a = this.acts[0];
     const g = this.gait;
     if (this.call > 0 && g.call && !this.sleeping) return [g.call, this.lift()];
+    if (this.swim && g.swim && (!a || a.do === "go" || a.do === "fade")) return [g.swim, 0];
     if (!a) return [this.rest, this.lift()];
     switch (a.do) {
       case "go": {
@@ -281,6 +286,14 @@ export class Animal {
     const s = getSprite(name);
     const x = Math.round(this.x - s.w / 2);
     const alpha = this.alpha;
+    if (this.swim) {
+      // Ripples spreading from the waterline either side, now and then.
+      const r = Math.floor((time + this.phase) * 2) % 3;
+      g.rectA(x - 1 - r, feet + 1, 2, 1, "5", 0.6 * alpha);
+      g.rectA(x + s.w - 1 + r, feet + 1, 2, 1, "5", 0.6 * alpha);
+      g.sprite(name, x, feet - s.h + 1, { flipX: this.dir < 0, alpha: alpha < 1 ? alpha : undefined });
+      return;
+    }
     // A soft shadow back and to the right, and a darker one under the feet.
     g.ellipse(x + s.w / 2 + 1, feet, s.w / 2, 1, "0", 0.2 * alpha);
     if (!lift) g.rectA(x + 2, feet - 1, s.w - 5, 1, "0", 0.12 * alpha);

@@ -44,6 +44,7 @@ import { GLOWS, buildingSprite } from "./buildingArt";
 import { depthOf } from "./depth";
 import { PIER_TOP } from "./dressing";
 import { Pets } from "./pets";
+import { Wildlife } from "./wildlife";
 import { daylightAt, hourNow, type Daylight } from "./daylight";
 import { heavensAt, type Heavens } from "./sky";
 import { Scenery, SHORE_Y, TREES } from "./scenery";
@@ -100,6 +101,8 @@ export class TownScene implements Scene {
   private critters = new Critters(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }));
   /** The dog and cats going about the town (pets.ts). */
   private pets = new Pets(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }));
+  /** The wild animals that come and go (wildlife.ts). */
+  private wildlife = new Wildlife(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }));
   /** Brief brightening of the screen when a building is restored. */
   private flash = 0;
   private unsubscribe: (() => void)[] = [];
@@ -493,6 +496,7 @@ export class TownScene implements Scene {
       : this.onBoard(m) ? "@board"
       : this.onShip(m) ? "@ship"
       : this.pets.at(m.x, m.y, this.f) ? "@pet"
+      : this.wildlife.at(m.x, m.y, this.f) ? "@wild"
       : this.placementAt(m)?.id ?? null;
   }
 
@@ -531,6 +535,10 @@ export class TownScene implements Scene {
     }
     if (this.downOn === "@pet") {
       this.pets.tap(p.x, p.y, this.f);
+      return;
+    }
+    if (this.downOn === "@wild") {
+      this.wildlife.tap(p.x, p.y, this.f);
       return;
     }
     const pl = this.placementAt(p);
@@ -604,6 +612,8 @@ export class TownScene implements Scene {
     if (calmStep > 0) this.works.step(calmStep, this.time);
     if (calmStep > 0) this.pets.step(calmStep, { restored: (id) => this.isRestored(id), stage: this.stage(), night: this.light.night });
     this.pets.update(dt);
+    if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night });
+    this.wildlife.update(dt);
     if (this.queued && (this.queued.t -= dt) <= 0) {
       const busy = this.modal.kind !== "none" && this.modal.kind !== "building";
       if (!busy) this.setModal(this.queued.modal);
@@ -635,8 +645,10 @@ export class TownScene implements Scene {
       this.works.drawFront(g, f, this.time, w);
       // Critters in front of every building; the rest went in between them.
       this.pets.drawRows(g, f, front, Infinity);
+      this.wildlife.drawRows(g, f, front, Infinity);
       this.critters.drawRows(g, front, Infinity);
       this.pets.fx.draw(g);
+      this.wildlife.fx.draw(g);
       this.critters.fx.draw(g);
     });
     this.drawNight(g);
@@ -713,6 +725,7 @@ export class TownScene implements Scene {
       const y = this.f.y(p.y);
       const base = y + p.art.h;
       this.pets.drawRows(g, this.f, row, base);
+      this.wildlife.drawRows(g, this.f, row, base);
       this.critters.drawRows(g, row, base);
       row = Math.max(row, base);
       const restored = this.isRestored(p.id);

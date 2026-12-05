@@ -54,3 +54,31 @@ describe("the croft's hens", () => {
     expect(Math.abs(hen.x - dog.x)).toBeGreaterThanOrEqual(10);
   });
 });
+
+describe("the ducks", () => {
+  it("come by in the day, lead their ducklings into the sea, and paddle away", async () => {
+    const { Wildlife } = await import("./wildlife");
+    const wild = new Wildlife(() => ({ left: 0, right: 180 }));
+    const w = wild as unknown as { duckT: number; family: { duck: Animal; ducklings: Animal[] } | null };
+    w.duckT = 0;
+    wild.step(1 / 15, { stage: 1, night: 0 });
+    const { duck, ducklings } = w.family!;
+    let swam = false;
+    let n = 0;
+    while (w.family && n++ < 15 * 120) {
+      wild.step(1 / 15, { stage: 1, night: 0 });
+      if (duck.swim && ducklings.every((c) => c.swim)) swam = true;
+      // Each duckling keeps behind the one before.
+      for (const [i, c] of ducklings.entries()) expect(Math.hypot(c.x - (ducklings[i - 1] ?? duck).x, c.y - (ducklings[i - 1] ?? duck).y)).toBeLessThan(10);
+    }
+    expect(swam).toBe(true);
+    expect(w.family).toBe(null);
+  });
+
+  it("stay away at night", async () => {
+    const { Wildlife } = await import("./wildlife");
+    const wild = new Wildlife(() => ({ left: 0, right: 180 }));
+    run(300, (dt) => wild.step(dt, { stage: 2, night: 1 }));
+    expect((wild as unknown as { family: unknown }).family).toBe(null);
+  });
+});
