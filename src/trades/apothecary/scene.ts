@@ -21,6 +21,7 @@ import { CalmClock, Particles, sway, chance, clamp01, easeInOut, easeInQuad, eas
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
@@ -48,6 +49,10 @@ const STRIPE_END = 32;
 /** Side of the colour-blind marks (sprites.ts). */
 const MARK = 5;
 const TOP_RESOURCES: ResourceId[] = ["tincture"];
+/** The counter along the foot, under the status line and the buttons. */
+const FOOT = 38;
+/** Width of a wall board. */
+const BOARD = 15;
 
 /**
  * Bottle shape: "0" ink, "~" glass, "v"/"6" glass highlights, "L" interior
@@ -306,6 +311,7 @@ export class ApothecaryScene implements Scene {
   private flame = 0;
   private shake = 0;
   private dust: { x: number; y: number; ph: number }[] = [];
+  private wallLayer = new CachedLayer();
   private unsubscribe: (() => void) | null = null;
 
   constructor(private game: Game) {
@@ -719,12 +725,7 @@ export class ApothecaryScene implements Scene {
   }
 
   private drawBackdrop(g: Gfx): void {
-    g.clear("b");
-    // Wood panelling: vertical boards with a darker seam and a lit edge.
-    for (let x = 0; x < g.w; x += 15) {
-      g.rect(x, 18, 1, g.h, "a");
-      g.rect(x + 1, 18, 1, g.h, "c");
-    }
+    this.wallLayer.draw(g, "wall", (lg) => this.paintWall(lg));
     // Candlelight pooled around the lower shelf.
     if (this.hasCandle()) this.drawCandlelight(g);
     // Motes of dust drift through the light.
@@ -732,6 +733,72 @@ export class ApothecaryScene implements Scene {
       const x = Math.round(d.x + Math.sin(this.time * 0.4 + d.ph) * 6);
       const y = Math.round(d.y - ((this.time * 1.2 + d.ph * 10) % 30));
       if (Math.sin(this.time * 0.8 + d.ph) > 0.2) g.pixel(x, y, "d");
+    }
+  }
+
+  /**
+   * The shop wall: boards of slightly different tones with grain, knots and
+   * nails, warm lamplight from above fading into shade below, and the
+   * counter along the foot. Painted once.
+   */
+  private paintWall(g: Gfx): void {
+    const { w, h } = g;
+    const foot = h - FOOT;
+    g.clear("b");
+    for (let k = 0, x = 0; x < w; k++, x += BOARD) {
+      const hsh = hash2(k, 17);
+      // Each board a shade lighter or darker than its neighbours.
+      const tone = hsh % 3;
+      if (tone === 0) g.rectA(x, 18, BOARD, foot - 18, "a", 0.3);
+      else if (tone === 1) g.rectA(x, 18, BOARD, foot - 18, "c", 0.15);
+      // Grain: long wavy streaks running down the board.
+      for (let s = 0; s < 2; s++) {
+        const gx = x + 3 + ((hsh >>> (4 + s * 3)) % (BOARD - 5));
+        let y = 18 + ((hsh >>> (6 + s)) % 40);
+        while (y < foot) {
+          const len = 14 + (hash2(k * 7 + s, y) % 30);
+          for (let j = 0; j < len && y + j < foot; j++) {
+            g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s === 1 ? "c" : "a");
+          }
+          y += len + 6 + (hash2(y, s) % 20);
+        }
+      }
+      // Now and then a knot, dark in the middle with a lit rim.
+      if (hsh % 4 === 0) {
+        const kx = x + 4 + ((hsh >>> 9) % (BOARD - 8));
+        const ky = 40 + ((hsh >>> 12) % Math.max(1, foot - 60));
+        g.ellipse(kx, ky, 2, 3, "c");
+        g.ellipse(kx, ky, 1, 2, "a");
+        g.pixel(kx, ky, "0");
+      }
+      // A dark seam with a lit edge, and a pair of nails at the top.
+      g.rect(x, 18, 1, foot - 18, "a");
+      g.rect(x + 1, 18, 1, foot - 18, "c");
+      for (const ny of [24]) {
+        g.pixel(x + 4, ny, "0");
+        g.pixel(x + 4, ny - 1, "8");
+        g.pixel(x + BOARD - 4, ny, "0");
+        g.pixel(x + BOARD - 4, ny - 1, "8");
+      }
+    }
+    // Lamplight from above, and shade gathering towards the floor.
+    for (let y = 18; y < 110; y += 2) g.rectA(0, y, w, 2, "g", 0.09 * (1 - (y - 18) / 92));
+    for (let y = foot - 60; y < foot; y += 2) g.rectA(0, y, w, 2, "0", 0.18 * ((y - foot + 60) / 60));
+    // The counter: a lit, worn top edge, then its dark front in panels.
+    g.rectA(0, foot - 3, w, 3, "0", 0.3);
+    g.rect(0, foot, w, h - foot, "a");
+    g.rect(0, foot, w, 1, "0");
+    g.rect(0, foot + 1, w, 1, "d");
+    g.rect(0, foot + 2, w, 2, "c");
+    g.rect(0, foot + 4, w, 1, "b");
+    g.rect(0, foot + 5, w, 1, "0");
+    for (let x = 0, k = 0; x < w; x += 34 + (k % 2) * 6, k++) {
+      g.rect(x + 2, foot + 8, 1, h - foot - 10, "b");
+      g.rect(x + 3, foot + 8, 1, h - foot - 10, "0");
+    }
+    for (let k = 0; k < 24; k++) {
+      const hsh = hash2(k, 63);
+      g.pixel(hsh % w, foot + 2 + ((hsh >>> 8) % 2), (hsh >>> 4) % 2 ? "e" : "b");
     }
   }
 
@@ -800,14 +867,25 @@ export class ApothecaryScene implements Scene {
     // Planks: the two working shelves, plus stock shelves where tall screens leave room.
     for (const r of this.shelfRows()) {
       const y = this.shelfTop + r * ROW_H + BH;
-      g.rectA(4, y + 5, g.w - 8, 3, "0", 0.3);
-      g.rect(3, y, g.w - 6, 5, "0");
+      // The plank casts its shadow down and to the right onto the wall.
+      g.rectA(6, y + 5, g.w - 9, 3, "0", 0.3);
+      g.rectA(7, y + 8, g.w - 10, 2, "0", 0.15);
+      // A lit top seen from just above, then the front of the plank.
+      g.rect(3, y - 2, g.w - 6, 7, "0");
+      g.rect(4, y - 1, g.w - 8, 1, "d");
+      g.rect(4, y, g.w - 8, 1, "f");
       g.rect(4, y + 1, g.w - 8, 1, "e");
       g.rect(4, y + 2, g.w - 8, 2, "d");
       g.rect(4, y + 4, g.w - 8, 1, "c");
-      for (const bx of [16, g.w - 20]) {
-        g.rect(bx, y + 5, 4, 5, "0");
-        g.rect(bx + 1, y + 5, 2, 4, "c");
+      for (let x = 12; x < g.w - 8; x += 23) g.rect(x, y + 2, 3, 1, "c");
+      // Iron brackets, lit on their upper edge.
+      for (const bx of [14, g.w - 20]) {
+        g.rectA(bx + 2, y + 6, 6, 7, "0", 0.25);
+        g.rect(bx, y + 5, 6, 2, "0");
+        g.rect(bx + 3, y + 7, 3, 2, "0");
+        g.rect(bx + 4, y + 9, 2, 2, "0");
+        g.rect(bx + 1, y + 5, 4, 1, "u");
+        g.rect(bx + 4, y + 6, 1, 4, "t");
       }
     }
     this.drawProps(g, rows);
@@ -928,8 +1006,9 @@ export class ApothecaryScene implements Scene {
       this.drawPouring(g, a, grid, x, y);
       return;
     }
-    // Shadow on the shelf shrinks a little as the bottle lifts.
-    g.ellipse(h.x + off + BW / 2, h.y + BH, BW / 2 - lift * 3, 2, "0", 0.25);
+    // Its shadow on the wall behind, cast down and to the right, and on the shelf under it.
+    this.drawWallShadow(g, x + 3, y + 2, h.y + BH);
+    g.ellipse(h.x + off + BW / 2 + 1, h.y + BH, BW / 2 - lift * 3, 2, "0", 0.3);
     if (lift > 0) {
       // A warm glow behind the picked-up bottle.
       const pulse = 0.16 + Math.sin(this.time * 3) * 0.05;
@@ -953,6 +1032,18 @@ export class ApothecaryScene implements Scene {
       const liq = this.liquidAtHeight(layers, bb.y);
       if (liq) g.pixel(x + bb.x, py, liq.hi);
     }
+  }
+
+  /** A bottle's silhouette in shade on the wall, cut off where the shelf stands in front of it. */
+  private drawWallShadow(g: Gfx, x: number, y: number, floor: number): void {
+    const band = (bx: number, by: number, bw: number, bh: number) => {
+      const b = Math.min(by + bh, floor - 2);
+      if (b > by) g.rectA(bx, by, bw, b - by, "0", 0.25);
+    };
+    band(x + 7, y, 8, BODY_TOP - 3);
+    band(x + 4, y + BODY_TOP - 3, 14, 2);
+    band(x + 1, y + BODY_TOP - 1, BW - 2, 1);
+    band(x, y + BODY_TOP, BW, BH - BODY_TOP - 1);
   }
 
   private liquidAtHeight(layers: Layer[], px: number) {
@@ -1041,7 +1132,7 @@ export class ApothecaryScene implements Scene {
   }
 
   private drawInfo(g: Gfx): void {
-    const y = g.h - 32;
+    const y = g.h - FOOT + 9;
     const brewNo = this.ap.brewed + 1;
     const pours = this.ap.moves.length;
     let text: string;
