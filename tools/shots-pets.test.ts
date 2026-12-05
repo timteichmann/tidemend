@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The town's dog and cats (src/town/pets.ts): every pose on a patch of
+ * The town's dog, cats and hens (src/town/pets.ts): every pose on a patch of
  * grass (shots/pets.png), the town with them about (pets_town.png) and two
  * cats at play (pets_play.png). Run with
  * `SHOTS=1 npx vitest run tools/shots-pets.test.ts`; PET_N, PET_GAP (seconds),
@@ -17,8 +17,14 @@ describe.runIf(process.env.SHOTS)("pet screenshots", () => {
     const { Gfx } = await import("../src/engine/gfx");
     const { getSprite } = await import("../src/engine/sprites");
     const { CAT_POSES, COATS } = await import("../src/town/petArt");
+    const { HEN_POSES, HENS, ROOSTER_POSES } = await import("../src/town/henArt");
     const dog = ["stand", "walk", "run_a", "run_b", "sniff", "sit_a", "sit_b", "scratch_a", "scratch_b", "lie", "sleep", "dig_a", "dig_b", "bark"].map((p) => `dog_${p}`);
-    const rows = [dog, ...Object.keys(COATS).map((c) => CAT_POSES.map((p) => `cat_${c}_${p}`))];
+    const rows = [
+      dog,
+      ...Object.keys(COATS).map((c) => CAT_POSES.map((p) => `cat_${c}_${p}`)),
+      ...Object.keys(HENS).map((h) => HEN_POSES.map((p) => `hen_${h}_${p}`)),
+      ROOSTER_POSES.map((p) => `rooster_${p}`),
+    ];
     const CW = 24;
     const CH = 18;
     const cols = Math.max(...rows.map((r) => r.length));

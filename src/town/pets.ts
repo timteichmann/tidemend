@@ -23,10 +23,14 @@ import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { Animal, DOORS, MAP_X, RUN, STREETS, TROT, clampX, streetOf, type Door, type Gait } from "./animal";
 import type { TownFrame } from "./layout";
+import { Hens } from "./hens";
 import { COATS, type Coat } from "./petArt";
 
-const DOG: Gait = { prefix: "dog", rest: "stand", halt: "stand", walk: ["stand", "walk"], stride: 3, run: ["run_a", "run_b"], runStride: 5, call: "bark" };
-const cat = (coat: Coat): Gait => ({ prefix: `cat_${coat}`, rest: "sit_a", halt: "walk_a", walk: ["walk_a", "walk_b"], stride: 3, run: ["run_a", "run_b"], runStride: 5 });
+const DOG: Gait = { prefix: "dog", rest: "stand", halt: "stand", walk: ["stand", "walk"], stride: 3, run: ["run_a", "run_b"], runStride: 5, call: "bark", voice: ["woof", 0] };
+const cat = (coat: Coat): Gait => ({
+  prefix: `cat_${coat}`, rest: "sit_a", halt: "walk_a", walk: ["walk_a", "walk_b"], stride: 3, run: ["run_a", "run_b"], runStride: 5,
+  voice: ["meow", coat === "ginger" ? 2 : 0],
+});
 
 /** Two cats at play, or one out for a nap. */
 interface Outing {
@@ -59,6 +63,8 @@ export class Pets {
   /** Sand from the dog's digging, fur from a tumble, the sleepers' z's. */
   readonly fx = new Particles(true);
   private world: PetsWorld = { restored: () => false, stage: 0, night: 0 };
+  /** The croft's hens, who scatter from the dog. */
+  readonly hens = new Hens(this.fx);
 
   /** Screen edges in map coordinates, for going off and coming back. */
   constructor(private bounds: () => { left: number; right: number }) {
@@ -67,7 +73,7 @@ export class Pets {
   }
 
   private get animals(): Animal[] {
-    return this.outing ? [this.dog, ...this.outing.cats] : [this.dog];
+    return [this.dog, ...(this.outing?.cats ?? []), ...this.hens.shown];
   }
 
   private doors(): Door[] {
@@ -78,10 +84,11 @@ export class Pets {
   step(dt: number, world: PetsWorld): void {
     this.world = world;
     this.time += dt;
-    for (const a of this.animals) a.step(dt);
+    for (const a of [this.dog, ...(this.outing?.cats ?? [])]) a.step(dt);
     if (!this.dog.busy) this.planDog();
     this.dogStep(dt);
     this.catsStep(dt);
+    this.hens.step(dt, { restored: world.restored("croft"), night: world.night, dog: this.dog });
     this.fx.update(dt, this.time);
   }
 
@@ -284,7 +291,12 @@ export class Pets {
     if (!hit) return false;
     hit.hop = 0;
     hit.call = 0.5;
-    audio.sfx(hit.kind === "dog" ? "woof" : "meow", hit.kind === "ginger" ? 2 : 0);
+    const [voice, level] = hit.gait.voice!;
+    audio.sfx(voice, level);
+    if (this.hens.birds.includes(hit)) {
+      this.hens.tapped(hit);
+      return true;
+    }
     // A sleeper stirs and looks round, then goes back to sleep.
     if (hit.sleeping) {
       hit.acts.unshift({ do: "pose", pose: hit.kind === "dog" ? "lie" : "sit_a", secs: 2.5 });

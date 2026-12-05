@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+import { describe, expect, it } from "vitest";
+import { Particles } from "../engine/fx";
+import { Animal, type Gait } from "./animal";
+import { Hens } from "./hens";
+
+const GAIT: Gait = { prefix: "dog", rest: "stand", halt: "stand", walk: ["stand", "walk"], stride: 3 };
+
+/** Runs `secs` of calm steps. */
+function run(secs: number, step: (dt: number) => void): void {
+  for (let t = 0; t < secs; t += 1 / 15) step(1 / 15);
+}
+
+describe("the croft's hens", () => {
+  const away = () => {
+    const dog = new Animal("dog", GAIT, { x: 0, y: 0 });
+    dog.acts.push({ do: "away", secs: Infinity });
+    return dog;
+  };
+
+  it("stay in until the croft is restored, and are out in the yard by day", () => {
+    const hens = new Hens(new Particles(true));
+    const dog = away();
+    run(5, (dt) => hens.step(dt, { restored: false, night: 0, dog }));
+    expect(hens.shown).toEqual([]);
+    run(5, (dt) => hens.step(dt, { restored: true, night: 0, dog }));
+    expect(hens.shown.length).toBe(4);
+  });
+
+  it("go in to roost at night, and the rooster comes out first at dawn", () => {
+    const hens = new Hens(new Particles(true));
+    const dog = away();
+    run(2, (dt) => hens.step(dt, { restored: true, night: 0, dog }));
+    run(10, (dt) => hens.step(dt, { restored: true, night: 1, dog }));
+    expect(hens.shown).toEqual([]);
+    let first: Animal | undefined;
+    run(10, (dt) => {
+      hens.step(dt, { restored: true, night: 0, dog });
+      first ??= hens.shown[0];
+    });
+    expect(first).toBe(hens.rooster);
+    expect(hens.shown.length).toBe(4);
+  });
+
+  it("scatter from the dog", () => {
+    const hens = new Hens(new Particles(true));
+    const dog = new Animal("dog", GAIT, { x: 0, y: 0 });
+    dog.acts.push({ do: "pose", pose: "stand", secs: Infinity });
+    run(1, (dt) => hens.step(dt, { restored: true, night: 0, dog }));
+    const [hen] = hens.shown.slice(1) as [Animal];
+    Object.assign(dog, { x: hen.x + 4, y: hen.y });
+    run(3, (dt) => hens.step(dt, { restored: true, night: 0, dog }));
+    expect(Math.abs(hen.x - dog.x)).toBeGreaterThanOrEqual(10);
+  });
+});

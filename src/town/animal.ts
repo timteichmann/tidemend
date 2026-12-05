@@ -12,6 +12,7 @@
  * Ambient motion steps on the town's calm clock; a tap's hop and call run at
  * the full frame rate. Purely visual: Math.random, no game state.
  */
+import type { SfxName } from "../engine/audio";
 import { rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import { getSprite } from "../engine/sprites";
@@ -80,7 +81,7 @@ export const RUN = 34;
 /** Seconds a hop from a tap takes. */
 export const HOP = 0.4;
 
-/** How a kind of animal looks as it moves: its sprites' names and frames. */
+/** How a kind of animal looks as it moves, and sounds: its sprites' names and frames, and its call. */
 export interface Gait {
   /** Sprite names are `${prefix}_${pose}`. */
   prefix: string;
@@ -96,6 +97,8 @@ export interface Gait {
   runStride?: number;
   /** The pose while it calls out from a tap, unless asleep. */
   call?: string;
+  /** Its call when tapped, and how far up the scale. */
+  voice?: readonly [SfxName, number];
 }
 
 export class Animal {
