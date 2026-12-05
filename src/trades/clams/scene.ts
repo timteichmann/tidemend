@@ -34,7 +34,7 @@ import {
   type ClamState, type DigResult, type Hint, type Puzzle,
 } from "./logic";
 import { NUMBER_INK, STAKE_H, STAKE_POLE, STAKE_S_H } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -150,7 +150,7 @@ export class ClamsScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.clams = this.cf;
+    storeTrade(this.game, "clams", this.cf);
     this.game.save();
   }
 

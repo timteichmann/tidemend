@@ -34,7 +34,7 @@ import {
   type BellState, type Puzzle,
 } from "./logic";
 import { BELL_H, BELL_INK, BELL_W, DOT } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -152,7 +152,7 @@ export class BellTowerScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.belltower = this.bt;
+    storeTrade(this.game, "belltower", this.bt);
     this.game.save();
   }
 

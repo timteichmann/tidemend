@@ -12,6 +12,8 @@ import { PlayStats } from "./playstats";
 import type { Bundle } from "./resources";
 import type { SaveManager } from "./saves";
 import type { GameState } from "./state";
+import { solveTide } from "./tide";
+import { addBundle } from "./economy";
 import { withPerks } from "./works";
 
 export class Game {
@@ -21,6 +23,8 @@ export class Game {
   readonly guide: Guide;
   /** The trade on screen, or null in town. */
   trade: string | null = null;
+  /** The trade being played for the tide puzzle (see core/tide.ts), or null. */
+  tideTrade: string | null = null;
   /** Active play time and payouts per trade, for balancing (see playstats.ts). */
   readonly stats = new PlayStats(__APP_VERSION__);
 
@@ -46,8 +50,13 @@ export class Game {
    * Pay out a trade's reward, with the perks of finished Cove Works added.
    * Returns what was actually granted, for the trade to show.
    */
-  grant(b: Bundle): Bundle {
+  grant(b: Bundle, finished = true): Bundle {
     const got = withPerks(this.state, b);
+    // The tide puzzle's first payout for a finished puzzle comes twice over.
+    if (finished && this.tideTrade && this.stats.trade === this.tideTrade && solveTide(this.state.daily.tide)) {
+      addBundle(got, b);
+      this.toasts.show("Tide puzzle solved: double pay!");
+    }
     grant(this.state.resources, got);
     this.stats.payout(b, got);
     this.save();
@@ -63,18 +72,23 @@ export class Game {
   goTown(): void {
     this.stats.setTrade(null);
     this.trade = null;
+    this.tideTrade = null;
     this.guide.close(false);
     audio.setTheme("town");
     this.scenes.go(this.townFactory(this));
   }
 
-  openTrade(id: string): void {
+  /** Open a trade; with `tide`, to play today's tide puzzle in it. */
+  openTrade(id: string, tide = false): void {
     // Set first: a trade may pay out while it is built (a puzzle solved before the app was closed).
     const was = this.stats.trade;
+    const wasTide = this.tideTrade;
     this.stats.setTrade(id);
+    this.tideTrade = tide ? id : null;
     const s = this.tradeFactory(this, id);
     if (!s) {
       this.stats.setTrade(was);
+      this.tideTrade = wasTide;
       return;
     }
     audio.setTheme(id);

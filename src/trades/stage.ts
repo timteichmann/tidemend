@@ -16,6 +16,7 @@ import { BUILDINGS } from "../core/buildings";
 import type { Game } from "../core/game";
 import { STAGES, clampStage, stageOf } from "../core/stages";
 import { freshSeed } from "../engine/rng";
+import { tideSeed } from "../core/tide";
 
 /** The ramp point stage `stage` plays at. Undefined counts as stage 1. */
 export function rampAt(at: readonly number[], stage: number | undefined): number {
@@ -62,8 +63,22 @@ export function loadTrade<S extends { stage?: number }>(
   fresh: (seed: number, stage: number) => S,
 ): S {
   const stage = tradeStage(game, tradeId);
+  if (game.tideTrade === tradeId) {
+    // Today's tide puzzle, in its own slot: laid out from the date, the trade's own left as it is.
+    const tide = game.state.daily.tide;
+    const s = parse(tide.puzzle, stage) ?? fresh(tideSeed(tide), stage);
+    s.stage = stage;
+    tide.puzzle = s;
+    return s;
+  }
   const s = parse(game.state.trades[tradeId], stage) ?? fresh(freshSeed(), stage);
   s.stage = stage;
   game.state.trades[tradeId] = s;
   return s;
+}
+
+/** Put a trade's state back where loadTrade took it from: its own slot, or the tide puzzle's. */
+export function storeTrade(game: Game, tradeId: string, s: unknown): void {
+  if (game.tideTrade === tradeId) game.state.daily.tide.puzzle = s;
+  else game.state.trades[tradeId] = s;
 }

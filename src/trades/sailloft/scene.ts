@@ -32,7 +32,7 @@ import {
   strokeCells, strokeTarget, undo, widthOf, type Clues, type Hint, type Mark, type Puzzle, type SailloftState,
 } from "./logic";
 import { SPOOLS } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards } from "../rewards";
 
@@ -247,7 +247,7 @@ export class SailloftScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.sailloft = this.sl;
+    storeTrade(this.game, "sailloft", this.sl);
     this.game.save();
   }
 

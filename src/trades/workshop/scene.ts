@@ -29,7 +29,7 @@ import {
   type WorkshopState,
 } from "./logic";
 import "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { LIVELY, Rewards, drawFlyer, stepFlyers, type Flyer } from "../rewards";
 
@@ -153,7 +153,7 @@ export class WorkshopScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.workshop = this.ws;
+    storeTrade(this.game, "workshop", this.ws);
     this.game.save();
   }
 

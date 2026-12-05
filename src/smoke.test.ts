@@ -337,4 +337,44 @@ describe("smoke", () => {
     frame(2);
     expect(st.stages).toEqual({ workshop: 1, garden: 5, bakery: 2 });
   });
+
+  it("plays the tide puzzle in its own slot, for double pay once", async () => {
+    const { pinDay } = await import("./core/days");
+    pinDay("2026-12-05");
+    try {
+      const { game, frame, scenes } = setup();
+      const st = game.state;
+      st.seenIntro = true;
+      st.restored.push("boardwalk");
+      st.stages.boardwalk = 1;
+      game.goTown();
+      frame(2);
+      const tide = st.daily.tide;
+      expect(tide.trade).toBe("nets");
+      game.openTrade("nets");
+      frame(2);
+      const own = JSON.stringify(st.trades.nets);
+      game.goTown();
+      game.openTrade("nets", true);
+      frame(2);
+      expect(scenes.current).not.toBeInstanceOf(TownScene);
+      expect(tide.puzzle).not.toBeNull();
+      expect(JSON.stringify(st.trades.nets)).toBe(own);
+      const first = JSON.stringify(tide.puzzle);
+      // Played again, from scratch, the day lays out the same net.
+      tide.puzzle = null;
+      game.goTown();
+      game.openTrade("nets", true);
+      expect(JSON.stringify(tide.puzzle)).toBe(first);
+      const fish = st.resources.fish;
+      expect(game.grant({ fish: 10 }).fish).toBe(20);
+      expect(game.grant({ fish: 10 }).fish).toBe(10);
+      expect(st.resources.fish).toBe(fish + 30);
+      expect(tide.solved).toBe(true);
+      expect(tide.stamps).toBe(1);
+      expect(JSON.stringify(st.trades.nets)).toBe(own);
+    } finally {
+      pinDay(null);
+    }
+  });
 });

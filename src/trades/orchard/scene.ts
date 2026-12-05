@@ -31,7 +31,7 @@ import {
   type Basket, type Goal, type Kind, type Task, type Want, type MoveResult, type OrchardState, type Step, type Tile,
 } from "./logic";
 import "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { LIVELY, Rewards, flyerPos, stepFlyers, type Flyer } from "../rewards";
 
@@ -186,7 +186,7 @@ export class OrchardScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.orchard = this.os;
+    storeTrade(this.game, "orchard", this.os);
     this.game.save();
   }
 

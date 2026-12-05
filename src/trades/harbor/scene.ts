@@ -35,7 +35,7 @@ import {
   slideRange, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
 } from "./logic";
 import { BOAT_W, CELL, ROCK_SPRITES, boatLen, boatSprite } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -162,7 +162,7 @@ export class HarborScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.harbor = this.hs;
+    storeTrade(this.game, "harbor", this.hs);
     this.game.save();
   }
 

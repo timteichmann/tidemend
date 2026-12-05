@@ -31,7 +31,7 @@ import {
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
 } from "./logic";
 import { HERBS, blurredHerb } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards } from "../rewards";
 
@@ -247,7 +247,7 @@ export class GardenScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.garden = this.gd;
+    storeTrade(this.game, "garden", this.gd);
     this.game.save();
   }
 

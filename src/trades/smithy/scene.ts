@@ -32,7 +32,7 @@ import {
   type Hint, type Puzzle, type SmithyState, type Span,
 } from "./logic";
 import { RIVET } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -170,7 +170,7 @@ export class SmithyScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.smithy = this.sm;
+    storeTrade(this.game, "smithy", this.sm);
     this.game.save();
   }
 

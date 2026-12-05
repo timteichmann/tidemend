@@ -35,7 +35,7 @@ import {
   type Spot,
 } from "./logic";
 import { GOOD_COLORS, goodSprite } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards, flyerPos, stepFlyers, type Arc } from "../rewards";
 
@@ -292,7 +292,7 @@ export class MarketScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.market = this.ms;
+    storeTrade(this.game, "market", this.ms);
     this.game.save();
   }
 

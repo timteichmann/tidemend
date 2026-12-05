@@ -30,7 +30,7 @@ import {
   restart, undo, useHint, type Net, type NetsState, type Path, type Stroke,
 } from "./logic";
 import { LOOKS, floatSprite } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -145,7 +145,7 @@ export class NetsScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.nets = this.s;
+    storeTrade(this.game, "nets", this.s);
     this.game.save();
   }
 

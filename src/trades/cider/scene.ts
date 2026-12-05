@@ -32,7 +32,7 @@ import {
   type CiderState, type Dir, type Hint, type Puzzle,
 } from "./logic";
 import { CELLS, HAND_H, HAND_W, type CellSize } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -137,7 +137,7 @@ export class CiderScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.cider = this.cs;
+    storeTrade(this.game, "cider", this.cs);
     this.game.save();
   }
 

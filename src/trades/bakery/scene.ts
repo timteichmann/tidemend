@@ -31,7 +31,7 @@ import {
   turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
 } from "./logic";
 import { pastrySprite } from "./pastry";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -179,7 +179,7 @@ export class BakeryScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.bakery = this.bk;
+    storeTrade(this.game, "bakery", this.bk);
     this.game.save();
   }
 

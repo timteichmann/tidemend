@@ -204,3 +204,58 @@ describe("favours", () => {
     expect(parseFavours({ open: { keeper: "nobody", want: "fish", n: 5 }, hearts: { hobb: 99 } }).hearts.hobb).toBe(MAX_HEARTS);
   });
 });
+
+describe("tide puzzle", () => {
+  const OPEN = ["workshop", "orchard", "nets", "garden", "tavern"];
+
+  it("picks a trade for the day from the date, never a running board", async () => {
+    const { NOT_TIDAL, newTide, tideOn } = await import("./tide");
+    const seen = new Set<string>();
+    for (let d = 0; d < 60; d++) {
+      const s = newTide();
+      const day = dayFromNumber(dayNumber("2026-01-01") + d);
+      expect(tideOn(s, day, OPEN)).toBe(true);
+      expect(NOT_TIDAL).not.toContain(s.trade);
+      seen.add(s.trade);
+      const again = newTide();
+      tideOn(again, day, OPEN);
+      expect(again.trade).toBe(s.trade);
+    }
+    expect(seen.size).toBe(3);
+  });
+
+  it("keeps the day's trade, and waits for one when none can host it", async () => {
+    const { newTide, tideOn } = await import("./tide");
+    const s = newTide();
+    tideOn(s, "2026-12-05", ["workshop"]);
+    expect(s.trade).toBe("");
+    expect(tideOn(s, "2026-12-05", ["workshop", "nets"])).toBe(true);
+    expect(s.trade).toBe("nets");
+    expect(tideOn(s, "2026-12-05", ["workshop", "nets", "garden", "tavern"])).toBe(false);
+    expect(s.trade).toBe("nets");
+  });
+
+  it("is solved once, stamps the logbook, and comes back the next day", async () => {
+    const { newTide, solveTide, tideOn, tideOpen } = await import("./tide");
+    const s = newTide();
+    tideOn(s, "2026-12-05", OPEN);
+    s.puzzle = { some: "state" };
+    expect(tideOpen(s, "2026-12-05", s.trade)).toBe(true);
+    expect(solveTide(s)).toBe(true);
+    expect(solveTide(s)).toBe(false);
+    expect(s.stamps).toBe(1);
+    expect(tideOpen(s, "2026-12-05", s.trade)).toBe(false);
+    tideOn(s, "2026-12-06", OPEN);
+    expect(s.solved).toBe(false);
+    expect(s.puzzle).toBeNull();
+    expect(s.stamps).toBe(1);
+  });
+
+  it("survives a save round trip", async () => {
+    const { tideOn, solveTide } = await import("./tide");
+    const s = newGameState();
+    tideOn(s.daily.tide, "2026-12-05", OPEN);
+    solveTide(s.daily.tide);
+    expect(parseState(JSON.parse(JSON.stringify(s))).daily.tide).toEqual(s.daily.tide);
+  });
+});

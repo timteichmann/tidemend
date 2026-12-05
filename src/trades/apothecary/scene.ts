@@ -30,7 +30,7 @@ import {
   restart, undo, type ApothecaryState, type Bottle, type Brew, type Move,
 } from "./logic";
 import { LIQUIDS } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -352,7 +352,7 @@ export class ApothecaryScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.apothecary = this.ap;
+    storeTrade(this.game, "apothecary", this.ap);
     this.game.save();
   }
 

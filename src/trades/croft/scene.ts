@@ -33,7 +33,7 @@ import {
   undo, type CroftState, type Play, type Puzzle, type WindStep, type Wound,
 } from "./logic";
 import { ballSprite } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards } from "../rewards";
 
@@ -275,7 +275,7 @@ export class CroftScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.croft = this.cs;
+    storeTrade(this.game, "croft", this.cs);
     this.game.save();
   }
 

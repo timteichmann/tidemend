@@ -31,7 +31,7 @@ import {
   restart, trace, turn, undo, type LighthouseState, type Piece, type Puzzle, type Trace,
 } from "./logic";
 import { HULLS, LANTERN } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -172,7 +172,7 @@ export class LighthouseScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.lighthouse = this.lh;
+    storeTrade(this.game, "lighthouse", this.lh);
     this.game.save();
   }
 

@@ -31,7 +31,7 @@ import {
   type Board, type Card, type Deal, type TavernState,
 } from "./logic";
 import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
-import { loadTrade } from "../stage";
+import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { Rewards } from "../rewards";
 
@@ -131,7 +131,7 @@ export class TavernScene implements Scene {
   }
 
   private persist(): void {
-    this.game.state.trades.tavern = this.tv;
+    storeTrade(this.game, "tavern", this.tv);
     this.game.save();
   }
 
@@ -413,7 +413,8 @@ export class TavernScene implements Scene {
     this.layout();
     if (entries(r).length) {
       audio.sfx("reward");
-      this.rewards.pay(r, p.x + p.w / 2, p.y + 20, 0);
+      // A share for the cards cleared: the deal isn't finished, so it is no tide puzzle solved.
+      this.rewards.pay(r, p.x + p.w / 2, p.y + 20, 0, false);
     }
     this.cardT = 0;
     this.dealIn(0.2);

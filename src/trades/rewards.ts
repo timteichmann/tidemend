@@ -187,14 +187,17 @@ export class Rewards {
   private sparks = new Particles();
 
   /** `shown`: the resources the top bar counts. */
-  constructor(private game: Game, tradeId: string, private shown: readonly ResourceId[], private style: RewardStyle = CALM) {
+  constructor(private game: Game, private tradeId: string, private shown: readonly ResourceId[], private style: RewardStyle = CALM) {
     this.floaters = new Floaters(style.lively);
     this.building = buildingOf(tradeId);
   }
 
-  /** Grant `b` (perks added, see Game.grant) and show it flying up from (x, y) after `delay`. Returns what was granted. */
-  pay(b: Bundle, x: number, y: number, delay = 0): Bundle {
-    const got = this.game.grant(b);
+  /**
+   * Grant `b` (perks added, see Game.grant) and show it flying up from (x, y) after `delay`. Returns what was granted.
+   * `finished`: the payout is for a finished puzzle (it may solve the tide puzzle), not a share of an unfinished one.
+   */
+  pay(b: Bundle, x: number, y: number, delay = 0, finished = true): Bundle {
+    const got = this.game.grant(b, finished);
     this.fly(got, x, y, delay, false);
     return got;
   }
@@ -280,7 +283,9 @@ export class Rewards {
     this.sparks.draw(g);
   }
 
+  /** The bar with the trade's `title`, or "Tide puzzle" while today's is being played and not solved yet. */
   drawTopBar(g: Gfx, title: string, color: PaletteKey): void {
-    topBar.draw(g, title, color, this.counters(), this.stage);
+    const tide = this.game.tideTrade === this.tradeId && !this.game.state.daily.tide.solved;
+    topBar.draw(g, tide ? "Tide puzzle" : title, tide ? "5" : color, this.counters(), this.stage);
   }
 }
