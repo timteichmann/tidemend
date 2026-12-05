@@ -18,6 +18,7 @@ import { orchard } from "./orchard";
 import { sailloft } from "./sailloft";
 import { smithy } from "./smithy";
 import { tavern } from "./tavern";
+import { tidemill } from "./tidemill";
 import { workshop } from "./workshop";
 
 export const TRADES: TradeDef[] = [
@@ -37,6 +38,7 @@ export const TRADES: TradeDef[] = [
   belltower,
   clams,
   cider,
+  tidemill,
 ];
 
 export function getTrade(id: string): TradeDef | undefined {

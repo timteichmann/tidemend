@@ -11,7 +11,7 @@ import { DARK, LIGHT, type PaletteKey } from "../engine/palette";
 import { nextRandom, type RngState } from "../engine/rng";
 import { defineSpriteFromGrid } from "../engine/sprites";
 import { STAGES } from "../core/stages";
-import { PIER_TOP, dress } from "./dressing";
+import { MILL_ROWS, PIER_TOP, dress } from "./dressing";
 import { withDepth } from "./depth";
 
 type K = PaletteKey | null;
@@ -71,7 +71,8 @@ export type BuildingArt =
   | { style: "garden"; w: number; h: number }
   | { style: "pier"; w: number; h: number }
   | { style: "flats"; w: number; h: number }
-  | { style: "press"; w: number; h: number };
+  | { style: "press"; w: number; h: number }
+  | { style: "mill"; w: number; h: number };
 
 function rnd(rng: RngState, n: number): number {
   return Math.floor(nextRandom(rng) * n);
@@ -1152,6 +1153,104 @@ function litPixels(g: Grid): Grid {
   return out;
 }
 
+/**
+ * The tide mill: a weatherboarded mill house on stilts out in the bay,
+ * under a red pantile roof, with its water wheel half sunk on the left.
+ * Derelict, the roof is holed to the rafters, the window boarded, a stilt
+ * leans and the wheel has lost its paddles.
+ */
+function mill(a: Extract<BuildingArt, { style: "mill" }>, ruined: boolean, rng: RngState): Grid {
+  const g = new Grid(a.w, a.h);
+  const { wallY, deckY } = MILL_ROWS;
+  const water = a.h - MILL_ROWS.water;
+  const x0 = 11;
+  const x1 = a.w - 1;
+  const ww = x1 - x0;
+  // Stilts from the deck down into the water, weed at the waterline.
+  for (const [k, sx] of [x0 + 1, x0 + 9, x1 - 3].entries()) {
+    const lean = ruined && k === 1 ? 1 : 0;
+    for (let y = deckY + 2; y <= water + 1; y++) {
+      const x = sx + (y > deckY + 4 ? lean : 0);
+      g.set(x, y, "c");
+      g.set(x + 1, y, "a");
+      if (y >= water - 1) g.set(x + (y % 2), y, y === water + 1 ? "n" : "o");
+    }
+  }
+  // The deck: a plank floor lit along its top, ink below.
+  g.rect(x0 - 2, deckY, ww + 2, 2, "0");
+  g.rect(x0 - 1, deckY, ww, 1, "d");
+  // Weatherboarded walls: a lip every other row, lit down the left, shaded down the right.
+  g.box(x0, wallY, ww, deckY - wallY + 1, "s", "0");
+  for (let y = wallY + 2; y < deckY; y += 2) g.rect(x0 + 1, y, ww - 2, 1, "r");
+  g.rect(x0 + 1, wallY + 1, 1, deckY - wallY - 1, "6");
+  for (let y = wallY + 1; y < deckY; y++) shadeAt(g, x1 - 2, y, () => true);
+  // Pantile roof: a gable over the walls, overhanging, lit on its left slope.
+  const cx = x0 + Math.floor(ww / 2);
+  for (let r = 0; r <= wallY; r++) {
+    const hw = Math.min(Math.floor(ww / 2) + 2, 2 + Math.floor(r * 1.4));
+    for (let x = cx - hw; x < cx + hw; x++) {
+      const edge = x === cx - hw || x === cx + hw - 1 || r === 0 || r === wallY;
+      const k: PaletteKey = edge ? "0" : x < cx ? (r % 2 ? "i" : "k") : r % 2 ? "j" : "i";
+      g.set(x, r, k);
+    }
+  }
+  // A loft door under the gable, and a window by the stair.
+  const ld = cx - 2;
+  g.box(ld, wallY - 4, 5, 5, ruined ? "a" : "b", "0");
+  g.rect(ld + 1, wallY - 3, 3, 1, "c");
+  const wx = x0 + 3;
+  if (ruined) {
+    g.box(wx, wallY + 3, 6, 5, "a", "0");
+    g.rect(wx, wallY + 4, 6, 1, "c");
+    g.rect(wx, wallY + 6, 6, 1, "c");
+  } else {
+    g.box(wx, wallY + 3, 6, 5, "g", "0");
+    g.rect(wx + 3, wallY + 3, 1, 5, "0");
+    g.set(wx + 1, wallY + 4, "f");
+    g.glow(wx + 1, wallY + 4, 4, 3);
+  }
+  // The door onto the deck.
+  const dx = x1 - 8;
+  g.box(dx, deckY - 8, 5, 9, "b", "0");
+  g.rect(dx + 1, deckY - 7, 1, 7, "c");
+  if (!ruined) g.set(dx + 3, deckY - 4, "g");
+  // The wheel, half sunk on the left: a driftwood rim, spokes, and paddles out of it.
+  const wcx = 6;
+  const wcy = deckY + 2;
+  const R = 6;
+  for (let y = wcy - R - 1; y < water; y++) {
+    for (let x = wcx - R - 1; x <= wcx + R + 1; x++) {
+      const d = Math.hypot(x - wcx, y - wcy);
+      const a = Math.atan2(y - wcy, x - wcx) / (Math.PI / 4);
+      const spoke = Math.abs(a - Math.round(a)) * d < 0.6;
+      const lost = ruined && (Math.round(a) + 8) % 3 === 0;
+      if (d > R + 1.2) continue;
+      if (d > R + 0.3) {
+        if (spoke && !lost) g.set(x, y, "c");
+        continue;
+      }
+      if (d > R - 0.7) g.set(x, y, "0");
+      else if (d > R - 1.8) g.set(x, y, x + y < wcx + wcy ? "d" : "c");
+      else if (d < 1.2) g.set(x, y, "t");
+      else if (spoke && !(ruined && Math.round(a) === 2)) g.set(x, y, "b");
+    }
+  }
+  // Foam at the waterline round the wheel and the stilts.
+  for (let x = 0; x < a.w; x++) if (g.get(x, water - 1) !== null && (x % 3 !== 1)) g.set(x, water, x % 2 ? "5" : "6");
+  if (ruined) {
+    // A hole in the roof down to bare rafters, boards off the wall, and weed on the deck.
+    for (let r = 1; r < wallY - 1; r++) {
+      for (let x = cx + 2; x < cx + 2 + Math.min(8, r + 2); x++) {
+        if (g.get(x, r) === null || g.get(x, r) === "0") continue;
+        g.set(x, r, (x - cx) % 3 === 0 ? "c" : r < 3 ? null : "1");
+      }
+    }
+    for (const y of [wallY + 3, wallY + 4, wallY + 7]) g.rect(x1 - 7, y, 4, 1, "1");
+    for (let n = 0; n < 8; n++) g.set(x0 + rnd(rng, ww), deckY - 1, nextRandom(rng) < 0.6 ? "n" : "o");
+  }
+  return g;
+}
+
 /** Sprite of building `id` at `stage`: 0 derelict, 1 just restored, up to STAGES. */
 export function buildingSprite(id: string, stage: number): string {
   if (stage <= 0) return `bld_${id}_ruin`;
@@ -1168,6 +1267,7 @@ function draw(art: BuildingArt, ruined: boolean, rng: RngState): Grid {
     : art.style === "garden" ? garden(art, ruined, rng)
     : art.style === "flats" ? flats(art, ruined, rng)
     : art.style === "press" ? press(art, ruined, rng)
+    : art.style === "mill" ? mill(art, ruined, rng)
     : pier(art, ruined, rng);
 }
 

@@ -156,6 +156,14 @@ export const BUILDINGS: BuildingDef[] = [
     recipes: [{ timber: 7, iron: 4 }, { fish: 4, goods: 4, herbs: 2 }],
     unlocksTrade: "cider",
   },
+  {
+    id: "tidemill",
+    name: "Tide Mill",
+    blurb: "A mill on stilts out in the bay, its pond silted up and its wheels stuck fast.",
+    restoredText: "The ebb runs through the sluice again, and the saws sing across the water.",
+    recipes: [{ iron: 6, cloth: 4 }, { fish: 4, goods: 4, fruit: 2 }],
+    unlocksTrade: "tidemill",
+  },
 ];
 
 export function getBuilding(id: string): BuildingDef {

@@ -39,7 +39,7 @@ export interface Door extends Pt {
   id: string;
   street: number;
 }
-export const DOORS: Door[] = PLACEMENTS.filter((p) => p.art.style !== "pier" && p.art.style !== "flats").map((p) => {
+export const DOORS: Door[] = PLACEMENTS.filter((p) => p.art.style !== "pier" && p.art.style !== "flats" && p.art.style !== "mill").map((p) => {
   const bottom = p.y + p.art.h;
   return { id: p.id, x: Math.round(p.x + p.art.w / 2), y: bottom + 2, street: streetOf(bottom + 2) };
 });

@@ -258,4 +258,9 @@ export const STORIES: Record<string, readonly [string, string, string]> = {
     "Posy names the trees, and I name the barrels. We've had words about it.",
     "There's a barrel in the back with your name chalked on it. Ready next autumn. Worth the wait.",
   ],
+  ansel: [
+    "The sea fills my pond twice a day and asks nothing back. Best partner I ever had.",
+    "My gran ran this mill. She could tell the hour by the sound of the wheels. I'm still learning.",
+    "I cut you a board from the old pier post, smooth as a pebble. Hang it by your door for luck.",
+  ],
 };

@@ -19,6 +19,8 @@ import type { BuildingArt, Grid } from "./buildingArt";
 
 /** Rows of empty sky the pier's sprite keeps above its deck, for what later stages put on it. */
 export const PIER_TOP = 6;
+/** Rows of the tide mill: the top of its walls, the deck they stand on, and the waterline up from the bottom. */
+export const MILL_ROWS = { wallY: 10, deckY: 22, water: 5 } as const;
 
 const BLOOMS: readonly PaletteKey[] = ["k", "g", "6", "l", "h", "q"];
 const FLAGS: readonly PaletteKey[] = ["i", "g", "4", "k", "p", "l"];
@@ -439,6 +441,31 @@ function press(g: Grid, a: Extract<BuildingArt, { style: "press" }>, stage: numb
   }
 }
 
+function mill(g: Grid, a: Extract<BuildingArt, { style: "mill" }>, stage: number, rng: RngState) {
+  const { wallY, deckY } = MILL_ROWS;
+  const x0 = 11;
+  const cx = x0 + Math.floor((a.w - 1 - x0) / 2);
+  if (stage === 2) {
+    // Pots of flowers along the deck.
+    pot(g, x0, deckY - 1, rng);
+    pot(g, x0 + 9, deckY - 1, rng);
+  } else if (stage === 3) {
+    hangingSign(g, x0 + 2, wallY + 9, 8, 4, rng);
+  } else if (stage === 4) {
+    // Bunting from the gable down to the wheel's post.
+    bunting(g, 2, wallY + 2, cx - 4, 3);
+    g.rect(1, wallY + 2, 1, deckY - wallY - 2, "c");
+    g.set(1, wallY + 1, "0");
+  } else if (stage === 5) {
+    lantern(g, a.w - 4, wallY + 2);
+    // A gold fish weathervane on the ridge.
+    g.set(cx - 1, 0, "0");
+    g.rect(cx - 2, 0, 1, 1, "g");
+    g.set(cx, 0, "h");
+    g.set(cx + 1, 0, "g");
+  }
+}
+
 /** Dress restored art `g` up for `stage`: every stage from 2 up adds its touches. */
 export function dress(g: Grid, art: BuildingArt, stage: number, rng: RngState): void {
   for (let s = 2; s <= stage; s++) {
@@ -451,6 +478,7 @@ export function dress(g: Grid, art: BuildingArt, stage: number, rng: RngState): 
     else if (art.style === "garden") garden(g, art, s, rng);
     else if (art.style === "flats") flats(g, art, s, rng);
     else if (art.style === "press") press(g, art, s, rng);
+    else if (art.style === "mill") mill(g, art, s, rng);
     else pier(g, art, s, rng);
   }
 }
