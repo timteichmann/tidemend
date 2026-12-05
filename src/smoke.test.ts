@@ -212,18 +212,18 @@ describe("smoke", () => {
 
       // Exchange: 10 timber (first GIVE icon) for 1 fish (preselected GET).
       st.resources.timber = 35;
-      tap(70, sheetY + 9); // EXCHANGE tab
+      tap(110, sheetY + 9); // EXCHANGE tab
       tap(90, sheetY + 156 + 6); // x10
       expect(st.resources).toMatchObject({ timber: 5, fish: 3 });
 
       // Pay the breakwater in two goes; it is built when the last bit is in.
       for (const id of RESOURCE_IDS) st.resources[id] = 4;
-      tap(20, sheetY + 9); // WORKS tab
+      tap(70, sheetY + 9); // WORKS tab
       tap(90, sheetY + 170 + 6); // Give all
       expect(st.works.given.timber).toBe(4);
       expect(st.works.done).toBe(0);
       for (const id of RESOURCE_IDS) st.resources[id] = 5000;
-      tap(20, sheetY + 9); // (re-lays out the sheet for the new wallet)
+      tap(70, sheetY + 9); // (re-lays out the sheet for the new wallet)
       tap(90, sheetY + 170 + 6);
       expect(st.works.done).toBe(1);
       expect(town().modal.kind).toBe("none");
@@ -232,9 +232,15 @@ describe("smoke", () => {
       tap(90, h / 2 + 40); // LOVELY
       expect(town().modal.kind).toBe("none");
 
-      // Tapping the board opens it again; the ship is not there yet.
+      // Tapping the board opens it again, on the work while it can be paid off; the ship is not there yet.
       tap(BOARD.x + 6, f.y(BOARD.y) + 6);
       expect(town().modal.kind).toBe("board");
+      expect((scenes.current as unknown as { board: { tab: string } }).board.tab).toBe("works");
+      tap(90, 30);
+      // Otherwise the board opens on its first page, the logbook.
+      for (const id of RESOURCE_IDS) st.resources[id] = 0;
+      tap(BOARD.x + 6, f.y(BOARD.y) + 6);
+      expect((scenes.current as unknown as { board: { tab: string } }).board.tab).toBe("logbook");
       tap(90, 30); // tapping the map above the sheet closes it
       expect(town().modal.kind).toBe("none");
 

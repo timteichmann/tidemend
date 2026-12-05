@@ -518,7 +518,8 @@ export class TownScene implements Scene {
     if (m.kind !== "none") return;
     p = this.onMap(p);
     if (this.downOn === "@board" && this.onBoard(p)) {
-      this.board.tab = "works";
+      // The logbook is the board's first page, unless the current work can be paid off now.
+      this.board.tab = this.boardCalls() ? "works" : "logbook";
       if (this.lettersDue()) return this.setModal({ kind: "letter" });
       return this.setModal({ kind: "board" });
     }

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The notice board's sheet: the current Cove Work (or festival) with a bar
- * per resource to pay into, the exchange, where traders swap resources at a
- * loss, and the logbook (logbook.ts). Lives at the bottom of the town screen
+ * The notice board's sheet: the logbook (logbook.ts) first, then the current
+ * Cove Work (or festival) with a bar per resource to pay into, and the
+ * exchange, where traders swap resources at a loss. Lives at the bottom of the town screen
  * like the building sheet; the logbook's tab pulls it up taller.
  */
 import type { Game } from "../core/game";
@@ -19,7 +19,7 @@ import type { Gfx } from "../engine/gfx";
 import { Button, drawSunk, type ButtonGroup } from "../engine/ui";
 import { Logbook, type Rect } from "./logbook";
 
-export type BoardTab = "works" | "exchange" | "logbook";
+export type BoardTab = "logbook" | "works" | "exchange";
 
 export const BOARD_SHEET_H = 190;
 /** The logbook's tab is taller: room for every friend in the list. */
@@ -31,7 +31,7 @@ const CELL_W = 84;
 const ROW_H = 19;
 
 export class BoardSheet {
-  tab: BoardTab = "works";
+  tab: BoardTab = "logbook";
   private from: ResourceId = "timber";
   private to: ResourceId = "fish";
   readonly logbook: Logbook;
@@ -75,9 +75,9 @@ export class BoardSheet {
         this.tab = t;
         this.relayout();
       }, { style: this.tab === t ? "primary" : "plain" }));
-    tab(this.ox() + 4, 36, "Works", "works");
-    tab(this.ox() + 43, 48, "Exchange", "exchange");
-    tab(this.ox() + 94, 46, "Logbook", "logbook");
+    tab(this.ox() + 4, 46, "Logbook", "logbook");
+    tab(this.ox() + 53, 36, "Works", "works");
+    tab(this.ox() + 92, 48, "Exchange", "exchange");
     ui.add(new Button(w - 16, y + 4, 12, 11, "X", this.close, { style: "plain" }));
     if (this.tab === "works") this.layoutWorks(ui);
     else if (this.tab === "exchange") this.layoutExchange(ui);
