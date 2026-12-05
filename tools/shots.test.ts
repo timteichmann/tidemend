@@ -16,6 +16,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
     const { Gfx } = await import("../src/engine/gfx");
     const { getTrade } = await import("../src/trades/registry");
     const { newWorkshop, idx, genSpot, COLS, ROWS, CHAINS, MAX_LEVEL } = await import("../src/trades/workshop/logic");
+    const { BOARD_Y } = await import("../src/trades/workshop/scene");
     const { allSprites } = await import("../src/engine/sprites");
     const { pinHour } = await import("../src/town/daylight");
     pinHour(12); // the town at noon unless a shot asks for another hour
@@ -130,7 +131,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       const live = (s.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
       const CELL = 24;
       const bx = (180 - COLS * CELL) / 2;
-      const by = 76 + Math.floor((H - 320) / 2);
+      const by = BOARD_Y + Math.floor((H - 320) / 2);
       const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
 
       // Merge the starter pair right under the dust: sheets come off.
@@ -187,7 +188,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       const live = (s.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
       const CELL = 24;
       const bx = (180 - COLS * CELL) / 2;
-      const by = 76 + Math.floor((H - 320) / 2);
+      const by = BOARD_Y + Math.floor((H - 320) / 2);
       const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
       for (let l = 1; l <= 6; l++) live.cells[l - 1] = { kind: "item", chain: "beach", level: l };
       live.cells[idx(0, 2)] = { kind: "item", chain: "carving", level: 8 };
@@ -200,6 +201,14 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.step(0.5);
       s.render();
       save("workshop_late", s.canvas);
+
+      // The widest rewards an order can pay: every resource at once, in two digits.
+      live.orders[0]!.reward = { timber: 35, iron: 13, cloth: 12, fruit: 2 };
+      live.orders[1]!.reward = { timber: 21, iron: 1, goods: 2 };
+      live.orders[2]!.reward = { cloth: 40, herbs: 2 };
+      s.step(0.5);
+      s.render();
+      save("workshop_rewards", s.canvas);
 
       const u = setup();
       const w2 = newWorkshop(5);
@@ -234,7 +243,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.game.openTrade("workshop");
       const CELL = 24;
       const bx = (180 - COLS * CELL) / 2;
-      const by = 76 + Math.floor((H - 320) / 2);
+      const by = BOARD_Y + Math.floor((H - 320) / 2);
       const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
       s.step(1);
       s.scenes.pointerDown(center(idx(3, 2)));
@@ -266,7 +275,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.game.openTrade("workshop");
       const CELL = 24;
       const bx = (180 - COLS * CELL) / 2;
-      const by = 76 + Math.floor((H - 320) / 2);
+      const by = BOARD_Y + Math.floor((H - 320) / 2);
       const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
       s.step(1);
       s.scenes.pointerDown(center(idx(1, 2)));

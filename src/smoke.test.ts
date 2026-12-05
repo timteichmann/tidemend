@@ -22,7 +22,7 @@ import { TownScene } from "./town/scene";
 import { BOARD, SHIP } from "./town/works";
 import { TRADES, getTrade } from "./trades/registry";
 import { COLS, ROWS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
-import { WorkshopScene } from "./trades/workshop/scene";
+import { BOARD_Y, WorkshopScene } from "./trades/workshop/scene";
 
 function stubCtx(): CanvasRenderingContext2D {
   const noop = () => {};
@@ -134,7 +134,7 @@ describe("smoke", () => {
       const ws = game.state.trades.workshop as WorkshopState;
       const CELL = 24;
       const bx = Math.floor((180 - COLS * CELL) / 2);
-      const by = 76 + Math.floor((h - 320) / 2);
+      const by = BOARD_Y + Math.floor((h - 320) / 2);
       const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
 
       // Starter pair merges by dragging, and pulls a dust sheet off.

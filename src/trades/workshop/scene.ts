@@ -12,7 +12,7 @@
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import { RESOURCES, type ResourceId } from "../../core/resources";
+import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { LINE_H, wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
@@ -34,6 +34,12 @@ import * as topBar from "../topbar";
 import { LIVELY, Rewards, drawFlyer, stepFlyers, type Flyer } from "../rewards";
 
 const CELL = 24;
+/** Height of the band that shows what an order pays: room for two rows of icons. */
+const REWARD_H = 17;
+/** Height of an order card: name, wants, reward band and the Give button. */
+const ORDER_H = 44 + REWARD_H;
+/** Top of the board on the shortest screen, just below the order cards. */
+export const BOARD_Y = 19 + ORDER_H + 5;
 const DRAG_START = 3;
 /** Seconds without input before a merge hint wiggles. */
 const HINT_AFTER = 6;
@@ -136,7 +142,7 @@ export class WorkshopScene implements Scene {
     const { w, h } = this.game.display;
     const extra = h - 320;
     this.bx = Math.floor((w - COLS * CELL) / 2);
-    this.by = 76 + Math.floor(extra / 2);
+    this.by = BOARD_Y + Math.floor(extra / 2);
     this.crate.x = this.bx;
     this.crate.y = this.by + ROWS * CELL + 6;
     this.ui.clear();
@@ -170,7 +176,7 @@ export class WorkshopScene implements Scene {
   }
 
   private orderRect(slot: number) {
-    return { x: contentX(this.game.display.w) + 4 + slot * 58, y: 19, w: 56, h: 52 };
+    return { x: contentX(this.game.display.w) + 4 + slot * 58, y: 19, w: 56, h: ORDER_H };
   }
 
   private orderAt(p: Point): number | null {
@@ -713,27 +719,42 @@ export class WorkshopScene implements Scene {
     if (thanks) {
       g.text("Thank", r.x + r.w / 2, y + 14, "n", { align: "center" });
       g.text("you!", r.x + r.w / 2, y + 24, "n", { align: "center" });
-      g.sprite("ui_heart", r.x + r.w / 2, y + 41 + Math.round(Math.sin(this.time * 5)), { center: true });
+      g.sprite("ui_heart", r.x + r.w / 2, y + ORDER_H - 11 + Math.round(Math.sin(this.time * 5)), { center: true });
       return;
     }
     this.drawWants(g, order, r.x, y + 11, r.w);
-    const items = entries(order.reward);
-    const totalW = items.reduce((s, [, n]) => s + 9 + (textWidth(String(n)) + 1) + 3, -3);
-    let x = r.x + Math.floor((r.w - totalW) / 2);
-    for (const [id, n] of items) {
-      g.sprite(RESOURCES[id].icon, x, y + 31);
-      g.text(String(n), x + 9, y + 31, "a");
-      x += 9 + (textWidth(String(n)) + 1) + 3;
-    }
+    this.drawReward(g, order.reward, r.x, y + 31, r.w);
+    const by = y + ORDER_H - 13;
     if (ready) {
-      g.panel(r.x + 8, y + 39, r.w - 16, 12, "g", "a", "f");
+      g.panel(r.x + 8, by, r.w - 16, 12, "g", "a", "f");
       // A glint sweeps across the button.
       // Slowly, with a pause between sweeps.
       const sweep = ((this.time * 25) % 110) - 10;
-      if (sweep > 0 && sweep < r.w - 18) g.rect(r.x + 9 + sweep, y + 40, 2, 10, "f");
-      g.text("Give", r.x + r.w / 2, y + 42, "a", { align: "center" });
+      if (sweep > 0 && sweep < r.w - 18) g.rect(r.x + 9 + sweep, by + 1, 2, 10, "f");
+      g.text("Give", r.x + r.w / 2, by + 3, "a", { align: "center" });
     } else {
-      g.text("Wants", r.x + r.w / 2, y + 42, "8", { align: "center" });
+      g.text("Wants", r.x + r.w / 2, by + 3, "8", { align: "center" });
+    }
+  }
+
+  /**
+   * What an order pays, as icons with counts in a band `REWARD_H` tall: one
+   * row in its middle, or two rows when one would run past the card's edges.
+   */
+  private drawReward(g: Gfx, reward: Bundle, x: number, y: number, w: number): void {
+    const items = entries(reward);
+    const itemW = (n: number) => 9 + textWidth(String(n));
+    const rowW = (row: typeof items) => row.reduce((s, [, n]) => s + itemW(n) + 4, -4);
+    const rows = rowW(items) <= w - 4 ? [items] : [items.slice(0, Math.ceil(items.length / 2)), items.slice(Math.ceil(items.length / 2))];
+    let ry = y + Math.floor((REWARD_H - rows.length * 9 + 1) / 2);
+    for (const row of rows) {
+      let rx = x + Math.floor((w - rowW(row)) / 2);
+      for (const [id, n] of row) {
+        g.sprite(RESOURCES[id].icon, rx, ry);
+        g.text(String(n), rx + 9, ry, "a");
+        rx += itemW(n) + 4;
+      }
+      ry += 9;
     }
   }
 
