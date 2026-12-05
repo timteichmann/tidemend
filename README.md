@@ -21,7 +21,7 @@ import it whenever you like. No account needed.
 | Wool Croft   | Unravelling         | Canvas                         |
 | Harbor       | Sliding blocks      | Timber                         |
 | Kitchen Garden | Sudoku            | Herbs                          |
-| Tavern       | Solitaire           | Tinctures                      |
+| Tavern       | Card games: Tideturn, Pyramid, Poker Squares | Tinctures   |
 | Lamp Room    | Light beams         | Ironwork                       |
 | Smithy       | Chain links         | Ironwork                       |
 | Bell Tower   | Code breaking       | Goods                          |
@@ -31,7 +31,9 @@ import it whenever you like. No account needed.
 Restored buildings unlock new trades, characters and items. Every building
 has a keeper, from Old Hobb the carpenter to Wenna the clam digger, who
 explains their trade the first time you open it; **Menu, then How to play**
-inside a trade tells it again. Every building can
+inside a trade tells it again. The Tavern has
+three tables to choose from with the signs under the patron's order; each keeps
+its own deal. Every building can
 be reached through more than one combination of trades, so you never have to
 play a game you don't enjoy.
 
