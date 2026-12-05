@@ -44,8 +44,12 @@ const BELFRY = { x: TOWER.x + TOWER.art.w / 2, y: 8 };
 const GARDEN = PLACEMENTS.find((p) => p.id === "garden")!;
 const BEAT = { x0: GARDEN.x - 16, x1: GARDEN.x + GARDEN.art.w + 14, y0: STREETS[0] - 4, y1: STREETS[0] + 4 };
 const HOG_DOOR = { x: GARDEN.x + GARDEN.art.w / 2, y: GARDEN.y + GARDEN.art.h + 1 };
-/** Meadows the fireflies keep to, as [x0, y0, x1, y1] in the base frame. */
-const MEADOWS: [number, number, number, number][] = [[2, 104, 46, 124], [144, 100, 176, 118], [50, 112, 60, 156], [2, 170, 80, 178], [92, 170, 138, 178]];
+/**
+ * Meadows the fireflies keep to, as [x0, y0, x1, y1] in the base frame;
+ * each within one row of the map, so none drifts across a gap that tall
+ * screens open between the rows (TownFrame).
+ */
+const MEADOWS: [number, number, number, number][] = [[2, 112, 46, 124], [144, 111, 176, 118], [50, 112, 60, 156], [60, 162, 80, 173], [92, 164, 138, 173]];
 
 interface Bat {
   /** Where on its loop round the belfry, and how fast it goes round. */
@@ -69,6 +73,7 @@ interface Firefly extends Pt {
   vx: number;
   vy: number;
   life: number;
+  meadow: [number, number, number, number];
 }
 
 /** Rows (base frame) from which on an animal is in the water. */
@@ -335,11 +340,15 @@ export class Wildlife {
       f.life -= dt;
       f.x += (f.vx + Math.sin(f.t * 0.9) * 1.5) * dt;
       f.y += (f.vy + Math.cos(f.t * 1.3) * 1) * dt;
+      const [x0, y0, x1, y1] = f.meadow;
+      f.x = Math.max(x0, Math.min(x1, f.x));
+      f.y = Math.max(y0, Math.min(y1, f.y));
     }
     this.fireflies = this.fireflies.filter((f) => f.life > 0 && (want > 0 || f.t % f.period > GLOW));
     if (this.fireflies.length < want && chance(dt * 2)) {
-      const [x0, y0, x1, y1] = pickOne(MEADOWS);
-      this.fireflies.push({ x: rand(x0, x1), y: rand(y0, y1), t: 0, period: rand(2.2, 4), vx: rand(-2, 2), vy: rand(-1, 1), life: rand(20, 40) });
+      const meadow = pickOne(MEADOWS);
+      const [x0, y0, x1, y1] = meadow;
+      this.fireflies.push({ x: rand(x0, x1), y: rand(y0, y1), t: 0, period: rand(2.2, 4), vx: rand(-2, 2), vy: rand(-1, 1), life: rand(20, 40), meadow });
     }
   }
 
