@@ -3,7 +3,8 @@
 /**
  * The daily things: every keepsake (shots/keepsakes.png), the beach with
  * finds on it (daily_beach.png) and the card of a first find
- * (daily_keepsake.png). Run with `SHOTS=1 npx vitest run tools/shots-daily.test.ts`.
+ * (daily_keepsake.png), a keeper's favour on the building's sheet, its
+ * badge in town and the story told at a heart (daily_favour*.png). Run with `SHOTS=1 npx vitest run tools/shots-daily.test.ts`.
  */
 import { describe, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
@@ -57,5 +58,40 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     s.step(0.1);
     s.render();
     save("daily_keepsake", s.canvas);
+  });
+
+  it("renders a favour, its badge and a story", async () => {
+    const kit = await shotKit();
+    const { BUILDINGS } = await import("../src/core/buildings");
+    const { pinHour } = await import("../src/town/daylight");
+    const { pinDay } = await import("../src/core/days");
+    pinHour(12);
+    pinDay("2026-06-15");
+    const s = kit.stage({ dt: 0.05 });
+    const st = s.game.state;
+    st.restored = BUILDINGS.map((b) => b.id);
+    st.works.seenLetter = true;
+    st.seenIntro = true;
+    st.daily.beach.day = "2026-06-15";
+    st.daily.favours.day = "2026-06-15";
+    st.daily.favours.hearts = { posy: 2 };
+    st.daily.favours.open = { keeper: "posy", want: "fish", n: 25, pay: { fruit: 20, herbs: 20 } };
+    st.resources.fish = 40;
+    s.game.goTown();
+    s.step(0.2);
+    s.render();
+    const crop = new FakeCanvas();
+    crop.width = 180;
+    crop.height = 90;
+    crop.getContext().drawImage(s.canvas, 0, 80, 180, 90, 0, 0, 180, 90);
+    save("daily_favour_badge", crop, 4);
+    const town = s.scenes.current as unknown as { setModal(m: unknown): void; giveFavour(b: unknown): void };
+    town.setModal({ kind: "building", id: "orchard" });
+    s.render();
+    save("daily_favour", s.canvas);
+    town.giveFavour(BUILDINGS.find((b) => b.id === "orchard"));
+    s.step(0.1);
+    s.render();
+    save("daily_favour_story", s.canvas);
   });
 });

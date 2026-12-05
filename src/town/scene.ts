@@ -12,11 +12,12 @@
 const LONG_PRESS = 0.45;
 import { Critters } from "../art/critters";
 import { PORTRAIT_H, PORTRAIT_W, drawPortrait } from "../art/portraits";
-import { keeperOf } from "../core/characters";
+import { getCharacter, keeperOf } from "../core/characters";
+import { MAX_HEARTS, askText, canGive, giveFavour, offerFavour, type OpenTrade } from "../core/favours";
 import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
 import { canAfford, entries, spend } from "../core/economy";
 import type { Game } from "../core/game";
-import { RESOURCE_IDS, RESOURCES } from "../core/resources";
+import { RESOURCE_IDS, RESOURCES, type Bundle } from "../core/resources";
 import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
 import { todayKey } from "../core/days";
@@ -52,12 +53,15 @@ type Modal =
   | { kind: "board" }
   | { kind: "letter" }
   | { kind: "finished"; f: Finished }
-  | { kind: "keepsake"; id: string; hint: string | null };
+  | { kind: "keepsake"; id: string; hint: string | null }
+  | { kind: "story"; keeper: string; hearts: number; text: string };
 
 /** Where a restored building's sheet starts its text, right of the keeper. */
 const SHEET_TEXT_X = PORTRAIT_W + 12;
 /** Height of the sheet a building opens at the bottom of the screen. */
 const SHEET_H = 136;
+/** Height a band on the sheet adds, for a keeper's favour. */
+const BAND_H = 18;
 
 /** The buildings back to front, by the row their walls stand on. */
 const BY_DEPTH = [...PLACEMENTS].sort((a, b) => a.y + a.art.h - (b.y + b.art.h));
@@ -137,7 +141,42 @@ export class TownScene implements Scene {
   /** Bring in what a new day brings: the tide's finds. Checked on entering and once a second. */
   private newDay(): void {
     const day = todayKey();
-    if (washUp(this.game.state.daily.beach, day) > 0) this.game.save();
+    const d = this.game.state.daily;
+    let changed = washUp(d.beach, day) > 0;
+    if (offerFavour(d.favours, day, this.openTrades())) changed = true;
+    if (changed) this.game.save();
+  }
+
+  /** The trades that can be played, as favours see them. */
+  private openTrades(): OpenTrade[] {
+    const out: OpenTrade[] = [];
+    for (const b of BUILDINGS) {
+      const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
+      if (!trade?.createScene || !this.isRestored(b.id)) continue;
+      out.push({ building: b.id, produces: trade.produces, stage: stageOf(this.game.state, b.id) });
+    }
+    return out;
+  }
+
+  /** The keeper of building `id` has a favour open. */
+  private favourAt(id: string): boolean {
+    const f = this.game.state.daily.favours.open;
+    return !!f && keeperOf(id)?.id === f.keeper && this.isRestored(id);
+  }
+
+  /** The favour open at building `id` can be done now. */
+  private favourReady(id: string): boolean {
+    return this.favourAt(id) && canGive(this.game.state.daily.favours, this.game.state.resources);
+  }
+
+  /** Bands the building's sheet shows over its upgrades: a favour. */
+  private bands(id: string): "favour"[] {
+    return this.favourAt(id) ? ["favour"] : [];
+  }
+
+  /** Something at the building wants a word: a tap opens its sheet rather than the trade. */
+  private calls(id: string): boolean {
+    return this.upgradable(id) || this.favourReady(id);
   }
 
   private isRestored(id: string): boolean {
@@ -217,6 +256,8 @@ export class TownScene implements Scene {
       }, { style: "primary" }));
     } else if (m.kind === "finished") {
       this.ui.add(new Button(w / 2 - 20, h / 2 + 34, 40, 13, "Lovely", () => this.setModal({ kind: "none" }), { style: "primary" }));
+    } else if (m.kind === "story") {
+      this.ui.add(new Button(w / 2 - 20, dialogFoot(this.storyBox(m.text)), 40, 15, "Lovely", () => this.setModal({ kind: "none" }), { style: "primary" }));
     } else if (m.kind === "keepsake") {
       const b = cardButton(w, h, getKeepsake(m.id)!, m.hint);
       this.ui.add(new Button(b.x, b.y, 40, 13, "Lovely", () => this.setModal({ kind: "none" }), { style: "primary" }));
@@ -228,13 +269,24 @@ export class TownScene implements Scene {
     return this.modal.kind === "intro" ? INTRO : LETTER;
   }
 
+  private storyBox(text: string): DialogBox {
+    const { w, h } = this.game.display;
+    return dialogBox(w, h, dialogLines(text, w).length);
+  }
+
   private letterBox(): DialogBox {
     const { w, h } = this.game.display;
     return dialogBox(w, h, dialogLines(this.letterText(), w).length);
   }
 
+  /** Height of the open building's sheet: taller by a band for a favour. */
+  private sheetH(): number {
+    const m = this.modal;
+    return SHEET_H + (m.kind === "building" ? this.bands(m.id).length * BAND_H : 0);
+  }
+
   private sheetY(): number {
-    return this.game.display.h - SHEET_H;
+    return this.game.display.h - this.sheetH();
   }
 
   private layoutBuilding(b: BuildingDef): void {
@@ -245,10 +297,15 @@ export class TownScene implements Scene {
       const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
       if (trade) {
         const playable = !!trade.createScene;
-        this.ui.add(new Button(w / 2 - 45, y + SHEET_H - 23, 90, 15, playable ? `Open ${trade.name}` : "Coming soon", () => this.game.openTrade(trade.id), { style: "primary", enabled: playable }));
+        this.ui.add(new Button(w / 2 - 45, y + this.sheetH() - 23, 90, 15, playable ? `Open ${trade.name}` : "Coming soon", () => this.game.openTrade(trade.id), { style: "primary", enabled: playable }));
       }
+      const bands = this.bands(b.id);
+      if (bands.includes("favour")) {
+        this.ui.add(new Button(w - 46, y + 57, 42, 13, "Give", () => this.giveFavour(b), { style: "primary", enabled: this.favourReady(b.id) }));
+      }
+      const by = y + bands.length * BAND_H;
       nextUpgrade(this.game.state, b.id).forEach((r, i) => {
-        this.ui.add(new Button(w - 46, y + 69 + i * 17, 42, 13, "Upgrade", () => this.upgrade(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
+        this.ui.add(new Button(w - 46, by + 69 + i * 17, 42, 13, "Upgrade", () => this.upgrade(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
       });
       return;
     }
@@ -315,6 +372,24 @@ export class TownScene implements Scene {
     const x = SHIP.x + 21;
     const y = this.f.y(SHIP.y) - 4;
     this.scenery.fx.burst(x, y, 22, 60, { g: 90, drag: 0.15, life: 1.2, size: 2 }, ["g", "d", "6", "f"]);
+  }
+
+  /** Do the favour asked at building `b`. */
+  private giveFavour(b: BuildingDef): void {
+    const got = giveFavour(this.game.state.daily.favours, this.game.state.resources, todayKey());
+    if (!got) return;
+    this.game.save();
+    audio.sfx("reward");
+    const keeper = getCharacter(got.favour.keeper);
+    this.game.toasts.show(`${keeper.name}: Thank you!`);
+    this.game.toasts.show(`${payText(got.favour.pay)}, and a heart`);
+    const p = PLACEMENTS.find((p) => p.id === b.id);
+    if (p) {
+      const fx = this.scenery.fx;
+      fx.burst(p.x + p.art.w / 2, this.f.y(p.y) + p.art.h / 2, 16, 40, { life: 1, twinkle: true, drag: 0.15 }, ["k", "i", "6"]);
+    }
+    if (got.story) this.setModal({ kind: "story", keeper: keeper.id, hearts: got.hearts, text: got.story });
+    else this.setModal({ kind: "building", id: b.id });
   }
 
   /** Pick up the find at spot `x` from the sand. */
@@ -432,7 +507,7 @@ export class TownScene implements Scene {
     if (!pl || pl.id !== this.downOn) return;
     const b = getBuilding(pl.id);
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-    if (this.isRestored(b.id) && trade?.createScene && !this.upgradable(b.id)) this.game.openTrade(trade.id);
+    if (this.isRestored(b.id) && trade?.createScene && !this.calls(b.id)) this.game.openTrade(trade.id);
     else this.setModal({ kind: "building", id: b.id });
   }
 
@@ -638,6 +713,7 @@ export class TownScene implements Scene {
         g.panel(bx - 6, y - 14 + bob, 13, 12, "f", "a");
         g.sprite(getTrade(b.unlocksTrade)!.icon, bx, y - 8 + bob, { center: true, scale: 1 });
         if (this.upgradable(b.id)) this.drawUpgradeBadge(g, bx + 4, y - 18 + bob);
+        if (this.favourAt(b.id)) this.drawFavourBadge(g, bx - 12, y - 18 + bob, this.favourReady(b.id));
       }
     }
   }
@@ -649,6 +725,12 @@ export class TownScene implements Scene {
     g.rect(x + 2, y + 3, 4, 1, "6");
     g.rect(x + 1, y + 4, 1, 1, "6");
     g.rect(x + 6, y + 4, 1, 1, "6");
+  }
+
+  /** A small heart: the keeper asks a favour; bright once it can be done. */
+  private drawFavourBadge(g: Gfx, x: number, y: number, ready: boolean): void {
+    g.panel(x, y, 9, 8, ready ? "f" : "s", "0", ready ? "6" : undefined);
+    g.sprite(ready ? "heart" : "heart_empty", x + 2, y + 2);
   }
 
   /** Stage pips: filled up to the building's stage. */
@@ -680,6 +762,14 @@ export class TownScene implements Scene {
     if (m.kind === "building") return this.drawBuildingSheet(g, getBuilding(m.id));
     if (m.kind === "board") return this.board.draw(g);
     if (m.kind === "keepsake") return drawKeepsakeCard(g, getKeepsake(m.id)!, m.hint);
+    if (m.kind === "story") {
+      g.dim(0.5);
+      const c = getCharacter(m.keeper);
+      const box = this.storyBox(m.text);
+      drawDialog(g, box, { id: c.id, frame: idleFace(this.time), title: c.name, sub: c.role }, dialogLines(m.text, g.w));
+      drawHearts(g, box.x + box.w - 7 - MAX_HEARTS * 7, box.y + 39, m.hearts);
+      return;
+    }
     g.dim(0.5);
     if (m.kind === "intro" || m.kind === "letter") {
       const who = { id: "marrow", frame: idleFace(this.time), title: "A letter", sub: "from Auntie Marrow" };
@@ -738,8 +828,30 @@ export class TownScene implements Scene {
     }
     g.text(`Stage ${stage} of ${STAGES}`, tx, y + 15, "o");
     this.drawStagePips(g, g.w - 50, y + 16, stage);
-    const words = keeper ? `${keeper.name}: ${b.restoredText}` : b.restoredText;
+    const favour = this.favourAt(b.id) ? this.game.state.daily.favours.open : null;
+    const words = keeper ? `${keeper.name}: ${favour ? askText(favour) : b.restoredText}` : b.restoredText;
+    // Hearts of friendship, once there is any to show, left of the close button.
+    const hearts = keeper ? this.game.state.daily.favours.hearts[keeper.id] ?? 0 : 0;
+    if (hearts > 0 || favour) drawHearts(g, g.w - 19 - MAX_HEARTS * 7, y + 6, hearts);
     wrapText(words, g.w - tx - 6).slice(0, 3).forEach((l, i) => g.text(l, tx, y + 26 + i * LINE_H, "a"));
+    if (favour) {
+      drawSunk(g, 4, y + 54, g.w - 54, 13);
+      const wallet = this.game.state.resources;
+      let x = 6;
+      g.sprite(RESOURCES[favour.want].icon, x, y + 57);
+      const want = shortCount(favour.n);
+      g.text(want, x + 9, y + 57, wallet[favour.want] >= favour.n ? "n" : "i");
+      x += 9 + textWidth(want) + 5;
+      g.text(">", x, y + 57, "b");
+      x += 8;
+      for (const [id, n] of entries(favour.pay)) {
+        g.sprite(RESOURCES[id].icon, x, y + 57);
+        g.text(shortCount(n), x + 9, y + 57, "a");
+        x += 9 + textWidth(shortCount(n)) + 5;
+      }
+      g.sprite("heart", x, y + 58);
+    }
+    y += this.bands(b.id).length * BAND_H;
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
     const next = nextUpgrade(this.game.state, b.id);
     if (!next.length) {
@@ -761,4 +873,14 @@ export class TownScene implements Scene {
       }
     });
   }
+}
+
+/** `n` hearts of friendship out of MAX_HEARTS, from (x, y), 7 px apart. */
+function drawHearts(g: Gfx, x: number, y: number, n: number): void {
+  for (let i = 0; i < MAX_HEARTS; i++) g.sprite(i < n ? "heart" : "heart_empty", x + i * 7, y);
+}
+
+/** "+30 fruit, +30 herbs", for the thanks of a favour. */
+function payText(b: Bundle): string {
+  return entries(b).map(([id, n]) => `+${n} ${RESOURCES[id].name.toLowerCase()}`).join(", ");
 }
