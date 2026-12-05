@@ -23,6 +23,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
@@ -618,27 +619,58 @@ export class SailloftScene implements Scene {
     this.drawFloorProps(g, fy);
   }
 
+  /**
+   * The loft: wide wall boards of slightly different tones with grain,
+   * knots and nails, in shade under the roof and towards the floor; dark
+   * floorboards under the buttons; and the band of light from the window.
+   */
   private paintLoft(g: Gfx): void {
     g.clear("b");
-    // Loft walls: wide boards with a dark seam and a lit edge.
-    for (let x = 6; x < g.w; x += 19) {
-      g.rect(x, 18, 1, g.h, "a");
-      g.rect(x + 1, 18, 1, g.h, "c");
-    }
-    // Floorboards under the buttons.
     const fy = g.h - 44;
-    g.rect(0, fy, g.w, g.h - fy, "c");
-    g.rect(0, fy, g.w, 1, "0");
-    g.rect(0, fy + 1, g.w, 1, "d");
-    for (let y = fy + 9; y < g.h; y += 8) g.rect(0, y, g.w, 1, "b");
-    for (let k = 0; k * 23 < g.w + 40; k++) {
-      const row = Math.floor((k * 7) % 3);
-      g.rect((k * 37) % (g.w + 20), fy + 2 + row * 8, 1, 7, "b");
+    for (let k = 0, x = 6 - 19; x < g.w; k++, x += 19) {
+      const hsh = hash2(k, 57);
+      if (hsh % 3 === 0) g.rectA(x, 18, 19, fy - 18, "a", 0.3);
+      else if (hsh % 3 === 1) g.rectA(x, 18, 19, fy - 18, "c", 0.15);
+      for (let s = 0; s < 2; s++) {
+        const gx = x + 4 + ((hsh >>> (4 + s * 3)) % 12);
+        for (let y = 20 + ((hsh >>> (6 + s)) % 40); y < fy; ) {
+          const len = 14 + (hash2(k * 5 + s, y) % 30);
+          for (let j = 0; j < len && y + j < fy; j++) g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s ? "c" : "a");
+          y += len + 8 + (hash2(y, s) % 20);
+        }
+      }
+      if (hsh % 4 === 0) {
+        const kx = x + 5 + ((hsh >>> 9) % 9);
+        const ky = 50 + ((hsh >>> 12) % Math.max(1, fy - 70));
+        g.ellipse(kx, ky, 2, 3, "c");
+        g.ellipse(kx, ky, 1, 2, "a");
+        g.pixel(kx, ky, "0");
+      }
+      g.rect(x, 18, 1, fy - 18, "a");
+      g.rect(x + 1, 18, 1, fy - 18, "c");
+      g.pixel(x + 5, 24, "0");
+      g.pixel(x + 5, 23, "8");
+      g.pixel(x + 14, 24, "0");
+      g.pixel(x + 14, 23, "8");
     }
+    // Shade under the roof and gathering towards the floor.
+    for (let y = 18; y < 50; y += 2) g.rectA(0, y, g.w, 2, "0", 0.25 * (1 - (y - 18) / 32));
+    for (let y = fy - 40; y < fy; y += 2) g.rectA(0, y, g.w, 2, "0", 0.2 * ((y - fy + 40) / 40));
     // Light from the loft window, falling across the wall.
     g.ctx.globalAlpha = 0.06;
     for (let y = 18; y < fy; y += 2) g.rect(g.w - 64 + Math.floor((y - 18) / 4), y, 34, 2, "g");
     g.ctx.globalAlpha = 1;
+    // Floorboards under the buttons, dark enough for the status line to read on.
+    g.rectA(0, fy - 3, g.w, 3, "0", 0.3);
+    g.rect(0, fy, g.w, g.h - fy, "a");
+    g.rect(0, fy, g.w, 1, "0");
+    g.rect(0, fy + 1, g.w, 1, "c");
+    g.rect(0, fy + 2, g.w, 1, "b");
+    for (let y = fy + 8; y < g.h; y += 7) g.rect(0, y, g.w, 1, "0");
+    for (let row = 0, y = fy + 1; y < g.h; row++, y += 7) {
+      for (let x = (row * 17) % 37; x < g.w; x += 37) g.rect(x, y, 1, 6, "0");
+      for (let x = (row * 13) % 23 + 5; x < g.w; x += 23) g.rect(x, y + 3, 3, 1, "b");
+    }
   }
 
   /** The loft window, looking out over the cove, where tall screens leave room above the board. */
@@ -651,7 +683,8 @@ export class SailloftScene implements Scene {
     const w = Math.min(96, Math.round(h * 0.9));
     const x = Math.round((g.w - w) / 2);
     const y = top + Math.round((room - h) / 2);
-    // Frame and sill.
+    // Frame and sill, the frame's shadow on the wall down and to the right.
+    g.rectA(x, y, w + 6, h + 6, "0", 0.3);
     g.rect(x - 3, y - 3, w + 6, h + 6, "0");
     g.rect(x - 2, y - 2, w + 4, h + 4, "d");
     g.rect(x - 2, y - 2, w + 4, 1, "e");
@@ -819,7 +852,9 @@ export class SailloftScene implements Scene {
   /** The wooden stretcher with the canvas laced into it. */
   private drawFrame(g: Gfx, geo: Geo): void {
     const { fx, fy, fw, fh } = geo;
-    g.rectA(fx + 2, fy + fh, fw - 2, 3, "0", 0.3);
+    // The stretcher hangs on the wall: its shadow falls down and to the right.
+    g.rectA(fx + 3, fy + 3, fw, fh, "0", 0.3);
+    g.rectA(fx + 5, fy + 5, fw, fh, "0", 0.12);
     g.rect(fx, fy, fw, fh, "0");
     g.rect(fx + 1, fy + 1, fw - 2, fh - 2, "d");
     g.rect(fx + 1, fy + 1, fw - 2, 1, "e");
