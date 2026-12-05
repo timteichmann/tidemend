@@ -217,7 +217,7 @@ export class Scenery {
   private landLayer = new Layer();
   /** Snow, blossom or fallen leaves over the land, painted once a season (none in summer). */
   private seasonLayer = new Layer();
-  /** The season on the calendar (core/seasons.ts); the town set as it always was in summer. */
+  /** The season shown (look.ts): the calendar's, or the player's pick. Summer is the town as it always was. */
   season: Season = "summer";
   private seasonT = 0;
   /** The moon as painted in this frame's sky, or null when it is down, new, or day. */

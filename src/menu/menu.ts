@@ -20,6 +20,10 @@ import type { Gfx } from "../engine/gfx";
 import type { PointerHandler } from "../engine/input";
 import { getMotion, nextMotion, setMotion } from "../engine/motion";
 import { Button, ButtonGroup, drawPaper, drawRule } from "../engine/ui";
+import {
+  SEASON_CHOICES, TIME_CHOICES, getSeasonChoice, getTimeChoice, nextChoice, seasonLabel, setSeasonChoice, setTimeChoice,
+  timeLabel,
+} from "../town/look";
 import { TRADES } from "../trades/registry";
 
 type Page = "closed" | "menu" | "confirmReset" | "about" | "stats";
@@ -101,6 +105,15 @@ export class Menu implements PointerHandler {
         setMotion(nextMotion(getMotion()));
         this.layout();
       });
+      // The town's look: follow the clock and calendar, or keep a time of day and a season.
+      add(`Time: ${timeLabel(getTimeChoice())}`, () => {
+        setTimeChoice(nextChoice(TIME_CHOICES, getTimeChoice()));
+        this.layout();
+      });
+      add(`Season: ${seasonLabel(getSeasonChoice())}`, () => {
+        setSeasonChoice(nextChoice(SEASON_CHOICES, getSeasonChoice()));
+        this.layout();
+      });
       add("Export save", () => this.exportSave());
       add("Import save", () => void this.importSave());
       add("Play stats", () => this.show("stats"));
@@ -126,7 +139,7 @@ export class Menu implements PointerHandler {
 
   private menuRect() {
     const trade = this.game.trade;
-    const items = 9 + (canFullscreen() ? 1 : 0) + (trade && this.game.guide.has(trade) ? 1 : 0);
+    const items = 11 + (canFullscreen() ? 1 : 0) + (trade && this.game.guide.has(trade) ? 1 : 0);
     const h = items * 17 + 19;
     return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
   }

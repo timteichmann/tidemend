@@ -79,6 +79,30 @@ describe("daylight", () => {
     expect(hourNow(new Date(2026, 0, 1, 21, 30))).toBe(3);
     pinHour(null);
   });
+
+  it("keeps it day or night when the menu says so, with the sun or moon at its highest", async () => {
+    const { daylightAt, hourNow } = await import("./daylight");
+    const { heavensAt } = await import("./sky");
+    const { setTimeChoice } = await import("./look");
+    const at = new Date(2026, 0, 1, 21, 30);
+    setTimeChoice("day");
+    expect(daylightAt(hourNow(at)).sky).toBe("day");
+    expect(heavensAt(hourNow(at), 0).sun.height).toBeCloseTo(1);
+    setTimeChoice("night");
+    expect(daylightAt(hourNow(at)).sky).toBe("night");
+    expect(heavensAt(hourNow(at), 0).moon.height).toBeCloseTo(1);
+    setTimeChoice("clock");
+    expect(hourNow(at)).toBeCloseTo(21.5);
+  });
+
+  it("shows the calendar's season unless the menu keeps one", async () => {
+    const { SEASON_CHOICES, nextChoice, setSeasonChoice, shownSeason } = await import("./look");
+    expect(shownSeason("2026-12-05")).toBe("winter");
+    setSeasonChoice("summer");
+    expect(shownSeason("2026-12-05")).toBe("summer");
+    setSeasonChoice("calendar");
+    expect(SEASON_CHOICES.map((c) => nextChoice(SEASON_CHOICES, c))).toEqual(["spring", "summer", "autumn", "winter", "calendar"]);
+  });
 });
 
 describe("sky", () => {

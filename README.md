@@ -68,7 +68,9 @@ A little comes every day, and nothing is lost by staying away:
   doesn't touch the puzzle you are in the middle of there.
 - **Seasons:** the town follows the calendar, with snow in winter, blossom
   in spring and falling leaves in autumn, and each season has keepsakes of
-  its own that come back every year.
+  its own that come back every year. The menu can keep the town in one
+  season, or always day or night, instead of following the calendar and the
+  clock; the beach's seasonal finds still follow the calendar.
 - **The ship's crate** from the last Cove Work waits up to three days too.
 
 **The notice board's Logbook tab** shows your keepsakes, your friends' hearts and

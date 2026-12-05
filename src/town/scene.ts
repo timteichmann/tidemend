@@ -24,6 +24,7 @@ import { todayKey } from "../core/days";
 import { tideOn, tideOpen } from "../core/tide";
 import { seasonOf } from "../core/seasons";
 import { snowCap } from "./seasonArt";
+import { getSeasonChoice, getTimeChoice, shownSeason } from "./look";
 import { cargoReady, cratesWaiting, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
@@ -110,11 +111,13 @@ export class TownScene implements Scene {
   private queued: { modal: Modal; t: number } | null = null;
   /** Seconds of festival fireworks left. */
   private fireworks = 0;
-  /** Time of day from the clock (daylight.ts), checked once a second. */
+  /** Time of day from the clock or the menu (daylight.ts), checked once a second. */
   private light: Daylight = daylightAt(hourNow());
   /** Where the sun and the moon are, and the moon's phase (sky.ts); checked with the light. */
   private heavens: Heavens = heavensAt(hourNow());
   private lightCheck = 1;
+  /** The menu's time and season choices (look.ts) as last seen: a change shows at once. */
+  private look = "";
 
   constructor(private game: Game) {
     registerTownArt();
@@ -144,7 +147,7 @@ export class TownScene implements Scene {
   /** Bring in what a new day brings: the tide's finds. Checked on entering and once a second. */
   private newDay(): void {
     const day = todayKey();
-    this.scenery.season = seasonOf(day);
+    this.scenery.season = shownSeason(day);
     const d = this.game.state.daily;
     let changed = washUp(d.beach, day, seasonOf) > 0;
     const open = this.openTrades();
@@ -574,10 +577,17 @@ export class TownScene implements Scene {
     const calmStep = this.calm.tick(dt);
     this.time = this.calm.t;
     this.flash = Math.max(0, this.flash - dt);
+    const look = `${getTimeChoice()}:${getSeasonChoice()}`;
+    if (look !== this.look) {
+      this.look = look;
+      this.lightCheck = 0;
+    }
     if ((this.lightCheck -= dt) <= 0) {
       this.lightCheck = 1;
       this.light = daylightAt(hourNow());
       this.heavens = heavensAt(hourNow());
+      // The season shows behind the menu too, while newDay waits for the modal.
+      this.scenery.season = shownSeason(todayKey());
       if (this.modal.kind === "none") this.newDay();
     }
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
