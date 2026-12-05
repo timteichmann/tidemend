@@ -165,7 +165,18 @@ like they belong to the same game:
 - **Town pets:** the dog and cats in `src/town/pets.ts` live on the lanes
   and the beach, drawn between the buildings by the row their feet stand
   on. Give them new errands as small action queues (walk, pose, leap,
-  fade). `tools/shots-pets.test.ts` renders their poses and a play session.
+  fade; `Animal` in `src/town/animal.ts`). The pets also own what they
+  meet: the croft's hens (`hens.ts`), the market gull and the harbour
+  cat's sparrow.
+- **Wild animals:** the ducks, the seal on the clam flats and the night's
+  bats, owl, hedgehog and fireflies (`src/town/wildlife.ts`) come and go on
+  their own, on the same action queues. Something in the air or on a
+  building sets `airborne` (no shadow) or `front` (sorted in front of the
+  building it stands on); swimmers set `swim`. Particles go through
+  `TownFrame.y`, like the animals. Ambient animals stay silent: only a tap
+  (and the rooster at dawn) makes them call.
+- `tools/shots-pets.test.ts` renders every pose (shots/pets.png and
+  wildlife.png), the town with the pets about and a play session.
 
 ## Drawing cheaply
 

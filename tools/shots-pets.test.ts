@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The town's dog, cats and hens (src/town/pets.ts): every pose on a patch of
- * grass (shots/pets.png), the town with them about (pets_town.png) and two
- * cats at play (pets_play.png). Run with
+ * The town's animals: the pets' and hens' poses on a patch of grass
+ * (shots/pets.png), the wild animals' and the pets' visitors' on sand
+ * (wildlife.png), the town with them about (pets_town.png) and two cats at
+ * play (pets_play.png). Run with
  * `SHOTS=1 npx vitest run tools/shots-pets.test.ts`; PET_N, PET_GAP (seconds),
  * PET_SCALE and PET_HOUR change the town strip.
  */
@@ -44,6 +45,31 @@ describe.runIf(process.env.SHOTS)("pet screenshots", () => {
       });
     });
     save("pets", canvas, 6);
+
+    // The wild animals and the pets' visitors, on sand.
+    await import("../src/town/wildArt");
+    await import("../src/art/critters");
+    const wild = [
+      ["duck_stand", "duck_walk_a", "duck_walk_b", "duck_swim", "duckling_stand", "duckling_walk_a", "duckling_walk_b", "duckling_swim"],
+      ["seal_lie", "seal_hump", "seal_up", "seal_bark", "seal_roll_a", "seal_roll_b", "seal_swim"],
+      ["owl_sit", "owl_blink", "owl_look", "owl_hoot", "hog_walk_a", "hog_walk_b", "hog_sniff", "hog_ball", "bat_a", "bat_b"],
+      ["gull_stand", "gull_look", "gull_peck_a", "gull_peck_b", "gull_catch", "bird_stand", "bird_peck"],
+    ];
+    const wc = new FakeCanvas();
+    wc.width = CW * Math.max(...wild.map((r) => r.length));
+    wc.height = CH * wild.length;
+    const wg = new Gfx(wc.getContext() as never, wc.width, wc.height);
+    wg.rect(0, 0, wc.width, wc.height, "e");
+    wild.forEach((names, r) => {
+      const base = r * CH + 15;
+      names.forEach((n, i) => {
+        const d = getSprite(n);
+        const x = i * CW + Math.floor((CW - d.w) / 2);
+        wg.ellipse(x + d.w / 2 + 1, base, d.w / 2 + 1, 1, "0", 0.2);
+        wg.sprite(n, x, base - d.h + 1);
+      });
+    });
+    save("wildlife", wc, 6);
   });
 
   it("renders the town with them about", async () => {
