@@ -120,7 +120,7 @@ describe("audio engine", () => {
     const before = nodes;
     run(5);
     expect(nodes).toBeGreaterThan(before); // music is being scheduled
-    const sounds: SfxName[] = ["tap", "pick", "drop", "slide", "invalid", "undo", "match", "merge", "tick", "card", "pour", "ping", "reward", "win", "restore", "clang", "splash", "hop", "flutter", "scuttle", "squeak", "bleat"];
+    const sounds: SfxName[] = ["tap", "pick", "drop", "slide", "invalid", "undo", "match", "merge", "tick", "card", "pour", "ping", "reward", "win", "restore", "clang", "splash", "hop", "flutter", "scuttle", "squeak", "bleat", "woof", "meow"];
     for (const id of Object.keys(THEMES)) {
       a.setTheme(id);
       run(20);

@@ -22,7 +22,9 @@ export type SfxName =
   | "match" | "merge" | "tick" | "card" | "pour" | "ping"
   | "reward" | "win" | "restore" | "clang"
   // Critters answering a tap on the scenery (art/critters.ts).
-  | "splash" | "hop" | "flutter" | "scuttle" | "squeak" | "bleat";
+  | "splash" | "hop" | "flutter" | "scuttle" | "squeak" | "bleat"
+  // The town's dog and cats (town/pets.ts).
+  | "woof" | "meow";
 
 export interface AudioSettings {
   music: boolean;
@@ -610,7 +612,7 @@ class ReverbWorker {
 function sfxTakes(name: SfxName): number {
   return VARIED_SFX.has(name) ? 3 : 1;
 }
-const VARIED_SFX = new Set<SfxName>(["tap", "pick", "drop", "slide", "tick", "card", "pour", "clang", "splash", "hop", "flutter", "scuttle", "squeak", "bleat"]);
+const VARIED_SFX = new Set<SfxName>(["tap", "pick", "drop", "slide", "tick", "card", "pour", "clang", "splash", "hop", "flutter", "scuttle", "squeak", "bleat", "woof", "meow"]);
 /** Memory for rendered sound effects, in bytes: a scene's sounds, with their reverb tails, fit easily. */
 const SFX_CACHE_BYTES = 32 * 1024 * 1024;
 const SFX_SEND = 0.25;
@@ -626,6 +628,7 @@ const SFX_MAX_SECONDS: Record<SfxName, number> = {
   tap: 0.5, pick: 0.6, drop: 0.6, slide: 0.6, invalid: 0.6, undo: 0.7, match: 3, merge: 3, tick: 0.5,
   card: 0.5, pour: 1, ping: 4.5, reward: 3.5, win: 6.5, restore: 8, clang: 1.5,
   splash: 1, hop: 0.5, flutter: 0.6, scuttle: 0.5, squeak: 0.5, bleat: 0.8,
+  woof: 0.8, meow: 0.9,
 };
 
 /** Let the main thread draw a frame or handle a tap before carrying on. */
@@ -748,6 +751,22 @@ function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, 
         const fr = base * (1 - i * 0.035);
         s.tone(t + i * 0.075, fr, { to: fr * 0.96, glide: 0.07, attack: 0.012, decay: 0.07 + (i === 3 ? 0.06 : 0), gain: 0.05, fm: 1, index: 0.9 });
       }
+      break;
+    }
+    case "woof": {
+      // "Ruff-ruff": two short gruff barks that drop in pitch. `level` raises them.
+      const base = 250 * 2 ** (level / 12) * vary();
+      for (const [dt, k] of [[0, 1], [0.17, 0.93]] as const) {
+        s.tone(t + dt, base * k * 1.25, { to: base * k * 0.8, glide: 0.08, attack: 0.008, decay: 0.07, gain: 0.07, fm: 0.5, index: 1.6 });
+        s.noise(t + dt, noiseBuf, { type: "bandpass", freq: 900, to: 500, q: 1.1, decay: 0.06, gain: 0.05, attack: 0.006 });
+      }
+      break;
+    }
+    case "meow": {
+      // "Mi-aow": a thin note that rises, then sags away. `level` raises it, for a kitten.
+      const base = 620 * 2 ** (level / 12) * vary();
+      s.tone(t, base, { to: base * 1.4, glide: 0.13, attack: 0.04, decay: 0.12, gain: 0.035, fm: 1, index: 0.5 });
+      s.tone(t + 0.13, base * 1.4, { to: base * 0.92, glide: 0.24, attack: 0.02, decay: 0.16, gain: 0.03, fm: 1, index: 0.4 });
       break;
     }
     case "restore":
