@@ -19,7 +19,7 @@ import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClic
 import type { Gfx } from "../engine/gfx";
 import type { PointerHandler } from "../engine/input";
 import { getMotion, nextMotion, setMotion } from "../engine/motion";
-import { Button, ButtonGroup } from "../engine/ui";
+import { Button, ButtonGroup, drawPaper, drawRule } from "../engine/ui";
 import { TRADES } from "../trades/registry";
 
 type Page = "closed" | "menu" | "confirmReset" | "about" | "stats";
@@ -228,18 +228,18 @@ export class Menu implements PointerHandler {
     g.dim(0.5);
     if (this.page === "menu") {
       const r = this.menuRect();
-      g.shadow(r.x, r.y, r.w, r.h, 0.3);
-      g.panel(r.x, r.y, r.w, r.h, "f", "a");
+      drawPaper(g, r.x, r.y, r.w, r.h);
       g.text("MENU", g.w / 2, r.y + 5, "b", { align: "center" });
+      const cx = Math.floor(g.w / 2);
+      drawRule(g, r.x + 10, r.y + 7, cx - r.x - 22);
+      drawRule(g, cx + 12, r.y + 7, r.x + r.w - cx - 22);
     } else if (this.page === "confirmReset") {
-      g.shadow(Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60, 0.3);
-      g.panel(Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60, "f", "a");
+      drawPaper(g, Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60);
       wrapText("START OVER? THIS ERASES YOUR WHOLE TOWN. EXPORT A SAVE FIRST IF YOU MAY WANT IT BACK.", 136).forEach((l, i) =>
         g.text(l, g.w / 2, g.h / 2 - 22 + i * 7, "a", { align: "center" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
-      g.shadow(r.x, r.y, r.w, r.h, 0.3);
-      g.panel(r.x, r.y, r.w, r.h, "f", "a");
+      drawPaper(g, r.x, r.y, r.w, r.h);
       g.text(`TIDEMEND ${__APP_VERSION__}`, g.w / 2, r.y + 6, "b", { align: "center" });
       g.text(COPYRIGHT, g.w / 2, r.y + 14, "b", { align: "center" });
       g.text(`BUILD ${__APP_BUILD__}`, g.w / 2, r.y + 22, "8", { align: "center" });
@@ -253,8 +253,7 @@ export class Menu implements PointerHandler {
 
   private drawStats(g: Gfx): void {
     const r = this.statsRect();
-    g.shadow(r.x, r.y, r.w, r.h, 0.3);
-    g.panel(r.x, r.y, r.w, r.h, "f", "a");
+    drawPaper(g, r.x, r.y, r.w, r.h);
     g.text("PLAY STATS", g.w / 2, r.y + 6, "b", { align: "center" });
     const since = new Date(this.game.stats.data.since).toISOString().slice(0, 10);
     g.text(`SINCE ${since}`, g.w / 2, r.y + 14, "8", { align: "center" });

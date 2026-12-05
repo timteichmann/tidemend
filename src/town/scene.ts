@@ -26,7 +26,7 @@ import { CalmClock, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { Scene } from "../engine/scene";
 import { Layer } from "../engine/layer";
-import { Button, ButtonGroup } from "../engine/ui";
+import { Button, ButtonGroup, drawPaper } from "../engine/ui";
 import { type DialogBox, dialogBox, dialogFoot, dialogLines, drawDialog, idleFace } from "../menu/dialog";
 import { menuButton } from "../menu/menu";
 import { adoptLegacyStages, getTrade } from "../trades/registry";
@@ -643,8 +643,7 @@ export class TownScene implements Scene {
       const ph = lines.length * 7 + 40;
       const py = Math.floor(g.h / 2 + 46 - ph);
       const px = Math.floor(g.w / 2) - 74;
-      g.shadow(px, py, 148, ph, 0.3);
-      g.panel(px, py, 148, ph, "f", "a");
+      drawPaper(g, px, py, 148, ph);
       g.text(title, g.w / 2, py + 6, "b", { align: "center" });
       lines.forEach((l, i) => g.text(l, px + 8, py + 17 + i * 7, "a"));
     }

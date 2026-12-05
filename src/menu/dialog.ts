@@ -10,6 +10,7 @@
 import { BIG_PORTRAIT_H, BIG_PORTRAIT_W, drawBigPortrait } from "../art/bigPortraits";
 import { wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
+import { drawPaper, drawRule } from "../engine/ui";
 
 /** The text is printed at twice the font's size, for easy reading. */
 export const TEXT_SCALE = 2;
@@ -78,15 +79,15 @@ export function drawDialog(
   lines: readonly string[],
   typed = Infinity,
 ): void {
-  g.shadow(r.x, r.y, r.w, r.h, 0.3);
-  g.panel(r.x, r.y, r.w, r.h, "f", "a");
+  drawPaper(g, r.x, r.y, r.w, r.h);
   const px = r.x + PAD;
   const py = r.y + 6;
+  g.shadow(px - 1, py - 1, BIG_PORTRAIT_W + 2, BIG_PORTRAIT_H + 2, 0.2);
   drawBigPortrait(g, who.id, px, py, who.frame);
   const nx = px + BIG_PORTRAIT_W + 6;
-  g.text(who.title.toUpperCase(), nx, py + 17, "a", { scale: TEXT_SCALE });
+  g.text(who.title.toUpperCase(), nx, py + 17, "a", { scale: TEXT_SCALE, shadow: "e" });
   g.text(who.sub.toUpperCase(), nx, py + 31, "c");
-  g.rect(r.x + PAD, r.y + HEAD_H, r.w - 2 * PAD, 1, "e");
+  drawRule(g, r.x + PAD, r.y + HEAD_H, r.w - 2 * PAD);
 
   let left = Math.floor(typed);
   const ty = r.y + HEAD_H + 6;

@@ -155,6 +155,27 @@ export class Toasts {
   }
 }
 
+/**
+ * A sheet of paper for dialogs and menus: a bevelled cream panel casting its
+ * shadow down and right, with a thin rule printed just inside its edge.
+ */
+export function drawPaper(g: Gfx, x: number, y: number, w: number, h: number): void {
+  x = Math.round(x);
+  y = Math.round(y);
+  g.shadow(x, y, w, h, 0.3);
+  g.panel(x, y, w, h, "f", "a");
+  g.rect(x + 4, y + 3, w - 8, 1, "e");
+  g.rect(x + 4, y + h - 4, w - 8, 1, "e");
+  g.rect(x + 3, y + 4, 1, h - 8, "e");
+  g.rect(x + w - 4, y + 4, 1, h - 8, "e");
+}
+
+/** A rule engraved across paper: a dark line over a lit one. */
+export function drawRule(g: Gfx, x: number, y: number, w: number): void {
+  g.rect(x, y, w, 1, "e");
+  g.rect(x, y + 1, w, 1, "6");
+}
+
 /** The curled-back arrow of UNDO buttons: pass as a Button's `icon`. */
 export function undoIcon(g: Gfx, x: number, y: number, color: PaletteKey = "a"): void {
   g.rect(x + 1, y + 2, 1, 3, color);
