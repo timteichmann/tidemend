@@ -51,6 +51,27 @@ After that, the cove holds festivals that grow grander each time. If a trade
 isn't for you, the board's exchange swaps resources at a price: 10 for 1 at
 first, getting better with every finished work, down to 2 for 1.
 
+A little comes every day, and nothing is lost by staying away:
+
+- **Beachcombing:** the tide leaves a few finds on the sand below the town
+  each day. A tap picks one up for a small gift, and the first of each kind
+  goes into your keepsake collection. Finds wait for you, up to three days'
+  worth; spring tides around new and full moon bring more, and rarer ones.
+- **Favours:** now and then a keeper asks for a bit of something their trade
+  doesn't make (a heart over their sign) and pays it back half again over.
+  A favour waits as long as it takes. Every favour is a heart of friendship,
+  and at some hearts the keeper tells you a little about themselves.
+- **The tide puzzle:** each day one trade has a wave over its sign. Its
+  sheet offers an extra puzzle that pays double and stamps your logbook. It
+  doesn't touch the puzzle you are in the middle of there.
+- **Seasons:** the town follows the calendar, with snow in winter, blossom
+  in spring and falling leaves in autumn, and each season has keepsakes of
+  its own that come back every year.
+- **The ship's crate** from the last Cove Work waits up to three days too.
+
+**Menu, then Logbook** shows your keepsakes, your friends' hearts and
+stories, and your tide stamps.
+
 ## Repository layout
 
 - `src/`: game source (TypeScript)
