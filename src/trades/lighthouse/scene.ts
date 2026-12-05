@@ -22,6 +22,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
@@ -43,6 +44,8 @@ const SLIDE_IN = 0.5;
 const THANKS = 1.6;
 const CARD_Y = 22;
 const CARD_H = 32;
+/** Where the beach meets the water, up from the bottom: the status line and the buttons sit on the sand. */
+const SHORE = 37;
 
 /** What the bay shows: the live puzzle, or the solved one while it celebrates. */
 interface View {
@@ -249,7 +252,7 @@ export class LighthouseScene implements Scene {
     const { cols, rows } = this.view().puzzle;
     const top = CARD_Y + CARD_H + 6;
     const m = 6;
-    if (p.y < top || p.y > this.game.display.h - 30) return;
+    if (p.y < top || p.y > this.game.display.h - SHORE) return;
     if (p.x >= this.bx - m && p.x < this.bx + cols * this.cell + m && p.y >= this.by - m && p.y < this.by + rows * this.cell + m) return;
     const j = this.jetty;
     if (j && p.x >= j.x - 3 && p.x < j.x + 30 && p.y >= j.top - 3) return;
@@ -509,7 +512,7 @@ export class LighthouseScene implements Scene {
 
   /** A plank jetty running out from the beach, with a dinghy tied up alongside. */
   private drawJetty(g: Gfx, x: number, top: number): void {
-    const bottom = g.h - 24;
+    const bottom = g.h - SHORE + 4;
     g.rectA(x + 2, top + 2, 12, bottom - top, "0", 0.3);
     g.rect(x - 1, top - 1, 14, bottom - top + 1, "0");
     for (let y = top; y < bottom; y += 4) {
@@ -539,7 +542,7 @@ export class LighthouseScene implements Scene {
   }
 
   private beachEdge(x: number, h: number): number {
-    return h - 26 + Math.round(Math.sin(x * 0.11 + 1) * 1.5 + Math.sin(x * 0.27) * 0.8);
+    return h - SHORE + Math.round(Math.sin(x * 0.11 + 1) * 1.5 + Math.sin(x * 0.27) * 0.8);
   }
 
   /** The cove's beach under the buttons: wet sand, pebbles and foam that laps in and out. */
@@ -558,16 +561,36 @@ export class LighthouseScene implements Scene {
 
   /** The sand below the waterline, and pebbles (the foam is drawn over it live). */
   private paintSand(g: Gfx): void {
+    // Sand by night: dark and wet where the waves reach, drier and paler up the beach.
     for (let x = 0; x < g.w; x++) {
       const edge = this.beachEdge(x, g.h);
-      g.rect(x, edge + 2, 1, g.h - edge, "e");
-      g.rect(x, edge + 2, 1, 2, "d");
+      g.rect(x, edge + 2, 1, g.h - edge, "c");
+      g.rect(x, edge + 2, 1, 4, "b");
+      g.pixel(x, edge + 6, (x * 7) % 5 ? "b" : "c");
     }
-    for (let k = 0; k < 9; k++) {
-      const x = (k * 47 + 13) % g.w;
-      const y = g.h - 4 - ((k * 3) % 5);
-      g.rect(x, y, 2, 1, k % 2 ? "c" : "d");
-      g.pixel(x, y - 1, k % 2 ? "d" : "f");
+    g.rectA(0, g.h - 14, g.w, 14, "d", 0.25);
+    // Ripples in the wet sand.
+    for (let k = 0; k < 14; k++) {
+      const hsh = hash2(k, 29);
+      const x = hsh % g.w;
+      const y = this.beachEdge(x, g.h) + 9 + ((hsh >>> 8) % 8);
+      g.rect(x, y, 4 + (hsh >>> 4) % 4, 1, "b");
+    }
+    // Pebbles, each lit on top with a little shadow, and a shell or two.
+    for (let k = 0; k < 16; k++) {
+      const hsh = hash2(k, 71);
+      const x = hsh % g.w;
+      const y = g.h - 3 - ((hsh >>> 8) % 22);
+      if (y < this.beachEdge(x, g.h) + 7) continue;
+      const kind = (hsh >>> 4) % 4;
+      g.rectA(x + 1, y + 1, 3, 1, "0", 0.3);
+      if (kind === 0) {
+        g.rect(x, y, 2, 1, "6");
+        g.pixel(x + 1, y - 1, "7");
+      } else {
+        g.rect(x, y, 3, 1, kind === 1 ? "9" : "8");
+        g.pixel(x + 1, y - 1, kind === 1 ? "8" : "7");
+      }
     }
   }
 
@@ -633,24 +656,34 @@ export class LighthouseScene implements Scene {
     const y0 = this.by;
     const bw = cols * cs;
     const bh = rows * cs;
-    // Quay stones around the bay, then the sheltered water inside.
-    g.rectA(x0 - 3, y0 + bh + 4, bw + 6, 3, "0", 0.35);
+    // Quay stones around the bay, casting their shadow down and to the right on the open water.
+    g.rectA(x0 - 1, y0 - 1, bw + 8, bh + 8, "0", 0.35);
     g.rect(x0 - 5, y0 - 5, bw + 10, bh + 10, "0");
-    g.rect(x0 - 4, y0 - 4, bw + 8, bh + 8, "8");
-    g.rect(x0 - 4, y0 - 4, bw + 8, 1, "7");
-    g.rect(x0 - 4, y0 - 4, 1, bh + 8, "7");
-    g.rect(x0 - 4, y0 + bh + 3, bw + 8, 1, "9");
-    g.rect(x0 + bw + 3, y0 - 4, 1, bh + 8, "9");
-    for (let k = 0; k < bw + 8; k += 9) {
-      g.rect(x0 - 4 + k, y0 - 4, 1, 4, "9");
-      g.rect(x0 - 4 + k + 4, y0 + bh, 1, 4, "9");
+    const stone = (sx: number, sy: number, w: number, h: number, k: number) => {
+      const hsh = hash2(k, 37);
+      g.rect(sx, sy, w, h, hsh % 4 === 0 ? "9" : "8");
+      g.rect(sx, sy, w, 1, "7");
+      g.rect(sx, sy, 1, h, "7");
+      g.rect(sx + 1, sy + h - 1, w - 1, 1, "9");
+      g.rect(sx + w - 1, sy + 1, 1, h - 1, "9");
+      if (hsh % 3 === 0 && w > 4) g.pixel(sx + 2 + (hsh >>> 4) % (w - 3), sy + 1 + ((hsh >>> 8) % 2), "o");
+    };
+    let k = 0;
+    for (let sx = x0 - 4; sx < x0 + bw + 4; sx += 9) {
+      const w = Math.min(8, x0 + bw + 4 - sx);
+      stone(sx, y0 - 4, w, 4, k++);
+      stone(sx, y0 + bh, w, 4, k++);
     }
-    for (let k = 0; k < bh + 8; k += 9) {
-      g.rect(x0 - 4, y0 - 4 + k + 4, 4, 1, "9");
-      g.rect(x0 + bw, y0 - 4 + k, 4, 1, "9");
+    for (let sy = y0; sy < y0 + bh; sy += 9) {
+      const h = Math.min(8, y0 + bh - sy);
+      stone(x0 - 4, sy, 4, h, k++);
+      stone(x0 + bw, sy, 4, h, k++);
     }
     g.rect(x0 - 1, y0 - 1, bw + 2, bh + 2, "0");
     g.rect(x0, y0, bw, bh, "2");
+    // The stones' shadow on the sheltered water along the top and left.
+    g.rectA(x0, y0, bw, 3, "0", 0.3);
+    g.rectA(x0, y0 + 3, 3, bh - 3, "0", 0.3);
     // Soft checker so cells read as places to put things, and lazy ripples.
     for (let i = 0; i < rows * cols; i++) {
       const c = this.cellPos(i, cols);
@@ -866,7 +899,7 @@ export class LighthouseScene implements Scene {
   }
 
   private drawInfo(g: Gfx): void {
-    const y = g.h - 32;
+    const y = g.h - SHORE + 8;
     const p = this.lh.puzzle;
     const boats = [...p.cells].filter((k) => k === BOAT).length;
     const lit = [...this.lanterns.keys()].length;
