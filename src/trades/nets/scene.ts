@@ -41,6 +41,8 @@ const MAX_CELL = 30;
 /** Cells at least this big get big floats and thick twine. */
 const BIG_CELL = 26;
 const BOARD_TOP = 60;
+/** Tarred timbers along the foot, under the status line and the buttons. */
+const FOOT = 36;
 
 export interface Geo {
   n: number;
@@ -267,7 +269,7 @@ export class NetsScene implements Scene {
     const geo = this.geo();
     const size = geo.n * geo.cell;
     const m = FRAME + 3;
-    if (p.y < 62 || p.y > this.game.display.h - 22) return;
+    if (p.y < 62 || p.y > this.game.display.h - FOOT) return;
     if (p.x >= geo.x - m && p.x < geo.x + size + m && p.y >= geo.y - m && p.y < geo.y + size + m) return;
     const edge = geo.y - FRAME - 14;
     if (edge >= 76 && p.y < edge - 2) return this.critters.play("fish", p.x, p.y);
@@ -458,26 +460,51 @@ export class NetsScene implements Scene {
     this.drawProps(g);
   }
 
-  /** Boardwalk planks running across, with staggered joints and nail heads. */
+  /**
+   * Boardwalk planks running across: each its own shade, with grain,
+   * staggered joints with nail heads and dark gaps between them;
+   * tarred timbers along the foot.
+   */
   private paintPlanks(g: Gfx): void {
     g.clear("c");
     const PL = 9;
-    for (let y = 18, row = 0; y < g.h; y += PL, row++) {
+    const foot = g.h - FOOT;
+    for (let y = 18, row = 0; y < foot; y += PL, row++) {
+      const tone = Math.floor(hash(row, 51) * 4);
+      if (tone === 0) g.rectA(0, y, g.w, PL, "b", 0.35);
+      else if (tone === 1) g.rectA(0, y, g.w, PL, "d", 0.3);
+      // A lit top edge, shade along the bottom, and the gap to the next plank.
       g.rect(0, y, g.w, 1, "d");
-      g.rect(0, y + PL - 1, g.w, 1, "a");
       g.rect(0, y + PL - 2, g.w, 1, "b");
-      // Grain: a few darker streaks that differ per plank.
+      g.rect(0, y + PL - 1, g.w, 1, "0");
+      // Grain: a few darker streaks that differ per plank, each with a lighter one beside it.
       for (let k = 0; k < 4; k++) {
         const gx = Math.floor(hash(row, k) * g.w);
-        g.rect(gx, y + 2 + (k % 3) * 2, 6 + Math.floor(hash(k, row) * 14), 1, "b");
+        const gy = y + 2 + (k % 3) * 2;
+        const len = 6 + Math.floor(hash(k, row) * 14);
+        g.rect(gx, gy, len, 1, "b");
+        g.rect(gx + 2, gy - 1, Math.max(1, len - 5), 1, k % 2 ? "d" : "c");
       }
       const off = Math.floor(hash(row, 99) * 50);
       for (let jx = off - 50; jx < g.w; jx += 62) {
-        g.rect(jx, y + 1, 1, PL - 2, "a");
+        g.rect(jx, y + 1, 1, PL - 2, "0");
         g.pixel(jx + 1, y + 1, "e");
         g.pixel(jx - 3, y + 3, "9");
         g.pixel(jx + 3, y + 3, "9");
+        g.pixel(jx - 3, y + 2, "8");
+        g.pixel(jx + 3, y + 2, "8");
       }
+    }
+    // Tarred timbers along the foot, dark enough for the status line to read on.
+    g.rectA(0, foot - 3, g.w, 3, "0", 0.3);
+    g.rect(0, foot, g.w, g.h - foot, "a");
+    g.rect(0, foot, g.w, 1, "0");
+    g.rect(0, foot + 1, g.w, 1, "c");
+    g.rect(0, foot + 2, g.w, 1, "b");
+    for (let y = foot + 9; y < g.h; y += 7) g.rect(0, y, g.w, 1, "0");
+    for (let row = 1, y = foot + 10; y < g.h; row++, y += 7) {
+      for (let x = (row * 17) % 37; x < g.w; x += 37) g.rect(x, y, 1, 6, "0");
+      for (let x = (row * 13) % 23 + 5; x < g.w; x += 23) g.rect(x, y + 3, 3, 1, "b");
     }
   }
 
@@ -485,7 +512,7 @@ export class NetsScene implements Scene {
   private drawProps(g: Gfx): void {
     const geo = this.geo(this.viewNet().size);
     const bottom = geo.y + geo.n * geo.cell + FRAME + 2;
-    const free = g.h - 40 - bottom;
+    const free = g.h - FOOT - 4 - bottom;
     if (free >= 16) {
       const y = bottom + Math.min(Math.floor((free - 11) / 2) + 2, Math.floor(free * 0.25));
       g.ellipse(22, y + 10, 9, 2, "0", 0.25);
@@ -616,6 +643,9 @@ export class NetsScene implements Scene {
     this.drawFrame(g, geo.x - FRAME, geo.y - FRAME, size + 2 * FRAME);
     // Sea under the net, with slow glints in the holes.
     g.rect(geo.x, geo.y, size, size, "2");
+    // The frame's shadow on the water inside it, along the top and left.
+    g.rectA(geo.x, geo.y, size, 3, "0", 0.3);
+    g.rectA(geo.x, geo.y + 3, 3, size - 3, "0", 0.3);
     for (let c = 0; c < geo.n * geo.n; c++) {
       const cx = geo.x + (c % geo.n) * geo.cell;
       const cy = geo.y + Math.floor(c / geo.n) * geo.cell;
@@ -639,9 +669,17 @@ export class NetsScene implements Scene {
   }
 
   private drawFrame(g: Gfx, x: number, y: number, s: number): void {
-    g.rectA(x + 2, y + s, s - 2, 3, "0", 0.3);
+    // The frame lies on the boards: its shadow falls down and to the right.
+    g.rectA(x + 3, y + 3, s, s, "0", 0.3);
+    g.rectA(x + 5, y + 5, s, s, "0", 0.12);
     g.rect(x, y, s, s, "0");
     g.rect(x + 1, y + 1, s - 2, s - 2, "d");
+    for (let k = 6; k < s - 6; k += 11) {
+      g.rect(x + k, y + 2, 4, 1, "c");
+      g.rect(x + k + 3, y + s - 3, 4, 1, "c");
+      g.rect(x + 2, y + k + 2, 1, 4, "c");
+      g.rect(x + s - 3, y + k, 1, 4, "c");
+    }
     g.rect(x + 1, y + 1, s - 2, 1, "e");
     g.rect(x + 1, y + 1, 1, s - 2, "e");
     g.rect(x + 1, y + s - 2, s - 2, 1, "c");
@@ -807,7 +845,7 @@ export class NetsScene implements Scene {
   }
 
   private drawInfo(g: Gfx): void {
-    const y = g.h - 32;
+    const y = g.h - FOOT + 4;
     const net = this.s.net;
     const pct = Math.floor((covered(this.viewPaths()) / (net.size * net.size)) * 100);
     const allJoined = net.ends.every((_, i) => isJoined(net, this.s.paths, i));
