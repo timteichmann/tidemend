@@ -11,7 +11,7 @@
 /** Seconds a press on a restored building takes to open its sheet instead of the trade. */
 const LONG_PRESS = 0.45;
 import { Critters } from "../art/critters";
-import { PORTRAIT_W, drawPortrait } from "../art/portraits";
+import { PORTRAIT_H, PORTRAIT_W, drawPortrait } from "../art/portraits";
 import { keeperOf } from "../core/characters";
 import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
 import { canAfford, entries, spend } from "../core/economy";
@@ -26,7 +26,7 @@ import { CalmClock, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { Scene } from "../engine/scene";
 import { Layer } from "../engine/layer";
-import { Button, ButtonGroup, drawPaper } from "../engine/ui";
+import { Button, ButtonGroup, drawPaper, drawSunk } from "../engine/ui";
 import { type DialogBox, dialogBox, dialogFoot, dialogLines, drawDialog, idleFace } from "../menu/dialog";
 import { menuButton } from "../menu/menu";
 import { adoptLegacyStages, getTrade } from "../trades/registry";
@@ -662,7 +662,7 @@ export class TownScene implements Scene {
     b.recipes.forEach((r, i) => {
       let x = 6;
       const ry = y + 53 + i * 18;
-      g.rect(4, ry - 3, g.w - 50, 13, i % 2 ? "f" : "e");
+      drawSunk(g, 4, ry - 3, g.w - 50, 13);
       for (const [id, n] of entries(r)) {
         const have = this.game.state.resources[id];
         g.sprite(RESOURCES[id].icon, x, ry);
@@ -681,7 +681,10 @@ export class TownScene implements Scene {
     // The keeper looks out of the sheet's corner, and has a word about the place.
     const keeper = keeperOf(b.id);
     const tx = keeper ? SHEET_TEXT_X : 6;
-    if (keeper) drawPortrait(g, keeper.id, 6, y + 5);
+    if (keeper) {
+      g.shadow(5, y + 4, PORTRAIT_W + 2, PORTRAIT_H + 2, 0.2);
+      drawPortrait(g, keeper.id, 6, y + 5);
+    }
     g.text(`STAGE ${stage} OF ${STAGES}`, tx, y + 14, "o");
     this.drawStagePips(g, g.w - 50, y + 14, stage);
     const words = keeper ? `${keeper.name}: ${b.restoredText}` : b.restoredText;
@@ -698,7 +701,7 @@ export class TownScene implements Scene {
     next.forEach((r, i) => {
       let x = 6;
       const ry = y + 53 + i * 16;
-      g.rect(4, ry - 3, g.w - 54, 13, i % 2 ? "f" : "e");
+      drawSunk(g, 4, ry - 3, g.w - 54, 13);
       for (const [id, n] of entries(r)) {
         const s = shortCount(n);
         g.sprite(RESOURCES[id].icon, x, ry);

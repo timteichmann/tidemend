@@ -5,7 +5,7 @@ import { audio } from "./audio";
 import type { Point } from "./display";
 import { textWidth } from "./font";
 import type { Gfx } from "./gfx";
-import type { PaletteKey } from "./palette";
+import { DARK, type PaletteKey } from "./palette";
 
 /** "bare" draws nothing: a tap target over something the scene draws itself. */
 export type ButtonStyle = "primary" | "plain" | "quiet" | "danger" | "bare";
@@ -174,6 +174,15 @@ export function drawPaper(g: Gfx, x: number, y: number, w: number, h: number): v
 export function drawRule(g: Gfx, x: number, y: number, w: number): void {
   g.rect(x, y, w, 1, "e");
   g.rect(x, y + 1, w, 1, "6");
+}
+
+/** A tray sunk into paper: shaded along its top and left walls, lit along the bottom and right. */
+export function drawSunk(g: Gfx, x: number, y: number, w: number, h: number, fill: PaletteKey = "e"): void {
+  g.rect(x, y, w, h, fill);
+  g.rect(x, y, w, 1, DARK[fill]);
+  g.rect(x, y + 1, 1, h - 1, DARK[fill]);
+  g.rect(x + 1, y + h - 1, w - 1, 1, "6");
+  g.rect(x + w - 1, y + 1, 1, h - 2, "6");
 }
 
 /** The curled-back arrow of UNDO buttons: pass as a Button's `icon`. */

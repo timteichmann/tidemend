@@ -15,7 +15,7 @@ import { audio } from "../engine/audio";
 import { LOGICAL_W, contentX } from "../engine/display";
 import { shortCount, textWidth, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
-import { Button, type ButtonGroup } from "../engine/ui";
+import { Button, drawSunk, type ButtonGroup } from "../engine/ui";
 
 export type BoardTab = "works" | "exchange";
 
@@ -150,7 +150,7 @@ export class BoardSheet {
       const p = this.cellPos(i);
       const given = w.given[id];
       const want = cost[id];
-      g.rect(p.x, p.y, CELL_W, ROW_H - 2, Math.floor(i / 2) % 2 ? "f" : "e");
+      drawSunk(g, p.x, p.y, CELL_W, ROW_H - 2);
       g.sprite(RESOURCES[id].icon, p.x + 2, p.y + 2);
       g.text(`${given}/${want}`, p.x + 11, p.y + 3, given >= want ? "o" : "a");
       const bw = CELL_W - 39;
