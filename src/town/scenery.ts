@@ -19,6 +19,7 @@ import { defineSprite, getSprite } from "../engine/sprites";
 import type { Daylight } from "./daylight";
 import { Flock } from "./flock";
 import { PLACEMENTS, TownFrame } from "./layout";
+import { heavensAt, moonLit, moonRows, type Body, type Heavens } from "./sky";
 
 /** Sky tones per time of day: overhead, body, horizon band, sun halo. */
 const SKY_TONES: Record<Daylight["sky"], [PaletteKey, PaletteKey, PaletteKey, PaletteKey]> = {
@@ -31,9 +32,43 @@ const SKY_TONES: Record<Daylight["sky"], [PaletteKey, PaletteKey, PaletteKey, Pa
 const STARS = Array.from({ length: 14 }, (_, n) => {
   const h = hash(n, 4242);
   return { x: -40 + (h % 260), y: 3 + ((h >>> 9) % 18), speed: 0.6 + ((h >>> 17) % 10) / 10 };
-}).filter((s) => Math.hypot(s.x - 28, s.y - 22) > 9);
-/** Where the moon hangs (map coordinates, before the sky offset): where the sun stands by day. */
-const MOON = { x: 28, y: 22 };
+});
+/** The moon's phase changes the picture in this many steps a month (about two a day). */
+const PHASE_STEPS = 60;
+
+/** The top of the far ridge, the town's skyline, at column `x` with the sky offset `oy`. */
+function ridgeAt(x: number, oy: number): number {
+  return Math.round(38 + oy + Math.sin(x / 41 + 2) * 4 + Math.sin(x / 17) * 1.5);
+}
+
+/**
+ * The moon's bright face: the lit part of the disc, minus its rim, a little
+ * up and to the left like a highlight (for a thin crescent, the lit rim).
+ * Runs of pixels relative to the centre.
+ */
+function moonFace(phase: number): { x: number; y: number; w: number }[] {
+  const lit = moonRows(5, phase);
+  const out: { x: number; y: number; w: number }[] = [];
+  for (const r of moonRows(4, 0)) {
+    const y = r.y - 1;
+    const row = lit[y + 4];
+    if (!row) continue;
+    const x0 = Math.max(r.x0 - 1, row.l0);
+    const x1 = Math.min(r.x1 - 1, row.l1);
+    if (x1 > x0) out.push({ x: x0, y, w: x1 - x0 });
+    // A crescent too thin to have a face shines along its rim instead.
+    else if (row.l1 > row.l0) out.push({ x: row.l0, y, w: row.l1 - row.l0 });
+  }
+  return out;
+}
+
+/** A sun or moon in the sky, in the design area's pixels. */
+interface Shown {
+  x: number;
+  y: number;
+  /** Moon phase, in steps of PHASE_STEPS. */
+  phase: number;
+}
 
 /** Base map frame (180x320); TownFrame fits it to the screen. */
 export const SHORE_Y = 226;
@@ -175,6 +210,8 @@ export class Scenery {
   /** Static parts, painted once (see engine/layer.ts). */
   private skyLayer = new Layer();
   private landLayer = new Layer();
+  /** The moon as painted in this frame's sky, or null when it is down, new, or day. */
+  private moon: Shown | null = null;
 
   constructor(private f: TownFrame) {
     this.left = -f.ox;
@@ -272,11 +309,15 @@ export class Scenery {
   // ---- drawing ----
 
   /** Everything behind the buildings. */
-  drawBack(g: Gfx, stage: number, restored: (id: string) => boolean, sky: Daylight["sky"] = "day"): void {
+  drawBack(g: Gfx, stage: number, restored: (id: string) => boolean, sky: Daylight["sky"] = "day", heavens: Heavens = heavensAt(12, 0.5)): void {
     const ty = (y: number) => this.f.y(y);
     const t = this.time;
     const shore = ty(SHORE_Y);
-    this.skyLayer.draw(g, `${this.f.key}:${sky}`, (lg) => this.paintSky(lg, sky));
+    // The sky repaints only when the sun or moon moves a pixel or the moon changes shape.
+    const body = this.shown(sky, heavens);
+    this.moon = sky === "night" ? body : null;
+    const at = body ? `${body.x},${body.y},${body.phase}` : "-";
+    this.skyLayer.draw(g, `${this.f.key}:${sky}:${at}`, (lg) => this.paintSky(lg, sky, body));
     for (const c of this.clouds) g.sprite(c.sprite, c.x, ty(c.y));
     for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 2.5) % 2 ? "gull_1" : "gull_2", gl.x, ty(gl.y), { flipX: gl.vx < 0 });
     this.landLayer.draw(g, this.f.key, (lg) => this.paintLand(lg, shore));
@@ -316,7 +357,7 @@ export class Scenery {
     const span = right - left;
     // Three ridges, paler with distance: a blue far ridge, a dark tree line and the near hill.
     for (let x = left; x < right; x++) {
-      const ridge = Math.round(38 + oy + Math.sin(x / 41 + 2) * 4 + Math.sin(x / 17) * 1.5);
+      const ridge = ridgeAt(x, oy);
       g.rect(x, ridge, 1, 12, "3");
       if (Math.sin(x / 41 + 2) > 0.3) g.pixel(x, ridge, "4");
       const far = Math.round(44 + oy + Math.sin(x / 31 + 1) * 5 + Math.sin(x / 13) * 2);
@@ -441,11 +482,33 @@ export class Scenery {
   }
 
   /**
-   * Sky with the sun, a low sun at dawn and dusk, or the moon and stars at
-   * night, behind the clouds. The night sky is painted a step lighter than it
-   * looks: the town's night shade (scene.ts) darkens it with everything else.
+   * Where a body on its arc stands: over the hills on the left as it rises,
+   * high over the town, down behind the hills on the right as it sets.
    */
-  private paintSky(g: Gfx, kind: Daylight["sky"]): void {
+  private place(b: Body): { x: number; y: number } {
+    const horizon = 40 + this.f.sky;
+    // At its highest, just clear of the town's top bar (26 rows); taller screens give it a longer climb.
+    const top = 32;
+    return { x: Math.round(8 + b.along * 164), y: Math.round(horizon - b.height * (horizon - top)) };
+  }
+
+  /** The sun for a day, dawn or dusk sky, the moon for a night one; null when it is down (or the moon is new). */
+  private shown(kind: Daylight["sky"], hv: Heavens): Shown | null {
+    const b = kind === "night" ? hv.moon : hv.sun;
+    // A little past either end it is still partly over the lowest hills; further, it is gone.
+    if (b.along < -0.1 || b.along > 1.1) return null;
+    const phase = (Math.round(hv.phase * PHASE_STEPS) % PHASE_STEPS) / PHASE_STEPS;
+    if (kind === "night" && moonLit(phase) < 0.005) return null;
+    return { ...this.place(b), phase: kind === "night" ? phase : 0 };
+  }
+
+  /**
+   * Sky with the sun, swollen and low at dawn and dusk, or the moon and stars
+   * at night, behind the clouds and the hills. The night sky is painted a step
+   * lighter than it looks: the town's night shade (scene.ts) darkens it with
+   * everything else.
+   */
+  private paintSky(g: Gfx, kind: Daylight["sky"], at: Shown | null): void {
     const oy = this.f.sky;
     const { left, right } = g;
     // Pattern start left of the screen edge, in step with the design area's.
@@ -475,58 +538,105 @@ export class Scenery {
           g.pixel(x, y + 1, "5");
         }
       }
-      // A full moon with a soft halo where the sun stands by day.
-      g.ellipse(MOON.x, MOON.y + oy, 10, 10, "5", 0.2);
-      g.ellipse(MOON.x, MOON.y + oy, 7, 7, "5", 0.3);
-      g.ellipse(MOON.x, MOON.y + oy, 5, 5, "7");
-      g.ellipse(MOON.x - 1, MOON.y - 1 + oy, 4, 4, "6");
-      g.pixel(MOON.x + 1, MOON.y - 2 + oy, "7");
-      g.rect(MOON.x - 2, MOON.y + 1 + oy, 2, 1, "7");
-      g.pixel(MOON.x + 2, MOON.y + 2 + oy, "8");
+      if (at) this.paintMoon(g, at);
       return;
     }
+    if (!at) return;
+    const { x, y } = at;
     if (kind === "dusk" || kind === "dawn") {
-      // A low, swollen sun on the hills.
-      g.ellipse(28, 36 + oy, 15, 11, glow, 0.3);
-      g.ellipse(28, 36 + oy, 10, 8, "g", 0.45);
-      g.ellipse(28, 36 + oy, 6, 6, "g");
-      g.ellipse(27, 35 + oy, 4, 4, "f");
+      // A low, swollen sun.
+      g.ellipse(x, y, 15, 11, glow, 0.3);
+      g.ellipse(x, y, 10, 8, "g", 0.45);
+      g.ellipse(x, y, 6, 6, "g");
+      g.ellipse(x - 1, y - 1, 4, 4, "f");
       return;
     }
     // Sun with a soft halo.
-    g.ellipse(28, 22 + oy, 13, 13, "5", 0.25);
-    g.ellipse(28, 22 + oy, 9, 9, "5", 0.45);
-    g.ellipse(28, 22 + oy, 5, 5, "f");
-    g.ellipse(27, 21 + oy, 3, 3, "6");
+    g.ellipse(x, y, 13, 13, "5", 0.25);
+    g.ellipse(x, y, 9, 9, "5", 0.45);
+    g.ellipse(x, y, 5, 5, "f");
+    g.ellipse(x - 1, y - 1, 3, 3, "6");
+  }
+
+  /**
+   * The moon in its phase, with a halo as bright as its light. The dark part
+   * of the disc is a faint shape that hides the stars behind it.
+   */
+  private paintMoon(g: Gfx, m: Shown): void {
+    const { x, y, phase } = m;
+    const lit = moonLit(phase);
+    g.ellipse(x, y, 10, 10, "5", 0.2 * lit);
+    g.ellipse(x, y, 7, 7, "5", 0.3 * lit);
+    const rows = moonRows(5, phase);
+    for (const r of rows) {
+      g.rect(x + r.x0, y + r.y, r.x1 - r.x0, 1, "3");
+      if (r.l1 > r.l0) g.rect(x + r.l0, y + r.y, r.l1 - r.l0, 1, "7");
+    }
+    for (const f of moonFace(phase)) g.rect(x + f.x, y + f.y, f.w, 1, "6");
+    // Seas, where they are in the light.
+    const inLight = (dx: number, dy: number) => {
+      const r = rows[dy + 4];
+      return !!r && dx >= r.l0 && dx < r.l1;
+    };
+    for (const [dx, dy, k] of [[1, -2, "7"], [-2, 1, "7"], [-1, 1, "7"], [2, 2, "8"]] as const) {
+      if (inLight(dx, dy)) g.pixel(x + dx, y + dy, k);
+    }
+  }
+
+  /** Is the sky at (x, y) hidden behind a cloud? */
+  private clouded(x: number, y: number): boolean {
+    return this.clouds.some((c) => {
+      const d = getSprite(c.sprite);
+      return x >= c.x - 1 && x <= c.x + d.w && y >= this.f.y(c.y) - 1 && y <= this.f.y(c.y) + d.h;
+    });
   }
 
   /**
    * What shines through the dark, drawn over the night shade: the moon,
    * its path on the water and the lighthouse beam. `night` is 0 by day.
+   * `blocked` tells where something in the town (the windmill) stands in
+   * front of the sky.
    */
-  drawLights(g: Gfx, night: number, restored: (id: string) => boolean): void {
+  drawLights(g: Gfx, night: number, restored: (id: string) => boolean, blocked: (x: number, y: number) => boolean = () => false): void {
+    const m = this.moon;
     if (night > 0.6) {
       const oy = this.f.sky;
       const a = (night - 0.6) / 0.4;
-      g.ellipse(MOON.x - 1, MOON.y - 1 + oy, 4, 4, "6", 0.6 * a);
-      // The brightest stars twinkle through the shade, but never through a cloud.
+      if (m) {
+        // The moon's face shines through the shade, where nothing is in front of it.
+        const clear = (x: number, y: number) => y < ridgeAt(x, oy) && !blocked(x, y) && !this.clouded(x, y);
+        for (const f of moonFace(m.phase)) {
+          const y = m.y + f.y;
+          let run = -1;
+          for (let x = m.x + f.x; x <= m.x + f.x + f.w; x++) {
+            const open = x < m.x + f.x + f.w && clear(x, y);
+            if (open && run < 0) run = x;
+            if (!open && run >= 0) {
+              g.rectA(run, y, x - run, 1, "6", 0.6 * a);
+              run = -1;
+            }
+          }
+        }
+      }
+      // The brightest stars twinkle through the shade, but never through a cloud or the moon.
       for (const st of STARS) {
         const y = st.y + oy;
-        if (this.clouds.some((c) => {
-          const d = getSprite(c.sprite);
-          return st.x >= c.x - 1 && st.x <= c.x + d.w && y >= this.f.y(c.y) - 1 && y <= this.f.y(c.y) + d.h;
-        })) continue;
+        if (m && Math.hypot(st.x - m.x, y - m.y) <= 9) continue;
+        if (this.clouded(st.x, y)) continue;
         const tw = Math.sin(this.time * st.speed + st.x) > 0.6 ? 0.45 : 0.9;
         g.rectA(st.x, y, 1, 1, "6", tw * a);
       }
-      // A broken path of moonlight on the bay, shimmering.
-      const shore = this.f.y(SHORE_Y);
-      for (let k = 0; k < 7; k++) {
-        const y = shore + 6 + k * 5;
-        if (y >= g.h) break;
-        const w = 3 + k + Math.round(Math.sin(this.time * 1.3 + k * 2) * 1.5);
-        const x = MOON.x - Math.floor(w / 2) + Math.round(Math.sin(this.time * 0.9 + k) * 1.5);
-        g.rectA(x, y, w, 1, "6", 0.5 * a);
+      if (m) {
+        // A broken path of moonlight on the bay under the moon, shimmering, as bright as the moon is full.
+        const shore = this.f.y(SHORE_Y);
+        const shine = 0.5 * a * moonLit(m.phase);
+        for (let k = 0; k < 7; k++) {
+          const y = shore + 6 + k * 5;
+          if (y >= g.h) break;
+          const w = 3 + k + Math.round(Math.sin(this.time * 1.3 + k * 2) * 1.5);
+          const x = m.x - Math.floor(w / 2) + Math.round(Math.sin(this.time * 0.9 + k) * 1.5);
+          g.rectA(x, y, w, 1, "6", shine);
+        }
       }
     }
     const lh = PLACEMENTS.find((p) => p.id === "lighthouse");

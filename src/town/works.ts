@@ -280,6 +280,12 @@ export class WorksArt {
     }
   }
 
+  /** Does a work stand in front of the sky at (x, y)? The windmill's sails reach up into it. */
+  covers(f: TownFrame, w: WorksState, x: number, y: number): boolean {
+    // The sails turn within 13 pixels of the hub, 14 above the mill's foot.
+    return hasWork(w, "windmill") && Math.abs(x - MILL.x) <= 13 && y >= f.y(MILL.y) - 28;
+  }
+
   private drawMill(g: Gfx, f: TownFrame): void {
     const { x } = MILL;
     const y = f.y(MILL.y);

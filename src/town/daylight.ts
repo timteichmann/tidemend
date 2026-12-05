@@ -18,8 +18,8 @@ export interface Daylight {
   sky: "day" | "dawn" | "dusk" | "night";
 }
 
-const DAWN = [5.5, 7.5] as const;
-const DUSK = [19, 21] as const;
+export const DAWN = [5.5, 7.5] as const;
+export const DUSK = [19, 21] as const;
 
 function smooth(t: number): number {
   const c = Math.min(1, Math.max(0, t));

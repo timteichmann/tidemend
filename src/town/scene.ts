@@ -37,6 +37,7 @@ import { depthOf } from "./depth";
 import { PIER_TOP } from "./dressing";
 import { Pets } from "./pets";
 import { daylightAt, hourNow, type Daylight } from "./daylight";
+import { heavensAt, type Heavens } from "./sky";
 import { Scenery, SHORE_Y, TREES } from "./scenery";
 import { BOARD, SHIP, WorksArt, workSpot } from "./works";
 import { drawBar, drawWell } from "../trades/topbar";
@@ -100,6 +101,8 @@ export class TownScene implements Scene {
   private fireworks = 0;
   /** Time of day from the clock (daylight.ts), checked once a second. */
   private light: Daylight = daylightAt(hourNow());
+  /** Where the sun and the moon are, and the moon's phase (sky.ts); checked with the light. */
+  private heavens: Heavens = heavensAt(hourNow());
   private lightCheck = 1;
 
   constructor(private game: Game) {
@@ -430,6 +433,7 @@ export class TownScene implements Scene {
     if ((this.lightCheck -= dt) <= 0) {
       this.lightCheck = 1;
       this.light = daylightAt(hourNow());
+      this.heavens = heavensAt(hourNow());
     }
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
     this.critters.update(dt);
@@ -466,7 +470,7 @@ export class TownScene implements Scene {
     const f = this.f;
     const w = this.game.state.works;
     g.content(f.ox, () => {
-      this.scenery.drawBack(g, stage, (id) => this.isRestored(id), this.light.sky);
+      this.scenery.drawBack(g, stage, (id) => this.isRestored(id), this.light.sky, this.heavens);
       this.worksLayer.draw(g, `${f.key}:${w.done}`, (lg) => this.works.paintStatic(lg, f, w));
       this.works.drawBack(g, f, this.time, w, cargoReady(w, today()));
       const front = this.drawBuildings(g);
@@ -510,7 +514,7 @@ export class TownScene implements Scene {
         }
       }
       this.works.drawLights(g, f, this.time, this.game.state.works, night);
-      this.scenery.drawLights(g, night, (id) => this.isRestored(id));
+      this.scenery.drawLights(g, night, (id) => this.isRestored(id), (x, y) => this.works.covers(f, this.game.state.works, x, y));
       this.drawSigns(g);
     });
   }

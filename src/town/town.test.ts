@@ -80,3 +80,47 @@ describe("daylight", () => {
     pinHour(null);
   });
 });
+
+describe("sky", () => {
+  it("raises the sun at dawn, high at midday, down at dusk; the moon through the night", async () => {
+    const { heavensAt } = await import("./sky");
+    expect(heavensAt(6.5, 0).sun).toEqual({ along: 0, height: 0 });
+    expect(heavensAt(20, 0).sun.along).toBeCloseTo(1);
+    expect(heavensAt(13.25, 0).sun.height).toBeCloseTo(1);
+    expect(heavensAt(3, 0).sun.height).toBeLessThan(0);
+    // The moon comes up as the sun goes down, and sets as it rises.
+    expect(heavensAt(20, 0).moon.along).toBeCloseTo(0);
+    expect(heavensAt(6.5, 0).moon.along).toBeCloseTo(1);
+    expect(heavensAt(1.25, 0).moon.height).toBeCloseTo(1);
+    expect(heavensAt(12, 0).moon.height).toBeLessThan(0);
+    expect(heavensAt(24 + 9, 0)).toEqual(heavensAt(9, 0));
+  });
+
+  it("follows the real moon's phases", async () => {
+    const { moonPhase, moonLit } = await import("./sky");
+    // A new moon (2024-04-08 18:21 UTC) and a full moon (2024-04-23 23:49 UTC).
+    expect(moonLit(moonPhase(Date.UTC(2024, 3, 8, 18, 21)))).toBeLessThan(0.01);
+    expect(moonPhase(Date.UTC(2024, 3, 23, 23, 49))).toBeCloseTo(0.5, 1);
+    expect(moonLit(moonPhase(Date.UTC(2024, 3, 23, 23, 49)))).toBeGreaterThan(0.99);
+  });
+
+  it("lights the moon from the right while waxing and the left while waning", async () => {
+    const { moonRows } = await import("./sky");
+    const lit = (phase: number) => moonRows(5, phase).reduce((n, r) => n + r.l1 - r.l0, 0);
+    const disc = moonRows(5, 0.5).reduce((n, r) => n + r.x1 - r.x0, 0);
+    expect(lit(0)).toBe(0);
+    expect(lit(0.5)).toBe(disc);
+    for (const r of moonRows(5, 0.25)) expect([r.l0, r.l1]).toEqual([0, r.x1]);
+    for (const r of moonRows(5, 0.75)) expect([r.l0, r.l1]).toEqual([r.x0, 0]);
+    // A thin crescent still keeps a bright rim on every row.
+    for (const r of moonRows(5, 0.03)) expect(r.l1 - r.l0).toBe(1);
+    for (const r of moonRows(5, 0.97)) expect(r.l1 - r.l0).toBe(1);
+  });
+
+  it("pins the phase", async () => {
+    const { phaseNow, pinMoon } = await import("./sky");
+    pinMoon(0.25);
+    expect(phaseNow()).toBe(0.25);
+    pinMoon(null);
+  });
+});
