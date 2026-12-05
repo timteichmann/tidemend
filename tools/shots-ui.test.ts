@@ -57,5 +57,28 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
       });
       save("ui_bar", out, 4);
     }
+
+    // A payout landing on the counters, enough to make the next upgrade payable.
+    {
+      const s = setup();
+      s.state.restored.push("clams");
+      s.game.openTrade("clams");
+      s.step(1);
+      const rewards = (s.scenes.current as unknown as { rewards: { pay(b: object, x: number, y: number, delay?: number): void } }).rewards;
+      const { RESOURCE_IDS } = await import("../src/core/resources");
+      rewards.pay({ fish: 30 }, 90, 120);
+      rewards.pay(Object.fromEntries(RESOURCE_IDS.map((id) => [id, 400])), 90, 120, 0.3);
+      s.step(0.55);
+      const n = 14;
+      const out = new FakeCanvas();
+      out.width = 184 * n;
+      out.height = 40;
+      for (let k = 0; k < n; k++) {
+        s.step(0.05);
+        s.render();
+        out.getContext().drawImage(s.canvas, 0, 0, 180, 40, k * 184, 0, 180, 40);
+      }
+      save("ui_payout", out, 3);
+    }
   });
 });

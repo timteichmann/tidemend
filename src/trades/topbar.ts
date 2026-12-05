@@ -108,6 +108,8 @@ export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonl
   counters.forEach((c, i) => {
     const x = xs[i]!;
     const bump = c.bump ? -1 : 0;
+    // The counter a reward just landed on glows warm in its well.
+    if (bump) g.rectA(x - 2, 4, String(c.amount).length * 4 + 12, 9, "g", 0.3);
     g.sprite(RESOURCES[c.id].icon, x, 5 + bump);
     g.text(String(c.amount), x + 9, 6 + bump, bump ? "g" : "6");
   });
@@ -130,6 +132,12 @@ export function drawWell(g: Gfx, x: number, y: number, w: number, h: number): vo
   g.rect(x + 1, y, w - 2, h, "0");
   g.rect(x, y + 1, w, h - 2, "0");
   g.rect(x + 1, y + h, w - 2, 1, "2");
+}
+
+/** The middle of the pip of stage `stage + 1`: the next one, saved up for. */
+export function pipPos(w: number, counters: readonly Counter[], stage: number): Point {
+  const x0 = titleX(w, counters) - Math.floor((STAGES * PIP_STEP - 1) / 2);
+  return { x: x0 + stage * PIP_STEP + 2, y: 12 };
 }
 
 /** Where a reward flying to the bar should land: its counter, or the title for other resources. */

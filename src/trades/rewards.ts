@@ -17,7 +17,7 @@ import type { Game } from "../core/game";
 import { RESOURCES, RESOURCE_IDS, type Bundle, type ResourceId, type Wallet } from "../core/resources";
 import { nextUpgrade, savedFor, stageOf } from "../core/stages";
 import type { Point } from "../engine/display";
-import { clamp01, easeInOut, easeOutQuad, lerp, rand } from "../engine/fx";
+import { Particles, clamp01, easeInOut, easeOutQuad, lerp, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { buildingOf } from "./stage";
@@ -183,6 +183,8 @@ export class Rewards {
   private clock = 0;
   /** Whether the next upgrade could be paid last frame; null before the first. */
   private ready: boolean | null = null;
+  /** Sparks where icons land on the counters, and round a pip that can be paid. */
+  private sparks = new Particles();
 
   /** `shown`: the resources the top bar counts. */
   constructor(private game: Game, tradeId: string, private shown: readonly ResourceId[], private style: RewardStyle = CALM) {
@@ -224,6 +226,10 @@ export class Rewards {
           land: () => {
             this.pending.set(id, (this.pending.get(id) ?? 0) - amount);
             this.bumps.set(id, BUMP);
+            // Resources without a counter land on the title; sparks there would hide it.
+            if (!this.shown.includes(id)) return;
+            const at = this.counterPos(id);
+            this.sparks.burst(at.x + 1, at.y, 4, 26, { life: rand(0.2, 0.35), drag: 0.02 }, ["g", "f", "6"]);
           },
         });
       }
@@ -242,6 +248,7 @@ export class Rewards {
     for (const [k, v] of this.bumps) (v - dt <= 0 ? this.bumps.delete(k) : this.bumps.set(k, v - dt));
     this.floaters.update(dt);
     this.icons = stepFlyers(this.icons, dt);
+    this.sparks.update(dt);
     this.updateStage(dt);
   }
 
@@ -252,7 +259,11 @@ export class Rewards {
     b.stage = Math.max(1, stageOf(st, this.building));
     b.saved = savedFor(this.landed, nextUpgrade(st, this.building));
     const ready = b.saved >= 1;
-    if (ready && this.ready === false) this.game.toasts.show("READY TO UPGRADE IN TOWN");
+    if (ready && this.ready === false) {
+      this.game.toasts.show("READY TO UPGRADE IN TOWN");
+      const at = topBar.pipPos(this.game.display.w, this.counters(), b.stage);
+      this.sparks.burst(at.x, at.y, 10, 30, { life: 0.6, drag: 0.05, twinkle: true }, ["p", "q", "f", "6"]);
+    }
     if (ready !== this.ready) this.clock = 0;
     this.ready = ready;
     this.clock += dt;
@@ -263,8 +274,10 @@ export class Rewards {
     for (const f of this.icons) drawFlyer(g, f, this.style.lively);
   }
 
+  /** The rising labels, and the sparks over the top bar: draw after it. */
   drawFloaters(g: Gfx): void {
     this.floaters.draw(g);
+    this.sparks.draw(g);
   }
 
   drawTopBar(g: Gfx, title: string, color: PaletteKey): void {
