@@ -607,68 +607,111 @@ export class GardenScene implements Scene {
   }
 
   private paintGarden(g: Gfx, geo: Geo): void {
+    const patio = geo.ty - 4;
     g.clear("o");
-    // Tufts of grass, scattered the same way every time.
-    for (let y = 20; y < g.h; y += 5) {
+    // Soft patches of lusher and drier grass, so the lawn isn't one flat green.
+    for (let k = 0; k < 16; k++) {
+      const hsh = hash2(k, 19);
+      const x = hsh % g.w;
+      const y = 20 + ((hsh >>> 8) % Math.max(1, patio - 20));
+      g.ellipse(x, y, 14 + (hsh >>> 4) % 16, 6 + (hsh >>> 12) % 6, (hsh >>> 3) % 2 ? "n" : "p", 0.14);
+    }
+    // Tufts of grass, each a few blades lit at the tip, scattered the same way every time.
+    for (let y = 20; y < patio; y += 5) {
       for (let x = -4; x < g.w; x += 7) {
         const hsh = hash2(x * 3 + 11, y * 7 + 5);
         const tx = x + (hsh % 5);
         if (hsh % 3 === 0) {
           g.pixel(tx, y, "p");
           g.pixel(tx + 1, y - 1, "p");
+          g.pixel(tx + 2, y, "p");
+          g.pixel(tx + 1, y - 2, "q");
         } else if (hsh % 3 === 1) {
           g.pixel(tx, y, "n");
+          g.pixel(tx + 1, y - 1, "n");
           g.pixel(tx + 2, y + 1, "n");
         }
       }
     }
-    // Little flowers in the grass.
+    // Little flowers in the grass, and the odd pebble.
     for (let k = 0; k < 24; k++) {
       const hsh = hash2(k, 77);
       const x = hsh % g.w;
-      const y = 60 + ((hsh >>> 8) % Math.max(1, g.h - 90));
+      const y = 60 + ((hsh >>> 8) % Math.max(1, patio - 70));
       if (x >= geo.px - 4 && x < geo.px + geo.pw + 4 && y >= geo.py - 4 && y < geo.py + geo.ph + 6) continue;
+      if (k % 6 === 5) {
+        g.rectA(x + 1, y + 1, 3, 2, "0", 0.25);
+        g.rect(x, y, 3, 2, "8");
+        g.pixel(x, y, "7");
+        continue;
+      }
       const c = (["6", "k", "g", "q"] as const)[(hsh >>> 4) % 4]!;
+      g.pixel(x + 1, y + 2, "n");
       g.pixel(x, y - 1, c);
       g.pixel(x - 1, y, c);
       g.pixel(x + 1, y, c);
       g.pixel(x, y + 1, c);
       g.pixel(x, y, "g");
     }
-    // A gravel path from the plot down to the bottom.
+    // A gravel path from the plot down to the paving.
     const pathX = Math.round(g.w / 2) - 12;
     const pathTop = geo.py + geo.ph;
-    // It ends at a stepping stone before the seed tray, so the info line stays on grass.
-    const pathEnd = geo.ty - 4;
-    if (pathEnd - pathTop >= 6) {
-      g.rect(pathX, pathTop, 24, pathEnd - pathTop, "e");
-      g.rect(pathX - 1, pathTop, 1, pathEnd - pathTop, "d");
-      g.rect(pathX + 24, pathTop, 1, pathEnd - pathTop, "d");
-      g.rect(pathX - 1, pathEnd, 26, 1, "d");
-      g.rectA(pathX, pathEnd + 1, 25, 1, "0", 0.2);
+    if (patio - pathTop >= 6) {
+      g.rectA(pathX + 1, pathTop, 25, patio - pathTop, "0", 0.15);
+      g.rect(pathX, pathTop, 24, patio - pathTop, "e");
+      g.rect(pathX - 1, pathTop, 1, patio - pathTop, "d");
+      g.rect(pathX + 24, pathTop, 1, patio - pathTop, "d");
     }
-    for (let y = pathTop + 2; y < pathEnd - 1; y += 3) {
+    for (let y = pathTop + 2; y < patio - 1; y += 3) {
       const hsh = hash2(y, 3);
       g.pixel(pathX + 2 + (hsh % 20), y, "d");
       g.pixel(pathX + 2 + ((hsh >>> 5) % 20), y + 1, "f");
     }
+    this.paintPatio(g, patio);
     this.paintFence(g, geo);
     this.paintBorder(g, geo);
     this.paintShed(g, geo);
   }
 
-  /** A picket fence along the top of the garden. */
+  /** Old brick paving along the foot, under the seed tray, the status line and the buttons. */
+  private paintPatio(g: Gfx, top: number): void {
+    // Grass spills over its edge, which throws a little shade.
+    g.rect(0, top, g.w, g.h - top, "a");
+    for (let row = 0, y = top + 1; y < g.h; row++, y += 6) {
+      for (let x = row % 2 ? -6 : 0, k = 0; x < g.w; x += 12, k++) {
+        const hsh = hash2(k + row * 29, 61);
+        const c: PaletteKey = hsh % 4 === 0 ? "j" : "b";
+        g.rect(x + 1, y, 10, 5, c);
+        g.rect(x + 1, y, 10, 1, c === "j" ? "i" : "c");
+        g.rect(x + 1, y + 4, 10, 1, "a");
+        if (hsh % 7 === 0) g.pixel(x + 3 + (hsh >>> 4) % 6, y + 2, "o");
+      }
+    }
+    g.rectA(0, top, g.w, 3, "0", 0.3);
+    for (let x = 0; x < g.w; x++) {
+      const tuft = hash2(x, 7) % 4;
+      if (tuft) g.rect(x, top - 1, 1, tuft === 3 ? 2 : 1, tuft === 3 ? "p" : "o");
+    }
+  }
+
+  /** A picket fence along the top of the garden, with its shadow on the grass. */
   private paintFence(g: Gfx, geo: Geo): void {
     const y = CARD_Y + CARD_H + 2;
     if (geo.py - y < 16) return;
-    g.rect(0, y + 3, g.w, 1, "c");
-    g.rect(0, y + 8, g.w, 1, "c");
-    for (let x = 1; x < g.w; x += 4) {
-      g.rect(x, y, 2, 12, "0");
-      g.rect(x, y + 1, 1, 10, "f");
-      g.rect(x + 1, y + 1, 1, 10, "e");
+    g.rectA(2, y + 12, g.w, 3, "0", 0.25);
+    // Rails behind the pickets.
+    for (const ry of [y + 3, y + 8]) {
+      g.rect(0, ry, g.w, 2, "c");
+      g.rect(0, ry, g.w, 1, "d");
     }
-    g.rectA(0, y + 12, g.w, 2, "0", 0.2);
+    // Pickets with pointed tops, lit on the left.
+    for (let x = 1; x < g.w; x += 6) {
+      g.rect(x, y + 1, 4, 11, "0");
+      g.rect(x + 1, y, 2, 1, "0");
+      g.rect(x + 1, y + 1, 2, 10, "e");
+      g.rect(x + 1, y + 1, 1, 10, "6");
+      g.pixel(x + 2, y + 10, "d");
+    }
   }
 
   /** Hollyhocks along the fence, where there is room under it. */
@@ -826,7 +869,8 @@ export class GardenScene implements Scene {
       g.ctx.save();
       g.ctx.translate(off, 0);
     }
-    g.rectA(geo.px + 2, geo.py + geo.ph + 1, geo.pw - 1, 3, "0", 0.3);
+    // The plot's shadow on the grass, down and to the right.
+    g.rectA(geo.px + 3, geo.py + 3, geo.pw, geo.ph, "0", 0.3);
     this.plotLayer.draw(g, `${this.viewPuzzle().givens.join("")}|${geo.px},${geo.py},${geo.cell}`, (lg) => this.paintPlot(lg, geo));
     this.drawPatches(g, geo);
     if (off !== 0) g.ctx.restore();
@@ -855,15 +899,21 @@ export class GardenScene implements Scene {
       const x1 = xs[last % n]! + cell + 1;
       const y1 = ys[Math.floor(last / n)]! + cell + 1;
       g.rect(x0, y0, x1 - x0, y1 - y0, SOIL.furrow);
-      g.rect(x0, y0, x1 - x0, 1, SOIL.plank);
-      g.rect(x0, y0, 1, y1 - y0, SOIL.plank);
+      g.rect(x0, y0, x1 - x0, 1, "e");
+      g.rect(x0, y0, 1, y1 - y0, "e");
       g.rect(x0, y1 - 1, x1 - x0, 1, SOIL.plankDark);
       g.rect(x1 - 1, y0, 1, y1 - y0, SOIL.plankDark);
+      // Corner pegs.
+      for (const [cx, cy] of [[x0, y0], [x1 - 2, y0], [x0, y1 - 2], [x1 - 2, y1 - 2]] as const) g.rect(cx, cy, 2, 2, "b");
     }
     for (let i = 0; i < n * n; i++) {
       const { x, y } = this.cellPos(i, geo);
       const set = givens[i]! > 0;
       g.rect(x, y, cell, cell, set ? SOIL.set : SOIL.bare);
+      // The soil sits below the planks: shade under its top and left edges, tilled rows across it.
+      g.rect(x, y, cell, 1, set ? "a" : "b");
+      g.rect(x, y, 1, cell, set ? "a" : "b");
+      if (cell >= 16) for (let ry = y + 4; ry < y + cell - 2; ry += 4) g.rect(x + 2, ry, cell - 4, 1, set ? "a" : "b");
       // Clods of soil, lit from the top left.
       for (let k = 0; k < Math.max(2, cell / 4); k++) {
         const hsh = hash2(i * 13 + k, 5);
