@@ -4,7 +4,9 @@
  * The logbook, a tab of the notice board's sheet (board.ts): the keepsakes found on the beach
  * (core/beach.ts) and the keepers befriended through favours
  * (core/favours.ts), with the stories they have told so far, and the tide
- * puzzles solved (core/tide.ts).
+ * puzzles solved (core/tide.ts). It keeps the height of the board's other tabs:
+ * what does not fit (the list of friends, say) scrolls under its tabs, by
+ * dragging or with the mouse wheel.
  */
 import "../art/keepsakes";
 import { keepsakeSprite } from "../art/keepsakes";
@@ -25,6 +27,10 @@ export type LogTab = "keepsakes" | "friends" | "tides";
 const COLS = 8;
 const CELL = 18;
 const RARITY_COLOR: readonly PaletteKey[] = ["8", "3", "h"];
+/** Where the scrolling part starts, below the tabs and their rule. */
+const VIEW_TOP = 36;
+/** How far a press moves before it scrolls instead of tapping. */
+const DRAG_SLOP = 4;
 
 export interface Rect {
   x: number;
@@ -39,8 +45,71 @@ export class Logbook {
   private picked: string | null = null;
   /** The keeper whose stories are open, on the friends tab. */
   private friend: string | null = null;
+  /** How far the view is scrolled down, in pixels. */
+  private scroll = 0;
+  /** How tall the current page was when last drawn, to know where scrolling ends. */
+  private contentH = 0;
+  /** The press that may scroll the view: where it started, and whether it has moved enough to. */
+  private drag: { y: number; scroll: number; moved: boolean } | null = null;
 
   constructor(private game: Game) {}
+
+  /** The scrolling part of `r`: under the tabs, and above the Back button when it shows. */
+  private view(r: Rect): { top: number; bottom: number } {
+    return { top: r.y + VIEW_TOP, bottom: r.y + r.h - (this.friend ? 22 : 3) };
+  }
+
+  private maxScroll(r: Rect): number {
+    const v = this.view(r);
+    return Math.max(0, this.contentH - (v.bottom - v.top));
+  }
+
+  /** Scroll to `to` (clamped); true if the view moved, so the buttons must follow. */
+  private scrollTo(to: number, r: Rect): boolean {
+    const next = Math.round(Math.max(0, Math.min(this.maxScroll(r), to)));
+    if (next === this.scroll) return false;
+    this.scroll = next;
+    return true;
+  }
+
+  /** Back to the top of a page, when another one opens. */
+  private reset(): void {
+    this.scroll = 0;
+    this.contentH = 0;
+    this.drag = null;
+  }
+
+  /** A press at `p`: if it is in the view, moving it scrolls. */
+  press(p: { x: number; y: number }, r: Rect): void {
+    const v = this.view(r);
+    const inside = p.x >= r.x && p.x < r.x + r.w && p.y >= v.top && p.y < v.bottom;
+    this.drag = inside ? { y: p.y, scroll: this.scroll, moved: false } : null;
+  }
+
+  /**
+   * The press moved to `p`. Once it has moved past the slop it scrolls, and
+   * returns true: the press is a drag now, not a tap.
+   */
+  dragTo(p: { y: number }, r: Rect, relayout: () => void): boolean {
+    const d = this.drag;
+    if (!d) return false;
+    if (!d.moved && (Math.abs(p.y - d.y) < DRAG_SLOP || this.maxScroll(r) === 0)) return false;
+    d.moved = true;
+    if (this.scrollTo(d.scroll - (p.y - d.y), r)) relayout();
+    return true;
+  }
+
+  /** The press ended; true if it was a drag, so it taps nothing. */
+  release(): boolean {
+    const moved = this.drag?.moved ?? false;
+    this.drag = null;
+    return moved;
+  }
+
+  /** The mouse wheel turned by `dy` pixels. */
+  wheel(dy: number, r: Rect, relayout: () => void): void {
+    if (this.scrollTo(this.scroll + dy, r)) relayout();
+  }
 
   /** Keepers whose building is mended: the ones the player has met. */
   private met(): string[] {
@@ -58,6 +127,7 @@ export class Logbook {
       ui.add(new Button(x, r.y + 18, w, 13, label, () => {
         this.tab = t;
         this.friend = null;
+        this.reset();
         relayout();
       }, { style: this.tab === t ? "primary" : "plain" }));
     tab(r.x + 8, 52, "Keepsakes", "keepsakes");
@@ -66,39 +136,66 @@ export class Logbook {
     if (this.friend) {
       ui.add(new Button(r.x + r.w - 48, r.y + r.h - 19, 40, 13, "Back", () => {
         this.friend = null;
+        this.reset();
         relayout();
       }, { style: "primary" }));
     }
+    // Tap targets in the scrolled page, cut to the part of them in view.
+    const v = this.view(r);
+    const s = { ...r, y: r.y - this.scroll };
+    const target = (x: number, y: number, w: number, h: number, onTap: () => void) => {
+      const top = Math.max(y, v.top);
+      const bottom = Math.min(y + h, v.bottom);
+      if (bottom - top >= 4) ui.add(new Button(x, top, w, bottom - top, "", onTap, { style: "bare" }));
+    };
     if (this.tab === "keepsakes") {
       KEEPSAKES.forEach((k, i) => {
-        const x = this.gridX(r) + (i % COLS) * CELL;
-        const y = r.y + 48 + Math.floor(i / COLS) * CELL;
-        ui.add(new Button(x, y, CELL - 1, CELL - 1, "", () => {
+        const x = this.gridX(s) + (i % COLS) * CELL;
+        const y = s.y + 48 + Math.floor(i / COLS) * CELL;
+        target(x, y, CELL - 1, CELL - 1, () => {
           this.picked = k.id;
           relayout();
-        }, { style: "bare" }));
+        });
       });
-    } else if (!this.friend) {
+    } else if (this.tab === "friends" && !this.friend) {
       this.met().forEach((id, i) => {
         const stories = storiesOf(this.game.state.daily.favours, id).length;
         if (!stories) return;
-        ui.add(new Button(r.x + 6, r.y + 50 + i * 12, r.w - 12, 11, "", () => {
+        target(s.x + 6, s.y + 50 + i * 12, s.w - 12, 11, () => {
           this.friend = id;
+          this.reset();
           relayout();
-        }, { style: "bare" }));
+        });
       });
     }
   }
 
   draw(g: Gfx, r: Rect): void {
     drawRule(g, r.x + 8, r.y + 34, r.w - 16);
-    if (this.tab === "keepsakes") this.drawKeepsakes(g, r);
-    else if (this.tab === "tides") this.drawTides(g, r);
-    else if (this.friend) this.drawStories(g, r, this.friend);
-    else this.drawFriends(g, r);
+    const v = this.view(r);
+    // The page is drawn scrolled up, and only shows inside the view.
+    const s = { ...r, y: r.y - this.scroll };
+    let bottom = 0;
+    g.clip(r.x, v.top, r.w, v.bottom - v.top, () => {
+      if (this.tab === "keepsakes") bottom = this.drawKeepsakes(g, s);
+      else if (this.tab === "tides") bottom = this.drawTides(g, s);
+      else if (this.friend) bottom = this.drawStories(g, s, this.friend);
+      else bottom = this.drawFriends(g, s);
+    });
+    this.contentH = bottom - (s.y + VIEW_TOP);
+    const max = this.maxScroll(r);
+    if (max > 0) {
+      // A thin bar at the right edge: how much of the page shows, and where.
+      const vh = v.bottom - v.top;
+      const th = Math.max(8, Math.round((vh * vh) / (vh + max)));
+      const ty = v.top + Math.round(((vh - th) * Math.min(this.scroll, max)) / max);
+      g.rect(r.x + r.w - 3, v.top, 2, vh, "e");
+      g.rect(r.x + r.w - 3, ty, 2, th, "8");
+    }
   }
 
-  private drawKeepsakes(g: Gfx, r: Rect): void {
+  /** The keepsakes page; returns how far down it reaches. */
+  private drawKeepsakes(g: Gfx, r: Rect): number {
     const beach = this.game.state.daily.beach;
     g.text(`Found ${collected(beach)} of ${KEEPSAKES.length}`, r.x + 8, r.y + 38, "3");
     const gx = this.gridX(r);
@@ -112,24 +209,27 @@ export class Logbook {
     let y = r.y + 52 + rows * CELL;
     const k = KEEPSAKES.find((k) => k.id === this.picked);
     if (!k) {
-      wrapText("The tide leaves new finds on the beach every day. Tap one to pick it up.", r.w - 16)
-        .forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, "a"));
-      return;
+      const lines = wrapText("The tide leaves new finds on the beach every day. Tap one to pick it up.", r.w - 16);
+      lines.forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, "a"));
+      return y + lines.length * LINE_H;
     }
     const n = beach.found[k.id] ?? 0;
     g.text(n ? k.name : "Not found yet", r.x + 8, y, "b");
     g.text(RARITY_NAMES[k.rarity], r.x + r.w - 8, y, RARITY_COLOR[k.rarity]!, { align: "right" });
     y += LINE_H + 2;
     if (!n) {
-      if (k.season) g.text(`Washes up in ${k.season}`, r.x + 8, y, "8");
-      return;
+      if (!k.season) return y;
+      g.text(`Washes up in ${k.season}`, r.x + 8, y, "8");
+      return y + LINE_H;
     }
     wrapText(k.about, r.w - 16).forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, "a"));
     y += 3 * LINE_H + 2;
     g.text(n === 1 ? "Found once" : `Found ${n} times`, r.x + 8, y, "8");
+    return y + LINE_H;
   }
 
-  private drawFriends(g: Gfx, r: Rect): void {
+  /** The list of friends; returns how far down it reaches. */
+  private drawFriends(g: Gfx, r: Rect): number {
     const met = this.met();
     const hearts = this.game.state.daily.favours.hearts;
     g.text("Hearts of friendship, from favours", r.x + 8, r.y + 38, "3");
@@ -142,10 +242,13 @@ export class Logbook {
       if (told) g.text(">", r.x + r.w - 9, y, "8");
     });
     const y = r.y + 54 + met.length * 12;
-    if (met.length < CHARACTERS.length) g.text(`${CHARACTERS.length - met.length} more to meet`, r.x + 8, y, "8");
+    if (met.length >= CHARACTERS.length) return y - 3;
+    g.text(`${CHARACTERS.length - met.length} more to meet`, r.x + 8, y, "8");
+    return y + LINE_H;
   }
 
-  private drawTides(g: Gfx, r: Rect): void {
+  /** The tides page; returns how far down it reaches. */
+  private drawTides(g: Gfx, r: Rect): number {
     const tide = this.game.state.daily.tide;
     const day = todayKey();
     const x = r.x + 8;
@@ -177,9 +280,11 @@ export class Logbook {
       drawSunk(g, sx, sy, 13, 11, "5");
       g.sprite("tide_wave", sx + 4, sy + 4);
     }
+    return y + Math.ceil(shown / 10) * 13;
   }
 
-  private drawStories(g: Gfx, r: Rect, id: string): void {
+  /** A friend's stories; returns how far down they reach. */
+  private drawStories(g: Gfx, r: Rect, id: string): number {
     const c = getCharacter(id);
     drawPortrait(g, id, r.x + 8, r.y + 39);
     g.text(c.name, r.x + 38, r.y + 42, "a");
@@ -192,5 +297,6 @@ export class Logbook {
       lines.forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, "a"));
       y += lines.length * LINE_H + 5;
     }
+    return y - 5;
   }
 }

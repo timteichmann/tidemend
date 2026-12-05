@@ -485,6 +485,7 @@ export class TownScene implements Scene {
 
   pointerDown(p: Point): void {
     this.downAt = null;
+    if (this.modal.kind === "board") this.board.pointerDown(p);
     if (this.ui.down(p)) return;
     this.downAt = p;
     this.held = 0;
@@ -501,6 +502,8 @@ export class TownScene implements Scene {
   }
 
   pointerMove(p: Point): void {
+    // Dragging the logbook scrolls it, and taps nothing.
+    if (this.modal.kind === "board" && this.board.pointerMove(p)) return this.ui.cancel();
     this.ui.move(p);
     // A drag is no long press.
     const d = this.downAt;
@@ -513,6 +516,7 @@ export class TownScene implements Scene {
       this.ui.cancel();
       return;
     }
+    if (this.modal.kind === "board" && this.board.pointerUp()) return this.ui.cancel();
     if (this.ui.up(p)) return;
     const m = this.modal;
     if ((m.kind === "building" && p.y < this.sheetY()) || (m.kind === "board" && p.y < this.board.top())) {
@@ -550,7 +554,12 @@ export class TownScene implements Scene {
     else this.setModal({ kind: "building", id: b.id });
   }
 
+  wheel(p: Point, dy: number): void {
+    if (this.modal.kind === "board" && p.y >= this.board.top()) this.board.wheel(dy);
+  }
+
   pointerCancel(): void {
+    this.board.pointerUp();
     this.ui.cancel();
     this.longPressed = false;
     this.downOn = null;

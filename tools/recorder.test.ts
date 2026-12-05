@@ -31,6 +31,7 @@ describe("frame recorder", async () => {
   const scenes = [
     { name: "town", open: "town", restored: true },
     { name: "town (cove works)", open: "town", restored: true, works: true },
+    { name: "town (logbook, scrolled)", open: "town", restored: true, logbook: true },
     ...TRADES.map((t) => ({ name: t.id, open: t.id, restored: false })),
   ];
 
@@ -48,6 +49,12 @@ describe("frame recorder", async () => {
         (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene?.(g) ?? null);
       if (sc.open === "town") game.goTown();
       else game.openTrade(sc.open);
+      if ("logbook" in sc) {
+        const town = manager.current as unknown as { setModal(m: unknown): void; board: { tab: string; logbook: { tab: string } } };
+        town.board.tab = "logbook";
+        town.board.logbook.tab = "friends";
+        town.setModal({ kind: "board" });
+      }
       const direct = new FakeCanvas();
       const shown = new FakeCanvas();
       for (const c of [direct, shown]) {
@@ -60,8 +67,9 @@ describe("frame recorder", async () => {
       for (let f = 0; f < 240; f++) {
         // Now and then a tap or a drag somewhere (avoiding the top bar, which leaves the scene).
         if (f % 40 === 20) {
-          const a = { x: rand() * 180, y: 24 + rand() * (h - 24) };
-          const b = f % 80 === 20 ? a : { x: a.x + 20, y: a.y };
+          const a = { x: rand() * 180, y: "logbook" in sc ? h - 10 - rand() * 120 : 24 + rand() * (h - 24) };
+          // On the logbook, drags go up and down the sheet: they scroll its list.
+          const b = f % 80 === 20 ? a : "logbook" in sc ? { x: a.x, y: a.y - 30 } : { x: a.x + 20, y: a.y };
           manager.pointerDown(a);
           manager.pointerMove(b);
           manager.pointerUp(b);

@@ -110,7 +110,7 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     st.works.seenLetter = true;
     const town = s.scenes.current as unknown as {
       setModal(m: unknown): void;
-      board: { tab: string; logbook: { picked: string; tab: string; friend: string | null } };
+      board: { tab: string; wheel(dy: number): void; logbook: { picked: string; tab: string; friend: string | null } };
     };
     const log = town.board.logbook;
     const shot = (name: string) => {
@@ -129,6 +129,12 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     log.tab = "friends";
     log.friend = "lowen";
     shot("daily_logbook_stories");
+    // Every keeper met: the list scrolls, here to its end.
+    st.restored = BUILDINGS.map((b) => b.id);
+    log.friend = null;
+    shot("daily_logbook_friends_all");
+    town.board.wheel(999);
+    shot("daily_logbook_friends_scrolled");
   });
 
   it("renders the tide puzzle on its sheet and in its trade", async () => {

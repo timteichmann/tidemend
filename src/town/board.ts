@@ -4,9 +4,10 @@
  * The notice board's sheet: the logbook (logbook.ts) first, then the current
  * Cove Work (or festival) with a bar per resource to pay into, and the
  * exchange, where traders swap resources at a loss. Lives at the bottom of the town screen
- * like the building sheet; the logbook's tab pulls it up taller.
+ * like the building sheet, the same height on every tab; the logbook scrolls what does not fit.
  */
 import type { Game } from "../core/game";
+import type { Point } from "../engine/display";
 import { RESOURCE_IDS, RESOURCES, type ResourceId } from "../core/resources";
 import {
   WORKS, contribute, contributeAll, currentWork, exchange, exchangeRate, finishProject, isFunded, projectCost,
@@ -22,10 +23,6 @@ import { Logbook, type Rect } from "./logbook";
 export type BoardTab = "logbook" | "works" | "exchange";
 
 export const BOARD_SHEET_H = 190;
-/** The logbook's tab is taller: room for every friend in the list. */
-const LOGBOOK_H = 270;
-/** The town's header (name, Menu, resources), which the sheet never covers. */
-const HEADER_H = 26;
 
 const CELL_W = 84;
 const ROW_H = 19;
@@ -47,8 +44,26 @@ export class BoardSheet {
   }
 
   top(): number {
-    const { h } = this.game.display;
-    return this.tab === "logbook" ? Math.max(HEADER_H, h - LOGBOOK_H - 3) : h - BOARD_SHEET_H;
+    return this.game.display.h - BOARD_SHEET_H;
+  }
+
+  /** A press on the sheet: on the logbook it may become a drag that scrolls. */
+  pointerDown(p: Point): void {
+    if (this.tab === "logbook") this.logbook.press(p, this.logRect());
+  }
+
+  /** True while the press scrolls the logbook: it is no tap then. */
+  pointerMove(p: Point): boolean {
+    return this.tab === "logbook" && this.logbook.dragTo(p, this.logRect(), this.relayout);
+  }
+
+  /** True if the press was a drag, so it taps nothing. */
+  pointerUp(): boolean {
+    return this.logbook.release();
+  }
+
+  wheel(dy: number): void {
+    if (this.tab === "logbook") this.logbook.wheel(dy, this.logRect(), this.relayout);
   }
 
   /** The logbook's area: below the board's tabs, as wide as the old menu page. */
