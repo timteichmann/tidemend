@@ -24,6 +24,7 @@ import { textWidth } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
@@ -737,27 +738,51 @@ export class CroftScene implements Scene {
     this.drawProps(g);
   }
 
+  /**
+   * Limewashed walls under a ceiling beam: fresher and older patches, stones
+   * showing through low down, hearth light from one side, and dark
+   * floorboards under the basket.
+   */
   private paintCroft(g: Gfx): void {
+    const { w, h } = g;
+    const fy = h - BOTTOM - 4;
     g.clear("s");
-    // Rough limewash: faint blotches, and stones showing through near the floor.
-    for (let k = 0; k < 90; k++) {
-      const x = (k * 53) % g.w;
-      const y = 20 + ((k * 97) % Math.max(1, g.h - 40));
-      g.rect(x, y, 2 + (k % 3), 1, k % 4 === 0 ? "r" : "6");
+    // Rough limewash: paler patches where it is fresher, and darker smudges.
+    for (let k = 0; k < 110; k++) {
+      const hsh = hash2(k, 23);
+      const x = hsh % w;
+      const y = 22 + ((hsh >>> 8) % Math.max(1, fy - 22));
+      g.rect(x, y, 2 + ((hsh >>> 4) % 6), 1, (hsh >>> 3) % 4 === 0 ? "r" : "6");
     }
-    // A ceiling beam under the top bar.
-    g.rect(0, 18, g.w, 4, "b");
-    g.rect(0, 18, g.w, 1, "c");
-    g.rect(0, 22, g.w, 1, "a");
-    // Floorboards under the basket.
-    const fy = g.h - BOTTOM - 4;
-    g.rect(0, fy, g.w, g.h - fy, "c");
-    g.rect(0, fy, g.w, 1, "0");
-    g.rect(0, fy + 1, g.w, 1, "d");
-    for (let y = fy + 8; y < g.h; y += 7) g.rect(0, y, g.w, 1, "b");
-    for (let k = 0; k * 29 < g.w + 40; k++) g.rect((k * 41) % (g.w + 10), fy + 2 + ((k * 7) % 3) * 7, 1, 6, "b");
-    // Warm light from the hearth, off to one side.
-    for (let r = 0; r < 4; r++) g.ellipse(0, fy - 10, 70 - r * 14, 50 - r * 10, "g", 0.05);
+    // Stones showing through where the limewash has flaked near the floor.
+    for (let k = 0; k < 9; k++) {
+      const hsh = hash2(k, 47);
+      const x = hsh % w;
+      const y = fy - 8 - ((hsh >>> 8) % 34);
+      g.rect(x, y, 7, 4, "r");
+      g.rect(x + 1, y + 1, 5, 2, "8");
+      g.rect(x + 1, y + 1, 5, 1, "7");
+      g.rect(x + 2, y + 3, 5, 1, "9");
+    }
+    // A ceiling beam under the top bar, with its shadow on the wall.
+    g.rectA(0, 23, w, 3, "0", 0.2);
+    g.rect(0, 18, w, 5, "b");
+    g.rect(0, 18, w, 1, "c");
+    for (let x = 0; x < w; x += 11) g.rect(x + (x % 4), 20, 5 + (x % 3), 1, "a");
+    g.rect(0, 22, w, 1, "a");
+    // Shade low on the walls, and warm hearth light from one side.
+    for (let y = fy - 40; y < fy; y += 2) g.rectA(0, y, w, 2, "r", 0.35 * ((y - fy + 40) / 40));
+    for (let r = 0; r < 4; r++) g.ellipse(0, fy - 10, 80 - r * 16, 56 - r * 11, "g", 0.06);
+    // Floorboards under the basket, dark enough for the status line to read on.
+    g.rectA(0, fy - 3, w, 3, "0", 0.25);
+    g.rect(0, fy, w, h - fy, "b");
+    g.rect(0, fy, w, 1, "0");
+    g.rect(0, fy + 1, w, 1, "c");
+    for (let y = fy + 8; y < h; y += 7) g.rect(0, y, w, 1, "a");
+    for (let row = 0, y = fy + 2; y < h; row++, y += 7) {
+      for (let x = (row * 17) % 37; x < w; x += 37) g.rect(x, y, 1, 6, "a");
+      for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 4, 1, "c");
+    }
   }
 
   /** The croft window, looking out on the headland and its sheep, where tall screens leave room. */
@@ -861,12 +886,16 @@ export class CroftScene implements Scene {
   private drawPicture(g: Gfx): void {
     const geo = this.geo();
     const { fx, fy, fw, fh, px, py, n, cell, size } = geo;
-    // The frame: dark oak with pegged corners.
-    g.rectA(fx + 2, fy + fh, fw - 2, 3, "0", 0.3);
+    // The frame hangs on the wall: its shadow falls down and to the right.
+    g.rectA(fx + 3, fy + 3, fw, fh, "0", 0.3);
+    g.rectA(fx + 5, fy + 5, fw, fh, "0", 0.12);
+    // Dark oak with pegged corners, lit on its top and left edges.
     g.rect(fx, fy, fw, fh, "0");
     g.rect(fx + 1, fy + 1, fw - 2, fh - 2, "c");
-    g.rect(fx + 1, fy + 1, fw - 2, 1, "d");
-    g.rect(fx + 1, fy + 1, 1, fh - 2, "d");
+    g.rect(fx + 1, fy + 1, fw - 2, 1, "e");
+    g.rect(fx + 1, fy + 1, 1, fh - 2, "e");
+    g.rect(fx + 2, fy + 2, fw - 4, 1, "d");
+    g.rect(fx + 2, fy + 2, 1, fh - 4, "d");
     g.rect(fx + 1, fy + fh - 2, fw - 2, 1, "b");
     g.rect(fx + fw - 2, fy + 1, 1, fh - 2, "b");
     for (const [cx, cy] of [[fx + 1, fy + 1], [fx + fw - 3, fy + 1], [fx + 1, fy + fh - 3], [fx + fw - 3, fy + fh - 3]] as const) g.rect(cx, cy, 2, 2, "a");
@@ -940,12 +969,16 @@ export class CroftScene implements Scene {
     const { slotX, slotY } = geo;
     const x0 = slotX[0]! - 5;
     const x1 = slotX[slotX.length - 1]! + SLOT_W + 5;
-    g.rectA(x0 + 2, slotY + SLOT_H + 1, x1 - x0, 2, "0", 0.25);
-    g.panel(x0, slotY - 3, x1 - x0, SLOT_H + 4, "c", "0", "d");
+    g.rectA(x0 + 3, slotY - 1, x1 - x0, SLOT_H + 4, "0", 0.25);
+    g.panel(x0, slotY - 3, x1 - x0, SLOT_H + 4, "c", "0", "e");
+    g.rect(x0 + 1, slotY + SLOT_H - 1, x1 - x0 - 2, 1, "b");
+    for (let gx = x0 + 3; gx < x1 - 6; gx += 9) g.rect(gx, slotY - 1 + (gx % 3), 4, 1, "b");
     slotX.forEach((sx, k) => {
-      // A recess with a peg; the spool sits on the peg.
+      // A recess with a peg, in shade under its top and left lip; the spool sits on the peg.
       g.rect(sx, slotY, SLOT_W, SLOT_H - 2, "b");
-      g.rect(sx, slotY, SLOT_W, 1, "a");
+      g.rect(sx, slotY, SLOT_W, 2, "a");
+      g.rect(sx, slotY, 1, SLOT_H - 2, "a");
+      g.rect(sx + 1, slotY + SLOT_H - 3, SLOT_W - 1, 1, "c");
       const pegX = sx + Math.floor(SLOT_W / 2) - 1;
       g.rect(pegX, slotY + 6, 2, SLOT_H - 10, "a");
       const sp = this.view.slots[k];
@@ -965,12 +998,21 @@ export class CroftScene implements Scene {
     const x0 = geo.colX[0]! - 6;
     const x1 = geo.colX[geo.colX.length - 1]! + COL_W + 6;
     const y0 = geo.colY - 4;
-    g.rectA(x0 + 2, y0 + BASKET_H + 1, x1 - x0, 2, "0", 0.25);
+    g.rectA(x0 + 3, y0 + 3, x1 - x0, BASKET_H, "0", 0.3);
     g.rect(x0, y0, x1 - x0, BASKET_H, "0");
     g.rect(x0 + 1, y0 + 1, x1 - x0 - 2, BASKET_H - 2, "b");
-    for (let y = y0 + 2; y < y0 + BASKET_H - 2; y += 3) {
-      for (let x = x0 + 1 + ((y >> 1) % 2) * 2; x < x1 - 2; x += 4) g.rect(x, y, 2, 1, "c");
+    // Wicker: rows of withies passing over and under the stakes, lit on top.
+    for (let row = 0, y = y0 + 2; y < y0 + BASKET_H - 3; row++, y += 3) {
+      for (let x = x0 + 1 + (row % 2) * 3; x < x1 - 2; x += 6) {
+        const ww = Math.min(4, x1 - 2 - x);
+        g.rect(x, y, ww, 1, "d");
+        g.rect(x, y + 1, ww, 1, "c");
+      }
     }
+    // A thick rolled rim, lit along the top.
+    g.rect(x0, y0, x1 - x0, 3, "0");
+    g.rect(x0 + 1, y0, x1 - x0 - 2, 1, "e");
+    g.rect(x0 + 1, y0 + 1, x1 - x0 - 2, 1, "d");
     pz.columns.forEach((col, k) => {
       const taken = this.view.taken[k]!;
       const left = col.length - taken;
@@ -993,7 +1035,7 @@ export class CroftScene implements Scene {
       }
       // More hidden at the back.
       const hidden = left - VISIBLE;
-      if (hidden > 0) g.text(`+${hidden}`, cx + COL_W / 2, geo.colY + PITCH * VISIBLE - 1, "e", { align: "center" });
+      if (hidden > 0) g.text(`+${hidden}`, cx + COL_W / 2, geo.colY + PITCH * VISIBLE - 1, "f", { align: "center", shadow: "0" });
     });
   }
 
