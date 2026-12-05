@@ -21,6 +21,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import { ButtonGroup } from "../../engine/ui";
 import {
   CHAIN_DEFS, COLS, HAUL, ORDER_SLOTS, RARE, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems, itemName,
@@ -635,18 +636,47 @@ export class WorkshopScene implements Scene {
 
   private paintBackdrop(g: Gfx): void {
     g.clear("b");
-    // Workbench planks with grain, knots and nails.
-    for (let y = 0; y < g.h; y += 12) {
-      g.rect(0, y, g.w, 1, "a");
+    // Workbench planks, each its own shade, with grain, knots, nails, and the dark gap between them.
+    for (let y = 0, row = 0; y < g.h; y += 12, row++) {
+      const hsh = hash2(row, 27);
+      if (hsh % 3 === 0) g.rectA(0, y, g.w, 12, "a", 0.3);
+      else if (hsh % 3 === 1) g.rectA(0, y, g.w, 12, "c", 0.18);
+      g.rect(0, y, g.w, 1, "0");
       g.rect(0, y + 1, g.w, 1, "c");
+      g.rect(0, y + 11, g.w, 1, "a");
+      if (hsh % 2 === 0) {
+        const kx = (hsh >>> 4) % g.w;
+        // A knot drawn out along the grain.
+        g.rect(kx - 4, y + 5, 9, 1, "a");
+        g.rect(kx - 2, y + 6, 5, 1, "a");
+        g.rect(kx - 1, y + 5, 2, 1, "0");
+        g.rect(kx - 3, y + 4, 6, 1, "c");
+      }
       const off = (y * 7) % 60;
       for (let x = off; x < g.w; x += 60) {
-        g.rect(x, y + 1, 1, 11, "a");
+        g.rect(x, y + 1, 1, 10, "0");
+        g.rect(x + 1, y + 1, 1, 10, "c");
         g.pixel(x + 3, y + 3, "0");
+        g.pixel(x + 3, y + 2, "8");
         g.pixel(x - 3, y + 9, "0");
+        g.pixel(x - 3, y + 8, "8");
       }
     }
-    for (const s of this.grain) g.rect(s.x, s.y, s.w, 1, "a");
+    for (const s of this.grain) {
+      g.rect(s.x, s.y, s.w, 1, "a");
+      g.rect(s.x + 2, s.y - 1, Math.max(1, s.w - 5), 1, "c");
+    }
+    // Curls of shavings and sawdust about the bench.
+    for (let k = 0; k < 18; k++) {
+      const hsh = hash2(k, 91);
+      const x = hsh % g.w;
+      const y = 20 + ((hsh >>> 8) % Math.max(1, g.h - 20));
+      if (k % 3 === 0) {
+        g.rect(x, y, 3, 1, "e");
+        g.pixel(x + 3, y + 1, "d");
+        g.pixel(x - 1, y + 1, "d");
+      } else g.pixel(x, y, (hsh >>> 4) % 2 ? "d" : "e");
+    }
   }
 
   private drawTopBar(g: Gfx): void {
@@ -726,7 +756,7 @@ export class WorkshopScene implements Scene {
     const bw = COLS * CELL;
     const bh = ROWS * CELL;
     // Frame with a soft drop shadow (drawn live: translucent pixels stay exact that way).
-    g.rectA(this.bx - 2, this.by - 1, bw + 6, bh + 6, "0", 0.35);
+    g.rectA(this.bx - 1, this.by - 1, bw + 8, bh + 8, "0", 0.35);
     // Frame, tiles and resting dust sheets are one cached layer; a sheet that wobbles is drawn live.
     const wobbles = (i: number) => {
       const a = this.anims.get(i);
@@ -735,17 +765,35 @@ export class WorkshopScene implements Scene {
     let dust = "";
     for (let i = 0; i < COLS * ROWS; i++) dust += this.ws.dust[i] ? (wobbles(i) ? "w" : "d") : ".";
     this.boardLayer.draw(g, `${this.bx},${this.by},${dust}`, (lg) => {
-      lg.rect(this.bx - 4, this.by - 4, bw + 8, bh + 8, "0");
-      lg.rect(this.bx - 3, this.by - 3, bw + 6, bh + 6, "c");
-      lg.rect(this.bx - 3, this.by - 3, bw + 6, 1, "d");
+      // A tray of oak: grain along its sides, lit on its top and left edges, in shade on the others.
+      const fx = this.bx - 4;
+      const fy = this.by - 4;
+      const fw = bw + 8;
+      const fh = bh + 8;
+      lg.rect(fx, fy, fw, fh, "0");
+      lg.rect(fx + 1, fy + 1, fw - 2, fh - 2, "c");
+      lg.rect(fx + 1, fy + 1, fw - 2, 1, "e");
+      lg.rect(fx + 1, fy + 1, 1, fh - 2, "e");
+      lg.rect(fx + 2, fy + fh - 2, fw - 3, 1, "b");
+      lg.rect(fx + fw - 2, fy + 2, 1, fh - 3, "b");
+      for (let k = 6; k < fw - 6; k += 13) {
+        lg.rect(fx + k, fy + 2, 5, 1, "d");
+        lg.rect(fx + k + 4, fy + fh - 3, 5, 1, "b");
+      }
+      for (let k = 8; k < fh - 8; k += 15) {
+        lg.rect(fx + 2, fy + k, 1, 5, "d");
+        lg.rect(fx + fw - 3, fy + k + 6, 1, 5, "b");
+      }
       lg.rect(this.bx - 1, this.by - 1, bw + 2, bh + 2, "a");
       for (let i = 0; i < COLS * ROWS; i++) {
         const p = this.cellPos(i);
         const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
-        // Bevelled tile: lit top-left edge, shaded bottom-right edge.
+        // Each square a shallow compartment: shade under its top and left lip, lit at its foot.
         lg.rect(p.x, p.y, CELL, CELL, light ? "f" : "e");
-        lg.rect(p.x, p.y, CELL, 1, light ? "6" : "f");
-        lg.rect(p.x, p.y + CELL - 1, CELL, 1, light ? "e" : "d");
+        lg.rect(p.x, p.y, CELL, 1, light ? "e" : "d");
+        lg.rect(p.x, p.y, 1, CELL, light ? "e" : "d");
+        lg.rect(p.x + 1, p.y + CELL - 1, CELL - 1, 1, light ? "6" : "f");
+        lg.rect(p.x + CELL - 1, p.y + 1, 1, CELL - 1, light ? "6" : "f");
         if (dust[i] === "d") this.drawSheet(lg, p.x, p.y, i, 0);
       }
     });
@@ -786,7 +834,7 @@ export class WorkshopScene implements Scene {
         if (Math.sin(this.time * 0.9 + this.phases[i]!) > 0.94) sy = 1.06;
       }
       const shadowW = c.kind === "gen" ? 8 : 6;
-      g.ellipse(cx, p.y + CELL - 4, shadowW * sx, 2, "0", 0.18);
+      g.ellipse(cx + 1, p.y + CELL - 4, shadowW * sx, 2, "0", 0.25);
       const flash = a?.flash !== undefined && a.t < a.flash;
       if (c.kind === "gen") {
         // Generators hop now and then to invite a tap.
@@ -856,7 +904,7 @@ export class WorkshopScene implements Scene {
     const c = this.crate;
     const hot = this.dragging && this.inCrate(this.dragPos);
     const gulp = this.crateT > 0 ? wobble(this.crateT / 0.5, 0.12) : ([1, 1] as [number, number]);
-    g.rectA(c.x + 2, c.y + c.h, c.w - 2, 2, "0", 0.35);
+    g.rectA(c.x + 3, c.y + 3, c.w, c.h, "0", 0.35);
     g.panel(c.x, c.y, c.w, c.h, hot ? "g" : "d", "a", hot ? "f" : "e");
     // Slats and an open/closed lid.
     for (let y = c.y + 8; y < c.y + c.h - 2; y += 6) g.rect(c.x + 2, y, c.w - 4, 1, "c");
