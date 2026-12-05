@@ -23,6 +23,12 @@ export class Game {
   readonly guide: Guide;
   /** The trade on screen, or null in town. */
   trade: string | null = null;
+  /**
+   * The part of the trade on show, for trades made of several (the Tavern's
+   * tables): its own introduction is told (see TradeDef.topics). Set by the
+   * trade's scene; null for the trade as a whole.
+   */
+  tradeTopic: string | null = null;
   /** The trade being played for the tide puzzle (see core/tide.ts), or null. */
   tideTrade: string | null = null;
   /** Active play time and payouts per trade, for balancing (see playstats.ts). */
@@ -72,6 +78,7 @@ export class Game {
   goTown(): void {
     this.stats.setTrade(null);
     this.trade = null;
+    this.tradeTopic = null;
     this.tideTrade = null;
     this.guide.close(false);
     audio.setTheme("town");
@@ -83,12 +90,15 @@ export class Game {
     // Set first: a trade may pay out while it is built (a puzzle solved before the app was closed).
     const was = this.stats.trade;
     const wasTide = this.tideTrade;
+    const wasTopic = this.tradeTopic;
+    this.tradeTopic = null;
     this.stats.setTrade(id);
     this.tideTrade = tide ? id : null;
     const s = this.tradeFactory(this, id);
     if (!s) {
       this.stats.setTrade(was);
       this.tideTrade = wasTide;
+      this.tradeTopic = wasTopic;
       return;
     }
     audio.setTheme(id);

@@ -29,6 +29,7 @@ const TYPE_RATE = 55;
 const TALK_RATE = 7;
 
 export class Guide implements PointerHandler {
+  /** The key of the introduction being told (see `story`), or null while closed. */
   private trade: string | null = null;
   private host: Character | null = null;
   private pages: readonly string[] = [];
@@ -49,27 +50,41 @@ export class Guide implements PointerHandler {
     return this.trade !== null;
   }
 
-  /** The trade has an introduction to tell. */
-  has(tradeId: string): boolean {
-    return !!getTrade(tradeId)?.intro?.length && !!hostOf(tradeId);
+  /**
+   * The pages to tell for a trade, and the key they count as heard under:
+   * the intro of the part on show (see TradeDef.topics, Game.tradeTopic) or
+   * else the trade's own.
+   */
+  private story(tradeId: string): { key: string; pages: readonly string[] } | null {
+    const trade = getTrade(tradeId);
+    const topic = this.game.trade === tradeId ? this.game.tradeTopic : null;
+    const part = topic ? trade?.topics?.[topic] : undefined;
+    if (part?.length) return { key: `${tradeId}:${topic}`, pages: part };
+    return trade?.intro?.length ? { key: tradeId, pages: trade.intro } : null;
   }
 
-  /** Tell the trade's introduction, if it has one. */
+  /** The trade has an introduction to tell. */
+  has(tradeId: string): boolean {
+    return !!this.story(tradeId) && !!hostOf(tradeId);
+  }
+
+  /** Tell the trade's introduction (of the part on show, if it has one of its own). */
   open(tradeId: string): void {
-    const trade = getTrade(tradeId);
+    const story = this.story(tradeId);
     const host = hostOf(tradeId);
-    if (!trade?.intro?.length || !host) return;
+    if (!story || !host) return;
     this.scenes.pointerCancel();
-    this.trade = tradeId;
+    this.trade = story.key;
     this.host = host;
-    this.pages = trade.intro;
+    this.pages = story.pages;
     this.unsubscribe = [this.game.display.onResize(() => this.layout())];
     this.turnTo(0);
   }
 
-  /** Play the introduction once, the first time the trade is opened. */
+  /** Play the introduction once, the first time the trade (or the part of it on show) is opened. */
   openFirstTime(tradeId: string): void {
-    if (!this.game.state.seenGuides.includes(tradeId)) this.open(tradeId);
+    const story = this.story(tradeId);
+    if (story && !this.game.state.seenGuides.includes(story.key)) this.open(tradeId);
   }
 
   /** Put the guide away; `seen` counts the introduction as heard. */

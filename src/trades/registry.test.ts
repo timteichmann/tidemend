@@ -34,8 +34,9 @@ describe("soft interdependence", () => {
 describe("trade introductions", () => {
   it("tell every trade in a few pages that fit the guide's box and font", () => {
     const glyphs = new Set(GLYPH_ORDER);
-    for (const t of TRADES) {
-      const pages = t.intro ?? [];
+    const stories = TRADES.flatMap((t) => [{ id: t.id, pages: t.intro ?? [] }, ...Object.entries(t.topics ?? {}).map(([k, pages]) => ({ id: `${t.id}:${k}`, pages }))]);
+    for (const t of stories) {
+      const pages = t.pages;
       expect(pages.length, t.id).toBeGreaterThanOrEqual(2);
       expect(pages.length, t.id).toBeLessThanOrEqual(5);
       for (const page of pages) {

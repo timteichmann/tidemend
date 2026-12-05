@@ -32,6 +32,12 @@ export interface TradeDef {
    * about six lines of the dialog box.
    */
   intro?: readonly string[];
+  /**
+   * Introductions of the parts of a trade that has several (the Tavern's
+   * tables), by topic: told instead of `intro` the first time the part is
+   * on show (see Game.tradeTopic), with the same limits.
+   */
+  topics?: Readonly<Record<string, readonly string[]>>;
   /** Absent while the trade is not built yet ("coming soon"). */
   createScene?: (game: Game) => Scene;
 }

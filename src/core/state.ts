@@ -45,10 +45,15 @@ export function newGameState(now = Date.now()): GameState {
 }
 
 /** The trades in `raw` that some building unlocks, each once. */
+/** Introductions heard: trade ids, and "trade:topic" for a part of a trade (see TradeDef.topics). */
 function parseSeenGuides(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const trades = new Set(BUILDINGS.map((b) => b.unlocksTrade));
-  return [...new Set(raw.filter((id): id is string => typeof id === "string" && trades.has(id)))];
+  const known = (id: string) => {
+    const [trade, topic, ...rest] = id.split(":");
+    return trades.has(trade) && rest.length === 0 && (topic === undefined || /^[a-z]{1,16}$/.test(topic));
+  };
+  return [...new Set(raw.filter((id): id is string => typeof id === "string" && known(id)))];
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
