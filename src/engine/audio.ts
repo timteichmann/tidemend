@@ -24,7 +24,9 @@ export type SfxName =
   // Critters answering a tap on the scenery (art/critters.ts).
   | "splash" | "hop" | "flutter" | "scuttle" | "squeak" | "bleat"
   // The town's dog and cats (town/pets.ts).
-  | "woof" | "meow";
+  | "woof" | "meow"
+  // The town's other animals (town/wildlife.ts, town/hens.ts).
+  | "cluck" | "crow" | "quack" | "peep" | "arf" | "hoot" | "squawk" | "snuffle";
 
 export interface AudioSettings {
   music: boolean;
@@ -612,7 +614,7 @@ class ReverbWorker {
 function sfxTakes(name: SfxName): number {
   return VARIED_SFX.has(name) ? 3 : 1;
 }
-const VARIED_SFX = new Set<SfxName>(["tap", "pick", "drop", "slide", "tick", "card", "pour", "clang", "splash", "hop", "flutter", "scuttle", "squeak", "bleat", "woof", "meow"]);
+const VARIED_SFX = new Set<SfxName>(["tap", "pick", "drop", "slide", "tick", "card", "pour", "clang", "splash", "hop", "flutter", "scuttle", "squeak", "bleat", "woof", "meow", "cluck", "crow", "quack", "peep", "arf", "hoot", "squawk", "snuffle"]);
 /** Memory for rendered sound effects, in bytes: a scene's sounds, with their reverb tails, fit easily. */
 const SFX_CACHE_BYTES = 32 * 1024 * 1024;
 const SFX_SEND = 0.25;
@@ -629,6 +631,7 @@ const SFX_MAX_SECONDS: Record<SfxName, number> = {
   card: 0.5, pour: 1, ping: 4.5, reward: 3.5, win: 6.5, restore: 8, clang: 1.5,
   splash: 1, hop: 0.5, flutter: 0.6, scuttle: 0.5, squeak: 0.5, bleat: 0.8,
   woof: 0.8, meow: 0.9,
+  cluck: 0.9, crow: 2.2, quack: 0.8, peep: 0.6, arf: 1, hoot: 1.6, squawk: 1, snuffle: 0.7,
 };
 
 /** Let the main thread draw a frame or handle a tap before carrying on. */
@@ -769,6 +772,63 @@ function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, 
       s.tone(t + 0.13, base * 1.4, { to: base * 0.92, glide: 0.24, attack: 0.02, decay: 0.16, gain: 0.03, fm: 1, index: 0.4 });
       break;
     }
+    case "cluck": {
+      // "Buk-buk-buk-bagawk": three clipped notes, then one that rises. `level` raises it.
+      const base = 470 * 2 ** (level / 12) * vary();
+      for (const dt of [0, 0.085, 0.17]) s.tone(t + dt, base * 1.1, { to: base * 0.86, glide: 0.04, attack: 0.005, decay: 0.035, gain: 0.05, fm: 1.5, index: 1.3 });
+      s.tone(t + 0.29, base * 1.15, { to: base * 1.7, glide: 0.09, attack: 0.012, decay: 0.08, gain: 0.05, fm: 1.5, index: 1.1 });
+      break;
+    }
+    case "crow": {
+      // The rooster's "cock-a-doodle-doo": two short notes, a higher one, and a long one that falls away.
+      const base = 520 * vary();
+      const notes = [[0, 1, 1.05, 0.05], [0.14, 1.2, 1.25, 0.05], [0.28, 1.38, 1.45, 0.07], [0.46, 1.6, 1.15, 0.24]] as const;
+      for (const [dt, a, b, d] of notes) {
+        s.tone(t + dt, base * a, { to: base * b, glide: d * 2, attack: 0.015, decay: d, gain: 0.045, fm: 1, index: 1.8 });
+        s.noise(t + dt, noiseBuf, { type: "bandpass", freq: base * a * 2, q: 2, decay: d * 0.8, gain: 0.015, attack: 0.01 });
+      }
+      break;
+    }
+    case "quack": {
+      // "Waak-waak": nasal and buzzy, sagging at the end. `level` raises it.
+      const base = 330 * 2 ** (level / 12) * vary();
+      for (const dt of [0, 0.16]) {
+        s.tone(t + dt, base, { to: base * 0.82, glide: 0.1, attack: 0.01, decay: 0.07, gain: 0.04, fm: 1, index: 3.2 });
+        s.noise(t + dt, noiseBuf, { type: "bandpass", freq: 1300, to: 900, q: 2.5, decay: 0.06, gain: 0.03, attack: 0.008 });
+      }
+      break;
+    }
+    case "peep":
+      // A duckling's thin "peep-peep", rising.
+      for (const dt of [0, 0.12]) s.tone(t + dt, 2100 * vary(), { to: 2700, glide: 0.05, attack: 0.008, decay: 0.045, gain: 0.03 });
+      break;
+    case "arf": {
+      // A seal's honking "ar-ar-arf", low and hoarse.
+      const base = 210 * vary();
+      for (const [dt, k] of [[0, 1], [0.17, 1.05], [0.34, 0.95]] as const) {
+        s.tone(t + dt, base * k * 1.2, { to: base * k * 0.85, glide: 0.1, attack: 0.012, decay: 0.08, gain: 0.07, fm: 2, index: 2.4 });
+        s.noise(t + dt, noiseBuf, { type: "bandpass", freq: 650, to: 420, q: 1.4, decay: 0.08, gain: 0.04, attack: 0.01 });
+      }
+      break;
+    }
+    case "hoot": {
+      // The owl's soft "hoo... hoo-ooo", sagging a little.
+      const base = 380 * vary();
+      s.tone(t, base, { to: base * 0.96, glide: 0.15, attack: 0.04, decay: 0.12, gain: 0.06, fm: 1, index: 0.15 });
+      s.tone(t + 0.42, base * 1.02, { to: base * 0.9, glide: 0.4, attack: 0.05, decay: 0.24, gain: 0.06, fm: 1, index: 0.15 });
+      break;
+    }
+    case "squawk": {
+      // A gull's "kee-ow": up sharply, then down, harsh.
+      const base = 1050 * vary();
+      s.tone(t, base, { to: base * 1.35, glide: 0.06, attack: 0.01, decay: 0.06, gain: 0.035, fm: 1, index: 2 });
+      s.tone(t + 0.08, base * 1.3, { to: base * 0.75, glide: 0.18, attack: 0.01, decay: 0.12, gain: 0.035, fm: 1, index: 2 });
+      break;
+    }
+    case "snuffle":
+      // A hedgehog's huffing snuffle: little puffs through the nose.
+      for (let i = 0; i < 4; i++) s.noise(t + i * 0.07 + Math.random() * 0.015, noiseBuf, { type: "bandpass", freq: 1100 + Math.random() * 400, q: 2, decay: 0.035, gain: 0.07, attack: 0.006 });
+      break;
     case "restore":
       for (const i of [0, 2, 3, 5]) playVoice(ctx, "pad", t, f(ladder(i, 4)), 2.2, 0.55, out);
       playVoice(ctx, "bass", t, f(ladder(0, 2)), 2, 0.5, out);
