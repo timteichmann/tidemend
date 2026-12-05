@@ -3,7 +3,7 @@
 /** Thin drawing layer over a low-resolution canvas. All coordinates are snapped to whole pixels. */
 import { ADVANCE, GLYPH_H, GLYPH_ORDER, GLYPH_W, glyphBits, textWidth } from "./font";
 import { bake, type Baked } from "./bake";
-import { PALETTE, type PaletteKey } from "./palette";
+import { DARK, PALETTE, type PaletteKey } from "./palette";
 import { getSprite, spriteImage, type Variant } from "./sprites";
 
 export type Align = "left" | "center" | "right";
@@ -178,14 +178,37 @@ export class Gfx {
     }
   }
 
-  /** Rounded-corner panel with a 1px border and a lighter top highlight. */
+  /**
+   * Rounded-corner panel with a 1px border, bevelled when `hi` is given: lit
+   * along the top and left edges, shaded one step darker along the bottom
+   * and right, as if raised in light from the top left. Pressed buttons and
+   * frames pass `hi` null and stay flat.
+   */
   panel(x: number, y: number, w: number, h: number, fill: PaletteKey = "f", border: PaletteKey = "a", hi: PaletteKey | null = "6"): void {
     x = Math.round(x);
     y = Math.round(y);
     this.rect(x + 1, y, w - 2, h, border);
     this.rect(x, y + 1, w, h - 2, border);
     this.rect(x + 1, y + 1, w - 2, h - 2, fill);
-    if (hi) this.rect(x + 2, y + 1, w - 4, 1, hi);
+    if (!hi) return;
+    this.rect(x + 2, y + 1, w - 4, 1, hi);
+    this.rect(x + 1, y + 2, 1, h - 4, hi);
+    if (h < 8) return;
+    const lo = DARK[fill];
+    this.rect(x + 2, y + h - 2, w - 3, 1, lo);
+    this.rect(x + w - 2, y + 2, 1, h - 4, lo);
+  }
+
+  /**
+   * The shadow a rounded panel at (x, y) casts on what is under it: the same
+   * shape, 2 px down and to the right, in ink at `alpha`. Draw it first.
+   */
+  shadow(x: number, y: number, w: number, h: number, alpha = 0.25): void {
+    x = Math.round(x) + 2;
+    y = Math.round(y) + 2;
+    this.rectA(x + 1, y, w - 2, 1, "0", alpha);
+    this.rectA(x, y + 1, w, h - 2, "0", alpha);
+    this.rectA(x + 1, y + h - 1, w - 2, 1, "0", alpha);
   }
 
   dim(alpha = 0.55): void {

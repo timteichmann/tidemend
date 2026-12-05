@@ -52,7 +52,10 @@ export class Button {
     if (this.style === "bare") return;
     const s = STYLES[this.style];
     const off = pressed ? 1 : 0;
-    if (!pressed) g.rect(this.x + 1, this.y + this.h, this.w - 2, 1, "0");
+    if (!pressed) {
+      g.shadow(this.x, this.y, this.w, this.h, 0.2);
+      g.rect(this.x + 1, this.y + this.h, this.w - 2, 1, "0");
+    }
     g.panel(this.x, this.y + off, this.w, this.h, this.enabled ? (pressed ? s.press : s.fill) : "7", s.border, this.enabled && !pressed ? s.hi : null);
     const textC = this.enabled ? s.text : "8";
     const iconW = this.icon ? 9 : 0;
@@ -144,6 +147,7 @@ export class Toasts {
       const w = textWidth(it.text) + 10;
       const x = Math.round((g.w - w) / 2);
       const slide = it.t < 0.12 ? Math.round((1 - it.t / 0.12) * -6) : 0;
+      g.shadow(x, y + slide, w, 11, 0.3);
       g.panel(x, y + slide, w, 11, "1", "0", "2");
       g.text(it.text, g.w / 2, y + slide + 3, "f", { align: "center" });
       y += 13;

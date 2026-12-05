@@ -1067,7 +1067,7 @@ export class MarketScene implements Scene {
       }
     }
     const y = r.y + dy;
-    if (dy === 0) g.rectA(r.x + 2, r.y + r.h + 1, r.w - 4, 2, "0", 0.35);
+    if (dy === 0) g.shadow(r.x, r.y, r.w, r.h);
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : "f", thanks ? "n" : "a");
     g.text(info.patron, r.x + 6, y + 4, "a");
     if (thanks) {

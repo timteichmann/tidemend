@@ -618,7 +618,7 @@ export class LighthouseScene implements Scene {
     } else if (this.cardT < 0.5) {
       y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
     }
-    g.rectA(x + 2, y + h + 1, w - 4, 2, "0", 0.35);
+    g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     const boat = `lh_boat_${this.hullFor(puzzle.vessel.length)}`;
     if (thanks) {

@@ -644,6 +644,7 @@ export class TownScene implements Scene {
       const ph = lines.length * 7 + 40;
       const py = Math.floor(g.h / 2 + 46 - ph);
       const px = Math.floor(g.w / 2) - 74;
+      g.shadow(px, py, 148, ph, 0.3);
       g.panel(px, py, 148, ph, "f", "a");
       g.text(title, g.w / 2, py + 6, "b", { align: "center" });
       lines.forEach((l, i) => g.text(l, px + 8, py + 17 + i * 7, "a"));

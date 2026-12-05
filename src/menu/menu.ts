@@ -228,14 +228,17 @@ export class Menu implements PointerHandler {
     g.dim(0.5);
     if (this.page === "menu") {
       const r = this.menuRect();
+      g.shadow(r.x, r.y, r.w, r.h, 0.3);
       g.panel(r.x, r.y, r.w, r.h, "f", "a");
       g.text("MENU", g.w / 2, r.y + 5, "b", { align: "center" });
     } else if (this.page === "confirmReset") {
+      g.shadow(Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60, 0.3);
       g.panel(Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60, "f", "a");
       wrapText("START OVER? THIS ERASES YOUR WHOLE TOWN. EXPORT A SAVE FIRST IF YOU MAY WANT IT BACK.", 136).forEach((l, i) =>
         g.text(l, g.w / 2, g.h / 2 - 22 + i * 7, "a", { align: "center" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
+      g.shadow(r.x, r.y, r.w, r.h, 0.3);
       g.panel(r.x, r.y, r.w, r.h, "f", "a");
       g.text(`TIDEMEND ${__APP_VERSION__}`, g.w / 2, r.y + 6, "b", { align: "center" });
       g.text(COPYRIGHT, g.w / 2, r.y + 14, "b", { align: "center" });
@@ -250,6 +253,7 @@ export class Menu implements PointerHandler {
 
   private drawStats(g: Gfx): void {
     const r = this.statsRect();
+    g.shadow(r.x, r.y, r.w, r.h, 0.3);
     g.panel(r.x, r.y, r.w, r.h, "f", "a");
     g.text("PLAY STATS", g.w / 2, r.y + 6, "b", { align: "center" });
     const since = new Date(this.game.stats.data.since).toISOString().slice(0, 10);

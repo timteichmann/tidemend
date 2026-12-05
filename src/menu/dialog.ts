@@ -78,7 +78,7 @@ export function drawDialog(
   lines: readonly string[],
   typed = Infinity,
 ): void {
-  g.rectA(r.x + 2, r.y + 2, r.w, r.h, "0", 0.25);
+  g.shadow(r.x, r.y, r.w, r.h, 0.3);
   g.panel(r.x, r.y, r.w, r.h, "f", "a");
   const px = r.x + PAD;
   const py = r.y + 6;

@@ -871,7 +871,7 @@ export class OrchardScene implements Scene {
     if (!basket) return;
     const bump = this.cardBump.has(slot) ? -1 : 0;
     const y = r.y + dy + bump;
-    if (dy === 0) g.rectA(r.x + 2, r.y + r.h + 1, r.w - 4, 2, "0", 0.35);
+    if (dy === 0) g.shadow(r.x, r.y, r.w, r.h);
     if (slot === this.os.focus && !thanks) this.drawSelection(g, r.x - 2, y - 1, r.w + 4, r.h + 3, "g");
     const total = basket.wants.reduce((a, w) => a + weight(w, w.n), 0);
     const have = basket.wants.reduce((a, w) => a + weight(w, Math.max(0, this.shownHave(slot, w.kind, w.have))), 0);

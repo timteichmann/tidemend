@@ -707,7 +707,7 @@ export class WorkshopScene implements Scene {
     const bob = ready ? Math.round(Math.sin(this.time * 2.2 + slot) * 1) : 0;
     const off = (pressed ? 1 : 0) + dy + bob;
     const y = r.y + off;
-    if (dy === 0) g.rectA(r.x + 2, r.y + r.h + 1, r.w - 4, 2, "0", 0.35);
+    if (dy === 0) g.shadow(r.x, r.y, r.w, r.h);
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : ready ? "q" : "f", ready || thanks ? "n" : "a");
     g.text(order.patron, r.x + r.w / 2, y + 3, "a", { align: "center" });
     if (thanks) {

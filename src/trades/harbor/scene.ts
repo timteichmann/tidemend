@@ -927,7 +927,7 @@ export class HarborScene implements Scene {
     } else if (this.cardT < 0.5) {
       y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
     }
-    g.rectA(x + 2, y + h + 1, w - 4, 2, "0", 0.35);
+    g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
       g.text(`${c.skipper}:`, x + 8, y + 7, "n");
