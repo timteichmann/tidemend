@@ -19,6 +19,8 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
     const { allSprites } = await import("../src/engine/sprites");
     const { pinHour } = await import("../src/town/daylight");
     pinHour(12); // the town at noon unless a shot asks for another hour
+    const { pinMoon } = await import("../src/town/sky");
+    pinMoon(0.5); // and a full moon at night
 
     const setup = (h = H) => kit.stage({ h, dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene?.(g) ?? null });
 
@@ -94,7 +96,28 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
         r.step(1);
         strip(name, r, 2, 0.7);
       }
+      // The sky's top through a day and a night, then the moon through a month.
+      const sky = (name: string, frames: [number, number][]) => {
+        const rows = 64;
+        const out = new FakeCanvas();
+        out.width = (180 + 4) * frames.length;
+        out.height = rows;
+        frames.forEach(([hour, phase], k) => {
+          pinHour(hour);
+          pinMoon(phase);
+          const r = setup();
+          r.game.goTown();
+          r.step(1);
+          r.render();
+          out.getContext().drawImage(r.canvas, 0, 0, 180, rows, k * 184, 0, 180, rows);
+        });
+        save(name, out);
+      };
+      sky("town_sky_day", [[6.6, 0.5], [7.5, 0.5], [9, 0.5], [11, 0.5], [13.25, 0.5], [16, 0.5], [18.5, 0.5], [19.7, 0.5]]);
+      sky("town_sky_night", [[20.4, 0.5], [21.5, 0.5], [23, 0.5], [1.25, 0.5], [3.5, 0.5], [5, 0.5], [6, 0.5]]);
+      sky("town_moon_phases", [0.03, 0.1, 0.2, 0.25, 0.35, 0.5, 0.65, 0.75, 0.85, 0.97].map((p) => [1.25, p] as [number, number]));
       pinHour(12);
+      pinMoon(0.5);
     }
 
     // Workshop: a fresh dusty board, then a busier one.
