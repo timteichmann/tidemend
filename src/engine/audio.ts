@@ -814,8 +814,8 @@ function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, 
     case "hoot": {
       // The owl's soft "hoo... hoo-ooo", sagging a little.
       const base = 380 * vary();
-      s.tone(t, base, { to: base * 0.96, glide: 0.15, attack: 0.04, decay: 0.12, gain: 0.06, fm: 1, index: 0.15 });
-      s.tone(t + 0.42, base * 1.02, { to: base * 0.9, glide: 0.4, attack: 0.05, decay: 0.24, gain: 0.06, fm: 1, index: 0.15 });
+      s.tone(t, base, { to: base * 0.96, glide: 0.15, attack: 0.04, decay: 0.12, gain: 0.042, fm: 1, index: 0.15 });
+      s.tone(t + 0.42, base * 1.02, { to: base * 0.9, glide: 0.4, attack: 0.05, decay: 0.24, gain: 0.042, fm: 1, index: 0.15 });
       break;
     }
     case "squawk": {
@@ -827,7 +827,7 @@ function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, 
     }
     case "snuffle":
       // A hedgehog's huffing snuffle: little puffs through the nose.
-      for (let i = 0; i < 4; i++) s.noise(t + i * 0.07 + Math.random() * 0.015, noiseBuf, { type: "bandpass", freq: 1100 + Math.random() * 400, q: 2, decay: 0.035, gain: 0.07, attack: 0.006 });
+      for (let i = 0; i < 4; i++) s.noise(t + i * 0.07 + Math.random() * 0.015, noiseBuf, { type: "bandpass", freq: 1100 + Math.random() * 400, q: 2, decay: 0.035, gain: 0.17, attack: 0.006 });
       break;
     case "restore":
       for (const i of [0, 2, 3, 5]) playVoice(ctx, "pad", t, f(ladder(i, 4)), 2.2, 0.55, out);
