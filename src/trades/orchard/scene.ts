@@ -748,6 +748,27 @@ export class OrchardScene implements Scene {
     this.backLayer.draw(g, `${this.bx},${this.by}`, (lg) => {
       lg.clear("n");
       for (let y = 18; y < lg.h; y += 24) lg.rectA(0, y, lg.w, 12, "o", 0.25);
+      // Patches of lusher and sunnier grass.
+      for (let n = 0; n < 14; n++) {
+        const hsh = hash2(n, 71);
+        lg.ellipse(hsh % lg.w, 18 + ((hsh >>> 8) % (lg.h - 18)), 12 + (hsh >>> 4) % 14, 5 + (hsh >>> 12) % 5, (hsh >>> 3) % 2 ? "p" : "1", 0.12);
+      }
+      // Windfalls and leaves the trees have dropped.
+      for (let n = 0; n < 10; n++) {
+        const hsh = hash2(n, 83);
+        const x = hsh % lg.w;
+        const y = 18 + ((hsh >>> 8) % (lg.h - 18));
+        if (x > this.bx - 8 && x < this.bx + bw + 8 && y > this.by - 8 && y < this.by + bh + 8) continue;
+        if (n % 3 === 0) {
+          lg.rectA(x + 1, y + 2, 3, 1, "0", 0.3);
+          lg.rect(x, y, 3, 2, "i");
+          lg.pixel(x, y, "k");
+          lg.pixel(x + 1, y - 1, "a");
+        } else {
+          lg.pixel(x, y, n % 2 ? "q" : "h");
+          lg.pixel(x + 1, y, n % 2 ? "p" : "g");
+        }
+      }
       for (let n = 0; n < 140; n++) {
         const x = hash2(n, 1) % lg.w;
         const y = 18 + (hash2(n, 2) % (lg.h - 18));
@@ -765,6 +786,11 @@ export class OrchardScene implements Scene {
       for (const [cx, cy, r] of [[-6, 40, 26], [lg.w + 4, 70, 30], [-10, lg.h - 60, 34], [lg.w + 8, lg.h - 20, 28]] as const) {
         lg.ellipse(cx, cy, r, r * 0.7, "1", 0.22);
       }
+      // Apple trees where tall screens leave room above the board and below the signboard.
+      const above = this.by - 8 - 64;
+      if (above >= 56) this.paintTrees(lg, this.by - 10, 1);
+      const below = lg.h - (this.by + bh + 56);
+      if (below >= 64) this.paintTrees(lg, lg.h - 8 - Math.floor((below - 64) / 3), 2);
       // The board's shadow falls down and to the right.
       lg.rectA(this.bx - 1, this.by + bh + 4, bw + 8, 3, "0", 0.28);
       lg.rectA(this.bx + bw + 4, this.by - 1, 3, bh + 5, "0", 0.28);
@@ -782,6 +808,40 @@ export class OrchardScene implements Scene {
       } else {
         g.pixel(t.x + s, t.y - 1, t.c);
         g.pixel(t.x, t.y, "o");
+      }
+    }
+  }
+
+  /** A row of apple trees standing on `base`, each casting its shadow down and to the right. */
+  private paintTrees(g: Gfx, base: number, seed: number): void {
+    const n = Math.max(2, Math.floor(g.w / 52));
+    const step = g.w / n;
+    for (let k = 0; k < n; k++) {
+      const hsh = hash2(k, seed * 97);
+      const x = Math.round(step * (k + 0.5) + ((hsh % 11) - 5));
+      const r = 15 + (hsh >>> 4) % 5;
+      const top = base - 14 - r * 2 + 4;
+      g.ellipse(x + 8, base + 1, r + 4, 4, "0", 0.3);
+      // Trunk, lit on its left.
+      g.rect(x - 2, base - 16, 5, 16, "0");
+      g.rect(x - 1, base - 16, 3, 16, "b");
+      g.rect(x - 1, base - 16, 1, 16, "c");
+      g.rect(x - 3, base - 1, 7, 1, "a");
+      // Canopy: dark underside, mid leaf, lit crown to the top left.
+      const cy = top + r;
+      g.ellipse(x, cy + 1, r + 1, r - 2, "0");
+      g.ellipse(x, cy, r, r - 3, "n");
+      g.ellipse(x - 2, cy - 2, r - 3, r - 6, "o");
+      g.ellipse(x - 5, cy - 5, r - 9, r - 10, "p");
+      for (let j = 0; j < 12; j++) {
+        const v = hash2(k * 13 + j, seed);
+        const ax = x - r + 3 + (v % (2 * r - 6));
+        const ay = cy - r + 6 + ((v >>> 8) % (2 * r - 12));
+        if ((ax - x) ** 2 / (r - 2) ** 2 + (ay - cy) ** 2 / (r - 5) ** 2 > 1) continue;
+        if (j % 3 === 0) {
+          g.rect(ax, ay, 2, 2, "i");
+          g.pixel(ax, ay, "k");
+        } else g.pixel(ax, ay, j % 2 ? "n" : "q");
       }
     }
   }
@@ -870,16 +930,39 @@ export class OrchardScene implements Scene {
     // The drop shadow is drawn live (translucent pixels stay exact that way); frame and tiles are cached.
     g.rectA(this.bx - 2, this.by - 1, bw + 6, bh + 6, "0", 0.35);
     this.boardLayer.draw(g, `${this.bx},${this.by}`, (lg) => {
-      lg.rect(this.bx - 4, this.by - 4, bw + 8, bh + 8, "0");
-      lg.rect(this.bx - 3, this.by - 3, bw + 6, bh + 6, "c");
-      lg.rect(this.bx - 3, this.by - 3, bw + 6, 1, "d");
+      // A wooden tray: grain along its sides, lit on its top and left edges, in shade on the others.
+      const fx = this.bx - 4;
+      const fy = this.by - 4;
+      const fw = bw + 8;
+      const fh = bh + 8;
+      lg.rect(fx, fy, fw, fh, "0");
+      lg.rect(fx + 1, fy + 1, fw - 2, fh - 2, "c");
+      lg.rect(fx + 1, fy + 1, fw - 2, 1, "e");
+      lg.rect(fx + 1, fy + 1, 1, fh - 2, "e");
+      lg.rect(fx + 2, fy + fh - 2, fw - 3, 1, "b");
+      lg.rect(fx + fw - 2, fy + 2, 1, fh - 3, "b");
+      for (let k = 6; k < fw - 6; k += 13) {
+        lg.rect(fx + k, fy + 2, 5, 1, "d");
+        lg.rect(fx + k + 4, fy + fh - 3, 5, 1, "b");
+      }
+      for (let k = 8; k < fh - 8; k += 15) {
+        lg.rect(fx + 2, fy + k, 1, 5, "d");
+        lg.rect(fx + fw - 3, fy + k + 6, 1, 5, "b");
+      }
       lg.rect(this.bx - 1, this.by - 1, bw + 2, bh + 2, "a");
       for (let i = 0; i < COLS * ROWS; i++) {
         const p = this.cellPos(i);
         const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
+        // Each square a shallow straw-lined hollow: shade under its top and left lip, lit at its foot.
         lg.rect(p.x, p.y, CELL, CELL, light ? "f" : "e");
-        lg.rect(p.x, p.y, CELL, 1, light ? "6" : "f");
-        lg.rect(p.x, p.y + CELL - 1, CELL, 1, light ? "e" : "d");
+        lg.rect(p.x, p.y, CELL, 1, light ? "e" : "d");
+        lg.rect(p.x, p.y, 1, CELL, light ? "e" : "d");
+        lg.rect(p.x + 1, p.y + CELL - 1, CELL - 1, 1, light ? "6" : "f");
+        lg.rect(p.x + CELL - 1, p.y + 1, 1, CELL - 1, light ? "6" : "f");
+        // A wisp or two of straw.
+        const hsh = hash2(i, 61);
+        lg.rect(p.x + 3 + (hsh % 12), p.y + 4 + ((hsh >>> 5) % 13), 3, 1, light ? "e" : "d");
+        if (hsh % 3 === 0) lg.pixel(p.x + 4 + ((hsh >>> 9) % 12), p.y + 3 + ((hsh >>> 13) % 14), light ? "e" : "d");
       }
     });
     if (this.selected !== null) {
@@ -952,7 +1035,7 @@ export class OrchardScene implements Scene {
       const pulse = 0.18 + Math.sin(this.time * 1.8 + (i % 7)) * 0.08;
       g.rectA(x + 2, y + 2, CELL - 4, CELL - 4, t.special === "sun" ? "g" : "f", pulse);
     }
-    if (!moving) g.ellipse(cx, y + CELL - 4, 6 * sx, 2, "0", 0.18);
+    if (!moving) g.ellipse(cx + 1, y + CELL - 4, 6 * sx, 2, "0", 0.25);
     const flash = a?.flash !== undefined && a.t < a.flash;
     g.sprite(name, cx, y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
     if (t.bramble) g.sprite("or_bramble", cx, y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
