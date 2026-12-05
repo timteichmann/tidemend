@@ -14,6 +14,7 @@ export interface Scene {
   pointerMove?(p: Point): void;
   pointerUp?(p: Point): void;
   pointerCancel?(): void;
+  wheel?(p: Point, dy: number): void;
 }
 
 const FADE = 0.18;
@@ -75,5 +76,8 @@ export class SceneManager implements PointerHandler {
   }
   pointerCancel(): void {
     this.current?.pointerCancel?.();
+  }
+  wheel(p: Point, dy: number): void {
+    if (!this.busy) this.current?.wheel?.(p, dy);
   }
 }

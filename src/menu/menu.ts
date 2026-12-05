@@ -234,6 +234,10 @@ export class Menu implements PointerHandler {
     this.scenes.pointerCancel();
   }
 
+  wheel(p: Point, dy: number): void {
+    if (!this.isOpen) this.scenes.wheel?.(p, dy);
+  }
+
   // ---- drawing ----
 
   draw(g: Gfx): void {

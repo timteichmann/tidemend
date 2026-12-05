@@ -166,6 +166,10 @@ export class Guide implements PointerHandler {
     else this.next();
   }
 
+  wheel(p: Point, dy: number): void {
+    if (!this.isOpen) this.scenes.wheel?.(p, dy);
+  }
+
   pointerCancel(): void {
     this.pressedBox = false;
     this.ui.cancel();

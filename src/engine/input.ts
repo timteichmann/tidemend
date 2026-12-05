@@ -8,6 +8,8 @@ export interface PointerHandler {
   pointerMove(p: Point): void;
   pointerUp(p: Point): void;
   pointerCancel(): void;
+  /** The mouse wheel turned at `p`, by `dy` logical pixels (down is positive). */
+  wheel?(p: Point, dy: number): void;
 }
 
 export function attachInput(display: Display, handler: PointerHandler): void {
@@ -33,5 +35,13 @@ export function attachInput(display: Display, handler: PointerHandler): void {
   };
   el.addEventListener("pointerup", (e) => end(e, false));
   el.addEventListener("pointercancel", (e) => end(e, true));
+  el.addEventListener("wheel", (e) => {
+    if (!handler.wheel) return;
+    // Lines and pages to CSS pixels, then to logical ones.
+    const css = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+    const p = display.toLogical(e.clientX, e.clientY);
+    handler.wheel(p, display.toLogical(e.clientX, e.clientY + css).y - p.y);
+    e.preventDefault();
+  }, { passive: false });
   el.addEventListener("contextmenu", (e) => e.preventDefault());
 }
