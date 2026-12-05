@@ -3,6 +3,7 @@
 /** Minimal immediate-ish UI: buttons, button groups and toasts drawn with the pixel font. */
 import { audio } from "./audio";
 import type { Point } from "./display";
+import { easeOutBack } from "./fx";
 import { textWidth } from "./font";
 import type { Gfx } from "./gfx";
 import { DARK, type PaletteKey } from "./palette";
@@ -122,6 +123,9 @@ interface Toast {
   t: number;
 }
 
+/** Seconds a toast takes to drop in. */
+const POP = 0.2;
+
 export class Toasts {
   private items: Toast[] = [];
 
@@ -129,7 +133,7 @@ export class Toasts {
     // The same message again keeps the one already shown up longer instead of stacking.
     const same = this.items.find((it) => it.text === text);
     if (same) {
-      same.t = Math.min(same.t, 0.12);
+      same.t = Math.min(same.t, POP);
       return;
     }
     this.items.push({ text, t: 0 });
@@ -146,7 +150,8 @@ export class Toasts {
     for (const it of this.items) {
       const w = textWidth(it.text) + 10;
       const x = Math.round((g.w - w) / 2);
-      const slide = it.t < 0.12 ? Math.round((1 - it.t / 0.12) * -6) : 0;
+      // Drops in from above with a little spring.
+      const slide = it.t < POP ? Math.round((1 - easeOutBack(it.t / POP)) * -8) : 0;
       g.shadow(x, y + slide, w, 11, 0.3);
       g.panel(x, y + slide, w, 11, "1", "0", "2");
       g.text(it.text, g.w / 2, y + slide + 3, "f", { align: "center" });
