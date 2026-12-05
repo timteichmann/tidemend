@@ -99,20 +99,37 @@ function drawPips(g: Gfx, cx: number, y: number, b: StageBadge): void {
 }
 
 export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonly Counter[], stage: StageBadge): void {
-  g.rect(0, 0, g.w, 17, "1");
-  g.rect(0, 17, g.w, 1, "0");
-  g.rect(0, 16, g.w, 1, "2");
-  g.rectA(0, 18, g.w, 2, "0", 0.18);
+  drawBar(g, 17);
   const tx = titleX(g.w, counters);
   g.text(title, tx, 3, color, { align: "center", shadow: "0" });
   drawPips(g, tx, 11, stage);
   const xs = counterXs(g.w, counters);
+  if (counters.length) drawWell(g, xs[0]! - 3, 3, g.w - COUNTERS_RIGHT_GAP - xs[0]! + 2, 11);
   counters.forEach((c, i) => {
     const x = xs[i]!;
     const bump = c.bump ? -1 : 0;
     g.sprite(RESOURCES[c.id].icon, x, 5 + bump);
     g.text(String(c.amount), x + 9, 6 + bump, bump ? "g" : "6");
   });
+}
+
+/**
+ * The bar across the top of a screen, `h` tall: night-blue, lit along its
+ * top edge, with an ink edge and a soft shadow below it.
+ */
+export function drawBar(g: Gfx, h: number): void {
+  g.rect(0, 0, g.w, h, "1");
+  g.rect(0, 0, g.w, 1, "2");
+  g.rect(0, h - 1, g.w, 1, "2");
+  g.rect(0, h, g.w, 1, "0");
+  g.rectA(0, h + 1, g.w, 2, "0", 0.22);
+}
+
+/** A rounded hollow sunk into the bar, for counters: shaded at the top, lit along its lower lip. */
+export function drawWell(g: Gfx, x: number, y: number, w: number, h: number): void {
+  g.rect(x + 1, y, w - 2, h, "0");
+  g.rect(x, y + 1, w, h - 2, "0");
+  g.rect(x + 1, y + h, w - 2, 1, "2");
 }
 
 /** Where a reward flying to the bar should land: its counter, or the title for other resources. */

@@ -39,6 +39,7 @@ import { Pets } from "./pets";
 import { daylightAt, hourNow, type Daylight } from "./daylight";
 import { Scenery, SHORE_Y, TREES } from "./scenery";
 import { BOARD, SHIP, WorksArt, workSpot } from "./works";
+import { drawBar, drawWell } from "../trades/topbar";
 
 type Modal =
   | { kind: "none" }
@@ -610,10 +611,8 @@ export class TownScene implements Scene {
   }
 
   private drawHeader(g: Gfx): void {
-    g.rect(0, 0, g.w, 24, "1");
-    g.rect(0, 23, g.w, 1, "2");
-    g.rect(0, 24, g.w, 1, "0");
-    g.rectA(0, 25, g.w, 2, "0", 0.18);
+    drawBar(g, 24);
+    drawWell(g, 1, 12, g.w - 2, 9);
     g.text(TOWN_NAME, 4, 4, "g");
     // Spread over the whole width: 22 px apart on the 180 px design.
     const step = Math.floor((g.w - 4) / RESOURCE_IDS.length);
