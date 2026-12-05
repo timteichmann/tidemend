@@ -23,6 +23,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   DRAW, LAYOUTS, adjacent, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered,
@@ -537,11 +538,7 @@ export class TavernScene implements Scene {
 
   /** Back wall: panelling, lanterns, the chalkboard with the house rules and shelves of the tavern's stock. */
   private drawWall(g: Gfx): void {
-    g.clear("b");
-    for (let x = 0; x < g.w; x += 15) {
-      g.rect(x, 18, 1, this.feltTop, "a");
-      g.rect(x + 1, 18, 1, this.feltTop, "c");
-    }
+    this.wallLayer.draw(g, `${this.feltTop}`, (lg) => this.paintWall(lg));
     const top = WALL_TOP;
     const room = this.feltTop - 10 - top;
     // The house rules on a chalkboard, a window on the harbour if there is room, and a shelf of stock.
@@ -552,11 +549,47 @@ export class TavernScene implements Scene {
     for (const [k, x] of [14, g.w - 15].entries()) this.drawLantern(g, x, top - 4, k);
   }
 
+  private wallLayer = new Layer();
+
+  /** Panelling: boards in slightly different tones with grain, knots and nails, darker up under the beams. Painted once. */
+  private paintWall(g: Gfx): void {
+    g.clear("b");
+    const bottom = this.feltTop;
+    for (let k = 0, x = 0; x < g.w; k++, x += 15) {
+      const hsh = hash2(k, 37);
+      if (hsh % 3 === 0) g.rectA(x, 18, 15, bottom - 18, "a", 0.3);
+      else if (hsh % 3 === 1) g.rectA(x, 18, 15, bottom - 18, "c", 0.15);
+      for (let s = 0; s < 2; s++) {
+        const gx = x + 3 + ((hsh >>> (4 + s * 3)) % 10);
+        for (let y = 20 + ((hsh >>> (6 + s)) % 40); y < bottom; ) {
+          const len = 14 + (hash2(k * 5 + s, y) % 30);
+          for (let j = 0; j < len && y + j < bottom; j++) g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s ? "c" : "a");
+          y += len + 8 + (hash2(y, s) % 20);
+        }
+      }
+      if (hsh % 4 === 0) {
+        const kx = x + 4 + ((hsh >>> 9) % 7);
+        const ky = 40 + ((hsh >>> 12) % Math.max(1, bottom - 60));
+        g.ellipse(kx, ky, 2, 3, "c");
+        g.ellipse(kx, ky, 1, 2, "a");
+        g.pixel(kx, ky, "0");
+      }
+      g.rect(x, 18, 1, bottom - 18, "a");
+      g.rect(x + 1, 18, 1, bottom - 18, "c");
+      g.pixel(x + 4, 24, "0");
+      g.pixel(x + 4, 23, "8");
+      g.pixel(x + 11, 24, "0");
+      g.pixel(x + 11, 23, "8");
+    }
+    // Smoke-darkened up under the beams.
+    for (let y = 18; y < 60; y += 2) g.rectA(0, y, g.w, 2, "0", 0.3 * (1 - (y - 18) / 42));
+  }
+
   /** A night view of the cove: moon, stars, the lighthouse blinking across moving water. */
   private drawWindow(g: Gfx, x: number, y: number): void {
     const w = 60;
     const h = 40;
-    g.rectA(x + 2, y + h, w - 2, 2, "0", 0.3);
+    g.rectA(x + 3, y + 3, w, h, "0", 0.3);
     g.rect(x, y, w, h, "0");
     g.rect(x + 1, y + 1, w - 2, h - 2, "d");
     g.rect(x + 1, y + 1, w - 2, 1, "e");
@@ -620,7 +653,7 @@ export class TavernScene implements Scene {
   private drawChalkboard(g: Gfx, x: number, y: number): void {
     const w = 72;
     const h = 30;
-    g.rectA(x + 2, y + h, w - 2, 2, "0", 0.3);
+    g.rectA(x + 3, y + 3, w, h, "0", 0.3);
     g.rect(x, y, w, h, "0");
     g.rect(x + 1, y + 1, w - 2, h - 2, "d");
     g.rect(x + 1, y + 1, w - 2, 1, "e");
@@ -644,9 +677,13 @@ export class TavernScene implements Scene {
     g.rect(4, y + 1, g.w - 8, 1, "e");
     g.rect(4, y + 2, g.w - 8, 1, "d");
     g.rect(4, y + 3, g.w - 8, 1, "c");
-    for (const bx of [22, g.w - 26]) {
-      g.rect(bx, y + 4, 4, 4, "0");
-      g.rect(bx + 1, y + 4, 2, 3, "c");
+    for (const bx of [20, g.w - 26]) {
+      g.rectA(bx + 2, y + 5, 6, 6, "0", 0.25);
+      g.rect(bx, y + 4, 6, 2, "0");
+      g.rect(bx + 3, y + 6, 3, 2, "0");
+      g.rect(bx + 4, y + 8, 2, 2, "0");
+      g.rect(bx + 1, y + 4, 4, 1, "u");
+      g.rect(bx + 4, y + 5, 1, 4, "t");
     }
     let x = 32 + (k % 2) * 6;
     for (let n = 0; x < g.w - 38; n++) {
@@ -680,12 +717,23 @@ export class TavernScene implements Scene {
     g.rect(4, top + 5, 1, bottom - top - 6, "o");
     // A soft weave in the baize.
     for (let y = top + 9; y < bottom - 2; y += 4) for (let x = 8 + ((y >> 2) % 2) * 4; x < g.w - 6; x += 8) g.pixel(x, y, "o");
-    // Lamplight falls on the cloth.
+    // Lamplight falls on the cloth; its edges, under the rim, lie in shade.
     g.ellipse(g.w / 2, top + 30, 80, 26, "g", 0.04);
+    g.rectA(4, top + 5, g.w - 8, 4, "0", 0.25);
+    g.rectA(4, top + 9, 4, bottom - top - 10, "0", 0.2);
+    g.rectA(g.w - 8, top + 9, 4, bottom - top - 10, "0", 0.12);
+    g.rectA(8, bottom - 5, g.w - 16, 4, "0", 0.12);
+    // Grain along the table's rim.
+    for (let x = 6; x < g.w - 8; x += 17) g.rect(x + (x % 5), top + 2, 6, 1, "c");
     g.rect(0, bottom, g.w, g.h - bottom, "0");
     g.rect(0, bottom + 1, g.w, g.h - bottom - 1, "c");
-    g.rect(0, bottom + 1, g.w, 1, "d");
-    for (let x = 30; x < g.w; x += 44) g.rect(x, bottom + 2, 1, g.h - bottom - 2, "b");
+    g.rect(0, bottom + 1, g.w, 1, "e");
+    g.rect(0, bottom + 2, g.w, 1, "d");
+    for (let x = 30; x < g.w; x += 44) {
+      g.rect(x, bottom + 3, 1, g.h - bottom - 3, "b");
+      g.rect(x + 1, bottom + 3, 1, g.h - bottom - 3, "d");
+    }
+    for (let x = 8; x < g.w; x += 19) g.rect(x + (x % 7), bottom + 6 + (x % 3) * 4, 7, 1, "b");
   }
 
   private drawCard(g: Gfx, card: Card, x: number, y: number, o: { sx?: number; sy?: number; back?: boolean; white?: boolean } = {}): void {
@@ -704,7 +752,7 @@ export class TavernScene implements Scene {
       if (shake !== undefined) x += Math.round(Math.sin(shake * 45) * 1.5 * (1 - shake / 0.3));
       const land = this.landT.get(i);
       const [sx, sy] = land !== undefined ? wobble(land / 0.4, 0.12) : [1, 1];
-      g.rectA(x + 1, h.y + CH, CW - 2, 1, "0", 0.35);
+      g.rectA(x + 2, h.y + 2, CW, CH, "0", 0.3);
       if (glow.has(i)) {
         const pulse = 0.35 + Math.sin(this.time * 3) * 0.15;
         g.rectA(x - 1, h.y - 1, CW + 2, CH + 2, "g", pulse);
