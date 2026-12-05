@@ -18,6 +18,8 @@ import { canAfford, entries, spend } from "../core/economy";
 import type { Game } from "../core/game";
 import { RESOURCE_IDS, RESOURCES } from "../core/resources";
 import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
+import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
+import { todayKey } from "../core/days";
 import { cargoReady, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
@@ -32,6 +34,7 @@ import { menuButton } from "../menu/menu";
 import { adoptLegacyStages, getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
+import { cardButton, drawFinds, drawKeepsakeCard, findAt, findBox, giftText } from "./beachFinds";
 import { GLOWS, buildingSprite } from "./buildingArt";
 import { depthOf } from "./depth";
 import { PIER_TOP } from "./dressing";
@@ -48,7 +51,8 @@ type Modal =
   | { kind: "building"; id: string }
   | { kind: "board" }
   | { kind: "letter" }
-  | { kind: "finished"; f: Finished };
+  | { kind: "finished"; f: Finished }
+  | { kind: "keepsake"; id: string; hint: string | null };
 
 /** Where a restored building's sheet starts its text, right of the keeper. */
 const SHEET_TEXT_X = PORTRAIT_W + 12;
@@ -116,6 +120,7 @@ export class TownScene implements Scene {
   enter(): void {
     // Saves from before building stages get the stages their trades had reached.
     if (adoptLegacyStages(this.game.state)) this.game.save();
+    this.newDay();
     if (!this.game.state.seenIntro) this.modal = { kind: "intro" };
     else if (this.lettersDue()) this.modal = { kind: "letter" };
     this.layout();
@@ -128,6 +133,12 @@ export class TownScene implements Scene {
   }
 
   // ---- state helpers ----
+
+  /** Bring in what a new day brings: the tide's finds. Checked on entering and once a second. */
+  private newDay(): void {
+    const day = todayKey();
+    if (washUp(this.game.state.daily.beach, day) > 0) this.game.save();
+  }
 
   private isRestored(id: string): boolean {
     return this.game.state.restored.includes(id);
@@ -206,6 +217,9 @@ export class TownScene implements Scene {
       }, { style: "primary" }));
     } else if (m.kind === "finished") {
       this.ui.add(new Button(w / 2 - 20, h / 2 + 34, 40, 13, "Lovely", () => this.setModal({ kind: "none" }), { style: "primary" }));
+    } else if (m.kind === "keepsake") {
+      const b = cardButton(w, h, getKeepsake(m.id)!, m.hint);
+      this.ui.add(new Button(b.x, b.y, 40, 13, "Lovely", () => this.setModal({ kind: "none" }), { style: "primary" }));
     }
   }
 
@@ -303,6 +317,27 @@ export class TownScene implements Scene {
     this.scenery.fx.burst(x, y, 22, 60, { g: 90, drag: 0.15, life: 1.2, size: 2 }, ["g", "d", "6", "f"]);
   }
 
+  /** Pick up the find at spot `x` from the sand. */
+  private pickUpFind(x: number): void {
+    const beach = this.game.state.daily.beach;
+    const find = beach.finds.find((f) => f.x === x);
+    const got = pickUp(beach, x);
+    if (!find || !got) return;
+    const k = got.keepsake;
+    this.game.gift(k.gift);
+    const b = findBox(this.f, find);
+    const fx = this.scenery.fx;
+    fx.burst(b.x + 3, b.y + 3, 8 + 6 * k.rarity, 30, { life: 0.8, twinkle: true, drag: 0.2 }, ["6", "f", "g"]);
+    if (got.first) {
+      audio.sfx("reward");
+      const hint = collected(beach) === 1 ? "The tide brings more every day." : null;
+      this.setModal({ kind: "keepsake", id: k.id, hint });
+    } else {
+      audio.sfx(k.rarity ? "ping" : "pick", k.rarity * 2);
+    }
+    this.game.toasts.show(giftText(k));
+  }
+
   private celebrate(id: string): void {
     const p = PLACEMENTS.find((p) => p.id === id);
     if (!p) return;
@@ -347,7 +382,9 @@ export class TownScene implements Scene {
     this.held = 0;
     this.longPressed = false;
     const m = this.onMap(p);
+    const find = findAt(this.f, this.game.state.daily.beach.finds, m);
     this.downOn = this.modal.kind !== "none" ? null
+      : find ? `@find:${find.x}`
       : this.onBoard(m) ? "@board"
       : this.onShip(m) ? "@ship"
       : this.pets.at(m.x, m.y, this.f) ? "@pet"
@@ -381,6 +418,11 @@ export class TownScene implements Scene {
       return this.setModal({ kind: "board" });
     }
     if (this.downOn === "@ship" && this.onShip(p)) return this.unloadCargo();
+    if (this.downOn?.startsWith("@find:")) {
+      const x = Number(this.downOn.slice(6));
+      if (findAt(this.f, this.game.state.daily.beach.finds, p)?.x === x) this.pickUpFind(x);
+      return;
+    }
     if (this.downOn === "@pet") {
       this.pets.tap(p.x, p.y, this.f);
       return;
@@ -434,6 +476,7 @@ export class TownScene implements Scene {
       this.lightCheck = 1;
       this.light = daylightAt(hourNow());
       this.heavens = heavensAt(hourNow());
+      if (this.modal.kind === "none") this.newDay();
     }
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
     this.critters.update(dt);
@@ -473,6 +516,7 @@ export class TownScene implements Scene {
       this.scenery.drawBack(g, stage, (id) => this.isRestored(id), this.light.sky, this.heavens);
       this.worksLayer.draw(g, `${f.key}:${w.done}`, (lg) => this.works.paintStatic(lg, f, w));
       this.works.drawBack(g, f, this.time, w, cargoReady(w, today()));
+      drawFinds(g, f, this.game.state.daily.beach.finds, this.time);
       const front = this.drawBuildings(g);
       this.scenery.drawFront(g);
       this.works.drawFront(g, f, this.time, w);
@@ -635,6 +679,7 @@ export class TownScene implements Scene {
     if (m.kind === "none") return;
     if (m.kind === "building") return this.drawBuildingSheet(g, getBuilding(m.id));
     if (m.kind === "board") return this.board.draw(g);
+    if (m.kind === "keepsake") return drawKeepsakeCard(g, getKeepsake(m.id)!, m.hint);
     g.dim(0.5);
     if (m.kind === "intro" || m.kind === "letter") {
       const who = { id: "marrow", frame: idleFace(this.time), title: "A letter", sub: "from Auntie Marrow" };

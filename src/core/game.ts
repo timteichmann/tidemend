@@ -54,6 +54,12 @@ export class Game {
     return got;
   }
 
+  /** Grant a gift that is no trade's payout (a beach find, a keeper's thanks): no perks, no play stats. */
+  gift(b: Bundle): void {
+    grant(this.state.resources, b);
+    this.save();
+  }
+
   goTown(): void {
     this.stats.setTrade(null);
     this.trade = null;

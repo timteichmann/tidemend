@@ -48,7 +48,7 @@ export const KEEPSAKES: Keepsake[] = [
   { id: "nail", name: "Ship's nail", about: "Square and rusty, from some old hull. Greta will melt it down.", rarity: 0, gift: one("iron", 0) },
   { id: "scallop", name: "Scallop", about: "A pilgrim's shell, ribbed and blushing pink.", rarity: 1, gift: one("goods", 1) },
   { id: "whelk", name: "Whelk", about: "A big twisting shell. Hold it up and you hear the sea.", rarity: 1, gift: one("fish", 1) },
-  { id: "urchin", name: "Sea urchin", about: "Its spines are long gone; a domed shell is left, dotted in rows.", rarity: 1, gift: one("tincture", 1) },
+  { id: "urchin", name: "Sea urchin", about: "Its spines are long gone. A domed shell is left, dotted in rows.", rarity: 1, gift: one("tincture", 1) },
   { id: "starfish", name: "Starfish", about: "Dried in the sun, five arms and one wink.", rarity: 1, gift: one("tincture", 1) },
   { id: "crab", name: "Crab shell", about: "A crab grew out of this and left it behind, tidy as you like.", rarity: 1, gift: one("fish", 1) },
   { id: "glass_blue", name: "Blue sea glass", about: "Cobalt blue, from a medicine bottle. Quenby wants it back.", rarity: 1, gift: one("goods", 1) },
@@ -61,7 +61,7 @@ export const KEEPSAKES: Keepsake[] = [
   { id: "coin", name: "Old coin", about: "Worn smooth, with half a king on it. From a wreck, perhaps.", rarity: 2, gift: one("iron", 2) },
   { id: "ammonite", name: "Ammonite", about: "A shell turned to stone, older than the cliffs it fell out of.", rarity: 2, gift: one("iron", 2) },
   { id: "pearl", name: "Pearl", about: "Small, round and faintly pink. Wrapped in kelp, as if it was sent.", rarity: 2, gift: one("goods", 2) },
-  { id: "bottle", name: "Message in a bottle", about: "\"Whoever finds this: the cove is lucky to have you.\" No name.", rarity: 2, gift: all(5) },
+  { id: "bottle", name: "Message in a bottle", about: "'Whoever finds this: the cove is lucky to have you.' No name.", rarity: 2, gift: all(5) },
 ];
 
 export function getKeepsake(id: string): Keepsake | undefined {

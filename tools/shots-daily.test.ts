@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The daily things: every keepsake (shots/keepsakes.png), the beach with
+ * finds on it (daily_beach.png) and the card of a first find
+ * (daily_keepsake.png). Run with `SHOTS=1 npx vitest run tools/shots-daily.test.ts`.
+ */
+import { describe, it } from "vitest";
+import { FakeCanvas } from "./fakeCanvas";
+import { save, shotKit } from "./shotkit";
+
+describe.runIf(process.env.SHOTS)("daily screenshots", () => {
+  it("renders every keepsake", async () => {
+    (globalThis as Record<string, unknown>).document = { createElement: () => new FakeCanvas() };
+    await import("../src/art/keepsakes");
+    const { Gfx } = await import("../src/engine/gfx");
+    const { KEEPSAKES } = await import("../src/core/beach");
+    const { keepsakeSprite } = await import("../src/art/keepsakes");
+    const cols = 9;
+    const CW = 12;
+    const canvas = new FakeCanvas();
+    canvas.width = cols * CW;
+    canvas.height = Math.ceil((KEEPSAKES.length + 1) / cols) * CW;
+    const g = new Gfx(canvas.getContext() as never, canvas.width, canvas.height);
+    g.rect(0, 0, canvas.width, canvas.height, "e");
+    [...KEEPSAKES.map((k) => keepsakeSprite(k.id)), "ks_unknown"].forEach((n, i) => {
+      g.sprite(n, (i % cols) * CW + 2, Math.floor(i / cols) * CW + 2);
+    });
+    save("keepsakes", canvas, 8);
+  });
+
+  it("renders the beach and a first find", async () => {
+    const kit = await shotKit();
+    const { BUILDINGS } = await import("../src/core/buildings");
+    const { pinHour } = await import("../src/town/daylight");
+    const { pinDay } = await import("../src/core/days");
+    const { SPOTS } = await import("../src/core/beach");
+    pinHour(12);
+    pinDay("2026-06-15");
+    const s = kit.stage({ dt: 0.05 });
+    s.game.state.restored = BUILDINGS.map((b) => b.id);
+    s.game.state.works.seenLetter = true;
+    s.game.state.seenIntro = true;
+    s.game.goTown();
+    s.step(0.2);
+    const ids = ["cockle", "driftwood", "scallop", "glass_blue", "starfish", "bottle"];
+    s.game.state.daily.beach.finds = ids.map((id, i) => ({ id, x: SPOTS[1 + i * 2]!, y: i % 3 }));
+    s.step(0.1);
+    s.render();
+    const crop = new FakeCanvas();
+    crop.width = 180;
+    crop.height = 70;
+    crop.getContext().drawImage(s.canvas, 0, s.canvas.height - 150, 180, 70, 0, 0, 180, 70);
+    save("daily_beach", crop, 4);
+    const town = s.scenes.current as unknown as { pickUpFind(x: number): void };
+    town.pickUpFind(SPOTS[11]!);
+    s.step(0.1);
+    s.render();
+    save("daily_keepsake", s.canvas);
+  });
+});

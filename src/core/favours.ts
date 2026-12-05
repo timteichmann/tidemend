@@ -255,7 +255,7 @@ export const STORIES: Record<string, readonly [string, string, string]> = {
   ],
   jory: [
     "Cider's just apples with patience. Mine have more patience than most.",
-    "Posy names the trees; I name the barrels. We've had words about it.",
+    "Posy names the trees, and I name the barrels. We've had words about it.",
     "There's a barrel in the back with your name chalked on it. Ready next autumn. Worth the wait.",
   ],
 };

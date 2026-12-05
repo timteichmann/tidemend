@@ -1,0 +1,285 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The beach's finds (core/beach.ts), 7x7 each, named `ks_<id>`: drawn on the
+ * sand, big on the card of a first find, and in the logbook. Also the small
+ * glyphs of the daily things: a heart of friendship and the badges over a
+ * building with a favour or the tide puzzle waiting.
+ */
+import { defineSprite } from "../engine/sprites";
+
+const KEEPSAKE_ART: Record<string, string[]> = {
+  cockle: [
+    "   a   ",
+    "  aha  ",
+    " afhfa ",
+    "afhfhfa",
+    "afhfhfa",
+    "ahfhfha",
+    " aaaaa ",
+  ],
+  mussel: [
+    "    00 ",
+    "   0210",
+    "  02210",
+    " 022210",
+    " 0221 0",
+    "0v210  ",
+    " 00    ",
+  ],
+  limpet: [
+    "       ",
+    "       ",
+    "   9   ",
+    "  979  ",
+    " 97779 ",
+    "9787779",
+    " 99999 ",
+  ],
+  winkle: [
+    "   aa  ",
+    "  abba ",
+    " abccba",
+    " abcabc",
+    "  abbca",
+    "   aaa ",
+    "       ",
+  ],
+  razor: [
+    "     aa",
+    "    ada",
+    "   adca",
+    "  adca ",
+    " adca  ",
+    "adca   ",
+    "aaa    ",
+  ],
+  driftwood: [
+    "       ",
+    "    8  ",
+    " 888788",
+    "87rr7r8",
+    "8777778",
+    " 88888 ",
+    "       ",
+  ],
+  glass_green: [
+    "       ",
+    "  nnn  ",
+    " nqpon ",
+    "nqpppon",
+    " noooon",
+    "  nnn  ",
+    "       ",
+  ],
+  kelp: [
+    "   n   ",
+    "  no   ",
+    "   on  ",
+    "  no n ",
+    " no on ",
+    "no  on ",
+    " n   n ",
+  ],
+  rope: [
+    "       ",
+    "  ccc  ",
+    " cdsdc ",
+    "cdc cdc",
+    " cdsdc ",
+    "  ccc  ",
+    "       ",
+  ],
+  nail: [
+    "       ",
+    "   ttt ",
+    "   0h0 ",
+    "  0ht0 ",
+    " 0ht0  ",
+    "0ht0   ",
+    " 00    ",
+  ],
+  scallop: [
+    "  kkk  ",
+    " kfkfk ",
+    "kfkfkfk",
+    "kfkfkfk",
+    " kfkfk ",
+    "  jkj  ",
+    " jj jj ",
+  ],
+  whelk: [
+    "      c",
+    "     cd",
+    "   ccdc",
+    "  cffd ",
+    " cfffdc",
+    " cffdc ",
+    "  cc   ",
+  ],
+  urchin: [
+    "       ",
+    "  lll  ",
+    " lklkl ",
+    "lklklkl",
+    "lllllll",
+    " mmmmm ",
+    "       ",
+  ],
+  starfish: [
+    "   h   ",
+    "   h   ",
+    "hhhghhh",
+    " hgggh ",
+    "  hhh  ",
+    " hh hh ",
+    " h   h ",
+  ],
+  crab: [
+    "       ",
+    " i   i ",
+    "  iii  ",
+    " ihkhi ",
+    "iihhhii",
+    " i i i ",
+    "       ",
+  ],
+  glass_blue: [
+    "       ",
+    "  333  ",
+    " 3543 ",
+    "354443 ",
+    " 34443 ",
+    "  333  ",
+    "       ",
+  ],
+  cuttlebone: [
+    "       ",
+    "  666  ",
+    " 6ff66 ",
+    "6ffff67",
+    " 66667 ",
+    "  777  ",
+    "       ",
+  ],
+  purse: [
+    "a     a",
+    " a   a ",
+    " aaaaa ",
+    " abcba ",
+    " aaaaa ",
+    " a   a ",
+    "a     a",
+  ],
+  seabean: [
+    "       ",
+    "  aaa  ",
+    " abcda ",
+    "abaaaba",
+    " abcba ",
+    "  aaa  ",
+    "       ",
+  ],
+  cowrie: [
+    "       ",
+    "  ddd  ",
+    " dfgfd ",
+    "dgf0fgd",
+    " df0fd ",
+    "  ddd  ",
+    "       ",
+  ],
+  sanddollar: [
+    "  777  ",
+    " 76667 ",
+    "766s667",
+    "76sss67",
+    "766s667",
+    " 76667 ",
+    "  777  ",
+  ],
+  amber: [
+    "       ",
+    "  hhh  ",
+    " hgfgh ",
+    "hgga gh",
+    " hgggh ",
+    "  hhh  ",
+    "       ",
+  ],
+  coin: [
+    "  hhh  ",
+    " hgggh ",
+    "hgfhggh",
+    "hghghgh",
+    "hgghggh",
+    " hgggh ",
+    "  hhh  ",
+  ],
+  ammonite: [
+    "  999  ",
+    " 98889 ",
+    "9879789",
+    "9877989",
+    "9887789",
+    " 98889 ",
+    "  999  ",
+  ],
+  pearl: [
+    "       ",
+    "  777  ",
+    " 7v667 ",
+    " 7666k ",
+    " 76kk7 ",
+    "  777  ",
+    "       ",
+  ],
+  bottle: [
+    "       ",
+    " 5444  ",
+    "4fff44a",
+    "4fsf44a",
+    " 4444  ",
+    "       ",
+    "       ",
+  ],
+};
+
+export const keepsakeSprite = (id: string) => `ks_${id}`;
+
+for (const [id, rows] of Object.entries(KEEPSAKE_ART)) defineSprite(keepsakeSprite(id), rows);
+
+/** A keepsake not found yet, in the logbook. */
+defineSprite("ks_unknown", [
+  "       ",
+  "  888  ",
+  " 8   8 ",
+  "    8  ",
+  "   8   ",
+  "       ",
+  "   8   ",
+]);
+
+/** A heart of friendship, and an empty one. */
+defineSprite("heart", [
+  " i i ",
+  "ikiii",
+  "iiiii",
+  " iii ",
+  "  i  ",
+]);
+defineSprite("heart_empty", [
+  " 8 8 ",
+  "8 8 8",
+  "8   8",
+  " 8 8 ",
+  "  8  ",
+]);
+
+/** A wave, for the tide puzzle. */
+defineSprite("tide_wave", [
+  "  44  ",
+  " 4  45",
+  "4 44 5",
+  "444444",
+]);

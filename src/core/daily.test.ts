@@ -10,7 +10,12 @@ import {
 import { CHARACTERS } from "./characters";
 import { RESOURCE_IDS, emptyWallet } from "./resources";
 import { newGameState, parseState } from "./state";
-import { wrapText } from "../engine/font";
+import { GLYPH_ORDER, wrapText } from "../engine/font";
+
+/** Characters of `text` the pixel font can't draw. */
+export function unprintable(text: string): string[] {
+  return [...new Set([...text].filter((ch) => !GLYPH_ORDER.includes(ch)))];
+}
 
 describe("days", () => {
   it("counts days across months and years", () => {
@@ -40,7 +45,8 @@ describe("beach", () => {
     for (const r of [0, 1, 2]) expect(KEEPSAKES.some((k) => k.rarity === r)).toBe(true);
     for (const k of KEEPSAKES) {
       expect(Object.keys(k.gift).length, k.id).toBeGreaterThan(0);
-      expect(wrapText(k.about, 136).length, k.id).toBeLessThanOrEqual(3);
+      expect(wrapText(k.about, 132).length, k.id).toBeLessThanOrEqual(3);
+      expect(unprintable(k.name + k.about), k.id).toEqual([]);
     }
   });
 
@@ -177,11 +183,15 @@ describe("favours", () => {
   });
 
   it("has three stories for every keeper, and asks that fit the sheet", () => {
-    for (const c of CHARACTERS) expect(STORIES[c.id], c.id).toHaveLength(3);
+    for (const c of CHARACTERS) {
+      expect(STORIES[c.id], c.id).toHaveLength(3);
+      for (const t of STORIES[c.id]!) expect(unprintable(t), t).toEqual([]);
+    }
     for (const want of RESOURCE_IDS) {
       for (const c of CHARACTERS) {
         const text = `${c.name}: ${askText({ keeper: c.id, want, n: 35, pay: {} })}`;
         expect(wrapText(text, 180 - 44 - 6).length, text).toBeLessThanOrEqual(3);
+        expect(unprintable(text), text).toEqual([]);
       }
     }
   });
