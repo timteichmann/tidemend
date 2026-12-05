@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Thin drawing layer over a low-resolution canvas. All coordinates are snapped to whole pixels. */
-import { ADVANCE, GLYPH_H, GLYPH_ORDER, GLYPH_W, glyphBits, textWidth } from "./font";
+import { GLYPH_H, GLYPH_ORDER, glyph, textWidth } from "./font";
 import { bake, type Baked } from "./bake";
 import { DARK, PALETTE, type PaletteKey } from "./palette";
 import { getSprite, spriteImage, type Variant } from "./sprites";
@@ -30,23 +30,29 @@ export interface SpriteOpts {
 
 const atlases = new Map<PaletteKey, Baked>();
 
+/** Each glyph's x in the atlas; glyphs sit side by side with a blank column between. */
+const glyphX = new Map<string, number>();
+let atlasW = 0;
+for (const ch of GLYPH_ORDER) {
+  glyphX.set(ch, atlasW);
+  atlasW += glyph(ch).w + 1;
+}
+
 function glyphAtlas(c: PaletteKey): Baked {
   let a = atlases.get(c);
   if (a) return a;
-  a = bake(GLYPH_ORDER.length * ADVANCE, GLYPH_H, (ctx) => {
+  a = bake(atlasW, GLYPH_H, (ctx) => {
     ctx.fillStyle = PALETTE[c];
-    GLYPH_ORDER.forEach((ch, i) => {
-      const bits = glyphBits(ch);
-      for (let p = 0; p < 15; p++) {
-        if (bits[p] === "1") ctx.fillRect(i * ADVANCE + (p % GLYPH_W), Math.floor(p / GLYPH_W), 1, 1);
-      }
-    });
+    for (const ch of GLYPH_ORDER) {
+      const gx = glyphX.get(ch)!;
+      glyph(ch).rows.forEach((row, y) => {
+        for (let i = 0; i < row.length; i++) if (row[i] === "#") ctx.fillRect(gx + i, y, 1, 1);
+      });
+    }
   });
   atlases.set(c, a);
   return a;
 }
-
-const glyphIndex = new Map(GLYPH_ORDER.map((ch, i) => [ch, i]));
 
 export class Gfx {
   /** How far drawing is shifted right, inside `content` (see display.contentX). */
@@ -171,10 +177,13 @@ export class Gfx {
 
   private drawText(s: string, x: number, y: number, c: PaletteKey, scale: number): void {
     const atlas = glyphAtlas(c);
-    const upper = s.toUpperCase();
-    for (let i = 0; i < upper.length; i++) {
-      const gi = glyphIndex.get(upper[i]!) ?? glyphIndex.get("?")!;
-      this.ctx.drawImage(atlas, gi * ADVANCE, 0, GLYPH_W, GLYPH_H, x + i * ADVANCE * scale, y, GLYPH_W * scale, GLYPH_H * scale);
+    for (const ch of s) {
+      const gl = glyph(ch);
+      if (ch !== " ") {
+        const gx = glyphX.get(glyphX.has(ch) ? ch : "?")!;
+        this.ctx.drawImage(atlas, gx, 0, gl.w, GLYPH_H, x, y, gl.w * scale, GLYPH_H * scale);
+      }
+      x += (gl.w + 1) * scale;
     }
   }
 

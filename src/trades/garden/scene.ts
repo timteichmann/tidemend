@@ -18,7 +18,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { Critters, isTap } from "../../art/critters";
 import { audio } from "../../engine/audio";
 import { contentX, type Point } from "../../engine/display";
-import { GLYPH_H, textWidth } from "../../engine/font";
+import { CAP_H, textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -1027,7 +1027,7 @@ export class GardenScene implements Scene {
     const s = numberScale(geo.cell);
     const t = String(v);
     const x = pos.x + Math.round((geo.cell - textWidth(t) * s) / 2);
-    const y = pos.y + Math.round((geo.cell - GLYPH_H * s) / 2) - lift;
+    const y = pos.y + Math.round((geo.cell - CAP_H * s) / 2) - lift;
     for (const [dx, dy] of OUTLINE) g.text(t, x + dx, y + dy, "0", { scale: s });
     g.text(t, x, y, "6", { scale: s });
   }
