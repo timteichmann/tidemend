@@ -94,4 +94,35 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     s.render();
     save("daily_favour_story", s.canvas);
   });
+
+  it("renders the logbook", async () => {
+    const kit = await shotKit();
+    const { BUILDINGS } = await import("../src/core/buildings");
+    const { KEEPSAKES } = await import("../src/core/beach");
+    const s = kit.stage({ dt: 0.05 });
+    const st = s.game.state;
+    st.restored = BUILDINGS.slice(0, 9).map((b) => b.id);
+    st.seenIntro = true;
+    KEEPSAKES.forEach((k, i) => { if (i % 3 !== 1) st.daily.beach.found[k.id] = 1 + (i % 4); });
+    st.daily.favours.hearts = { posy: 3, hobb: 1, lowen: 5 };
+    s.game.goTown();
+    s.step(0.1);
+    st.works.seenLetter = true;
+    const menu = s.game.menu as unknown as { open(): void; show(p: string): void; draw(g: unknown): void; logbook: { picked: string; tab: string; friend: string | null } };
+    const shot = (name: string) => {
+      s.render();
+      menu.draw(s.g);
+      save(name, s.canvas);
+    };
+    menu.open();
+    menu.logbook.picked = "scallop";
+    menu.show("logbook");
+    shot("daily_logbook");
+    menu.logbook.tab = "friends";
+    menu.show("logbook");
+    shot("daily_logbook_friends");
+    menu.logbook.friend = "lowen";
+    menu.show("logbook");
+    shot("daily_logbook_stories");
+  });
 });
