@@ -159,4 +159,39 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     s.render();
     save("daily_tide_trade", s.canvas);
   });
+
+  it("renders the town through the seasons", async () => {
+    const kit = await shotKit();
+    const { BUILDINGS } = await import("../src/core/buildings");
+    const { pinHour } = await import("../src/town/daylight");
+    const { pinDay } = await import("../src/core/days");
+    const days = (process.env.SEASON_DAYS ?? "2026-04-20,2026-07-20,2026-10-20,2026-01-20").split(",");
+    const hour = Number(process.env.SEASON_HOUR ?? 12);
+    pinHour(hour);
+    const out = new FakeCanvas();
+    out.width = 184 * days.length;
+    const shots: FakeCanvas[] = [];
+    for (const day of days) {
+      pinDay(day);
+      const s = kit.stage({ dt: 0.05 });
+      s.game.state.restored = BUILDINGS.map((b) => b.id);
+      s.game.state.works.seenLetter = true;
+      s.game.state.seenIntro = true;
+      s.game.goTown();
+      // Long enough for the snow and leaves to fill the air.
+      for (let k = 0; k < 40; k++) s.step(0.5);
+      s.render();
+      shots.push(s.canvas);
+    }
+    out.height = shots[0]!.height;
+    shots.forEach((c, k) => out.getContext().drawImage(c, 0, 0, 180, c.height, k * 184, 0, 180, c.height));
+    save(hour === 12 ? "daily_seasons" : `daily_seasons_${hour}`, out, 2);
+    // The last one close up: the snow on the roofs and in the air.
+    const crop = new FakeCanvas();
+    crop.width = 180;
+    crop.height = 120;
+    crop.getContext().drawImage(shots[shots.length - 1]!, 0, 40, 180, 120, 0, 0, 180, 120);
+    save(hour === 12 ? "daily_seasons_zoom" : `daily_seasons_zoom_${hour}`, crop, 4);
+    pinDay(null);
+  });
 });

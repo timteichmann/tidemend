@@ -22,6 +22,8 @@ import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
 import { todayKey } from "../core/days";
 import { tideOn, tideOpen } from "../core/tide";
+import { seasonOf } from "../core/seasons";
+import { snowCap } from "./seasonArt";
 import { cargoReady, cratesWaiting, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
@@ -142,8 +144,9 @@ export class TownScene implements Scene {
   /** Bring in what a new day brings: the tide's finds. Checked on entering and once a second. */
   private newDay(): void {
     const day = todayKey();
+    this.scenery.season = seasonOf(day);
     const d = this.game.state.daily;
-    let changed = washUp(d.beach, day) > 0;
+    let changed = washUp(d.beach, day, seasonOf) > 0;
     const open = this.openTrades();
     if (offerFavour(d.favours, day, open)) changed = true;
     const trades = open.map((t) => getBuilding(t.building).unlocksTrade!);
@@ -703,6 +706,7 @@ export class TownScene implements Scene {
       row = Math.max(row, base);
       const restored = this.isRestored(p.id);
       g.sprite(this.sprite(p.id), p.x, y - depthOf(p.art).y);
+      if (this.scenery.season === "winter" && p.art.style !== "flats") g.sprite(snowCap(this.sprite(p.id)), p.x, y - depthOf(p.art).y);
       if (p.id === "boardwalk" && restored) {
         const bob = Math.round(Math.sin(this.time * 1.6));
         g.sprite("town_dinghy", p.x + p.art.w + 4, y + PIER_TOP + 2 + bob, { center: false });

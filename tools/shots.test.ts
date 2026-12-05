@@ -22,6 +22,8 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
     pinHour(12); // the town at noon unless a shot asks for another hour
     const { pinMoon } = await import("../src/town/sky");
     pinMoon(0.5); // and a full moon at night
+    const { pinDay } = await import("../src/core/days");
+    pinDay("2026-06-15"); // in summer, the town as it always looked
 
     const setup = (h = H) => kit.stage({ h, dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene?.(g) ?? null });
 

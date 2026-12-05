@@ -18,6 +18,7 @@ import { hash2 as hash } from "../engine/rng";
 import { defineSprite, getSprite } from "../engine/sprites";
 import type { Daylight } from "./daylight";
 import { Flock } from "./flock";
+import type { Season } from "../core/seasons";
 import { PLACEMENTS, TownFrame } from "./layout";
 import { heavensAt, moonLit, moonRows, type Body, type Heavens } from "./sky";
 
@@ -110,6 +111,10 @@ const FIELDS: [number, number, number, number][] = [
   [-28, 60, -4, 160],
   [-28, 172, -4, 176],
 ];
+/** Flower colours in autumn (asters and late roses) and in spring (blossom and primroses). */
+const AUTUMN_FLOWER: Record<string, PaletteKey> = { k: "h", g: "g", "6": "l", l: "l", f: "h" };
+const SPRING_FLOWER: Record<string, PaletteKey> = { k: "k", g: "q", "6": "6", l: "k", f: "f" };
+
 /** Fixed spots for shade trees, chosen to frame the buildings. */
 export const TREES: Tree[] = [];
 const CHIMNEYS: Record<string, number> = { bakery: 34, workshop: 34, tavern: 28, croft: 30, smithy: 3 };
@@ -210,6 +215,11 @@ export class Scenery {
   /** Static parts, painted once (see engine/layer.ts). */
   private skyLayer = new Layer();
   private landLayer = new Layer();
+  /** Snow, blossom or fallen leaves over the land, painted once a season (none in summer). */
+  private seasonLayer = new Layer();
+  /** The season on the calendar (core/seasons.ts); the town set as it always was in summer. */
+  season: Season = "summer";
+  private seasonT = 0;
   /** The moon as painted in this frame's sky, or null when it is down, new, or day. */
   private moon: Shown | null = null;
 
@@ -293,6 +303,7 @@ export class Scenery {
         this.fx.add({ x: p.x + cx + rand(-1, 1), y: this.f.y(p.y) - 1, vy: rand(-9, -6), vx: rand(-1, 1), windy: 14, life: rand(1.6, 2.4), color: "6", fade: "7", size: 2, calm: true });
       }
     }
+    this.seasonal(dt);
     // Leaves in the derelict town, butterflies in the lively one.
     this.leafT -= dt;
     if (this.leafT <= 0) {
@@ -303,6 +314,22 @@ export class Scenery {
         const f = pickOne(this.flowers);
         this.fx.add({ x: f.x, y: this.f.y(f.y) - 2, vx: rand(-6, 6), vy: rand(-8, -3), windy: 4, life: rand(3, 5), sprite: undefined, color: pickOne<PaletteKey>(["6", "k", "q"]), twinkle: true, calm: true });
       }
+    }
+  }
+
+  /** What the season sends through the air: snowflakes, blossom petals or leaves. Nothing in summer. */
+  private seasonal(dt: number): void {
+    if (this.season === "summer") return;
+    this.seasonT -= dt;
+    if (this.seasonT > 0) return;
+    if (this.season === "winter") {
+      this.seasonT = rand(0.06, 0.16);
+      // Flakes from above the screen, drifting down past the town and into the sea.
+      this.fx.add({ x: rand(this.left - 10, this.right), y: this.f.y(rand(10, 20)) - rand(0, 10), vx: rand(-1, 2), vy: rand(5, 9), windy: 10, life: rand(25, 40), color: chance(0.8) ? "6" : "7", calm: true });
+    } else {
+      this.seasonT = this.season === "autumn" ? rand(0.6, 1.4) : rand(0.8, 1.8);
+      const colors: PaletteKey[] = this.season === "autumn" ? ["h", "c", "i", "g"] : ["k", "6", "f", "k"];
+      this.fx.add({ x: this.left - 3, y: this.f.y(rand(50, SHORE_Y)), vx: rand(8, 18), vy: rand(-3, 3), g: this.season === "autumn" ? 4 : 2, windy: 30, life: 14, color: pickOne(colors), calm: true });
     }
   }
 
@@ -321,32 +348,111 @@ export class Scenery {
     for (const c of this.clouds) g.sprite(c.sprite, c.x, ty(c.y));
     for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 2.5) % 2 ? "gull_1" : "gull_2", gl.x, ty(gl.y), { flipX: gl.vx < 0 });
     this.landLayer.draw(g, this.f.key, (lg) => this.paintLand(lg, shore));
+    const season = this.season;
+    if (season !== "summer") this.seasonLayer.draw(g, `${this.f.key}:${season}`, (lg) => this.paintSeason(lg, season, shore));
     // Grass tufts and flowers, swaying with the wind.
     // Before anything is mended, the tufts are tall dry weeds instead.
     const dry = stage === 0;
     for (const b of this.tufts) {
       const s = sway(t, b.x, 1);
       const y = ty(b.y);
-      const k: PaletteKey = dry ? (b.x % 3 ? "d" : "c") : b.k;
+      const k: PaletteKey = dry ? (b.x % 3 ? "d" : "c") : this.season === "winter" ? (b.k === "p" ? "6" : "7") : this.season === "autumn" && b.k === "p" ? "q" : b.k;
       g.pixel(b.x, y, k);
       g.pixel(b.x + s, y - 1, k);
       g.pixel(b.x + 2, y, k);
       g.pixel(b.x + 2 + s, y - 1, k);
       if (dry) g.pixel(b.x + 1 + s, y - 2, k);
     }
-    if (stage >= 1) {
+    // No flowers under the snow; in spring every one is out.
+    if (stage >= 1 && this.season !== "winter") {
       const shown = stage >= 2 ? this.flowers.length : Math.floor(this.flowers.length / 3);
       for (const f of this.flowers.slice(0, shown)) {
         const s = sway(t, f.x + 3, 1);
         const y = ty(f.y);
         g.pixel(f.x, y, "n");
         g.pixel(f.x + s, y - 1, "n");
-        g.pixel(f.x + s, y - 2, f.k);
+        g.pixel(f.x + s, y - 2, this.season === "autumn" ? AUTUMN_FLOWER[f.k] ?? f.k : this.season === "spring" ? SPRING_FLOWER[f.k] ?? f.k : f.k);
       }
     }
     if (restored("croft")) this.flock.draw(g, this.f);
     this.drawSea(g, shore, stage);
     for (const tr of TREES) this.drawTree(g, tr, stage);
+  }
+
+  /**
+   * The season over the land: in winter snow on the hills' crest and the
+   * far trees and drifts across the grass; in spring blossom scattered over
+   * it; in autumn fallen leaves. Transparent elsewhere.
+   */
+  private paintSeason(g: Gfx, season: Season, shore: number): void {
+    const ty = (y: number) => this.f.y(y);
+    const oy = this.f.sky;
+    const { left, right } = g;
+    const span = right - left;
+    const top = ty(58);
+    const deep = ty(SHORE_Y - 12) - top;
+    // A wash over the grass from the near hill's crest to the beach: frosty, fresh green or turning gold.
+    const wash: [PaletteKey, number] = season === "winter" ? ["6", 0.22] : season === "spring" ? ["q", 0.1] : ["h", 0.16];
+    for (let x = left; x < right; x++) {
+      const crest = Math.round(50 + oy + Math.sin(x / 23) * 5 + Math.sin(x / 9) * 2);
+      g.rectA(x, crest, 1, shore - 10 - crest, wash[0], wash[1]);
+    }
+    if (season === "winter") {
+      for (let x = left; x < right; x++) {
+        const far = Math.round(44 + oy + Math.sin(x / 31 + 1) * 5 + Math.sin(x / 13) * 2);
+        g.pixel(x, far, "7");
+        const crest = Math.round(50 + oy + Math.sin(x / 23) * 5 + Math.sin(x / 9) * 2);
+        g.rect(x, crest, 1, 2, "6");
+        if (hash(x, 21) % 3 === 0) g.pixel(x, crest + 2, "7");
+      }
+      for (let x = left + 2; x < right; x += 5 + (((x % 3) + 3) % 3)) {
+        const far = Math.round(44 + oy + Math.sin(x / 31 + 1) * 5 + Math.sin(x / 13) * 2);
+        g.rect(x, far - 3, 2, 1, "6");
+        g.pixel(x - 1, far - 2, "6");
+      }
+      // Drifts: soft white streaks, shaded underneath, as dense on any screen.
+      const drifts = Math.round((260 * span * deep) / (180 * (SHORE_Y - 70)));
+      for (let n = 0; n < drifts; n++) {
+        const x = left + (hash(n, 22) % span);
+        const y = top + (hash(n, 23) % deep);
+        const w = 2 + (hash(n, 24) % 6);
+        g.rect(x, y, w, 1, "6");
+        g.rect(x + 1, y + 1, Math.max(1, w - 2), 1, "7");
+      }
+      // A dusting on the sand, thinning towards the water.
+      for (let x = left; x < right; x++) {
+        const r = hash(x, 25);
+        if (r % 3 === 0) g.pixel(x, shore - 9 + (r % 3), "6");
+        if (r % 7 === 0) g.pixel(x, shore - 6, "6");
+      }
+      return;
+    }
+    if (season === "spring") {
+      // Little flowers all over: four petals round a yellow eye.
+      const flowers = Math.round((110 * span * deep) / (180 * (SHORE_Y - 70)));
+      for (let n = 0; n < flowers; n++) {
+        const x = left + (hash(n, 26) % span);
+        const y = top + (hash(n, 27) % deep);
+        const k: PaletteKey = (["k", "6", "k", "l"] as const)[hash(n, 28) % 4]!;
+        g.pixel(x - 1, y, k);
+        g.pixel(x + 1, y, k);
+        g.pixel(x, y - 1, k);
+        g.pixel(x, y + 1, k);
+        g.pixel(x, y, "g");
+      }
+      return;
+    }
+    // Fallen leaves in drifts of a few together.
+    const colors: PaletteKey[] = ["h", "c", "i", "g", "h", "j"];
+    const heaps = Math.round((150 * span * deep) / (180 * (SHORE_Y - 70)));
+    for (let n = 0; n < heaps; n++) {
+      const x = left + (hash(n, 26) % span);
+      const y = top + (hash(n, 27) % deep);
+      for (let j = 0; j < 4; j++) {
+        const k = colors[hash(n * 4 + j, 28) % colors.length]!;
+        g.rect(x + (hash(n, 30 + j) % 5) - 2, y + (hash(n, 34 + j) % 3) - 1, 2, 1, k);
+      }
+    }
   }
 
   /** The land and the still parts of the sea: hills, grass, cliff, paths, beach. Transparent above the hills. */
