@@ -25,6 +25,7 @@ import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup } from "../../engine/ui";
@@ -49,6 +50,8 @@ const PEG = 0.14;
 const SWING = 0.7;
 const ROW_H = 12;
 const SOCKET = 18;
+/** Floorboards along the foot, under the status line and the buttons. */
+const FOOT = 38;
 
 /** What the board shows: the live order, or the finished one while it celebrates. */
 interface View {
@@ -253,7 +256,7 @@ export class BellTowerScene implements Scene {
   private tapScenery(p: Point): void {
     const { h } = this.game.display;
     if (p.y < CARD_Y + CARD_H + 2 || p.y > h - 22) return;
-    if (p.y > h - 32) return this.critters.play("mouse", p.x, h - 23);
+    if (p.y > h - FOOT) return this.critters.play("mouse", p.x, h - 23);
     if (p.x > 8 && p.x < this.game.display.w - 8 && p.y < this.boardBottom + 4) return;
     this.critters.play("spider", p.x, p.y);
   }
@@ -436,33 +439,63 @@ export class BellTowerScene implements Scene {
     this.ui.draw(g);
   }
 
-  /** Pale stone courses inside the tower, the bell beam with its ropes, and the floorboards. Painted once. */
+  /**
+   * Inside the tower: dressed stone courses lit from the louvres high up,
+   * the bell beam on its brackets, and floorboards along the foot. Painted once.
+   */
   private paintWall(g: Gfx): void {
     const { w, h } = g;
     g.clear("1");
-    const floor = h - 26;
-    for (let row = 0, y = 18; y < floor; row++, y += 7) {
+    const floor = h - FOOT;
+    // Each stone bevelled: lit along its top and left, in shade along its foot and right, a chip or two.
+    for (let row = 0, y = 18; y < floor; row++, y += 9) {
       const shift = row % 2 ? 0 : 11;
-      for (let x = -shift; x < w; x += 22) {
-        const odd = ((x * 5 + row * 11) >>> 0) % 6 === 0;
-        g.rect(x + 1, y + 1, 20, 6, odd ? "8" : "9");
-        g.rect(x + 1, y + 1, 20, 1, odd ? "7" : "8");
+      for (let x = -shift, k = 0; x < w; x += 22, k++) {
+        const hsh = hash2(k + row * 17, 5);
+        const tone: PaletteKey = hsh % 6 === 0 ? "8" : hsh % 6 === 1 ? "2" : "9";
+        g.rect(x + 1, y + 1, 20, 7, tone);
+        g.rect(x + 1, y + 1, 20, 1, tone === "8" ? "7" : "8");
+        g.rect(x + 1, y + 2, 1, 5, tone === "8" ? "7" : "8");
+        g.rect(x + 2, y + 7, 19, 1, tone === "2" ? "1" : "2");
+        g.rect(x + 20, y + 2, 1, 5, tone === "2" ? "1" : "2");
+        if (hsh % 3 === 0) g.pixel(x + 4 + ((hsh >>> 4) % 14), y + 3 + ((hsh >>> 8) % 3), "2");
+        if (hsh % 5 === 0) g.rect(x + 5 + ((hsh >>> 6) % 10), y + 4, 2, 1, tone === "8" ? "9" : "1");
       }
     }
-    // Daylight falling from the louvres high up.
-    for (let y = 18; y < 60; y += 2) g.rectA(0, y, w, 2, "5", 0.08 * (1 - (y - 18) / 42));
-    // The beam the bells hang from, with its brackets.
+    // Daylight from the louvres, falling in slanting shafts from the top left.
+    for (let y = 18; y < 70; y += 2) g.rectA(0, y, w, 2, "5", 0.09 * (1 - (y - 18) / 52));
+    for (const sx of [-30, w * 0.45]) {
+      for (let y = 18; y < floor; y += 2) {
+        const k = (y - 18) / (floor - 18);
+        g.rectA(Math.round(sx + (y - 18) * 0.5), y, 26, 2, "5", 0.06 * (1 - k));
+      }
+    }
+    // Shade gathering low on the walls.
+    for (let y = floor - 50; y < floor; y += 2) g.rectA(0, y, w, 2, "0", 0.2 * ((y - floor + 50) / 50));
+    // The beam the bells hang from: grain along it, iron straps, and its shadow on the stone.
     const by = this.beamY - 4;
-    g.rectA(0, by + 6, w, 2, "0", 0.35);
+    g.rectA(2, by + 6, w, 3, "0", 0.35);
     g.rect(0, by - 1, w, 7, "0");
     g.rect(0, by, w, 5, "c");
     g.rect(0, by, w, 1, "d");
     g.rect(0, by + 4, w, 1, "b");
-    for (let x = 6; x < w; x += 29) g.rect(x, by + 2, 1, 1, "a");
-    g.rect(0, floor, w, h - floor, "b");
+    for (let x = 0; x < w; x += 13) g.rect(x + (x % 3), by + 2, 6 + (x % 4), 1, "b");
+    for (let x = 18; x < w; x += 48) {
+      g.rect(x, by - 1, 4, 7, "0");
+      g.rect(x + 1, by, 2, 5, "t");
+      g.pixel(x + 1, by, "u");
+      g.pixel(x + 2, by + 3, "8");
+    }
+    // Floorboards, dark enough for the status line to read on.
+    g.rectA(0, floor - 3, w, 3, "0", 0.3);
+    g.rect(0, floor, w, h - floor, "a");
     g.rect(0, floor, w, 1, "0");
-    for (let y = floor + 1; y < h; y += 4) g.rect(0, y, w, 1, "c");
-    for (let x = 13; x < w; x += 31) g.rect(x, floor + 1, 1, h - floor, "a");
+    g.rect(0, floor + 1, w, 1, "b");
+    for (let y = floor + 7; y < h; y += 7) g.rect(0, y, w, 1, "0");
+    for (let row = 0, y = floor + 1; y < h; row++, y += 7) {
+      for (let x = (row * 17) % 31; x < w; x += 31) g.rect(x, y, 1, 6, "0");
+      for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 3, 1, "b");
+    }
   }
 
   private drawCard(g: Gfx): void {
@@ -513,13 +546,29 @@ export class BellTowerScene implements Scene {
     const x1 = g.w - 8;
     const top = this.boardTop;
     const bottom = this.boardBottom;
+    // The board hangs off the wall: its shadow falls down and to the right.
     g.rectA(x0 + 3, top + 3, x1 - x0, bottom - top, "0", 0.35);
+    g.rectA(x0 + 5, top + 5, x1 - x0, bottom - top, "0", 0.15);
+    // A moulded frame, lit on its top and left edges, in shade on the others.
     g.rect(x0 - 1, top - 1, x1 - x0 + 2, bottom - top + 2, "0");
     g.rect(x0, top, x1 - x0, bottom - top, "c");
-    g.rect(x0, top, x1 - x0, 1, "d");
-    g.rect(x0, top, 1, bottom - top, "d");
+    g.rect(x0, top, x1 - x0, 1, "e");
+    g.rect(x0, top + 1, x1 - x0, 1, "d");
+    g.rect(x0, top, 1, bottom - top, "e");
+    g.rect(x0 + 1, top + 1, 1, bottom - top - 1, "d");
+    g.rect(x0 + 1, bottom - 1, x1 - x0 - 1, 1, "b");
+    g.rect(x1 - 1, top + 1, 1, bottom - top - 1, "b");
     g.rect(x0 + 3, top + 3, x1 - x0 - 6, bottom - top - 6, "0");
     g.rect(x0 + 4, top + 4, x1 - x0 - 8, bottom - top - 8, "a");
+    // The panel is sunk in the frame: shade along its top and left, a lit lip at its foot.
+    g.rectA(x0 + 4, top + 4, x1 - x0 - 8, 2, "0", 0.4);
+    g.rectA(x0 + 4, top + 6, 2, bottom - top - 10, "0", 0.3);
+    g.rect(x0 + 4, bottom - 5, x1 - x0 - 8, 1, "b");
+    // Brass pins at the corners.
+    for (const [px, py] of [[x0 + 1, top + 1], [x1 - 3, top + 1], [x0 + 1, bottom - 3], [x1 - 3, bottom - 3]] as const) {
+      g.rect(px, py, 2, 2, "h");
+      g.pixel(px, py, "f");
+    }
     // The key along the foot of the board.
     const ky = bottom - 11;
     g.rect(x0 + 4, ky - 2, x1 - x0 - 8, 1, "b");
@@ -590,10 +639,14 @@ export class BellTowerScene implements Scene {
     xs.forEach((x, i) => {
       const b = v.draft[i]!;
       const lit = r && r.t < r.peal.length * BEAT && playing === i;
-      g.rectA(x + 2, y + SOCKET + 1, SOCKET - 2, 2, "0", 0.3);
+      // A niche cut into the stone: dark inside, shade under its top and left lip, lit at its sill.
+      g.rect(x - 2, y - 2, SOCKET + 4, SOCKET + 4, "8");
+      g.rect(x - 2, y - 2, SOCKET + 4, 1, "7");
       g.rect(x - 1, y - 1, SOCKET + 2, SOCKET + 2, "0");
       g.rect(x, y, SOCKET, SOCKET, lit ? "e" : "2");
-      g.rect(x, y, SOCKET, 1, lit ? "f" : "1");
+      g.rect(x, y, SOCKET, 2, lit ? "d" : "1");
+      g.rect(x, y, 1, SOCKET, lit ? "d" : "1");
+      g.rect(x + 1, y + SOCKET - 1, SOCKET - 1, 1, lit ? "f" : "3");
       if (v.known[i]! >= 0) {
         // A proved place: a gold mark under it.
         g.rect(x + 3, y + SOCKET + 3, SOCKET - 6, 1, "g");
@@ -625,8 +678,11 @@ export class BellTowerScene implements Scene {
       const dx = Math.round(Math.sin(k * Math.PI * 3) * 2.5 * (1 - k));
       const ruled = v.ruled.includes(b);
       const cx = x + Math.floor(BELL_W / 2);
+      // An iron yoke on the beam, the bell's shadow on the stone behind it.
+      g.rect(cx - 2, top - 3, 5, 2, "0");
+      g.rect(cx - 1, top - 3, 3, 1, "u");
       g.rect(cx, top - 2, 1, 3 + Math.abs(dx) / 2, "a");
-      g.ellipse(cx + 2, top + BELL_H + 3, 6, 1.5, "0", 0.25);
+      g.sprite(`bt_bell_${b}`, x + dx + 3, top + 3, { variant: "shadow", alpha: 0.3 });
       g.sprite(`bt_bell_${b}`, x + dx, top, { alpha: ruled ? 0.45 : 1 });
       g.text(String(b + 1), x + dx + 5, top + 7, BELL_INK[b]!);
       if (ruled) {
@@ -639,7 +695,7 @@ export class BellTowerScene implements Scene {
   }
 
   private drawInfo(g: Gfx): void {
-    const y = g.h - 32;
+    const y = g.h - FOOT + 9;
     const s = this.bt;
     let text: string;
     let color: PaletteKey = "f";
