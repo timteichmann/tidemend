@@ -109,6 +109,21 @@ like they belong to the same game:
 - `npm run shots` renders the menu, top bars, cards and a payout into
   `shots/ui_*.png` (`tools/shots-ui.test.ts`).
 
+### Text
+
+- **The font** (`src/engine/font.ts`) has upper and lower case with
+  variable widths: capitals and digits are `CAP_H` (7) px tall, lowercase
+  5 px, and descenders hang 2 px below the baseline. Measure with
+  `textWidth`, never by counting characters.
+- **Spacing:** wrapped lines are `LINE_H` (10) px apart. Centre text on its
+  capitals (`CAP_H`), and leave the 2 px under it free of borders so
+  descenders don't touch them. Tight order cards may step 9 px.
+- **Case:** write labels, hints and toasts in sentence case ("Give all",
+  "Nothing to undo") and names in title case ("Bell Tower"). Use
+  `capitalize` for a name that starts a line ("the Kestrel").
+- **Small numerals:** labels on small game pieces (bells, spools, clue
+  cells) use `{ small: true }`, compact 3x5 digits.
+
 ## Motion
 
 - Everything outdoors moves with one wind: `wind()` and `sway()` in

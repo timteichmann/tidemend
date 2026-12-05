@@ -17,7 +17,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
-import { textWidth } from "../../engine/font";
+import { capitalize, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -39,7 +39,7 @@ import { CALM, Rewards } from "../rewards";
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 /** Card at the top: position and height. */
 const CARD_Y = 22;
-const CARD_H = 30;
+const CARD_H = 32;
 /** Space kept free under the board for the status line and buttons. */
 const BOTTOM = 40;
 /** Wooden stretcher frame around the canvas. */
@@ -806,7 +806,7 @@ export class SailloftScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${puzzle.patron}:`, x + 8, y + 7, "n");
+      g.text(`${puzzle.patron}:`, x + 8, y + 4, "n");
       g.text("Just what I wanted!", x + 8, y + 16, "n");
       g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
@@ -815,16 +815,16 @@ export class SailloftScene implements Scene {
     g.sprite("sl_sign", x + 3, y + 7);
     const tx = x + 22;
     const n = widthOf(puzzle.rows);
-    g.text(puzzle.patron, tx, y + 5, "a");
-    g.text(`${n}X${n}`, x + w - 38, y + 5, "d", { align: "right" });
-    g.text("A sail for", tx, y + 13, "c");
-    g.text(puzzle.boat, tx, y + 20, "c");
+    g.text(puzzle.patron, tx, y + 3, "a");
+    g.text(`${n}x${n}`, x + w - 38, y + 3, "d", { align: "right" });
+    g.text("A sail for", tx, y + 12, "c");
+    g.text(puzzle.boat, tx, y + 21, "c");
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(puzzle.reward);
     items.forEach(([id, amount], k) => {
       const ry = y + (items.length === 1 ? 11 : 6 + k * 10);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(amount), x + w - 18, ry + 1, "a");
+      g.text(String(amount), x + w - 18, ry, "a");
     });
   }
 
@@ -945,7 +945,7 @@ export class SailloftScene implements Scene {
   private drawBanner(g: Gfx, geo: Geo, p: Celebration): void {
     const k = clamp01((p.t - p.done) / 0.35);
     if (k <= 0) return;
-    const text = `${p.puzzle.name}!`;
+    const text = `${capitalize(p.puzzle.name)}!`;
     const w = textWidth(text) + 12;
     const cx = geo.gx + Math.floor(geo.size / 2);
     const x = Math.round(Math.max(geo.fx + 2, Math.min(geo.fx + geo.fw - 2 - w, cx - w / 2)));
@@ -955,8 +955,8 @@ export class SailloftScene implements Scene {
     g.rect(x - 2, y + 4, 3, 6, "j");
     g.rect(x + w - 2, y + 3, 5, 8, "0");
     g.rect(x + w - 1, y + 4, 3, 6, "j");
-    g.panel(x, y, w, 12, "i", "0", "k");
-    g.text(text, x + w / 2, y + 4, "6", { align: "center", shadow: "j" });
+    g.panel(x, y, w, 13, "i", "0", "k");
+    g.text(text, x + w / 2, y + 3, "6", { align: "center", shadow: "j" });
   }
 
   private drawGrid(g: Gfx, geo: Geo): void {

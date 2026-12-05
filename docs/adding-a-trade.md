@@ -34,10 +34,10 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      and the last one is the hardest the trade gets.
    - `intro.ts`: how to play, as a few short pages (`INTRO`) told by the
      keeper of the trade's building the first time the trade is opened, and
-     again from the menu's HOW TO PLAY (`src/menu/guide.ts`). Say what the
+     again from the menu's "How to play" (`src/menu/guide.ts`). Say what the
      goal is, which gestures and buttons do what, and what it pays.
      `src/trades/registry.test.ts` checks every page fits the dialog box
-     (at most 9 lines of 20 letters in its large print).
+     (at most 7 lines on the narrowest screen).
    - `index.ts`: exports the `TradeDef` (`id`, `name`, `kind`, `produces`,
      `icon`, `intro`, `createScene`).
    - `logic.test.ts`: rules tests. Speed budgets only warn (`warnIfSlow` in

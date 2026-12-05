@@ -15,7 +15,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
+import { LINE_H, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, sway, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -840,23 +840,23 @@ export class ApothecaryScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${brew.patron}:`, x + 8, y + 7, "n");
-      g.text("Thank you kindly!", x + 8, y + 16, "n");
+      g.text(`${brew.patron}:`, x + 8, y + 6, "n");
+      g.text("Thank you kindly!", x + 8, y + 18, "n");
       g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     // Patron's request on the left, the payment on the right.
     g.sprite("ap_flask", x + 3, y + 10);
     const tx = x + 22;
-    g.text(brew.patron, tx, y + 5, "a");
+    g.text(brew.patron, tx, y + 4, "a");
     const lines = wrapText(`needs ${brew.remedy}`, w - 22 - 34);
-    lines.slice(0, 3).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(brew.reward);
     items.forEach(([id, n], k) => {
       const ry = y + (items.length === 1 ? 14 : 8 + k * 12);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry + 1, "a");
+      g.text(String(n), x + w - 18, ry, "a");
     });
   }
 

@@ -107,6 +107,20 @@ const G: Record<string, string> = {
   " ": "..",
 };
 
+/**
+ * Compact 3x5 numerals for labels on small game pieces (bells, clue cells),
+ * where the full-size digits would not fit. Other characters fall back to
+ * the normal glyphs.
+ */
+const SMALL: Record<string, string> = {
+  "0": "### #.# #.# #.# ###", "1": ".#. ##. .#. .#. ###", "2": "##. ..# .#. #.. ###",
+  "3": "##. ..# .#. ..# ##.", "4": "#.# #.# ### ..# ..#", "5": "### #.. ##. ..# ##.",
+  "6": ".## #.. ### #.# ###", "7": "### ..# .#. .#. .#.", "8": "### #.# ### #.# ###",
+  "9": "### #.# ### ..# ##.", " ": "..",
+};
+/** Height of the compact numerals. */
+export const SMALL_H = 5;
+
 export interface Glyph {
   /** Rows from the top, `#` for ink. */
   rows: string[];
@@ -119,22 +133,36 @@ for (const [ch, spec] of Object.entries(G)) {
   GLYPHS[ch] = { rows, w: rows[0]!.length };
 }
 
+const SMALL_GLYPHS: Record<string, Glyph> = {};
+for (const [ch, spec] of Object.entries(SMALL)) {
+  const rows = spec.split(" ");
+  SMALL_GLYPHS[ch] = { rows, w: rows[0]!.length };
+}
+
 /** Characters in a fixed order, used to lay out the atlas. */
 export const GLYPH_ORDER = Object.keys(G);
+/** The compact numerals, in atlas order. */
+export const SMALL_ORDER = Object.keys(SMALL);
 
-export function glyph(ch: string): Glyph {
-  return GLYPHS[ch] ?? GLYPHS["?"]!;
+export function glyph(ch: string, small = false): Glyph {
+  return (small ? SMALL_GLYPHS[ch] : undefined) ?? GLYPHS[ch] ?? GLYPHS["?"]!;
 }
 
 /** Horizontal step from one glyph to the next: its width and a blank column. */
-export function advance(ch: string): number {
-  return glyph(ch).w + 1;
+export function advance(ch: string, small = false): number {
+  return glyph(ch, small).w + 1;
 }
 
-export function textWidth(s: string): number {
+/** Width of `s` in pixels; `small` measures the compact numerals. */
+export function textWidth(s: string, small = false): number {
   let w = 0;
-  for (const ch of s) w += advance(ch);
+  for (const ch of s) w += advance(ch, small);
   return Math.max(0, w - 1);
+}
+
+/** `s` with its first letter in capitals, for a name that starts a line: "the Kestrel" > "The Kestrel". */
+export function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /** A count in at most 3 characters, for tight spots: 999, 12K, 3M. */

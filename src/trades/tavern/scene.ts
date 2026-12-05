@@ -16,7 +16,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { wrapText, textWidth } from "../../engine/font";
+import { LINE_H, wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -203,7 +203,7 @@ export class TavernScene implements Scene {
 
   private outPanel() {
     const w = 150;
-    const h = 62;
+    const h = 68;
     const area = this.tabArea();
     return { x: Math.round((this.game.display.w - w) / 2), y: area.y + Math.floor((area.h - h) / 2), w, h };
   }
@@ -542,7 +542,7 @@ export class TavernScene implements Scene {
     const top = WALL_TOP;
     const room = this.feltTop - 10 - top;
     // The house rules on a chalkboard, a window on the harbour if there is room, and a shelf of stock.
-    if (room >= 70) this.drawChalkboard(g, Math.round(g.w / 2) - 36, top + 4);
+    if (room >= 70) this.drawChalkboard(g, Math.round(g.w / 2) - 38, top + 3);
     if (room >= 125) this.drawWindow(g, Math.round(g.w / 2) - 30, top + 40);
     this.drawShelf(g, this.feltTop - 8, 0);
     // Lanterns hang on either side; their light pools on the wall.
@@ -651,8 +651,8 @@ export class TavernScene implements Scene {
   }
 
   private drawChalkboard(g: Gfx, x: number, y: number): void {
-    const w = 72;
-    const h = 30;
+    const w = 76;
+    const h = 34;
     g.rectA(x + 3, y + 3, w, h, "0", 0.3);
     g.rect(x, y, w, h, "0");
     g.rect(x + 1, y + 1, w - 2, h - 2, "d");
@@ -660,9 +660,9 @@ export class TavernScene implements Scene {
     g.rect(x + 3, y + 3, w - 6, h - 6, "0");
     g.rect(x + 4, y + 4, w - 8, h - 8, "2");
     g.rect(x + 4, y + 4, w - 8, 1, "9");
-    g.text("Tideturn", x + w / 2, y + 6, "f", { align: "center" });
-    g.text("One up or down", x + w / 2, y + 13, "7", { align: "center" });
-    g.text("K and A meet", x + w / 2, y + 20, "7", { align: "center" });
+    g.text("Tideturn", x + w / 2, y + 5, "f", { align: "center" });
+    g.text("One up or down", x + w / 2, y + 14, "7", { align: "center" });
+    g.text("K and A meet", x + w / 2, y + 23, "7", { align: "center" });
     // A stub of chalk on the ledge.
     g.rect(x + w - 14, y + h - 2, 4, 1, "6");
   }
@@ -782,9 +782,9 @@ export class TavernScene implements Scene {
     if (left > 0) {
       // How many are left, on a brass tag.
       const t = String(left);
-      const tw = (textWidth(t) + 1) + 3;
+      const tw = (textWidth(t, true) + 1) + 3;
       g.panel(s.x + CW / 2 - tw / 2, this.deckY + CH - 3, tw, 9, "g", "a", "f");
-      g.text(t, s.x + CW / 2 + 1, this.deckY + CH - 1, "a", { align: "center" });
+      g.text(t, s.x + CW / 2 + 1, this.deckY + CH - 1, "a", { align: "center", small: true });
     }
     // Discard pile: the top card and the edges of the two before it.
     const hidden = this.flights.filter((f) => f.dest.kind === "pile").length;
@@ -864,22 +864,22 @@ export class TavernScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${deal.patron}:`, x + 8, y + 7, "n");
-      g.text("Cheers, that hits the spot!", x + 8, y + 16, "n");
+      g.text(`${deal.patron}:`, x + 8, y + 6, "n");
+      g.text("Cheers, that hits the spot!", x + 8, y + 18, "n");
       g.sprite("ui_heart", x + w - 12, y + 22 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     g.sprite("tv_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(deal.patron, tx, y + 5, "a");
+    g.text(deal.patron, tx, y + 4, "a");
     const lines = wrapText(`would like ${deal.order}`, w - 22 - 34);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(deal.reward);
     items.forEach(([id, n], k) => {
       const ry = y + (items.length === 1 ? 12 : 6 + k * 11);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry + 1, "a");
+      g.text(String(n), x + w - 18, ry, "a");
     });
   }
 
@@ -900,10 +900,10 @@ export class TavernScene implements Scene {
     if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });
     // Numbers beside the pile.
     const ix = PILE_X + CW + 12;
-    g.text(LAYOUTS[deal.layout]!.name, ix, this.deckY + 3, "e", { shadow: "0" });
-    g.text(`Deal ${this.tv.rounds + (this.party ? 0 : 1)}`, ix, this.deckY + 12, "p", { shadow: "0" });
+    g.text(LAYOUTS[deal.layout]!.name, ix, this.deckY + 1, "e", { shadow: "0" });
+    g.text(`Deal ${this.tv.rounds + (this.party ? 0 : 1)}`, ix, this.deckY + 11, "p", { shadow: "0" });
     const run = this.party ? 0 : this.chain();
-    if (run >= 2) g.text(`Run ${run}`, ix, this.deckY + 20, run >= 6 ? "g" : "f", { shadow: "0" });
+    if (run >= 2) g.text(`Run ${run}`, ix, this.deckY + 21, run >= 6 ? "g" : "f", { shadow: "0" });
   }
 
   private drawOut(g: Gfx): void {
@@ -915,14 +915,14 @@ export class TavernScene implements Scene {
     const cleared = clearedCount(b);
     const pay = partialReward(this.tv.deal, cleared).tincture ?? 0;
     g.text("Out of cards", p.x + p.w / 2, p.y + 6, "a", { align: "center" });
-    g.text(`Cleared ${cleared} of ${b.removed.length}`, p.x + p.w / 2, p.y + 15, "c", { align: "center" });
+    g.text(`Cleared ${cleared} of ${b.removed.length}`, p.x + p.w / 2, p.y + 17, "c", { align: "center" });
     if (pay > 0) {
       const t = `Pays ${pay}`;
       const tw = (textWidth(t) + 1) + 9;
-      g.text(t, p.x + p.w / 2 - tw / 2, p.y + 25, "c");
-      g.sprite(RESOURCES.tincture.icon, p.x + p.w / 2 + tw / 2 - 7, p.y + 24);
+      g.text(t, p.x + p.w / 2 - tw / 2, p.y + 28, "c");
+      g.sprite(RESOURCES.tincture.icon, p.x + p.w / 2 + tw / 2 - 7, p.y + 28);
     } else {
-      g.text("Undo or try again?", p.x + p.w / 2, p.y + 25, "c", { align: "center" });
+      g.text("Undo or try again?", p.x + p.w / 2, p.y + 28, "c", { align: "center" });
     }
   }
 }

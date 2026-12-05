@@ -20,7 +20,7 @@ import { Critters, isTap } from "../../art/critters";
 import { audio } from "../../engine/audio";
 import { bake, type Baked } from "../../engine/bake";
 import { contentX, type Point } from "../../engine/display";
-import { textWidth } from "../../engine/font";
+import { capitalize, textWidth } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -39,7 +39,7 @@ import { CALM, Rewards } from "../rewards";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 const CARD_Y = 22;
-const CARD_H = 30;
+const CARD_H = 32;
 /** Space kept free at the bottom for the status line and buttons. */
 const BOTTOM = 38;
 /** Wooden frame around the picture. */
@@ -190,7 +190,7 @@ export function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: num
   g.rect(yx, top, 1, ch, LIGHT[c]);
   g.rect(yx + yw - 1, top, 1, ch, DARK[c]);
   for (let r = top + 1; r < top + ch; r += 2) g.pixel(yx + 1 + ((r >> 1) % (yw - 2)), r, DARK[c]);
-  if (label !== null) g.text(label, x + w / 2, top + Math.floor((ch - 5) / 2), inkOn(c), { align: "center" });
+  if (label !== null) g.text(label, x + w / 2, top + Math.floor((ch - 5) / 2), inkOn(c), { align: "center", small: true });
 }
 
 export class CroftScene implements Scene {
@@ -865,21 +865,21 @@ export class CroftScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${pz.patron}:`, x + 8, y + 7, "n");
+      g.text(`${pz.patron}:`, x + 8, y + 4, "n");
       g.text("Good as new yarn, thank you!", x + 8, y + 16, "n");
       return;
     }
     g.sprite("cr_sign", x + 3, y + 7);
     const tx = x + 22;
-    g.text(`${pz.patron}'s old`, tx, y + 5, "a");
-    g.text(pz.garment, tx, y + 13, "c");
+    g.text(`${pz.patron}'s old`, tx, y + 3, "a");
+    g.text(pz.garment, tx, y + 12, "c");
     g.text(`with ${pz.name}`, tx, y + 21, "c");
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(pz.reward);
     items.forEach(([id, amount], k) => {
       const ry = y + (items.length === 1 ? 11 : 6 + k * 10);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(amount), x + w - 18, ry + 1, "a");
+      g.text(String(amount), x + w - 18, ry, "a");
     });
   }
 
@@ -950,7 +950,7 @@ export class CroftScene implements Scene {
   /** After the last stitch, the picture's name on a ribbon across the empty frame. */
   private drawBanner(g: Gfx, geo: Geo, p: Party): void {
     const k = clamp01(p.t / 0.35);
-    const text = `${p.puzzle.name}, unravelled!`;
+    const text = `${capitalize(p.puzzle.name)}, unravelled!`;
     const short = textWidth(text) + 12 > g.w - 8 ? "All unravelled!" : text;
     const w = textWidth(short) + 12;
     const x = Math.round(Math.max(4, Math.min(g.w - 4 - w, geo.px + geo.size / 2 - w / 2)));
@@ -959,8 +959,8 @@ export class CroftScene implements Scene {
     g.rect(x - 2, y + 4, 3, 6, "j");
     g.rect(x + w - 2, y + 3, 5, 8, "0");
     g.rect(x + w - 1, y + 4, 3, 6, "j");
-    g.panel(x, y, w, 12, "i", "0", "k");
-    g.text(short, x + w / 2, y + 4, "6", { align: "center", shadow: "j" });
+    g.panel(x, y, w, 13, "i", "0", "k");
+    g.text(short, x + w / 2, y + 3, "6", { align: "center", shadow: "j" });
   }
 
   /** The winder: a wooden rail with a peg per slot. */

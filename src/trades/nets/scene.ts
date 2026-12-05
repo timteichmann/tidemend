@@ -601,23 +601,23 @@ export class NetsScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${net.fisher}:`, x + 8, y + 7, "n");
-      g.text("Good as new, thank you!", x + 8, y + 16, "n");
+      g.text(`${net.fisher}:`, x + 8, y + 5, "n");
+      g.text("Good as new, thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 12, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     // The fisher's request on the left, the payment on the right.
     g.sprite("nt_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(net.fisher, tx, y + 5, "a");
+    g.text(net.fisher, tx, y + 3, "a");
     const lines = wrapText(`needs ${net.job} mended`, w - 22 - 34);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(net.reward);
     items.forEach(([id, n], k) => {
       const ry = y + (items.length === 1 ? 12 : 6 + k * 11);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry + 1, "a");
+      g.text(String(n), x + w - 18, ry, "a");
     });
   }
 

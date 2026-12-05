@@ -14,7 +14,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
-import { wrapText, textWidth } from "../../engine/font";
+import { LINE_H, wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -709,29 +709,29 @@ export class WorkshopScene implements Scene {
     const y = r.y + off;
     if (dy === 0) g.shadow(r.x, r.y, r.w, r.h);
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : ready ? "q" : "f", ready || thanks ? "n" : "a");
-    g.text(order.patron, r.x + r.w / 2, y + 3, "a", { align: "center" });
+    g.text(order.patron, r.x + r.w / 2, y + 2, "a", { align: "center" });
     if (thanks) {
-      g.text("Thank", r.x + r.w / 2, y + 17, "n", { align: "center" });
+      g.text("Thank", r.x + r.w / 2, y + 14, "n", { align: "center" });
       g.text("you!", r.x + r.w / 2, y + 24, "n", { align: "center" });
-      g.sprite("ui_heart", r.x + r.w / 2, y + 38 + Math.round(Math.sin(this.time * 5)), { center: true });
+      g.sprite("ui_heart", r.x + r.w / 2, y + 41 + Math.round(Math.sin(this.time * 5)), { center: true });
       return;
     }
-    this.drawWants(g, order, r.x, y + 10, r.w);
+    this.drawWants(g, order, r.x, y + 11, r.w);
     const items = entries(order.reward);
     const totalW = items.reduce((s, [, n]) => s + 9 + (textWidth(String(n)) + 1) + 3, -3);
     let x = r.x + Math.floor((r.w - totalW) / 2);
     for (const [id, n] of items) {
-      g.sprite(RESOURCES[id].icon, x, y + 30);
+      g.sprite(RESOURCES[id].icon, x, y + 31);
       g.text(String(n), x + 9, y + 31, "a");
       x += 9 + (textWidth(String(n)) + 1) + 3;
     }
     if (ready) {
-      g.panel(r.x + 10, y + 39, r.w - 20, 10, "g", "a", "f");
+      g.panel(r.x + 8, y + 39, r.w - 16, 12, "g", "a", "f");
       // A glint sweeps across the button.
       // Slowly, with a pause between sweeps.
       const sweep = ((this.time * 25) % 110) - 10;
-      if (sweep > 0 && sweep < r.w - 22) g.rect(r.x + 11 + sweep, y + 40, 2, 8, "f");
-      g.text("Give", r.x + r.w / 2, y + 41, "a", { align: "center" });
+      if (sweep > 0 && sweep < r.w - 18) g.rect(r.x + 9 + sweep, y + 40, 2, 10, "f");
+      g.text("Give", r.x + r.w / 2, y + 42, "a", { align: "center" });
     } else {
       g.text("Wants", r.x + r.w / 2, y + 42, "8", { align: "center" });
     }
@@ -932,7 +932,7 @@ export class WorkshopScene implements Scene {
     } else {
       lines = wrapText("Tap a pile or basket for items. Drag twin items together to merge.", tw);
     }
-    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y + 1 + k * 7, k === 0 && sel ? "g" : "f", { shadow: "a" }));
+    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "a" }));
     if (sel?.kind === "item") {
       // Level pips.
       for (let l = 1; l <= maxLevel(sel.chain); l++) g.rect(tx + (l - 1) * 5, c.y + c.h + 3, 4, 3, l <= sel.level ? (sel.chain === RARE ? "5" : "g") : "a");

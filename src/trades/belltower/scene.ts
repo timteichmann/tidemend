@@ -520,22 +520,22 @@ export class BellTowerScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${p!.who}:`, x + 8, y + 8, "n");
+      g.text(`${p!.who}:`, x + 8, y + 5, "n");
       g.text("The old peal! Thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     g.sprite("bt_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(puzzle.who, tx, y + 5, "a");
+    g.text(puzzle.who, tx, y + 3, "a");
     const lines = wrapText(puzzle.ask, w - 22 - 34);
-    lines.slice(0, 3).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(puzzle.reward);
     items.forEach(([id, n], k) => {
       const ry = y + (items.length === 1 ? 13 : 8 + k * 11);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry + 1, "a");
+      g.text(String(n), x + w - 18, ry, "a");
     });
   }
 
@@ -596,11 +596,11 @@ export class BellTowerScene implements Scene {
       const k = first + line;
       if (k >= shownTries) continue;
       const t = v.tries[k]!;
-      g.text(String(k + 1).padStart(2, " "), rx, y + 2, "c");
+      g.text(String(k + 1).padStart(2, " "), rx, y + 2, "c", { small: true });
       t.forEach((b, i) => {
         const dx = rx + 14 + i * (DOT + 2);
         g.sprite(`bt_dot_${b}`, dx, y);
-        g.text(String(b + 1), dx + 3, y + 2, BELL_INK[b]!);
+        g.text(String(b + 1), dx + 3, y + 2, BELL_INK[b]!, { small: true });
       });
       // The answer: gold markers first, then white, two rows of them.
       const sc = score(v.puzzle.peal, t);
@@ -656,14 +656,14 @@ export class BellTowerScene implements Scene {
         g.frame(x - 2, y - 2, SOCKET + 4, SOCKET + 4, on ? "6" : "g");
       }
       if (b < 0) {
-        g.text(String(i + 1), x + 8, y + 7, "1");
+        g.text(String(i + 1), x + 8, y + 7, "1", { small: true });
         return;
       }
       const pop = this.pops.get(i);
       const [sx, sy] = pop !== undefined && pop >= 0 ? [1 + Math.sin((pop / 0.3) * Math.PI) * 0.2, 1 - Math.sin((pop / 0.3) * Math.PI) * 0.15] : [1, 1];
       const bx = x + Math.floor((SOCKET - BELL_W) / 2);
       g.sprite(`bt_bell_${b}`, bx + BELL_W / 2, y + 1 + BELL_H / 2, { center: true, sx, sy });
-      g.text(String(b + 1), bx + 5, y + 8, BELL_INK[b]!);
+      g.text(String(b + 1), bx + 5, y + 8, BELL_INK[b]!, { small: true });
     });
   }
 
@@ -684,7 +684,7 @@ export class BellTowerScene implements Scene {
       g.rect(cx, top - 2, 1, 3 + Math.abs(dx) / 2, "a");
       g.sprite(`bt_bell_${b}`, x + dx + 3, top + 3, { variant: "shadow", alpha: 0.3 });
       g.sprite(`bt_bell_${b}`, x + dx, top, { alpha: ruled ? 0.45 : 1 });
-      g.text(String(b + 1), x + dx + 5, top + 7, BELL_INK[b]!);
+      g.text(String(b + 1), x + dx + 5, top + 7, BELL_INK[b]!, { small: true });
       if (ruled) {
         for (let i = 0; i < 7; i++) {
           g.pixel(x + 3 + i + dx, top + 4 + i, "0");

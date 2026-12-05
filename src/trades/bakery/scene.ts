@@ -16,7 +16,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
+import { LINE_H, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -993,23 +993,23 @@ export class BakeryScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${batch.patron}:`, x + 8, y + 7, "n");
-      g.text("Smells wonderful!", x + 8, y + 16, "n");
+      g.text(`${batch.patron}:`, x + 8, y + 6, "n");
+      g.text("Smells wonderful!", x + 8, y + 18, "n");
       g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     // The patron's order on the left, the payment on the right.
     g.sprite("bk_sign", x + 3, y + Math.floor((h - 16) / 2));
     const tx = x + 22;
-    g.text(batch.patron, tx, y + 5, "a");
+    g.text(batch.patron, tx, y + 4, "a");
     const lines = wrapText(`a tray for ${batch.order}`, w - 22 - 38);
-    lines.slice(0, 3).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(batch.reward);
     items.forEach(([id, n], k) => {
       const ry = y + (items.length === 1 ? Math.floor(h / 2) - 3 : Math.floor(h / 2) - 9 + k * 12);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry + 1, "a");
+      g.text(String(n), x + w - 18, ry, "a");
     });
   }
 

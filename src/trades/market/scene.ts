@@ -1046,7 +1046,7 @@ export class MarketScene implements Scene {
   }
 
   private drawCard(g: Gfx): void {
-    const r = { x: 6, y: this.cardY, w: g.w - 12, h: 30 };
+    const r = { x: 6, y: this.cardY, w: g.w - 12, h: 32 };
     let info: CardAnim["old"] = { patron: this.ms.patron, occasion: this.ms.occasion, reward: this.ms.reward };
     let dy = 0;
     let thanks = false;
@@ -1070,29 +1070,29 @@ export class MarketScene implements Scene {
     const y = r.y + dy;
     if (dy === 0) g.shadow(r.x, r.y, r.w, r.h);
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : "f", thanks ? "n" : "a");
-    g.text(info.patron, r.x + 6, y + 4, "a");
+    g.text(info.patron, r.x + 6, y + 3, "a");
     if (thanks) {
       g.text("Thank you!", r.x + 6, y + 12, "n");
-      g.text("Just in time.", r.x + 6, y + 20, "n");
+      g.text("Just in time.", r.x + 6, y + 21, "n");
       g.sprite("ui_heart", r.x + r.w - 16, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     g.text("Stock my stall for", r.x + 6, y + 12, "8");
-    g.text(info.occasion, r.x + 6, y + 19, "b");
+    g.text(info.occasion, r.x + 6, y + 21, "b");
     // Reward, right-aligned.
     const items = entries(info.reward);
     let x = r.x + r.w - 5;
     for (const [id, n] of [...items].reverse()) {
       x -= (textWidth(String(n)) + 1);
-      g.text(String(n), x, y + 5, "a");
+      g.text(String(n), x, y + 3, "a");
       x -= 9;
-      g.sprite(RESOURCES[id].icon, x, y + 4);
+      g.sprite(RESOURCES[id].icon, x, y + 3);
       x -= 4;
     }
     // Progress: a little shelf filling with goods.
     const bw = 40;
     const bx = r.x + r.w - 5 - bw;
-    const by = y + 21;
+    const by = y + 24;
     g.rect(bx, by, bw, 4, "a");
     g.rect(bx + 1, by + 1, bw - 2, 2, "e");
     const fillW = Math.round((bw - 2) * clamp01(this.progress));
@@ -1100,23 +1100,23 @@ export class MarketScene implements Scene {
       g.rect(bx + 1, by + 1, fillW, 2, "p");
       g.rect(bx + 1, by + 1, fillW, 1, "q");
     }
-    if (!c || c.t > 1.15) g.text(String(this.ms.tiles.filter((t) => t.at !== "gone").length), bx - 3, by - 1, "c", { align: "right" });
+    if (!c || c.t > 1.15) g.text(String(this.ms.tiles.filter((t) => t.at !== "gone").length), bx - 3, by - 3, "c", { align: "right" });
   }
 
   private drawLost(g: Gfx): void {
     const k = easeOutBack(clamp01((this.lostT - 0.25) / 0.35));
     const w = 120;
-    const h = this.ms.undosLeft > 0 ? 62 : 52;
+    const h = this.ms.undosLeft > 0 ? 71 : 60;
     const x = Math.round((g.w - w) / 2);
     const y = Math.round((this.areaTop + this.areaBottom) / 2 - h / 2 - (1 - k) * 24);
-    g.rectA(0, this.cardY + 32, g.w, this.trayY - this.cardY - 34, "0", 0.35 * clamp01((this.lostT - 0.25) / 0.2));
+    g.rectA(0, this.cardY + 34, g.w, this.trayY - this.cardY - 36, "0", 0.35 * clamp01((this.lostT - 0.25) / 0.2));
     g.rectA(x + 2, y + h, w - 2, 3, "0", 0.3);
     g.panel(x, y, w, h, "f", "a");
     g.text("The tray is full", g.w / 2, y + 6, "a", { align: "center" });
-    g.text("No harm done -", g.w / 2, y + 17, "c", { align: "center" });
-    g.text("Same heap, fresh start", g.w / 2, y + 24, "c", { align: "center" });
-    if (this.ms.undosLeft > 0) g.text("Or undo a tile", g.w / 2, y + 52, "8", { align: "center" });
+    g.text("No harm done -", g.w / 2, y + 18, "c", { align: "center" });
+    g.text("Same heap, fresh start", g.w / 2, y + 28, "c", { align: "center" });
+    if (this.ms.undosLeft > 0) g.text("Or undo a tile", g.w / 2, y + 60, "8", { align: "center" });
     const b = this.lostUi.buttons[0]!;
-    b.y = y + 33;
+    b.y = y + 40;
   }
 }

@@ -38,7 +38,7 @@ import { CALM, Rewards } from "../rewards";
 const TOP_RESOURCES: ResourceId[] = ["herbs"];
 /** Card at the top: position and height. */
 const CARD_Y = 22;
-const CARD_H = 30;
+const CARD_H = 32;
 /** Bottom area, from the screen's bottom edge: buttons, the info line, the seed tray. */
 const BUTTONS_UP = 19;
 const INFO_UP = 30;
@@ -833,7 +833,7 @@ export class GardenScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${puzzle.patron}:`, x + 8, y + 7, "n");
+      g.text(`${puzzle.patron}:`, x + 8, y + 4, "n");
       g.text("Smells wonderful!", x + 8, y + 16, "n");
       g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
@@ -841,16 +841,16 @@ export class GardenScene implements Scene {
     // The neighbour's order on the left, the payment on the right.
     g.sprite("gd_sign", x + 3, y + 7);
     const tx = x + 22;
-    g.text(puzzle.patron, tx, y + 5, "a");
-    g.text(`${puzzle.size}X${puzzle.size}`, x + w - 38, y + 5, "d", { align: "right" });
-    g.text("Herbs for", tx, y + 13, "c");
-    g.text(puzzle.dish, tx, y + 20, "c");
+    g.text(puzzle.patron, tx, y + 3, "a");
+    g.text(`${puzzle.size}x${puzzle.size}`, x + w - 38, y + 3, "d", { align: "right" });
+    g.text("Herbs for", tx, y + 12, "c");
+    g.text(puzzle.dish, tx, y + 21, "c");
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(puzzle.reward);
     items.forEach(([id, amount], k) => {
       const ry = y + (items.length === 1 ? 11 : 6 + k * 10);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(amount), x + w - 18, ry + 1, "a");
+      g.text(String(amount), x + w - 18, ry, "a");
     });
   }
 

@@ -144,9 +144,9 @@ export class ClamsScene implements Scene {
     this.ui.clear();
     topBar.addButtons(this.ui, this.game, "clams");
     const by = h - 19;
-    const tb = this.ui.add(new Button(Math.round(w / 2) - 64, by, 68, 14, "", () => this.toggleTool()));
+    const tb = this.ui.add(new Button(Math.round(w / 2) - 66, by, 72, 14, "", () => this.toggleTool()));
     tb.icon = (g) => this.drawToggle(g, tb);
-    this.ui.add(new Button(Math.round(w / 2) + 14, by, 50, 14, "Hint", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(Math.round(w / 2) + 10, by, 54, 14, "Hint", () => this.doHint(), { style: "primary" }));
   }
 
   private persist(): void {
@@ -537,7 +537,7 @@ export class ClamsScene implements Scene {
         this.drawHole(g, x, y, cs, i, n === 0);
         if (n > 0) {
           const s = big ? 2 : 1;
-          g.text(String(n), x + Math.floor(cs / 2), y + Math.floor((cs - 5 * s) / 2) + 1, NUMBER_INK[n - 1]!, { align: "center", shadow: "0", scale: s });
+          g.text(String(n), x + Math.floor(cs / 2), y + Math.floor((cs - 5 * s) / 2) + 1, NUMBER_INK[n - 1]!, { align: "center", shadow: "0", scale: s, small: true });
         }
         continue;
       }
@@ -703,7 +703,7 @@ export class ClamsScene implements Scene {
         g.rect(x, y, w, 1, "h");
       }
       g.sprite(m === "dig" ? "cf_spade" : "cf_flag", x + 3, y + 1);
-      g.text(m === "dig" ? "Dig" : "Mark", x + 11, y + 3, on ? "a" : "c");
+      g.text(m === "dig" ? "Dig" : "Mark", x + 11, y + 2, on ? "a" : "c");
     }
   }
 
@@ -731,22 +731,22 @@ export class ClamsScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${p!.who}:`, x + 8, y + 8, "n");
+      g.text(`${p!.who}:`, x + 8, y + 5, "n");
       g.text("A fine haul! Thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     g.sprite("cf_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(puzzle.who, tx, y + 5, "a");
+    g.text(puzzle.who, tx, y + 3, "a");
     const lines = wrapText(puzzle.ask, w - 22 - 34);
-    lines.slice(0, 3).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(payFor(puzzle, escaped));
     items.forEach(([id, n], k) => {
       const ry = y + (items.length === 1 ? 13 : 8 + k * 11);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry + 1, id === "fish" && escaped > 0 ? "i" : "a");
+      g.text(String(n), x + w - 18, ry, id === "fish" && escaped > 0 ? "i" : "a");
     });
   }
 

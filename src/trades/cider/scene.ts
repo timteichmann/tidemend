@@ -780,22 +780,22 @@ export class CiderScene implements Scene {
     g.shadow(x, y, w, h);
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     if (thanks) {
-      g.text(`${p!.who}:`, x + 8, y + 8, "n");
+      g.text(`${p!.who}:`, x + 8, y + 5, "n");
       g.text("Sweet as summer! Thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
     }
     g.sprite("cp_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(puzzle.who, tx, y + 5, "a");
+    g.text(puzzle.who, tx, y + 3, "a");
     const lines = wrapText(puzzle.ask, w - 22 - 34);
-    lines.slice(0, 3).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(puzzle.reward);
     items.forEach(([id, n], k) => {
       const ry = y + (items.length === 1 ? 13 : 8 + k * 11);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry + 1, "a");
+      g.text(String(n), x + w - 18, ry, "a");
     });
   }
 

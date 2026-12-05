@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Thin drawing layer over a low-resolution canvas. All coordinates are snapped to whole pixels. */
-import { GLYPH_H, GLYPH_ORDER, glyph, textWidth } from "./font";
+import { GLYPH_H, GLYPH_ORDER, SMALL_H, SMALL_ORDER, glyph, textWidth } from "./font";
 import { bake, type Baked } from "./bake";
 import { DARK, PALETTE, type PaletteKey } from "./palette";
 import { getSprite, spriteImage, type Variant } from "./sprites";
@@ -12,6 +12,8 @@ export interface TextOpts {
   align?: Align;
   shadow?: PaletteKey;
   scale?: number;
+  /** Compact 3x5 digits for labels on small game pieces (see font.ts). */
+  small?: boolean;
 }
 
 export interface SpriteOpts {
@@ -28,31 +30,48 @@ export interface SpriteOpts {
   clipY?: number;
 }
 
-const atlases = new Map<PaletteKey, Baked>();
+/** A font's glyphs side by side with a blank column between, baked once per colour. */
+class GlyphSheet {
+  private atlases = new Map<PaletteKey, Baked>();
+  private x = new Map<string, number>();
+  private w = 0;
 
-/** Each glyph's x in the atlas; glyphs sit side by side with a blank column between. */
-const glyphX = new Map<string, number>();
-let atlasW = 0;
-for (const ch of GLYPH_ORDER) {
-  glyphX.set(ch, atlasW);
-  atlasW += glyph(ch).w + 1;
-}
-
-function glyphAtlas(c: PaletteKey): Baked {
-  let a = atlases.get(c);
-  if (a) return a;
-  a = bake(atlasW, GLYPH_H, (ctx) => {
-    ctx.fillStyle = PALETTE[c];
-    for (const ch of GLYPH_ORDER) {
-      const gx = glyphX.get(ch)!;
-      glyph(ch).rows.forEach((row, y) => {
-        for (let i = 0; i < row.length; i++) if (row[i] === "#") ctx.fillRect(gx + i, y, 1, 1);
-      });
+  constructor(private order: readonly string[], private h: number, private small: boolean) {
+    for (const ch of order) {
+      this.x.set(ch, this.w);
+      this.w += glyph(ch, small).w + 1;
     }
-  });
-  atlases.set(c, a);
-  return a;
+  }
+
+  has(ch: string): boolean {
+    return this.x.has(ch);
+  }
+
+  draw(ctx: CanvasRenderingContext2D, ch: string, c: PaletteKey, x: number, y: number, scale: number): void {
+    const gl = glyph(ch, this.small);
+    const gx = this.x.get(this.x.has(ch) ? ch : "?")!;
+    ctx.drawImage(this.atlas(c), gx, 0, gl.w, this.h, x, y, gl.w * scale, this.h * scale);
+  }
+
+  private atlas(c: PaletteKey): Baked {
+    let a = this.atlases.get(c);
+    if (a) return a;
+    a = bake(this.w, this.h, (ctx) => {
+      ctx.fillStyle = PALETTE[c];
+      for (const ch of this.order) {
+        const gx = this.x.get(ch)!;
+        glyph(ch, this.small).rows.forEach((row, y) => {
+          for (let i = 0; i < row.length; i++) if (row[i] === "#") ctx.fillRect(gx + i, y, 1, 1);
+        });
+      }
+    });
+    this.atlases.set(c, a);
+    return a;
+  }
 }
+
+const FULL = new GlyphSheet(GLYPH_ORDER, GLYPH_H, false);
+const SMALL = new GlyphSheet(SMALL_ORDER, SMALL_H, true);
 
 export class Gfx {
   /** How far drawing is shifted right, inside `content` (see display.contentX). */
@@ -168,22 +187,17 @@ export class Gfx {
 
   text(s: string, x: number, y: number, c: PaletteKey, o: TextOpts = {}): void {
     const scale = o.scale ?? 1;
-    const w = textWidth(s) * scale;
-    let sx = Math.round(o.align === "center" ? x - w / 2 : o.align === "right" ? x - w : x);
+    const w = textWidth(s, o.small) * scale;
+    const sx = Math.round(o.align === "center" ? x - w / 2 : o.align === "right" ? x - w : x);
     const sy = Math.round(y);
-    if (o.shadow) this.drawText(s, sx, sy + scale, o.shadow, scale);
-    this.drawText(s, sx, sy, c, scale);
+    if (o.shadow) this.drawText(s, sx, sy + scale, o.shadow, scale, !!o.small);
+    this.drawText(s, sx, sy, c, scale, !!o.small);
   }
 
-  private drawText(s: string, x: number, y: number, c: PaletteKey, scale: number): void {
-    const atlas = glyphAtlas(c);
+  private drawText(s: string, x: number, y: number, c: PaletteKey, scale: number, small: boolean): void {
     for (const ch of s) {
-      const gl = glyph(ch);
-      if (ch !== " ") {
-        const gx = glyphX.get(glyphX.has(ch) ? ch : "?")!;
-        this.ctx.drawImage(atlas, gx, 0, gl.w, GLYPH_H, x, y, gl.w * scale, GLYPH_H * scale);
-      }
-      x += (gl.w + 1) * scale;
+      if (ch !== " ") (small && SMALL.has(ch) ? SMALL : FULL).draw(this.ctx, ch, c, x, y, scale);
+      x += (glyph(ch, small).w + 1) * scale;
     }
   }
 

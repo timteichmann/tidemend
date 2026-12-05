@@ -16,7 +16,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
+import { capitalize, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -622,7 +622,7 @@ export class LighthouseScene implements Scene {
     g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
     const boat = `lh_boat_${this.hullFor(puzzle.vessel.length)}`;
     if (thanks) {
-      g.text(`${p!.vessel}:`, x + 8, y + 8, "n");
+      g.text(`${capitalize(p!.vessel)}:`, x + 8, y + 5, "n");
       g.text("Home safe, thank you!", x + 8, y + 17, "n");
       g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
       return;
@@ -631,15 +631,15 @@ export class LighthouseScene implements Scene {
     const bob = Math.round(Math.sin(this.time * 1.3) * 0.6);
     g.sprite(boat, x + 3, y + 9 + bob);
     const tx = x + 22;
-    g.text(puzzle.vessel, tx, y + 5, "a");
+    g.text(capitalize(puzzle.vessel), tx, y + 3, "a");
     const lines = wrapText(puzzle.ask, w - 22 - 34);
-    lines.slice(0, 3).forEach((l, k) => g.text(l, tx, y + 13 + k * 7, "c"));
+    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     g.rect(x + w - 34, y + 4, 1, h - 8, "e");
     const items = entries(puzzle.reward);
     items.forEach(([id, n], k) => {
       const ry = y + (items.length === 1 ? 13 : 8 + k * 11);
       g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry + 1, "a");
+      g.text(String(n), x + w - 18, ry, "a");
     });
   }
 

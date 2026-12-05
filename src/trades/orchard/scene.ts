@@ -16,7 +16,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
-import { wrapText, textWidth } from "../../engine/font";
+import { LINE_H, wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -877,11 +877,11 @@ export class OrchardScene implements Scene {
     const have = basket.wants.reduce((a, w) => a + weight(w, Math.max(0, this.shownHave(slot, w.kind, w.have))), 0);
     const full = have >= total;
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : full ? "q" : "f", thanks || full ? "n" : "a");
-    g.text(basket.patron, r.x + r.w / 2, y + 3, "a", { align: "center" });
+    g.text(basket.patron, r.x + r.w / 2, y + 2, "a", { align: "center" });
     if (thanks) {
-      g.text("Thank", r.x + r.w / 2, y + 17, "n", { align: "center" });
+      g.text("Thank", r.x + r.w / 2, y + 14, "n", { align: "center" });
       g.text("you!", r.x + r.w / 2, y + 24, "n", { align: "center" });
-      g.sprite("ui_heart", r.x + r.w / 2, y + 38 + Math.round(Math.sin(this.time * 5)), { center: true });
+      g.sprite("ui_heart", r.x + r.w / 2, y + 40 + Math.round(Math.sin(this.time * 5)), { center: true });
       return;
     }
     const n = basket.wants.length;
@@ -894,14 +894,14 @@ export class OrchardScene implements Scene {
       this.drawGoal(g, w.kind, c.x, cy);
       // How many are still missing; a tick once there are enough.
       if (left <= 0) g.sprite("ui_check", c.x - 3, cy + 11);
-      else g.text(String(left), c.x + 1, cy + 11, "a", { align: "center" });
+      else g.text(String(left), c.x + 1, cy + 11, "a", { align: "center", small: true });
     });
     const items = entries(basket.reward);
     const totalW = items.reduce((s, [, m]) => s + 9 + (textWidth(String(m)) + 1) + 3, -3);
     let x = r.x + Math.floor((r.w - totalW) / 2);
     for (const [id, m] of items) {
       g.sprite(RESOURCES[id].icon, x, y + 35);
-      g.text(String(m), x + 9, y + 36, "a");
+      g.text(String(m), x + 9, y + 35, "a");
       x += 9 + (textWidth(String(m)) + 1) + 3;
     }
     // Woven progress bar: fills with each piece of produce that lands.
@@ -1071,15 +1071,15 @@ export class OrchardScene implements Scene {
     const y0 = this.by + ROWS * CELL + 7;
     const x0 = this.bx;
     // Legend for the specials on a small signboard.
-    g.rectA(x0 + 2, y0 + 39, 62, 2, "0", 0.3);
-    g.panel(x0, y0, 64, 40, "d", "a", "e");
-    g.rect(x0 + 2, y0 + 20, 60, 1, "c");
-    g.sprite("or_bee", x0 + 5, y0 + 6 + Math.round(Math.sin(this.time * 1.8)));
-    g.text("4 in a", x0 + 20, y0 + 4, "a");
-    g.text("row", x0 + 20, y0 + 11, "a");
-    g.sprite(Math.sin(this.time * 2) > 0 ? "or_sun" : "or_sun_2", x0 + 10, y0 + 30, { center: true });
+    g.rectA(x0 + 2, y0 + 44, 62, 2, "0", 0.3);
+    g.panel(x0, y0, 64, 45, "d", "a", "e");
+    g.rect(x0 + 2, y0 + 22, 60, 1, "c");
+    g.sprite("or_bee", x0 + 5, y0 + 7 + Math.round(Math.sin(this.time * 1.8)));
+    g.text("4 in a", x0 + 20, y0 + 3, "a");
+    g.text("row", x0 + 20, y0 + 12, "a");
+    g.sprite(Math.sin(this.time * 2) > 0 ? "or_sun" : "or_sun_2", x0 + 10, y0 + 33, { center: true });
     g.text("5 or L", x0 + 20, y0 + 25, "a");
-    g.text("shape", x0 + 20, y0 + 32, "a");
+    g.text("shape", x0 + 20, y0 + 34, "a");
 
     const tx = x0 + 70;
     const tw = this.bx + COLS * CELL - tx;
@@ -1097,6 +1097,6 @@ export class OrchardScene implements Scene {
     } else {
       lines = [...wrapText("Swap neighbours to line up 3 or more.", tw), ...wrapText("Tap a basket to fill it first.", tw), `Baskets: ${this.os.delivered}`];
     }
-    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, y0 + 1 + k * 7, k === 0 && sel ? "g" : "f", { shadow: "0" }));
+    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, y0 - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
   }
 }
