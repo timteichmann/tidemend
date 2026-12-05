@@ -823,10 +823,57 @@ export function newCroft(seed: number, stage = 1): CroftState {
   return s;
 }
 
-/** Hand in a finished picture: returns its reward and sets out the next one, or null if not finished yet. */
-export function finishPuzzle(s: CroftState): Bundle | null {
+/** Everything `makePuzzle` reads, as it will stand when the current picture is handed in. */
+export interface NextInput {
+  rngState: number;
+  stage: number | undefined;
+  solved: number;
+  recent: string[];
+  patron: string | undefined;
+}
+
+/** The next picture, made ahead of time (in a worker) from `input`. */
+export interface Prepared {
+  input: NextInput;
+  rngState: number;
+  puzzle: Puzzle;
+  recent: string[];
+}
+
+/** What the next picture will be made from once the current one is handed in. */
+export function nextInput(s: CroftState): NextInput {
+  return { rngState: s.rngState, stage: s.stage, solved: s.solved + 1, recent: [...s.recent], patron: s.puzzle?.patron };
+}
+
+export const sameInput = (a: NextInput, b: NextInput): boolean =>
+  a.rngState === b.rngState && a.stage === b.stage && a.solved === b.solved && a.patron === b.patron &&
+  a.recent.length === b.recent.length && a.recent.every((id, k) => id === b.recent[k]);
+
+/** Make the picture `finishPuzzle` would set out next, without touching the real state. */
+export function prepareNext(input: NextInput): Prepared {
+  const s = { rngState: input.rngState, stage: input.stage, solved: input.solved, recent: [...input.recent], moves: [], undosLeft: UNDOS } as unknown as CroftState;
+  if (input.patron !== undefined) s.puzzle = { patron: input.patron } as Puzzle;
+  makePuzzle(s);
+  return { input, rngState: s.rngState, puzzle: s.puzzle, recent: s.recent };
+}
+
+/**
+ * Hand in a finished picture: returns its reward and sets out the next one,
+ * or null if not finished yet. The next one is taken from `ready` if that was
+ * made from this very state, which comes out the same as making it now.
+ */
+export function finishPuzzle(s: CroftState, ready?: Prepared | null): Bundle | null {
   if (!isDone(currentPlay(s))) return null;
   const reward = s.puzzle.reward;
+  if (ready && sameInput(ready.input, nextInput(s))) {
+    s.solved++;
+    s.rngState = ready.rngState;
+    s.puzzle = ready.puzzle;
+    s.recent = [...ready.recent];
+    s.moves = [];
+    s.undosLeft = UNDOS;
+    return reward;
+  }
   s.solved++;
   makePuzzle(s);
   return reward;

@@ -5,7 +5,7 @@ import { warnIfSlow } from "../../slow";
 import type { PaletteKey } from "../../engine/palette";
 import {
   MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, enlarge, currentPlay, cutSpools, finishPuzzle, fitsFewerSlots, groundAt, isDone, isFree,
-  isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, parseCroft, randomDeal, replay, restart, solve, stageFor, rampFor, twoTone,
+  isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, nextInput, parseCroft, prepareNext, randomDeal, replay, restart, solve, stageFor, rampFor, twoTone,
   startPlay, take, tapColumn, trapRate, undo, type CroftState, type Ground, type Puzzle, type Spool,
 } from "./logic";
 
@@ -230,6 +230,29 @@ describe("croft moves, undo and restart", () => {
     expect(finishPuzzle(s)).toEqual({ cloth: 3 });
     expect(s.solved).toBe(1);
     expect(s.moves).toEqual([]);
+  });
+
+  it("sets out the same next picture whether it was made ahead or not", () => {
+    for (let stage = 1; stage <= 5; stage++) {
+      const a = newCroft(30 + stage, stage);
+      a.solved = 2;
+      a.moves = [...a.puzzle.solution];
+      a.undosLeft = 1;
+      const b = structuredClone(a);
+      const ready = prepareNext(nextInput(b));
+      expect(finishPuzzle(b, ready)).toEqual(finishPuzzle(a));
+      expect(b).toEqual(a);
+    }
+  });
+
+  it("ignores a picture made ahead from another state", () => {
+    const a = newCroft(7, 3);
+    a.moves = [...a.puzzle.solution];
+    const ready = prepareNext({ ...nextInput(a), rngState: a.rngState + 1 });
+    const b = structuredClone(a);
+    finishPuzzle(a, ready);
+    finishPuzzle(b);
+    expect(a).toEqual(b);
   });
 });
 
