@@ -100,9 +100,9 @@ export class TownScene implements Scene {
   /** Animals that answer a tap on the scenery (art/critters.ts). */
   private critters = new Critters(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }));
   /** The dog and cats going about the town (pets.ts). */
-  private pets = new Pets(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }));
+  private pets = new Pets(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }), (y) => this.f.y(y));
   /** The wild animals that come and go (wildlife.ts). */
-  private wildlife = new Wildlife(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }));
+  private wildlife = new Wildlife(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }), (y) => this.f.y(y));
   /** Brief brightening of the screen when a building is restored. */
   private flash = 0;
   private unsubscribe: (() => void)[] = [];

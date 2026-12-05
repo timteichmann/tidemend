@@ -106,8 +106,8 @@ export class Wildlife {
   private time = 0;
   readonly fx = new Particles(true);
 
-  /** Screen edges in map coordinates, for coming and going. */
-  constructor(private bounds: () => { left: number; right: number }) {
+  /** Screen edges in map coordinates, for coming and going; and the screen row of a base-frame row, for the particles. */
+  constructor(private bounds: () => { left: number; right: number }, private row: (y: number) => number = (y) => y) {
     this.owl = new Animal("owl", OWL, PERCH);
     this.owl.alpha = 0;
     this.owl.dir = -1;
@@ -257,7 +257,7 @@ export class Wildlife {
   }
 
   private splash(a: Animal): void {
-    this.fx.burst(a.x, a.y - 1, 5, 12, { g: 40, drag: 0.3, life: 0.5, calm: true }, ["5", "6"]);
+    this.fx.burst(a.x, this.row(a.y) - 1, 5, 12, { g: 40, drag: 0.3, life: 0.5, calm: true }, ["5", "6"]);
   }
 
   // ---- the night ----

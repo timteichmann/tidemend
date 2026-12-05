@@ -114,10 +114,14 @@ export class Pets {
   /** Seconds until a gull tries the market again. */
   private gullT = rand(30, 70);
   /** The croft's hens, who scatter from the dog. */
-  readonly hens = new Hens(this.fx);
+  readonly hens = new Hens(this.fx, (y) => this.row(y));
 
-  /** Screen edges in map coordinates, for going off and coming back. */
-  constructor(private bounds: () => { left: number; right: number }) {
+  /**
+   * `bounds`: the screen's edges in map coordinates, for going off and coming
+   * back. `row`: the screen row of a base-frame row (TownFrame.y), where the
+   * particles go.
+   */
+  constructor(private bounds: () => { left: number; right: number }, private row: (y: number) => number = (y) => y) {
     const d = pickOne(DOORS.filter((d) => d.street > 0));
     this.dog = new Animal("dog", DOG, { x: d.x + rand(-20, 20), y: STREETS[d.street]! });
   }
@@ -231,14 +235,14 @@ export class Pets {
     const d = this.dog;
     const a = d.acts[0];
     if (a?.do === "pose" && a.pose === "dig" && chance(dt * 7)) {
-      this.fx.add({ x: d.x - d.dir * 3, y: d.y - 2, vx: -d.dir * rand(14, 26), vy: rand(-26, -14), g: 80, drag: 0.4, life: rand(0.5, 0.8), color: pickOne<PaletteKey>(["e", "d", "f"]), calm: true });
+      this.fx.add({ x: d.x - d.dir * 3, y: this.row(d.y) - 2, vx: -d.dir * rand(14, 26), vy: rand(-26, -14), g: 80, drag: 0.4, life: rand(0.5, 0.8), color: pickOne<PaletteKey>(["e", "d", "f"]), calm: true });
     }
     if (d.sleeping) this.snore(d, dt);
   }
 
   private snore(a: Animal, dt: number): void {
     if (!chance(dt * 0.5)) return;
-    this.fx.add({ x: a.x + a.dir * 3, y: a.y - 9, vx: a.dir * 1.5, vy: -3.5, windy: 2, life: 2.2, sprite: "pet_z", calm: true });
+    this.fx.add({ x: a.x + a.dir * 3, y: this.row(a.y) - 9, vx: a.dir * 1.5, vy: -3.5, windy: 2, life: 2.2, sprite: "pet_z", calm: true });
   }
 
   // ---- the cats ----
@@ -347,7 +351,7 @@ export class Pets {
       c.pose("crouch", rand(1.5, 3));
       c.acts.push({ do: "call", fn: () => {
         o.fish = chance(0.55);
-        this.fx.burst(c.x + 7, DECK.y + 4, 6, 14, { g: 40, drag: 0.3, life: 0.5, calm: true }, ["5", "6"]);
+        this.fx.burst(c.x + 7, this.row(DECK.y) + 4, 6, 14, { g: 40, drag: 0.3, life: 0.5, calm: true }, ["5", "6"]);
       } });
       c.pose("sit", rand(1.5, 3), 1.2);
       c.acts.push({ do: "call", fn: () => this.homeFromPier(c, o, sand) });
@@ -421,7 +425,7 @@ export class Pets {
       { do: "leap", to: { x: p.x - side * 2, y: p.y }, secs: 0.45 },
       { do: "call", fn: () => {
         o.landed = true;
-        this.fx.burst(p.x, p.y - 3, 6, 16, { g: 40, drag: 0.2, life: 0.5, calm: true }, [COATS[chaser.kind as Coat].B, COATS[runner.kind as Coat].B, "e"]);
+        this.fx.burst(p.x, this.row(p.y) - 3, 6, 16, { g: 40, drag: 0.2, life: 0.5, calm: true }, [COATS[chaser.kind as Coat].B, COATS[runner.kind as Coat].B, "e"]);
       } },
       { do: "pose", pose: "roll", secs: 0.9, wag: 7 },
     );
@@ -536,7 +540,7 @@ export class Pets {
   /** Chased off the stall: up in a flurry, away from the dog, with or without its fish. */
   private scare(r: Raid): void {
     const g = r.gull;
-    this.fx.burst(g.x, g.y - 4, 4, 14, { g: 10, drag: 0.6, life: 0.8, calm: true }, ["6", "7"]);
+    this.fx.burst(g.x, this.row(g.y) - 4, 4, 14, { g: 10, drag: 0.6, life: 0.8, calm: true }, ["6", "7"]);
     this.takeOff(r, g.x >= this.dog.x ? 1 : -1);
   }
 

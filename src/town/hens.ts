@@ -52,7 +52,8 @@ export class Hens {
   /** Birds running from the dog just now. */
   private fleeing = new Set<Animal>();
 
-  constructor(private fx: Particles) {
+  /** `row`: the screen row of a base-frame row, where the particles go. */
+  constructor(private fx: Particles, private row: (y: number) => number = (y) => y) {
     this.rooster = new Animal("rooster", ROOSTER, DOOR);
     this.birds = [this.rooster, ...(Object.keys(HENS) as Hen[]).map((h) => new Animal(h, hen(h), DOOR))];
     for (const b of this.birds) b.acts.push({ do: "away", secs: Infinity });
@@ -83,7 +84,7 @@ export class Hens {
       const a = b.acts[0];
       // A little dust kicked up by scratching.
       if (a?.do === "pose" && a.pose === "scratch" && chance(dt * 4)) {
-        this.fx.add({ x: b.x - b.dir * 3, y: b.y - 1, vx: -b.dir * rand(6, 12), vy: rand(-12, -6), g: 50, drag: 0.4, life: rand(0.3, 0.5), color: pickOne<PaletteKey>(["e", "d"]), calm: true });
+        this.fx.add({ x: b.x - b.dir * 3, y: this.row(b.y) - 1, vx: -b.dir * rand(6, 12), vy: rand(-12, -6), g: 50, drag: 0.4, life: rand(0.3, 0.5), color: pickOne<PaletteKey>(["e", "d"]), calm: true });
       }
     }
   }
@@ -193,7 +194,7 @@ export class Hens {
       b.acts.push({ do: "go", path: [{ x, y }], speed: RUN + rand(-4, 2) });
       b.acts.push({ do: "call", fn: () => this.fleeing.delete(b) });
       b.pose("stand", rand(0.8, 1.6));
-      this.fx.burst(b.x, b.y - 4, 3, 10, { g: 12, drag: 0.6, life: 0.8, calm: true }, [b.gait.prefix === "rooster" ? "h" : HENS[b.kind as Hen].A, "6"]);
+      this.fx.burst(b.x, this.row(b.y) - 4, 3, 10, { g: 12, drag: 0.6, life: 0.8, calm: true }, [b.gait.prefix === "rooster" ? "h" : HENS[b.kind as Hen].A, "6"]);
       scattered = true;
     }
     if (scattered && chance(0.5) && !dog.sleeping) dog.call = 0.5;
