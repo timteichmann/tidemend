@@ -9,7 +9,7 @@ import type { Game } from "../core/game";
 import type { Bundle, ResourceId } from "../core/resources";
 import type { Gfx } from "../engine/gfx";
 import type { Scene } from "../engine/scene";
-import { ButtonGroup } from "../engine/ui";
+import { Button, ButtonGroup, type ButtonOpts } from "../engine/ui";
 import { Rewards, type RewardStyle } from "./rewards";
 import { storeTrade } from "./stage";
 import * as topBar from "./topbar";
@@ -43,6 +43,14 @@ export abstract class TradeScene<S> implements Scene {
   protected resetButtons(): void {
     this.ui.clear();
     topBar.addButtons(this.ui, this.game, this.tradeId);
+  }
+
+  /** Equal buttons spread evenly along the foot of the screen. */
+  protected addFootButtons(buttons: readonly [label: string, act: () => void, opts?: ButtonOpts][]): void {
+    const { w, h } = this.game.display;
+    const bw = 52;
+    const gap = Math.floor((w - buttons.length * bw) / (buttons.length + 1));
+    buttons.forEach(([label, act, opts], k) => this.ui.add(new Button(gap * (k + 1) + bw * k, h - 19, bw, 14, label, act, opts)));
   }
 
   protected persist(): void {

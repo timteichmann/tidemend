@@ -27,7 +27,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
-import { Button, undoIcon } from "../../engine/ui";
+import { undoIcon } from "../../engine/ui";
 import {
   EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, restart, slide,
   slideRange, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
@@ -134,12 +134,11 @@ export class HarborScene extends TradeScene<HarborState> {
     this.by = top + sea + WALL;
     this.bx = Math.floor((w - BOARD) / 2);
     this.resetButtons();
-    const by = h - 19;
-    const bw = 52;
-    const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
+    this.addFootButtons([
+      ["Undo", () => this.doUndo(), { icon: undoIcon }],
+      ["Restart", () => this.doRestart()],
+      ["Hint", () => this.doHint(), { style: "primary" }],
+    ]);
     this.waves = Array.from({ length: Math.round((h - 80) / 9) }, () => ({ x: rand(0, w), y: rand(this.seaTop, this.by + BOARD), ph: rand(0, 10), len: pickOne([2, 3, 3, 4]) }));
     this.gulls = Array.from({ length: h > 400 ? 2 : 1 }, () => ({ x: rand(0, w), y: rand(this.seaTop + 4, this.by - 16), v: rand(5, 9), ph: rand(0, 10) }));
   }

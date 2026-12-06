@@ -104,15 +104,13 @@ export class TavernScene extends TableScene {
   }
 
   protected layout(): void {
-    const { w, h } = this.game.display;
     this.outShown = !this.party && isOut(this.tv);
     this.layoutRoom();
-    const by = h - 19;
-    const bw = 52;
-    const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary", enabled: !this.outShown }));
+    this.addFootButtons([
+      ["Undo", () => this.doUndo(), { icon: undoIcon }],
+      ["Restart", () => this.doRestart()],
+      ["Hint", () => this.doHint(), { style: "primary", enabled: !this.outShown }],
+    ]);
     if (this.outShown) {
       const p = this.outPanel();
       const cleared = clearedCount(board(this.tv));

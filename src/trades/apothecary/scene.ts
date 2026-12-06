@@ -22,7 +22,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, undoIcon } from "../../engine/ui";
+import { undoIcon } from "../../engine/ui";
 import {
   cloneShelf, finishBrew, hasMoves, hint, isComplete, isSolved, newApothecary, parseApothecary, pour,
   restart, undo, type ApothecaryState, type Bottle, type Brew, type Move,
@@ -325,12 +325,11 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     // Always two shelves, centred between the herbs and the buttons; a small brew uses the lower one and props fill the upper.
     this.shelfTop = Math.max(96, Math.floor((h + 46) / 2) - Math.floor((ROW_H + BH) / 2));
     this.resetButtons();
-    const by = h - 19;
-    const bw = 52;
-    const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
+    this.addFootButtons([
+      ["Undo", () => this.doUndo(), { icon: undoIcon }],
+      ["Restart", () => this.doRestart()],
+      ["Hint", () => this.doHint(), { style: "primary" }],
+    ]);
     this.dust = Array.from({ length: 10 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
   }
 

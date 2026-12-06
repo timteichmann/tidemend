@@ -26,7 +26,6 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { Button } from "../../engine/ui";
 import {
   clearDraft, clearSlot, finishPuzzle, hint, isSolved, newBellTower, parseBellTower, place, ring, score, useHint,
   type BellState, type Puzzle,
@@ -120,18 +119,17 @@ export class BellTowerScene extends TradeScene<BellState> {
   }
 
   protected layout(): void {
-    const { w, h } = this.game.display;
+    const { h } = this.game.display;
     this.beamY = h - 72;
     this.draftY = this.beamY - 34;
     this.boardTop = CARD_Y + CARD_H + 6;
     this.boardBottom = this.draftY - 8;
     this.resetButtons();
-    const by = h - 19;
-    const bw = 52;
-    const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "Clear", () => this.doClear()));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Hint", () => this.doHint()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Ring", () => this.doRing(), { style: "primary" }));
+    this.addFootButtons([
+      ["Clear", () => this.doClear()],
+      ["Hint", () => this.doHint()],
+      ["Ring", () => this.doRing(), { style: "primary" }],
+    ]);
   }
 
   // ---- geometry ----

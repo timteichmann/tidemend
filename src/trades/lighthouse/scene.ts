@@ -23,7 +23,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, undoIcon } from "../../engine/ui";
+import { undoIcon } from "../../engine/ui";
 import {
   BOAT, LAMP, ROCK, finishPuzzle, hint, isMirrorLike, isSolved, isSplitter, isTurnable, newLighthouse, parseLighthouse,
   restart, trace, turn, undo, type LighthouseState, type Piece, type Puzzle, type Trace,
@@ -129,12 +129,11 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.bx = Math.floor((w - p.cols * this.cell) / 2);
     this.by = top + Math.max(4, Math.floor((bottom - top - p.rows * this.cell) / 2));
     this.resetButtons();
-    const by = h - 19;
-    const bw = 52;
-    const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
+    this.addFootButtons([
+      ["Undo", () => this.doUndo(), { icon: undoIcon }],
+      ["Restart", () => this.doRestart()],
+      ["Hint", () => this.doHint(), { style: "primary" }],
+    ]);
     this.glints = Array.from({ length: Math.floor(h / 14) }, () => ({ x: rand(0, w), y: rand(top - 6, h - 24), ph: rand(0, 10) }));
     this.placeScenery(top, p.rows * this.cell);
   }

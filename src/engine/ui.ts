@@ -18,7 +18,7 @@ const STYLES: Record<Exclude<ButtonStyle, "bare">, { fill: PaletteKey; text: Pal
   danger: { fill: "i", text: "6", border: "a", hi: "k", press: "j" },
 };
 
-interface ButtonOpts {
+export interface ButtonOpts {
   style?: ButtonStyle;
   enabled?: boolean;
   icon?: (g: Gfx, x: number, y: number) => void;

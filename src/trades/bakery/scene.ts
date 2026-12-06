@@ -23,7 +23,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { getSprite } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
-import { Button, undoIcon } from "../../engine/ui";
+import { undoIcon } from "../../engine/ui";
 import {
   extent, finishBatch, fits, hint, isSolved, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
   turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
@@ -172,12 +172,11 @@ export class BakeryScene extends TradeScene<BakeryState> {
     const { w, h } = this.game.display;
     this.lay = this.fit(this.view().batch, w, h);
     this.resetButtons();
-    const by = h - 19;
-    const bw = 52;
-    const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
+    this.addFootButtons([
+      ["Undo", () => this.doUndo(), { icon: undoIcon }],
+      ["Restart", () => this.doRestart()],
+      ["Hint", () => this.doHint(), { style: "primary" }],
+    ]);
     this.motes = Array.from({ length: 12 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
   }
 
