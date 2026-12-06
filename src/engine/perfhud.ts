@@ -7,7 +7,9 @@
  * the recorder skipped, and how long taps wait before the game sees them.
  *
  * It is a plain HTML element over the canvas, updated twice a second, so it
- * doesn't change what the game draws or which frames it skips.
+ * doesn't change what the game draws or which frames it skips. While the game
+ * is idle the frame loop sleeps between calm steps (loop.ts): those waits are
+ * counted apart, not as slow frames.
  */
 import { activeExperiments } from "./experiments";
 
@@ -19,6 +21,7 @@ export class PerfHud {
   private work: number[] = [];
   private drawn = 0;
   private skipped = 0;
+  private sleeps = 0;
   private inputDelays: number[] = [];
   /** How late a 20 ms timer fired (ms): long values mean the main thread was busy between frames. */
   private late: number[] = [];
@@ -47,9 +50,10 @@ export class PerfHud {
     probe();
   }
 
-  /** Call at the start of each animation frame, with its timestamp. */
-  frameStart(now: number): void {
-    if (this.lastFrame) this.gaps.push(now - this.lastFrame);
+  /** Call at the start of each animation frame, with its timestamp, and whether the loop slept before it. */
+  frameStart(now: number, afterSleep = false): void {
+    if (afterSleep) this.sleeps++;
+    else if (this.lastFrame) this.gaps.push(now - this.lastFrame);
     this.lastFrame = now;
   }
 
@@ -67,6 +71,7 @@ export class PerfHud {
 
   private report(): void {
     const secs = this.gaps.reduce((a, b) => a + b, 0) / 1000 || 1;
+    // Frames a second while awake.
     const fps = this.gaps.length / secs;
     const pct = (xs: number[], q: number) => {
       if (!xs.length) return 0;
@@ -80,7 +85,7 @@ export class PerfHud {
       `fps   ${f(fps)}   slow(>25ms) ${slow}`,
       `gap   med ${f(pct(this.gaps, 0.5))} p90 ${f(pct(this.gaps, 0.9))} max ${f(pct(this.gaps, 1))}`,
       `work  avg ${f(avg(this.work))} p90 ${f(pct(this.work, 0.9))} max ${f(pct(this.work, 1))}`,
-      `drawn ${this.drawn} skipped ${this.skipped}`,
+      `drawn ${this.drawn} skipped ${this.skipped} slept ${this.sleeps}`,
       `busy  timer late avg ${f(avg(this.late))} max ${f(pct(this.late, 1))}`,
     ];
     if (this.inputDelays.length) lines.push(`tap delay last ${f(this.inputDelays[this.inputDelays.length - 1]!)} max ${f(Math.max(...this.inputDelays))}`);
@@ -92,7 +97,7 @@ export class PerfHud {
     this.gaps = [];
     this.work = [];
     this.late = [];
-    this.drawn = this.skipped = 0;
+    this.drawn = this.skipped = this.sleeps = 0;
     if (this.inputDelays.length > 20) this.inputDelays = this.inputDelays.slice(-20);
   }
 }

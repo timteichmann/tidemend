@@ -37,8 +37,8 @@ const STEP = 1 / 60;
 const MAX_CATCH_UP = 0.05;
 
 export interface LoopHost {
-  /** A frame begins, at `now` (the refresh's time). */
-  frameStart?(now: number): void;
+  /** A frame begins, at `now` (the refresh's time); `afterSleep` if the loop slept before it. */
+  frameStart?(now: number, afterSleep: boolean): void;
   /** Advance the game by `dt` seconds. */
   update(dt: number): void;
   /**
@@ -121,7 +121,7 @@ export class FrameLoop {
     const elapsed = Math.max(0, (this.last === null ? 0 : (now - this.last) / 1000) - this.ahead);
     this.ahead = 0;
     this.last = now;
-    this.host.frameStart?.(now);
+    this.host.frameStart?.(now, this.slept);
     startCalmFrame();
     const wasAsleep = this.slept;
     if (wasAsleep) {

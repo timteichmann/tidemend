@@ -67,8 +67,8 @@ async function boot(): Promise<void> {
   // Sleeps between calm steps while the game is idle, to spare the battery (see engine/loop.ts).
   let workStart = 0;
   const loop = new FrameLoop({
-    frameStart: (now) => {
-      hud?.frameStart(now);
+    frameStart: (now, afterSleep) => {
+      hud?.frameStart(now, afterSleep);
       workStart = performance.now();
     },
     update: (dt) => {
