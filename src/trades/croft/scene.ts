@@ -36,6 +36,8 @@ import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM } from "../rewards";
 import { TradeScene } from "../tradeScene";
+import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
+import { limewash, stonePatch, timber } from "../props";
 import { cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
@@ -705,50 +707,77 @@ export class CroftScene extends TradeScene<CroftState> {
     return 0;
   }
 
-  /** Limewashed walls under a beam, and floorboards; painted once. */
+  /** Limewashed walls under a beam, the hearth and spinning wheel, and floorboards; painted once per layout. */
   private backLayer = new Layer();
 
   private drawBackdrop(g: Gfx): void {
-    this.backLayer.draw(g, "", (lg) => this.paintCroft(lg));
-    this.drawWindow(g);
+    const geo = this.geo();
+    const win = this.windowRect(g);
+    this.backLayer.draw(g, `${geo.colX.join()}|${geo.slotY}|${win ? `${win.y},${win.h}` : ""}`, (lg) => this.paintCroft(lg, geo, win));
+    if (win) this.drawWindow(g, win);
     this.drawProps(g);
   }
 
+  /** Where the croft window goes, if tall screens leave room for it above the picture. */
+  private windowRect(g: Gfx): { x: number; y: number; w: number; h: number } | null {
+    const geo = this.geo();
+    const top = CARD_Y + CARD_H + 14;
+    const room = geo.fy - 10 - top;
+    if (room < 40) return null;
+    const h = Math.min(70, room);
+    const w = Math.min(110, Math.round(h * 1.5));
+    return { x: Math.round((g.w - w) / 2), y: top + Math.round((room - h) / 2), w, h };
+  }
+
   /**
-   * Limewashed walls under a ceiling beam: fresher and older patches, stones
-   * showing through low down, hearth light from one side, and dark
-   * floorboards under the basket.
+   * Limewashed walls under a ceiling beam: fresher and older patches, rubble
+   * stone showing through, the hearth glowing on the left and a spinning
+   * wheel on the right where the basket leaves room, hanks of wool on pegs,
+   * and dark floorboards under it all. The fire and the window light the
+   * room; the far corner sinks into shade.
    */
-  private paintCroft(g: Gfx): void {
+  private paintCroft(g: Gfx, geo: Geo, win: { x: number; y: number; w: number; h: number } | null): void {
     const { w, h } = g;
     const fy = h - BOTTOM - 4;
+    const top = 22;
     g.clear("s");
-    // Rough limewash: paler patches where it is fresher, and darker smudges.
-    for (let k = 0; k < 110; k++) {
-      const hsh = hash2(k, 23);
-      const x = hsh % w;
-      const y = 22 + ((hsh >>> 8) % Math.max(1, fy - 22));
-      g.rect(x, y, 2 + ((hsh >>> 4) % 6), 1, (hsh >>> 3) % 4 === 0 ? "r" : "6");
-    }
-    // Stones showing through where the limewash has flaked near the floor.
-    for (let k = 0; k < 9; k++) {
+    limewash(g, top, fy, 3, stonePatch);
+    // Rubble showing low down, where boots and brooms have worn the wash away.
+    for (let k = 0; k < 4; k++) {
       const hsh = hash2(k, 47);
-      const x = hsh % w;
-      const y = fy - 8 - ((hsh >>> 8) % 34);
-      g.rect(x, y, 7, 4, "r");
-      g.rect(x + 1, y + 1, 5, 2, "8");
-      g.rect(x + 1, y + 1, 5, 1, "7");
-      g.rect(x + 2, y + 3, 5, 1, "9");
+      stonePatch(g, hsh % (w - 12), fy - 10 - ((hsh >>> 8) % 20), 10 + ((hsh >>> 4) % 6), 7);
     }
+    const left = geo.colX[0]! - 6;
+    const right = w - (geo.colX[geo.colX.length - 1]! + COL_W + 6);
+    const hearth = left >= 30 ? Math.min(left - 2, 40) : 0;
+    const wheel = right >= 32;
+    // Pegs beside the basket with hanks of yarn hung to dry, over the wheel.
+    if (right >= 22) {
+      const x0 = w - right + 4;
+      const py = geo.colY - 2;
+      boardShadow(g, x0, py, right - 4, 2, 2, 0.25);
+      timber(g, x0, py, right - 4, 2, 11, false);
+      const hanks: PaletteKey[][] = [["k", "j"], ["4", "3"], ["q", "o"]];
+      for (let k = 0, x = x0 + 4; x + 6 < w && k < 3; k++, x += 11) hank(g, x, py + 2, hanks[k]!);
+    }
+    if (hearth) this.paintHearth(g, hearth, fy, top);
+    if (wheel) spinningWheel(g, w - right + Math.round((right - 30) / 2) + 2, fy);
+    // The light: the window's daylight (or the sky off the top left), and the fire.
+    const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h } : { x: -10, y: top };
+    const fire = hearth ? { x: Math.round(hearth / 2) - 2, y: fy - 8 } : { x: -20, y: fy - 10 };
+    const reach = Math.hypot(w, fy - top);
+    lightMap(g, 0, top, w, fy - top, ROOM_LIGHT, (x, y) =>
+      0.4 + 2.6 * falloff(x, y, sun.x, sun.y, reach * 0.9, 1.1) + (hearth ? 2.4 : 1.6) * falloff(x, y, fire.x, fire.y, 90, 0.8));
+    if (win) sunbeam(g, win.x + 6, win.y + win.h + 6, win.w - 12, Math.min(fy - win.y - win.h - 6, 120), 0.5, "f", 0.12);
+    lightPool(g, fire.x, fire.y, hearth ? 64 : 44, "g", 0.07);
+    lightPool(g, fire.x, fire.y, hearth ? 34 : 20, "h", 0.06);
+    ceilingShade(g, top, 6);
+    floorShade(g, fy, 6);
+    edgeShade(g, top, fy - top);
     // A ceiling beam under the top bar, with its shadow on the wall.
-    g.rectA(0, 23, w, 3, "0", 0.2);
-    g.rect(0, 18, w, 5, "b");
-    g.rect(0, 18, w, 1, "c");
-    for (let x = 0; x < w; x += 11) g.rect(x + (x % 4), 20, 5 + (x % 3), 1, "a");
-    g.rect(0, 22, w, 1, "a");
-    // Shade low on the walls, and warm hearth light from one side.
-    for (let y = fy - 40; y < fy; y += 2) g.rectA(0, y, w, 2, "r", 0.35 * ((y - fy + 40) / 40));
-    for (let r = 0; r < 4; r++) g.ellipse(0, fy - 10, 80 - r * 16, 56 - r * 11, "g", 0.06);
+    g.rectA(0, 23, w, 3, "0", 0.3);
+    g.rectA(0, 26, w, 2, "0", 0.14);
+    timber(g, 0, 18, w, 5, 2, false);
     // Floorboards under the basket, dark enough for the status line to read on.
     g.rectA(0, fy - 3, w, 3, "0", 0.25);
     g.rect(0, fy, w, h - fy, "b");
@@ -759,19 +788,78 @@ export class CroftScene extends TradeScene<CroftState> {
       for (let x = (row * 17) % 37; x < w; x += 37) g.rect(x, y, 1, 6, "a");
       for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 4, 1, "c");
     }
+    // The wall's shade along the boards, and the firelight spilling across them.
+    g.rectA(0, fy + 2, w, 3, "0", 0.3);
+    if (hearth) {
+      g.rectA(0, fy + 2, hearth + 24, 2, "h", 0.3);
+      g.rectA(0, fy + 4, hearth + 10, 2, "h", 0.18);
+    }
+  }
+
+  /**
+   * The hearth in the left corner, `hw` wide: a limewashed chimney breast up
+   * to the beam, a stone surround, a timber mantel with a candle and a jar of buttons, and a peat
+   * fire under a kettle in the dark of the opening.
+   */
+  private paintHearth(g: Gfx, hw: number, fy: number, top: number): void {
+    const mantel = fy - 30;
+    // The chimney breast, limewashed like the walls and standing proud of
+    // them: lit down its face, its shadow on the wall beside it.
+    g.rectA(hw, top, 3, fy - top, "0", 0.3);
+    g.rectA(hw + 3, top, 2, fy - top, "0", 0.14);
+    g.rect(hw - 1, top, 1, fy - top, "r");
+    g.rect(hw - 2, top, 1, fy - top, "s");
+    g.rectA(0, top, hw - 2, fy - top, "f", 0.18);
+    for (let k = 0; k < 8; k++) {
+      const hsh = hash2(k, 61);
+      g.rect(hsh % Math.max(1, hw - 8), top + ((hsh >>> 8) % Math.max(1, mantel - top)), 3 + ((hsh >>> 4) % 4), 1, "r");
+    }
+    // Soot rising above the mantel.
+    g.rectA(0, mantel - 14, hw - 6, 6, "9", 0.12);
+    g.rectA(0, mantel - 8, hw - 4, 8, "9", 0.2);
+    // A surround of rough stone round the opening.
+    stonePatch(g, -2, mantel + 3, hw + 1, fy - mantel - 3);
+    // The opening: soot-black, warmer near the fire.
+    const ow = hw - 8;
+    const oy = mantel + 4;
+    g.rect(0, oy, ow + 1, fy - oy, "0");
+    g.rect(0, oy + 1, ow, fy - oy - 1, "1");
+    g.rect(0, fy - 8, ow, 8, "a");
+    g.rectA(0, fy - 12, ow, 4, "h", 0.25);
+    // Peat and a log, and the flames over them.
+    g.rect(2, fy - 4, ow - 4, 3, "0");
+    g.rect(3, fy - 4, ow - 6, 2, "b");
+    g.rect(4, fy - 4, ow - 9, 1, "c");
+    const fx = Math.round(ow / 2);
+    for (const [dx, fh, c] of [[-4, 6, "h"], [-2, 9, "h"], [0, 11, "g"], [2, 8, "h"], [4, 5, "h"], [-1, 7, "g"], [1, 5, "f"]] as const) {
+      g.rect(fx + dx - 1, fy - 4 - fh, 2, fh, c);
+    }
+    g.pixel(fx, fy - 15, "g");
+    // The kettle on its crane over the fire.
+    g.rect(fx + 1, oy + 1, 1, 6, "t");
+    g.rect(fx - 4, oy + 7, 10, 7, "0");
+    g.rect(fx - 3, oy + 8, 8, 5, "9");
+    g.rect(fx - 3, oy + 8, 8, 1, "8");
+    g.rect(fx + 6, oy + 9, 2, 1, "0");
+    // The mantel beam and what stands on it.
+    g.rectA(2, mantel + 4, hw + 2, 2, "0", 0.3);
+    timber(g, 0, mantel, hw + 3, 4, 13, false);
+    g.rect(4, mantel - 7, 3, 7, "0");
+    g.rect(5, mantel - 6, 1, 6, "f");
+    g.pixel(5, mantel - 8, "g");
+    g.rect(hw - 11, mantel - 6, 6, 6, "0");
+    g.rect(hw - 10, mantel - 5, 4, 5, "5");
+    g.pixel(hw - 9, mantel - 3, "k");
+    g.pixel(hw - 8, mantel - 2, "g");
+    g.pixel(hw - 10, mantel - 5, "6");
+    g.rect(hw - 11, mantel - 7, 6, 1, "c");
   }
 
   /** The croft window, looking out on the headland and its sheep, where tall screens leave room. */
-  private drawWindow(g: Gfx): void {
-    const geo = this.geo();
-    const top = CARD_Y + CARD_H + 14;
-    const room = geo.fy - 10 - top;
-    if (room < 40) return;
-    const h = Math.min(70, room);
-    const w = Math.min(110, Math.round(h * 1.5));
-    const x = Math.round((g.w - w) / 2);
-    const y = top + Math.round((room - h) / 2);
+  private drawWindow(g: Gfx, r: { x: number; y: number; w: number; h: number }): void {
+    const { x, y, w, h } = r;
     // Deep stone reveal and a wooden frame.
+    g.rectA(x + w + 4, y - 1, 3, h + 8, "0", 0.25);
     g.rect(x - 4, y - 4, w + 8, h + 8, "7");
     g.rect(x - 4, y - 4, w + 8, 1, "6");
     g.rect(x - 1, y - 1, w + 2, h + 2, "0");
@@ -813,12 +901,13 @@ export class CroftScene extends TradeScene<CroftState> {
     g.rect(x - 5, y + h + 4, w + 10, 1, "d");
   }
 
-  /** A stool beside the basket, where the screen is wide enough. */
+  /** A stool beside the basket, where the screen is wide enough but too narrow for the hearth. */
   private drawProps(g: Gfx): void {
     const geo = this.geo();
     const fy = g.h - BOTTOM - 4;
     const left = geo.colX[0]! - 6;
-    if (left >= 22) {
+    // Where there is room for the hearth, it stands there instead.
+    if (left >= 22 && left < 30) {
       g.ellipse(left - 10, fy + 1, 8, 1.5, "0", 0.25);
       g.sprite("cr_stool", left - 18, fy - 8);
     }
@@ -1074,4 +1163,50 @@ export class CroftScene extends TradeScene<CroftState> {
     else text = `Picture ${this.s.solved + 1}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
+}
+
+/** Light over the croft: ink in the far shade, nothing mid-room, a pale wash by the window and fire. */
+const ROOM_LIGHT: readonly Wash[] = [["0", 0.4], ["0", 0.27], ["0", 0.14], ["0", 0.04], ["f", 0.12]];
+
+/** A hank of yarn hung from a peg at (x, y): a twisted loop in two tones. */
+function hank(g: Gfx, x: number, y: number, [lit, dark]: PaletteKey[]): void {
+  g.rect(x + 2, y, 1, 2, "a");
+  g.rectA(x + 4, y + 3, 3, 15, "0", 0.25);
+  g.rect(x, y + 2, 6, 15, "0");
+  g.rect(x + 1, y + 3, 4, 13, dark!);
+  for (let t = 0; t < 13; t += 3) g.rect(x + 1 + (t % 2), y + 3 + t, 2, 2, lit!);
+  g.rect(x + 1, y + 12, 4, 1, "f");
+}
+
+/** A spinning wheel 30 px wide standing on the floor at `base`, a fleece on its distaff. */
+function spinningWheel(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 16, base, 16, 0.35);
+  const cx = x + 18;
+  const cy = base - 17;
+  // Legs and the slanted bench.
+  for (const [lx, top] of [[x + 3, base - 10], [x + 26, base - 9], [x + 15, base - 7]] as const) {
+    g.rect(lx, top, 2, base - top, "0");
+    g.pixel(lx, top + 1, "c");
+  }
+  g.rect(x, base - 11, 30, 3, "0");
+  g.rect(x + 1, base - 10, 28, 1, "d");
+  // The wheel: an ink ring round a wooden rim, spokes to the hub.
+  g.ellipse(cx, cy, 12, 12, "0");
+  g.ellipse(cx, cy, 11, 11, "c");
+  g.ellipse(cx, cy, 9, 9, "s");
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    for (let r = 2; r < 9; r++) g.pixel(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), "b");
+  }
+  g.ellipse(cx, cy, 2, 2, "0");
+  g.pixel(cx - 1, cy - 1, "d");
+  g.rect(cx - 9, cy - 11, 6, 1, "d");
+  // The distaff with a puff of fleece, and the flyer.
+  g.rect(x + 4, base - 34, 1, 23, "b");
+  g.ellipse(x + 4, base - 32, 4, 5, "0");
+  g.ellipse(x + 4, base - 32, 3, 4, "6");
+  g.pixel(x + 3, base - 34, "f");
+  g.pixel(x + 5, base - 30, "7");
+  g.rect(x + 2, base - 15, 6, 3, "0");
+  g.rect(x + 3, base - 14, 4, 1, "k");
 }
