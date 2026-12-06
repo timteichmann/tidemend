@@ -14,6 +14,12 @@ import { experiments } from "./experiments";
 
 export type Baked = HTMLCanvasElement | ImageBitmap;
 
+/**
+ * Whether drawings are cached (Layer, Stamps, Gfx.panel) or drawn directly
+ * every time. Only tests turn it off, to compare the two (Layer.enabled).
+ */
+export const caching = { on: true };
+
 /** Paint a w x h image once with `paint` and return it for drawImage. Never repaint it afterwards. */
 export function bake(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): Baked {
   if (typeof OffscreenCanvas !== "undefined" && !experiments.nobitmap) {

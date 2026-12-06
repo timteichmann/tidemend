@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Thin drawing layer over a low-resolution canvas. All coordinates are snapped to whole pixels. */
 import { GLYPH_H, GLYPH_ORDER, SMALL_H, SMALL_ORDER, glyph, textWidth } from "./font";
-import { bake, type Baked } from "./bake";
+import { bake, caching, type Baked } from "./bake";
 import { DARK, PALETTE, type PaletteKey } from "./palette";
 import { getSprite, spriteImage, type Variant } from "./sprites";
 
@@ -72,6 +72,9 @@ class GlyphSheet {
 
 const FULL = new GlyphSheet(GLYPH_ORDER, GLYPH_H, false);
 const SMALL = new GlyphSheet(SMALL_ORDER, SMALL_H, true);
+
+/** Panels by size and colours (see Gfx.panel). */
+const panels = new Map<string, Baked>();
 
 export class Gfx {
   /** How far drawing is shifted right, inside `content` (see display.contentX). */
@@ -223,6 +226,23 @@ export class Gfx {
   panel(x: number, y: number, w: number, h: number, fill: PaletteKey = "f", border: PaletteKey = "a", hi: PaletteKey | null = "6"): void {
     x = Math.round(x);
     y = Math.round(y);
+    // Panels are opaque, so each look is painted once and copied, unless see-through: then
+    // its overlapping fills each blend, and a copy wouldn't look the same.
+    if (caching.on && this.ctx.globalAlpha === 1 && w >= 4 && h >= 4) {
+      const key = `${w},${h},${fill},${border},${hi}`;
+      let img = panels.get(key);
+      if (!img) {
+        if (panels.size >= 256) panels.clear();
+        img = bake(w, h, (ctx) => new Gfx(ctx, w, h).paintPanel(0, 0, w, h, fill, border, hi));
+        panels.set(key, img);
+      }
+      this.ctx.drawImage(img, x, y);
+      return;
+    }
+    this.paintPanel(x, y, w, h, fill, border, hi);
+  }
+
+  private paintPanel(x: number, y: number, w: number, h: number, fill: PaletteKey, border: PaletteKey, hi: PaletteKey | null): void {
     this.rect(x + 1, y, w - 2, h, border);
     this.rect(x, y + 1, w, h - 2, border);
     this.rect(x + 1, y + 1, w - 2, h - 2, fill);

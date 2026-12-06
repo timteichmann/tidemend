@@ -11,12 +11,17 @@
  * tools/layers.test.ts, which compares both ways for every scene).
  */
 import { language } from "./i18n";
-import { bake, type Baked } from "./bake";
+import { bake, caching, type Baked } from "./bake";
 import { Gfx } from "./gfx";
 
 export class Layer {
-  /** Off draws straight to the screen every frame (used by tests to compare). */
-  static enabled = true;
+  /** Off draws straight to the screen every frame, Stamps and panels too (used by tests to compare). */
+  static get enabled(): boolean {
+    return caching.on;
+  }
+  static set enabled(on: boolean) {
+    caching.on = on;
+  }
 
   private canvas: Baked | null = null;
   private key = "";
