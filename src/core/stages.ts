@@ -52,8 +52,19 @@ function baseRecipes(b: BuildingDef): Bundle[] {
 export function upgradeRecipes(b: BuildingDef, stage: number): Bundle[] {
   const k = UPGRADE_SCALE[stage - 2];
   if (k === undefined) return [];
-  return baseRecipes(b).map((r) => Object.fromEntries(Object.entries(r).map(([id, n]) => [id, n * k])) as Bundle);
+  // The town asks for these for every building on every frame: worked out once, and frozen,
+  // as every caller shares them.
+  let byStage = upgradeCache.get(b);
+  if (!byStage) upgradeCache.set(b, (byStage = new Map()));
+  let recipes = byStage.get(stage);
+  if (!recipes) {
+    recipes = Object.freeze(baseRecipes(b).map((r) => Object.freeze(Object.fromEntries(Object.entries(r).map(([id, n]) => [id, n * k])) as Bundle))) as Bundle[];
+    byStage.set(stage, recipes);
+  }
+  return recipes;
 }
+
+const upgradeCache = new WeakMap<BuildingDef, Map<number, Bundle[]>>();
 
 /** Recipes for the building's next stage, or [] when it is derelict or at the last stage. */
 export function nextUpgrade(h: Pick<StageHost, "restored" | "stages">, id: string): Bundle[] {

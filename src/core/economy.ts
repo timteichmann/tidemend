@@ -7,7 +7,12 @@ export function entries(b: Bundle): [ResourceId, number][] {
 }
 
 export function canAfford(w: Wallet, cost: Bundle): boolean {
-  return entries(cost).every(([id, n]) => w[id] >= n);
+  // A plain loop: the town asks this for every building on every frame.
+  for (const id of RESOURCE_IDS) {
+    const n = cost[id] ?? 0;
+    if (n > 0 && w[id] < n) return false;
+  }
+  return true;
 }
 
 export function spend(w: Wallet, cost: Bundle): boolean {
