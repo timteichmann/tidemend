@@ -23,14 +23,19 @@ function grid(w: number, h: number, paint: (set: (x: number, y: number, k: K) =>
   return px;
 }
 
-/** A red apple, lit at the top left, with a stem (and a leaf if asked). */
-function apple(set: (x: number, y: number, k: K) => void, cx: number, cy: number, r: number, base: PaletteKey = "i", leaf = false) {
+/** Russet apples: rough golden-brown skins, freckled. */
+const RUSSET = { lit: "g", dark: "b", freckle: "c" } as const;
+
+/** A red apple, lit at the top left, with a stem (and a leaf if asked); a russet if `russet`. */
+function apple(set: (x: number, y: number, k: K) => void, cx: number, cy: number, r: number, base: PaletteKey = "i", leaf = false, russet = false) {
   for (let y = -r - 1; y <= r + 1; y++) {
     for (let x = -r - 1; x <= r + 1; x++) {
       const d = Math.hypot(x, y);
       if (d > r + 0.5) continue;
       const lit = -x - y;
-      set(cx + x, cy + y, d > r - 0.5 ? "0" : lit > r * 0.7 ? "k" : lit < -r * 0.5 ? "j" : base);
+      if (d > r - 0.5) set(cx + x, cy + y, "0");
+      else if (russet) set(cx + x, cy + y, lit > r * 0.7 ? RUSSET.lit : lit < -r * 0.5 ? RUSSET.dark : (x * 3 + y * 5 + 16) % 4 === 0 ? RUSSET.freckle : base);
+      else set(cx + x, cy + y, lit > r * 0.7 ? "k" : lit < -r * 0.5 ? "j" : base);
     }
   }
   if (r >= 3) set(cx - 1, cy - 1, "6");
@@ -46,7 +51,7 @@ function apple(set: (x: number, y: number, k: K) => void, cx: number, cy: number
  * between dark corner posts, a nail in each post per plank. The bottom row
  * stays empty for the contact shadow.
  */
-function crate(S: number): K[] {
+function crate(S: number, russet = false): K[] {
   return grid(S, S, (set) => {
     const r = S >= 20 ? 3 : 2;
     const top = Math.round(S * 0.4);
@@ -54,8 +59,13 @@ function crate(S: number): K[] {
     // Apples heaped above the rim: the back row first.
     const back = S >= 20 ? [0.36, 0.64] : [0.5];
     const front = S >= 20 ? [0.22, 0.5, 0.78] : [0.3, 0.7];
-    back.forEach((f, k) => apple(set, Math.round(S * f), top - r, r, k % 2 ? "i" : "h"));
-    front.forEach((f, k) => apple(set, Math.round(S * f), top - 1, r, k === 1 ? "h" : "i", k === 1));
+    if (russet) {
+      back.forEach((f) => apple(set, Math.round(S * f), top - r, r, "h", false, true));
+      front.forEach((f, k) => apple(set, Math.round(S * f), top - 1, r, k === 1 ? "d" : "h", k === 1, true));
+    } else {
+      back.forEach((f, k) => apple(set, Math.round(S * f), top - r, r, k % 2 ? "i" : "h"));
+      front.forEach((f, k) => apple(set, Math.round(S * f), top - 1, r, k === 1 ? "h" : "i", k === 1));
+    }
     // The box.
     const l = 1;
     const rr = S - 2;
@@ -82,6 +92,15 @@ function crate(S: number): K[] {
       set(rr - pw, y, "t");
     }
     set(Math.round(S * 0.6), top + 1 + plank + 1, "c");
+    if (russet) {
+      // A paper tag tied to the front: these are the russets, set aside.
+      const tw = S >= 20 ? 6 : 4;
+      const tx = Math.round(S / 2 - tw / 2);
+      const ty = top + 2;
+      for (let y = ty; y < ty + 4; y++) for (let x = tx; x < tx + tw; x++) set(x, y, y === ty || y === ty + 3 || x === tx || x === tx + tw - 1 ? "0" : "f");
+      for (let x = tx + 1; x < tx + tw - 1; x += 2) set(x, ty + 2, "c");
+      set(tx - 1, ty, "a");
+    }
   });
 }
 
@@ -134,6 +153,7 @@ function cask(S: number): K[] {
 
 for (const S of CELLS) {
   defineSpriteFromGrid(`cp_crate_${S}`, S, S, crate(S));
+  defineSpriteFromGrid(`cp_russet_${S}`, S, S, crate(S, true));
   defineSpriteFromGrid(`cp_cask_${S}`, S, S, cask(S));
 }
 

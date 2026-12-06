@@ -3,14 +3,14 @@
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  MAX_TIER, TIERS, finishPuzzle, fruitFor, hint, isFloor, isSolved, liveSquares, makeCellar, move, newCider, parseCider,
+  MAX_TIER, RUSSET_STAGE, TIERS, addRussets, finishPuzzle, russetPay, russetWaiting, fruitFor, hint, isFloor, isSolved, liveSquares, makeCellar, move, newCider, parseCider,
   path, pullApart, reach, restart, solve, step, undo, walkTo, type CiderState, type Dir,
 } from "./logic";
 import { cider } from "./index";
 
 /**
  * A state from a drawn cellar: "#" wall, "." floor, "x" bed, "c" crate,
- * "C" crate on a bed, "@" the hedgehog.
+ * "C" crate on a bed, "@" the hedgehog, "r" the russets (one at most), "h" the hatch.
  */
 function cellar(rows: string[]): CiderState {
   const s = newCider(1);
@@ -18,14 +18,22 @@ function cellar(rows: string[]): CiderState {
   const goals: number[] = [];
   const crates: number[] = [];
   let worker = 0;
+  let russet = -1;
+  let hatch = -1;
   const map = rows.map((row, y) => [...row].map((ch, x) => {
     const i = y * cols + x;
     if (ch === "x" || ch === "C") goals.push(i);
     if (ch === "c" || ch === "C") crates.push(i);
     if (ch === "@") worker = i;
+    if (ch === "r") russet = i;
+    if (ch === "h") hatch = i;
     return ch === "#" ? "#" : ".";
   }).join("")).join("");
+  if (russet >= 0) crates.push(russet);
   s.puzzle = { ...s.puzzle, cols, rows: rows.length, map, goals, crates, worker, pushes: 0, reward: { fruit: 20 } };
+  delete s.puzzle.russet;
+  delete s.puzzle.hatch;
+  if (russet >= 0) Object.assign(s.puzzle, { russet: crates.length - 1, hatch });
   s.worker = worker;
   s.crates = [...crates];
   s.history = [];
@@ -196,6 +204,114 @@ describe("cider press generation", () => {
     expect(newCider(5, 1).puzzle.crates.length).toBeLessThan(newCider(5, 5).puzzle.crates.length);
     expect(fruitFor(0)).toBe(15);
     expect(fruitFor(MAX_TIER)).toBe(40);
+  });
+});
+
+describe("cider press russets", () => {
+  it("go down the hatch when pushed onto it, paid once; other crates just stand on it", () => {
+    const s = cellar([
+      "#######",
+      "#@r.h.#",
+      "#.c.x.#",
+      "#######",
+    ]);
+    expect(russetWaiting(s)).toBe(true);
+    expect(move(s, 1)).toEqual({ kind: "push", crate: 1, from: 9, to: 10 });
+    expect(move(s, 1)).toEqual({ kind: "push", crate: 1, from: 10, to: 11, hatch: { paid: true } });
+    expect(s.crates[1]).toBe(-1);
+    expect(russetWaiting(s)).toBe(false);
+    expect(s.russetGot).toBe(true);
+    expect(s.russets).toBe(1);
+    // The hedgehog walks over the hatch.
+    expect(move(s, 1).kind).toBe("walk");
+    expect(s.worker).toBe(11);
+    // Undone, the russets come back up; sent down again, they don't pay twice.
+    undo(s);
+    undo(s);
+    expect(s.crates[1]).toBe(10);
+    expect(move(s, 1)).toMatchObject({ hatch: { paid: false } });
+    expect(s.russets).toBe(1);
+  });
+
+  it("are left out of the order: it is done with them anywhere", () => {
+    const s = cellar([
+      "#######",
+      "#@c.x.#",
+      "#..r.h#",
+      "#######",
+    ]);
+    expect(isSolved(s)).toBe(false);
+    move(s, 1);
+    move(s, 1);
+    expect(isSolved(s)).toBe(true);
+    const r = finishPuzzle(s)!;
+    expect(r.fruit).toBeGreaterThan(0);
+    expect(s.russetGot).toBeUndefined();
+  });
+
+  it("are solved around, or down the hatch when asked", () => {
+    const s = cellar([
+      "#######",
+      "#@c.x.#",
+      "#.r..h#",
+      "#.....#",
+      "#######",
+    ]);
+    const plain = solve(s.puzzle, s)!;
+    expect(plain).toHaveLength(2);
+    const down = solve(s.puzzle, s, 200_000, true)!;
+    expect(down.length).toBeGreaterThan(plain.length);
+    playPushes(s, down);
+    expect(s.crates[1]).toBe(-1);
+    expect(isSolved(s)).toBe(true);
+    // The hint leaves them be.
+    const t = cellar(["#######", "#@c.x.#", "#.r..h#", "#.....#", "#######"]);
+    expect(hint(t)).toMatchObject({ kind: "push", crate: 0 });
+  });
+
+  it("come in some cellars from the second stage on, always solvable both ways", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 30; seed++) {
+      expect(newCider(seed, 1).puzzle.russet).toBeUndefined();
+      const s = newCider(seed, RUSSET_STAGE + (seed % 4));
+      const p = s.puzzle;
+      if (p.russet === undefined) continue;
+      seen++;
+      expect(p.russet).toBe(p.crates.length - 1);
+      expect(p.goals).toHaveLength(p.crates.length - 1);
+      expect(p.goals).not.toContain(p.hatch);
+      expect(solve(p, s)!.length).toBe(p.pushes);
+      expect(solve(p, s, 200_000, true)!.length).toBeGreaterThanOrEqual(p.pushes);
+    }
+    expect(seen).toBeGreaterThan(2);
+    expect(russetPay(MAX_TIER).fruit!).toBeGreaterThan(russetPay(2).fruit!);
+  });
+
+  it("are only added where they leave the order solvable", () => {
+    const s = cellar(["#####", "#@cx#", "#####"]);
+    addRussets({ rngState: 3 }, s.puzzle, solve(s.puzzle, s)!);
+    expect(s.puzzle.russet).toBeUndefined();
+  });
+
+  it("save, even when gone down the hatch", () => {
+    const s = cellar([
+      "#######",
+      "#@r.h.#",
+      "#.c.x.#",
+      "#######",
+    ]);
+    move(s, 1);
+    move(s, 1);
+    const back = parseCider(JSON.parse(JSON.stringify(s)))!;
+    expect(back.puzzle.russet).toBe(1);
+    expect(back.puzzle.hatch).toBe(11);
+    expect(back.crates).toEqual([16, -1]);
+    expect(back.russetGot).toBe(true);
+    expect(back.history).toHaveLength(2);
+    // Only the russets may be gone.
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.crates = [-1, 10];
+    expect(parseCider(raw)!.crates).toEqual(s.puzzle.crates);
   });
 });
 

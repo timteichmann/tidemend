@@ -56,6 +56,10 @@ Some trades hold something extra for those who go out of their way for it:
   glimmering at the bottom of one bottle. Empty that bottle at any point in
   the brew to bottle the drop as a rare tincture; the brew finishes without
   it too.
+- **Cider Press:** from stage 2, some cellars hold a tagged crate of
+  russets with no bed, and a hatch in the floor. Push the russets down the
+  hatch for extra fruit, before the last crate goes onto its bed; the order
+  can be finished without them too.
 
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and

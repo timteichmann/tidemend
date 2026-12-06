@@ -13,6 +13,14 @@
  * and is pulled away as far as the room allows, so each one can be solved.
  * Undo and starting over are free and unlimited, and a hint shows the next
  * push of a shortest way from where things stand (see `solve`).
+ *
+ * From the second stage on, some cellars also hold a crate of russets with
+ * no bed, and a hatch in the floor down to the cider cellar. Pushed onto the
+ * hatch, the russets go down it and pay extra fruit. They are optional: the
+ * order is done once the other crates sit on their beds, so the russets have
+ * to go down before the last crate goes onto its bed. Every such cellar can
+ * be finished with the russets left where they stand, and with them down
+ * the hatch.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -33,8 +41,12 @@ export interface Puzzle {
   map: string;
   /** Squares with a bed of the press, ascending. */
   goals: number[];
-  /** Where the crates and the hedgehog stand at the start. */
+  /** Where the crates and the hedgehog stand at the start. With russets, they are the last crate. */
   crates: number[];
+  /** The index (in `crates`) of a crate of russets with no bed, if this cellar has one. */
+  russet?: number;
+  /** The hatch the russets go down, if this cellar has them. Other crates may stand on it. */
+  hatch?: number;
   worker: number;
   /** Pushes of a shortest solution. */
   pushes: number;
@@ -48,6 +60,7 @@ export interface Puzzle {
 /** Where everything stands: the hedgehog and each crate (in a fixed order, so crates keep who they are). */
 interface Pose {
   worker: number;
+  /** A crate that went down the hatch stands at -1. */
   crates: number[];
 }
 
@@ -66,6 +79,10 @@ export interface CiderState extends RngState, Pose {
   solved: number;
   /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
   stage?: number;
+  /** This cellar's russets have gone down the hatch (and been paid), even if undone since. */
+  russetGot?: true;
+  /** Crates of russets sent down so far. */
+  russets?: number;
 }
 
 export const ASKS = [
@@ -137,9 +154,12 @@ export function path(p: Pick<Puzzle, "cols" | "rows" | "map">, from: number, to:
   return out.reverse();
 }
 
-export function isSolved(s: Pose & { puzzle: Pick<Puzzle, "goals"> }): boolean {
-  return s.crates.every((c) => s.puzzle.goals.includes(c));
+export function isSolved(s: Pose & { puzzle: Pick<Puzzle, "goals" | "russet"> }): boolean {
+  return s.crates.every((c, k) => k === s.puzzle.russet || s.puzzle.goals.includes(c));
 }
+
+/** Are the russets still to go down the hatch? */
+export const russetWaiting = (s: Pose & { puzzle: Pick<Puzzle, "russet"> }): boolean => s.puzzle.russet !== undefined && s.crates[s.puzzle.russet]! >= 0;
 
 // ---- play ----
 
@@ -154,7 +174,8 @@ function remember(s: CiderState): void {
 
 export type MoveResult =
   | { kind: "walk" }
-  | { kind: "push"; crate: number; from: number; to: number }
+  /** `hatch`: the russets went down the hatch at `to`; `paid` the first time in this cellar. */
+  | { kind: "push"; crate: number; from: number; to: number; hatch?: { paid: boolean } }
   | { kind: "blocked" };
 
 /** One step in direction `d`, pushing a crate ahead if there is room behind it. */
@@ -174,7 +195,21 @@ export function move(s: CiderState, d: Dir): MoveResult {
   s.crates[k] = beyond;
   s.worker = to;
   s.pushes++;
+  if (k === p.russet && beyond === p.hatch) {
+    s.crates[k] = -1;
+    const paid = !s.russetGot;
+    if (paid) {
+      s.russetGot = true;
+      s.russets = (s.russets ?? 0) + 1;
+    }
+    return { kind: "push", crate: k, from: to, to: beyond, hatch: { paid } };
+  }
   return { kind: "push", crate: k, from: to, to: beyond };
+}
+
+/** What sending the russets down pays: half an order's fruit or so, more for harder cellars. */
+export function russetPay(tier: number): Bundle {
+  return { fruit: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
 }
 
 /** Walk to square `to` the shortest way, as one move for undo. Returns the steps taken, or null if it can't be reached. */
@@ -238,7 +273,10 @@ function region(p: Pick<Puzzle, "cols" | "rows" | "map">, worker: number, crates
   return { seen, min: seen.indexOf(1) };
 }
 
-const keyOf = (crates: readonly number[], min: number) => `${[...crates].sort((a, b) => a - b).join(",")}|${min}`;
+/** A pose's key: the crates in any order (the russets apart from the others) and the hedgehog's region. */
+const keyOf = (crates: readonly number[], min: number, russet?: number) =>
+  russet === undefined ? `${[...crates].sort((a, b) => a - b).join(",")}|${min}`
+    : `${crates.filter((_, k) => k !== russet).sort((a, b) => a - b).join(",")}|${crates[russet]}|${min}`;
 
 /** One push of a solution: the crate (by its index in `crates`) and the way it goes. */
 export interface Push {
@@ -248,33 +286,41 @@ export interface Push {
 
 /**
  * A shortest solution in pushes from a pose, or null if there is none (a
- * crate is stuck) or the search gave up after `limit` poses.
+ * crate is stuck) or the search gave up after `limit` poses. With
+ * `hatch`, the russets must go down the hatch on the way; without, they may
+ * stay anywhere (or go down all the same).
  */
-export function solve(p: Puzzle, from: Pose, limit = 200_000): Push[] | null {
-  if (isSolved({ ...from, puzzle: p })) return [];
+export function solve(p: Puzzle, from: Pose, limit = 200_000, hatch = false): Push[] | null {
+  const r = p.russet;
+  const done = (crates: readonly number[]) => crates.every((x, k) => (k === r ? !hatch || x < 0 : p.goals.includes(x)));
+  if (done(from.crates)) return [];
   const live = liveSquares(p);
-  if (from.crates.some((c) => !live[c])) return null;
+  // Squares from which the russets can still reach the hatch (any square will do when they needn't).
+  const liveR = r !== undefined && hatch ? liveSquares({ ...p, goals: [p.hatch!] }) : null;
+  const ok = (k: number, c: number) => (k === r ? !liveR || !!liveR[c] : !!live[c]);
+  if (from.crates.some((c, k) => c >= 0 && !ok(k, c))) return null;
   interface Node { worker: number; crates: number[]; prev: number; push: Push | null }
   const nodes: Node[] = [{ worker: from.worker, crates: [...from.crates], prev: -1, push: null }];
-  const seen = new Set([keyOf(from.crates, region(p, from.worker, from.crates).min)]);
+  const seen = new Set([keyOf(from.crates, region(p, from.worker, from.crates).min, r)]);
   for (let h = 0; h < nodes.length; h++) {
     if (nodes.length > limit) return null;
     const n = nodes[h]!;
     const { seen: can } = region(p, n.worker, n.crates);
     for (let k = 0; k < n.crates.length; k++) {
       const c = n.crates[k]!;
+      if (c < 0) continue;
       for (const d of DIRS) {
         const stand = step(p, c, ((d + 2) % 4) as Dir);
         const to = step(p, c, d);
-        if (stand < 0 || !can[stand] || !isFloor(p, to) || !live[to] || n.crates.includes(to)) continue;
+        if (stand < 0 || !can[stand] || !isFloor(p, to) || !ok(k, to) || n.crates.includes(to)) continue;
         const crates = [...n.crates];
-        crates[k] = to;
-        const key = keyOf(crates, region(p, c, crates).min);
+        crates[k] = k === r && to === p.hatch ? -1 : to;
+        const key = keyOf(crates, region(p, c, crates).min, r);
         if (seen.has(key)) continue;
         seen.add(key);
         const node: Node = { worker: c, crates, prev: h, push: { crate: k, dir: d } };
         nodes.push(node);
-        if (crates.every((x) => p.goals.includes(x))) {
+        if (done(crates)) {
           const out: Push[] = [];
           for (let i = nodes.length - 1; i > 0; i = nodes[i]!.prev) out.push(nodes[i]!.push!);
           return out.reverse();
@@ -375,14 +421,15 @@ function makeRoom(rng: RngState, t: Tier): { cols: number; rows: number; map: st
 /**
  * Pull every crate away from its bed as far as it goes: a search over all the
  * poses reachable by pulling from the finished cellar. The pose that took the
- * most pulls is the start, its pull count the shortest solution in pushes.
- * Returns null if no pose needs at least `minPushes`.
+ * most pulls is the start, its pull count the shortest solution in pushes,
+ * and its pulls taken back in reverse that solution. Returns null if no pose
+ * needs at least `minPushes`.
  */
 export function pullApart(
   room: { cols: number; rows: number; map: string }, goals: readonly number[], minPushes: number, limit = 60_000,
-): { crates: number[]; worker: number; pushes: number } | null {
+): { crates: number[]; worker: number; pushes: number; solution: Push[] } | null {
   const p = { ...room, goals: [...goals] };
-  interface Node { crates: number[]; worker: number; depth: number }
+  interface Node { crates: number[]; worker: number; depth: number; prev: number; pull: Push | null }
   const nodes: Node[] = [];
   const seen = new Set<string>();
   // The hedgehog may finish anywhere it can stand: one start per separate part of the floor.
@@ -392,7 +439,7 @@ export function pullApart(
     const { seen: area, min } = region(room, i, goals);
     area.forEach((v, j) => v && (covered[j] = 1));
     seen.add(keyOf(goals, min));
-    nodes.push({ crates: [...goals], worker: i, depth: 0 });
+    nodes.push({ crates: [...goals], worker: i, depth: 0, prev: -1, pull: null });
   }
   let best: Node | null = null;
   for (let h = 0; h < nodes.length && nodes.length < limit; h++) {
@@ -410,7 +457,7 @@ export function pullApart(
         const key = keyOf(crates, region(room, back, crates).min);
         if (seen.has(key)) continue;
         seen.add(key);
-        const node = { crates, worker: back, depth: n.depth + 1 };
+        const node: Node = { crates, worker: back, depth: n.depth + 1, prev: h, pull: { crate: k, dir: d } };
         nodes.push(node);
         // Deepest wins; among equals, the first that leaves no crate on a bed.
         if (!best || node.depth > best.depth || (node.depth === best.depth && onBeds(best, p) > 0 && onBeds(node, p) === 0)) best = node;
@@ -418,11 +465,86 @@ export function pullApart(
     }
   }
   if (!best || best.depth < minPushes) return null;
-  return { crates: best.crates, worker: best.worker, pushes: best.depth };
+  // Each pull moved a crate one way; pushing it back the other way undoes it, last pull first.
+  const solution: Push[] = [];
+  for (let n: Node = best; n.pull; n = nodes[n.prev]!) solution.push({ crate: n.pull.crate, dir: ((n.pull.dir + 2) % 4) as Dir });
+  return { crates: best.crates, worker: best.worker, pushes: best.depth, solution };
+}
+
+/** Do these pushes all work from `from`, in order: the hedgehog can get behind each crate and it has room ahead? */
+export function replays(p: Pick<Puzzle, "cols" | "rows" | "map">, from: Pose, pushes: readonly Push[]): boolean {
+  let worker = from.worker;
+  const crates = [...from.crates];
+  for (const { crate, dir } of pushes) {
+    const c = crates[crate]!;
+    const stand = step(p, c, ((dir + 2) % 4) as Dir);
+    const to = step(p, c, dir);
+    if (c < 0 || stand < 0 || !reach(p, worker, crates)[stand] || !isFloor(p, to) || crates.includes(to)) return false;
+    crates[crate] = to;
+    worker = c;
+  }
+  return true;
 }
 
 function onBeds(n: { crates: number[] }, p: { goals: number[] }): number {
   return n.crates.filter((c) => p.goals.includes(c)).length;
+}
+
+/** Building stage from which cellars may hold russets. */
+export const RUSSET_STAGE = 2;
+/** Chance that a cellar holds russets. */
+export const RUSSET_CHANCE = 0.4;
+/** Fewest pushes it should take to get the russets to the hatch. */
+const RUSSET_PUSHES = 3;
+/** Searches (and poses each) allowed for a finish around the russets when the known solution is blocked by them. */
+const RUSSET_SEARCHES = 2;
+const RUSSET_LIMIT = 5_000;
+
+/**
+ * Add russets and a hatch to a cellar, if a layout can be found where the
+ * order can be finished both with the russets left standing and with them
+ * sent down the hatch, and sending them down takes a few pushes. `solution`
+ * is a shortest solution of the cellar without them. Down the hatch is
+ * proved by pushing them there while the other crates wait, then replaying
+ * the solution; left standing, by replaying it around them, or failing that
+ * a small search, whose finish (if longer) becomes the cellar's shortest.
+ * Changes nothing if no layout is found in a few tries.
+ */
+export function addRussets(rng: RngState, puzzle: Puzzle, solution: readonly Push[]): void {
+  const n = puzzle.crates.length;
+  const used = (i: number) => puzzle.goals.includes(i) || puzzle.crates.includes(i) || i === puzzle.worker;
+  const free: number[] = [];
+  for (let i = 0; i < puzzle.map.length; i++) if (isFloor(puzzle, i) && !used(i)) free.push(i);
+  // While the russets go down, the other crates stand like walls.
+  const walled = [...puzzle.map].map((ch, i) => (puzzle.crates.includes(i) ? "#" : ch)).join("");
+  // Both stay where the hedgehog can walk at the start.
+  const walk = reach({ ...puzzle, map: walled }, puzzle.worker, []);
+  for (let k = free.length - 1; k >= 0; k--) if (!walk[free[k]!]) free.splice(k, 1);
+  let searches = RUSSET_SEARCHES;
+  for (let tries = 0; tries < 20 && free.length >= 2; tries++) {
+    const hatch = free[randInt(rng, 0, free.length - 1)]!;
+    const lone = { ...puzzle, map: walled, goals: [hatch] };
+    const live = liveSquares(lone);
+    const starts = free.filter((i) => i !== hatch && live[i]);
+    if (!starts.length) continue;
+    const crate = starts[randInt(rng, 0, starts.length - 1)]!;
+    const down = solve({ ...lone, crates: [crate] }, { worker: puzzle.worker, crates: [crate] });
+    if (!down || down.length < RUSSET_PUSHES) continue;
+    // The hedgehog ends where the russets stood before their last push.
+    let hog = crate;
+    for (const { dir } of down.slice(0, -1)) hog = step(puzzle, hog, dir);
+    if (!replays(puzzle, { worker: hog, crates: [...puzzle.crates, -1] }, solution)) continue;
+    const p: Puzzle = { ...puzzle, crates: [...puzzle.crates, crate], russet: n, hatch };
+    let pushes = puzzle.pushes;
+    if (!replays(puzzle, { worker: puzzle.worker, crates: p.crates }, solution)) {
+      if (searches-- <= 0) continue;
+      const around = solve(p, { worker: p.worker, crates: p.crates }, RUSSET_LIMIT);
+      if (!around) continue;
+      pushes = around.length;
+    }
+    Object.assign(puzzle, { crates: p.crates, russet: n, hatch, pushes });
+    return;
+  }
 }
 
 /**
@@ -430,7 +552,7 @@ function onBeds(n: { crates: number[] }, p: { goals: number[] }): number {
  * from them. Tries fresh rooms until one is hard enough; after many tries it
  * settles for fewer pushes.
  */
-export function makeCellar(rng: RngState, t: Tier): Pick<Puzzle, "cols" | "rows" | "map" | "goals" | "crates" | "worker" | "pushes"> {
+export function makeCellar(rng: RngState, t: Tier): Pick<Puzzle, "cols" | "rows" | "map" | "goals" | "crates" | "worker" | "pushes"> & { solution: Push[] } {
   let want = t.minPushes;
   for (let attempt = 1; ; attempt++) {
     if (attempt % 25 === 0 && want > 1) want--;
@@ -458,12 +580,14 @@ export function makePuzzle(s: CiderState): void {
   const last = s.puzzle?.who;
   const who = pick(s, FOLK.filter((f) => f !== last));
   const ask = pick(s, ASKS);
-  const c = makeCellar(s, t);
+  const { solution, ...c } = makeCellar(s, t);
   s.puzzle = { ...c, tier, who, ask, reward };
-  s.worker = c.worker;
-  s.crates = [...c.crates];
+  if ((s.stage ?? 1) >= RUSSET_STAGE && nextRandom(s) < RUSSET_CHANCE) addRussets(s, s.puzzle, solution);
+  s.worker = s.puzzle.worker;
+  s.crates = [...s.puzzle.crates];
   s.history = [];
   s.pushes = 0;
+  delete s.russetGot;
 }
 
 export function newCider(seed: number, stage = 1): CiderState {
@@ -484,11 +608,14 @@ export function finishPuzzle(s: CiderState): Bundle | null {
 // ---- Validation of saved data ----
 
 
-/** A pose that fits the cellar: the hedgehog and every crate on floor, no two on one square. */
-function validPose(p: Pick<Puzzle, "map" | "cols" | "rows">, n: number, worker: unknown, crates: unknown): crates is number[] {
+/**
+ * A pose that fits the cellar: the hedgehog and every crate on floor, no two
+ * on one square. Only the russets (`russet`) may be gone down the hatch (-1).
+ */
+function validPose(p: Pick<Puzzle, "map" | "cols" | "rows">, n: number, worker: unknown, crates: unknown, russet?: number): crates is number[] {
   if (!isInt(worker, 0, p.map.length - 1) || !isFloor(p, worker)) return false;
   if (!Array.isArray(crates) || crates.length !== n) return false;
-  if (!crates.every((c) => isInt(c, 0, p.map.length - 1) && isFloor(p, c) && c !== worker)) return false;
+  if (!crates.every((c, k) => (k === russet && c === -1) || (isInt(c, 0, p.map.length - 1) && isFloor(p, c) && c !== worker))) return false;
   return new Set(crates).size === n;
 }
 
@@ -509,11 +636,15 @@ export function parseCider(raw: unknown, stage = 1): CiderState | null {
   const room = shape ? { cols: cols as number, rows: rows as number, map: map as string } : null;
   const goalsOk = room && Array.isArray(goals) && goals.length >= 1 && goals.length <= 8 &&
     goals.every((g) => isInt(g, 0, room.map.length - 1) && isFloor(room, g)) && new Set(goals).size === goals.length;
-  if (!room || !goalsOk || !validPose(room, (goals as number[]).length, p.worker, p.crates)) {
+  // Russets: one more crate than beds, the last; a hatch on free floor.
+  const russets = room && goalsOk && isInt(p.hatch, 0, room.map.length - 1) && isFloor(room, p.hatch) && !(goals as number[]).includes(p.hatch) &&
+    Array.isArray(p.crates) && p.crates.length === (goals as number[]).length + 1 && p.russet === p.crates.length - 1;
+  const n = goalsOk ? (goals as number[]).length + (russets ? 1 : 0) : 0;
+  if (!room || !goalsOk || !validPose(room, n, p.worker, p.crates)) {
     makePuzzle(s);
     return s;
   }
-  const n = (goals as number[]).length;
+  const russet = russets ? n - 1 : undefined;
   const tier = isInt(p.tier, 0, MAX_TIER) ? p.tier : 0;
   s.puzzle = {
     ...room, goals: [...(goals as number[])].sort((a, b) => a - b), crates: [...(p.crates as number[])], worker: p.worker as number,
@@ -522,8 +653,11 @@ export function parseCider(raw: unknown, stage = 1): CiderState | null {
     ask: typeof p.ask === "string" && p.ask.length <= 48 ? p.ask : pick(s, ASKS),
     reward: parseBundle(p.reward),
   };
+  if (russet !== undefined) Object.assign(s.puzzle, { russet, hatch: p.hatch as number });
+  if (r.russetGot === true && russet !== undefined) s.russetGot = true;
+  if (countOf(r, "russets") > 0) s.russets = countOf(r, "russets");
   if (!s.puzzle.reward.fruit) s.puzzle.reward.fruit = fruitFor(tier);
-  if (validPose(room, n, r.worker, r.crates)) {
+  if (validPose(room, n, r.worker, r.crates, russet)) {
     s.worker = r.worker as number;
     s.crates = [...r.crates];
   } else {
@@ -533,7 +667,7 @@ export function parseCider(raw: unknown, stage = 1): CiderState | null {
   s.history = Array.isArray(r.history)
     ? (r.history as unknown[]).slice(-HISTORY).filter((h): h is Step => {
       const o = (typeof h === "object" && h !== null ? h : {}) as Record<string, unknown>;
-      return validPose(room, n, o.worker, o.crates) && isInt(o.pushes, 0, 100_000);
+      return validPose(room, n, o.worker, o.crates, russet) && isInt(o.pushes, 0, 100_000);
     }).map((h) => ({ ...pose(h), pushes: h.pushes }))
     : [];
   s.pushes = isInt(r.pushes, 0, 100_000) ? r.pushes : 0;

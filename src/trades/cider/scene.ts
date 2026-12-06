@@ -28,12 +28,13 @@ import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { undoIcon } from "../../engine/ui";
 import {
-  finishPuzzle, hint, isFloor, isSolved, move, newCider, parseCider, restart, step, undo, walkTo,
+  finishPuzzle, hint, isFloor, isSolved, move, newCider, parseCider, restart, russetPay, russetWaiting, step, undo, walkTo,
   type CiderState, type Dir, type Hint, type Puzzle,
 } from "./logic";
 import { CELLS, HOG_H, HOG_W, type CellSize, type HogPose } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
 import { bucket, broom, cobweb, herbs, limewash, timber } from "../props";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
@@ -47,6 +48,8 @@ const THANKS = 1.8;
 /** Seconds per square the hedgehog trots, and a crate takes to slide. */
 const WALK = 0.07;
 const SLIDE = 0.1;
+/** Seconds the russets take to sink through the hatch. */
+const SINK = 0.45;
 /** Seconds the hedgehog shows its shove, and how often it blinks while it waits. */
 const SHOVE = 0.2;
 const BLINK_EVERY = 3.7;
@@ -110,6 +113,9 @@ export class CiderScene extends TradeScene<CiderState> {
   private shownHint: Hint | null = null;
   private wallLayer = new Layer();
   private floorLayer = new Layer();
+  /** The russets going down the hatch: they slide onto it from `from`, then sink; `t` counts up. */
+  private sinking: { from: number; to: number; t: number } | null = null;
+  private findLabel = new FindLabel();
 
   constructor(game: Game) {
     super(game, "cider", loadTrade(game, "cider", parseCider, newCider), TOP_RESOURCES);
@@ -263,7 +269,8 @@ export class CiderScene extends TradeScene<CiderState> {
     this.finishAnimation();
     this.startWalk(from, [d]);
     if (r.kind === "push") {
-      this.slides.set(r.crate, { from: r.from, t: 0 });
+      if (r.hatch) this.sinkRussets(r.from, r.to, r.hatch.paid);
+      else this.slides.set(r.crate, { from: r.from, t: 0 });
       this.shoveT = SHOVE;
       audio.sfx("slide");
       if (s.puzzle.goals.includes(r.to)) {
@@ -278,6 +285,15 @@ export class CiderScene extends TradeScene<CiderState> {
     this.note = null;
     if (isSolved(s)) this.finish();
     this.persist();
+  }
+
+  /** The russets slide onto the hatch at `to` and go down it; the first time in a cellar, they pay. */
+  private sinkRussets(from: number, to: number, paid: boolean): void {
+    this.sinking = { from, to, t: 0 };
+    const { x, y } = this.centre(to);
+    if (!paid) return;
+    this.rewards.pay(russetPay(this.s.puzzle.tier), x, y - 6, SLIDE + SINK, false);
+    this.findLabel.say(t("Russets for the cellar!"), x, y - 16, SLIDE + SINK * 0.6);
   }
 
   private startWalk(from: number, route: Dir[]): void {
@@ -301,6 +317,7 @@ export class CiderScene extends TradeScene<CiderState> {
     this.shownWorker = this.s.worker;
     this.slides.clear();
     this.shoveT = 0;
+    this.sinking = null;
   }
 
   /** The floor gets a mouse; the wall a spider. */
@@ -380,6 +397,21 @@ export class CiderScene extends TradeScene<CiderState> {
     }
     this.shoveT = Math.max(0, this.shoveT - dt);
     for (const [k, v] of this.slides) (v.t + dt >= SLIDE ? this.slides.delete(k) : (v.t += dt));
+    const sk = this.sinking;
+    if (sk) {
+      const before = sk.t;
+      sk.t += dt;
+      if (before < SLIDE && sk.t >= SLIDE) audio.sfx("drop");
+      if (sk.t >= SLIDE && sk.t < SLIDE + SINK && Math.random() < dt * 30) {
+        // Dust and a leaf or two puff up round the hatch as the crate drops.
+        const { x, y } = this.cellXY(sk.to);
+        const S = this.cell();
+        this.fx.add({ x: x + rand(1, S - 1), y: y + rand(S * 0.5, S - 2), vx: rand(-10, 10), vy: rand(-22, -8), drag: 0.1, life: rand(0.3, 0.5), color: pickOne<PaletteKey>(["7", "8", "e", "h"]) });
+      }
+      if (before < SLIDE + SINK && sk.t >= SLIDE + SINK) audio.sfx("reward");
+      if (sk.t >= SLIDE + SINK) this.sinking = null;
+    }
+    this.findLabel.update(dt);
 
     const p = this.party;
     if (p) {
@@ -421,6 +453,7 @@ export class CiderScene extends TradeScene<CiderState> {
       this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "i", "k", "p"]), size: 2 });
     }
     for (const c of p.view.crates) {
+      if (c < 0) continue;
       const { x, y } = this.cellXY(c, p.view);
       const S = this.cell(p.view);
       for (let k = 0; k < 5; k++) this.fx.add({ x: x + S / 2, y: y + 4, vx: rand(-25, 25), vy: rand(-60, -30), g: 120, life: rand(0.5, 0.8), color: pickOne<PaletteKey>(["i", "k", "h"]) });
@@ -450,7 +483,7 @@ export class CiderScene extends TradeScene<CiderState> {
       g.ctx.translate(off, 0);
     }
     boardShadow(g, board.x, board.y, board.w, board.h, 3, 0.35);
-    this.floorLayer.draw(g, `${v.puzzle.map}|${v.puzzle.goals.join()}|${o.x},${o.y},${S}`, (lg) => this.paintFloor(lg, v));
+    this.floorLayer.draw(g, `${v.puzzle.map}|${v.puzzle.goals.join()}|${v.puzzle.hatch}|${o.x},${o.y},${S}`, (lg) => this.paintFloor(lg, v));
     this.drawPieces(g, v);
     if (off) g.ctx.restore();
     this.fx.draw(g);
@@ -459,6 +492,7 @@ export class CiderScene extends TradeScene<CiderState> {
     this.rewards.drawTopBar(g, msg("Cider Press"), "i");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -790,6 +824,25 @@ export class CiderScene extends TradeScene<CiderState> {
       g.pixel(x + S - 5, y + S - 5, "h");
       g.pixel(x + 4, y + S - 5, "g");
     }
+    // The hatch down to the cider cellar: a trapdoor of dark planks with an iron ring.
+    if (p.hatch !== undefined) {
+      const x = o.x + (p.hatch % p.cols) * S;
+      const y = o.y + Math.floor(p.hatch / p.cols) * S;
+      g.rect(x + 1, y + 1, S - 2, S - 2, "0");
+      for (let k = 0; k < 3; k++) {
+        const px = x + 2 + Math.floor((k * (S - 4)) / 3);
+        const pw = Math.floor(((k + 1) * (S - 4)) / 3) - Math.floor((k * (S - 4)) / 3) - 1;
+        g.rect(px, y + 2, pw, S - 4, k === 1 ? "b" : "a");
+        g.rect(px, y + 2, pw, 1, "c");
+      }
+      // Two iron straps across the planks, and the ring to lift it by.
+      g.rect(x + 2, y + 4, S - 4, 1, "t");
+      g.rect(x + 2, y + S - 5, S - 4, 1, "t");
+      const cx = x + Math.floor(S / 2);
+      const cy = y + Math.floor(S / 2);
+      g.frame(cx - 2, cy - 1, 5, 4, "u");
+      g.pixel(cx, cy - 2, "t");
+    }
   }
 
   /** Casks, crates and the hedgehog, back rows first so lower things overlap upper ones. */
@@ -801,6 +854,7 @@ export class CiderScene extends TradeScene<CiderState> {
     const done = (c: number) => p.goals.includes(c);
     // Where each piece is drawn this frame.
     const crateAt = v.crates.map((c, k) => {
+      if (c < 0) return { x: 0, y: -999 };
       const at = this.cellXY(c, v);
       const sl = live ? this.slides.get(k) : undefined;
       if (!sl) return at;
@@ -826,7 +880,7 @@ export class CiderScene extends TradeScene<CiderState> {
         g.sprite(`cp_cask_${S}`, o.x + c * S, o.y + r * S);
       }
     }
-    const order = [...v.crates.keys()].sort((a, b) => crateAt[a]!.y - crateAt[b]!.y);
+    const order = [...v.crates.keys()].filter((k) => v.crates[k]! >= 0).sort((a, b) => crateAt[a]!.y - crateAt[b]!.y);
     let hogDrawn = false;
     const drawHog = () => {
       const pose: HogPose =
@@ -843,7 +897,7 @@ export class CiderScene extends TradeScene<CiderState> {
       if (!hogDrawn && hog.y < at.y) drawHog();
       const on = done(v.crates[k]!) && !(live && this.slides.has(k));
       g.rectA(at.x + 2, at.y + S - 1, S - 2, 1, "0", 0.35);
-      g.sprite(`cp_crate_${S}`, at.x, at.y);
+      g.sprite(k === p.russet ? `cp_russet_${S}` : `cp_crate_${S}`, at.x, at.y);
       if (on) {
         // Pressed into its bed: juice glowing round its foot.
         const blink = this.party ? 1 : 0.6 + Math.sin(this.time * 3 + k) * 0.2;
@@ -851,6 +905,19 @@ export class CiderScene extends TradeScene<CiderState> {
         g.rectA(at.x + 1, at.y + S - 2, 1, 1, "g", blink);
         g.rectA(at.x + S - 2, at.y + S - 2, 1, 1, "g", blink);
       }
+    }
+    // The russets sliding onto the hatch, then sinking through it.
+    const sk = live ? this.sinking : null;
+    if (sk) {
+      const from = this.cellXY(sk.from, v);
+      const to = this.cellXY(sk.to, v);
+      const k = easeOutQuad(clamp01(sk.t / SLIDE));
+      const x = Math.round(from.x + (to.x - from.x) * k);
+      const y = Math.round(from.y + (to.y - from.y) * k);
+      const drop = Math.round(easeInQuad(clamp01((sk.t - SLIDE) / SINK)) * S);
+      // Cut off at the hatch's bottom edge as it goes down.
+      g.clip(to.x - S, to.y - S, 3 * S, 2 * S - 1, () => g.sprite(`cp_russet_${S}`, x, y + drop));
+      if (sk.t >= SLIDE) g.rectA(to.x + 1, to.y + 1, S - 2, S - 2, "0", 0.5 * (1 - clamp01((sk.t - SLIDE) / SINK)));
     }
     if (!hogDrawn) drawHog();
     // A hint: the crate to push, an arrow showing which way, and where to stand.
@@ -918,8 +985,9 @@ export class CiderScene extends TradeScene<CiderState> {
       text = this.note.text;
       color = this.note.warn ? "k" : "f";
     } else if (s.solved < 1 && s.history.length === 0) text = t("Push every crate onto a bed");
+    else if (s.history.length === 0 && russetWaiting(s)) text = t("Russets? Push them down the hatch");
     else {
-      const left = s.crates.filter((c) => !s.puzzle.goals.includes(c)).length;
+      const left = s.crates.filter((c, k) => k !== s.puzzle.russet && !s.puzzle.goals.includes(c)).length;
       text = t("Crates to go {n}   Pushes {pushes}", { n: left, pushes: s.pushes });
     }
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });

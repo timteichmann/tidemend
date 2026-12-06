@@ -7,4 +7,5 @@ export const INTRO = [
   msg("Thistle, my hedgehog, does the pushing. Tap the floor and she trots there. Tap a crate beside her, or swipe, to push it one square."),
   msg("Crates only ever go forward: you can't pull them back out of a corner. Undo takes back a move, as often as you like."),
   msg("Restart puts everything back. Hint shows the next push of a shortest way. Pressed apples pay in fruit."),
+  msg("Later on, there may be a crate of russets with a tag on it. They have no bed: push them down the hatch for extra fruit, before the last crate goes onto its bed. Or leave them be."),
 ];

@@ -149,6 +149,8 @@ export const ORDER_TRADES: Record<string, string> = {
     "Kisten gehen nur vorwärts: Aus einer Ecke kannst du sie nicht zurückziehen. Zurück nimmt einen Zug zurück, so oft du willst.",
   "Restart puts everything back. Hint shows the next push of a shortest way. Pressed apples pay in fruit.":
     "Neustart stellt alles zurück. Tipp zeigt den nächsten Schub eines kürzesten Wegs. Gepresste Äpfel zahlen mit Obst.",
+  "Later on, there may be a crate of russets with a tag on it. They have no bed: push them down the hatch for extra fruit, before the last crate goes onto its bed. Or leave them be.":
+    "Später steht manchmal eine Kiste Renetten mit Anhänger da. Sie hat kein Bett: Schieb sie durch die Luke, das gibt extra Obst, aber bevor die letzte Kiste auf ihr Bett kommt. Oder lass sie stehen.",
   "wants a cask for the harvest supper": "möchte ein Fass fürs Erntemahl",
   "asks for sweet cider for the fair": "bittet um süßen Most für den Jahrmarkt",
   "wants a jug for the wedding": "möchte einen Krug für die Hochzeit",
@@ -167,6 +169,8 @@ export const ORDER_TRADES: Record<string, string> = {
   "Sweet as summer! Thank you!": "Süß wie der Sommer! Danke!",
   "Pressed! The cider runs": "Gepresst! Der Most läuft",
   "Push every crate onto a bed": "Schieb jede Kiste auf ein Bett",
+  "Russets? Push them down the hatch": "Renetten? Schieb sie durch die Luke",
+  "Russets for the cellar!": "Renetten für den Keller!",
   "Crates to go {n}   Pushes {pushes}": "Kisten übrig {n}   Schübe {pushes}",
 
   // Tide Mill

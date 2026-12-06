@@ -87,6 +87,32 @@ describe.runIf(process.env.SHOTS)("cider press screenshots", () => {
       save(`cider_hard_${h}`, s.canvas);
     }
 
+    // Russets and the hatch, then the russets pushed down it.
+    {
+      let seed = 1;
+      while (logic.newCider(seed, 3).puzzle.russet === undefined) seed++;
+      const s = setup(logic.newCider(seed, 3));
+      s.step(1);
+      s.render();
+      save("cider_russets", s.canvas);
+      const p = s.state().puzzle;
+      const sol = logic.solve(p, s.state(), 200_000, true)!;
+      for (const m of sol) {
+        const st = s.state();
+        const c = st.crates[m.crate]!;
+        const stand = logic.step(p, c, ((m.dir + 2) % 4) as never);
+        if (st.worker !== stand) s.tap(stand);
+        s.step(1);
+        const last = m.crate === p.russet && logic.step(p, c, m.dir) === p.hatch;
+        s.tap(c);
+        if (last) {
+          strip("cider_russets_down", s, 8, 0.1);
+          break;
+        }
+        s.step(0.3);
+      }
+    }
+
     // A cellar played out by hints: the last crate pressed, thanks, and the next cellar.
     {
       const s = setup(logic.newCider(7, 2));
