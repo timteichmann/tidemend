@@ -3,10 +3,10 @@
 /**
  * Cider Press screen: the order on a card on top, the cellar below it with
  * its flagstones, walls, casks and the beds of the press, the crates and the
- * cellar hand. Undo / restart / hint below.
+ * hedgehog. Undo / restart / hint below.
  *
- * Tap the floor to walk there; tap a crate next to the hand, or swipe, to
- * push it one square. The hand walks the way step by step and crates slide.
+ * Tap the floor to walk there; tap a crate next to the hedgehog, or swipe,
+ * to push it one square. The hedgehog trots the way step by step and crates slide.
  *
  * The rules live in logic.ts and change instantly; everything here only
  * animates the result. When an order is done the apples are pressed: juice
@@ -29,7 +29,7 @@ import {
   finishPuzzle, hint, isFloor, isSolved, move, newCider, parseCider, restart, step, undo, walkTo,
   type CiderState, type Dir, type Hint, type Puzzle,
 } from "./logic";
-import { CELLS, HAND_H, HAND_W, type CellSize } from "./sprites";
+import { CELLS, HOG_H, HOG_W, type CellSize, type HogPose } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
@@ -40,9 +40,12 @@ const CARD_H = 32;
 const SLIDE_OUT = 0.35;
 const SLIDE_IN = 0.5;
 const THANKS = 1.8;
-/** Seconds per square the hand walks, and a crate takes to slide. */
+/** Seconds per square the hedgehog trots, and a crate takes to slide. */
 const WALK = 0.07;
 const SLIDE = 0.1;
+/** Seconds the hedgehog shows its shove, and how often it blinks while it waits. */
+const SHOVE = 0.2;
+const BLINK_EVERY = 3.7;
 /** A drag this long is a swipe. */
 const SWIPE = 10;
 /** The outer wall: a band this thick round the floor, not a whole square. */
@@ -78,15 +81,17 @@ export class CiderScene extends TradeScene<CiderState> {
   private fx = new Particles();
   /** Mice on the cellar floor, spiders down the wall (art/critters.ts). */
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
-  /** The hand's walk still to show: the squares it passes, and time into the current step. */
+  /** The hedgehog's walk still to show: the squares it passes, and time into the current step. */
   private route: number[] = [];
   private routeT = 0;
-  /** Where the hand is drawn from, while it steps. */
+  /** Where the hedgehog is drawn from, while it steps. */
   private shownWorker = -1;
   /** Crates sliding: index -> square they came from and time since. */
   private slides = new Map<number, { from: number; t: number }>();
-  /** Which way the hand faces: 1 right, -1 left. */
+  /** Which way the hedgehog faces: 1 right, -1 left. */
   private facing: 1 | -1 = 1;
+  /** Seconds the hedgehog keeps its head down after a shove. */
+  private shoveT = 0;
   private party: Celebration | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -248,6 +253,7 @@ export class CiderScene extends TradeScene<CiderState> {
     this.startWalk(from, [d]);
     if (r.kind === "push") {
       this.slides.set(r.crate, { from: r.from, t: 0 });
+      this.shoveT = SHOVE;
       audio.sfx("slide");
       if (s.puzzle.goals.includes(r.to)) {
         audio.sfx("drop");
@@ -283,6 +289,7 @@ export class CiderScene extends TradeScene<CiderState> {
     this.route = [];
     this.shownWorker = this.s.worker;
     this.slides.clear();
+    this.shoveT = 0;
   }
 
   /** The floor gets a mouse; the wall a spider. */
@@ -360,6 +367,7 @@ export class CiderScene extends TradeScene<CiderState> {
       }
       if (!this.route.length) this.routeT = 0;
     }
+    this.shoveT = Math.max(0, this.shoveT - dt);
     for (const [k, v] of this.slides) (v.t + dt >= SLIDE ? this.slides.delete(k) : (v.t += dt));
 
     const p = this.party;
@@ -654,7 +662,7 @@ export class CiderScene extends TradeScene<CiderState> {
     }
   }
 
-  /** Casks, crates and the cellar hand, back rows first so lower things overlap upper ones. */
+  /** Casks, crates and the hedgehog, back rows first so lower things overlap upper ones. */
   private drawPieces(g: Gfx, v: View): void {
     const p = v.puzzle;
     const o = this.origin(v);
@@ -670,13 +678,13 @@ export class CiderScene extends TradeScene<CiderState> {
       const t = easeOutQuad(clamp01(sl.t / SLIDE));
       return { x: Math.round(from.x + (at.x - from.x) * t), y: Math.round(from.y + (at.y - from.y) * t) };
     });
-    let hand = this.cellXY(v.worker, v);
+    let hog = this.cellXY(v.worker, v);
     let walking = false;
     if (live && this.route.length) {
       const a = this.cellXY(this.shownWorker, v);
       const b = this.cellXY(this.route[0]!, v);
       const t = clamp01(this.routeT / WALK);
-      hand = { x: Math.round(a.x + (b.x - a.x) * t), y: Math.round(a.y + (b.y - a.y) * t) };
+      hog = { x: Math.round(a.x + (b.x - a.x) * t), y: Math.round(a.y + (b.y - a.y) * t) };
       walking = true;
     }
     // Casks: inner walls, any wall square with floor on both sides or below.
@@ -689,16 +697,20 @@ export class CiderScene extends TradeScene<CiderState> {
       }
     }
     const order = [...v.crates.keys()].sort((a, b) => crateAt[a]!.y - crateAt[b]!.y);
-    let handDrawn = false;
-    const drawHand = () => {
-      const frame = walking && Math.floor(this.routeT / (WALK / 2)) % 2 === 1 ? 1 : 0;
-      g.ellipse(hand.x + S / 2 + 1, hand.y + S - 2, 5, 1, "0", 0.35);
-      g.sprite(`cp_hand_${frame}`, hand.x + Math.floor((S - HAND_W) / 2), hand.y + S - 1 - HAND_H, { flipX: this.facing < 0 });
-      handDrawn = true;
+    let hogDrawn = false;
+    const drawHog = () => {
+      const pose: HogPose =
+        live && this.shoveT > 0 ? "push"
+        : walking ? (Math.floor(this.routeT / (WALK / 2)) % 2 === 1 ? "walk1" : "walk0")
+        : this.time % BLINK_EVERY < 0.15 ? "blink"
+        : "walk0";
+      g.ellipse(hog.x + S / 2 + 1, hog.y + S - 2, 7, 1, "0", 0.35);
+      g.sprite(`cp_hog_${pose}`, hog.x + Math.floor((S - HOG_W) / 2), hog.y + S - HOG_H, { flipX: this.facing < 0 });
+      hogDrawn = true;
     };
     for (const k of order) {
       const at = crateAt[k]!;
-      if (!handDrawn && hand.y < at.y) drawHand();
+      if (!hogDrawn && hog.y < at.y) drawHog();
       const on = done(v.crates[k]!) && !(live && this.slides.has(k));
       g.rectA(at.x + 2, at.y + S - 1, S - 2, 1, "0", 0.35);
       g.sprite(`cp_crate_${S}`, at.x, at.y);
@@ -710,7 +722,7 @@ export class CiderScene extends TradeScene<CiderState> {
         g.rectA(at.x + S - 2, at.y + S - 2, 1, 1, "g", blink);
       }
     }
-    if (!handDrawn) drawHand();
+    if (!hogDrawn) drawHog();
     // A hint: the crate to push, an arrow showing which way, and where to stand.
     const h = this.shownHint;
     if (live && h && h.kind === "push" && !this.busy()) {

@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Cider Press art. The cellar floor, its walls and the press beds are drawn
- * in code (see scene.ts); the crates, the casks standing about, the cellar
- * hand and the sign are sprites. Style (see docs/art-style.md): ink ("0")
+ * in code (see scene.ts); the crates, the casks standing about, the
+ * hedgehog and the sign are sprites. Style (see docs/art-style.md): ink ("0")
  * outline, light from the top left, three tones per material.
  */
 import type { PaletteKey } from "../../engine/palette";
-import { defineSprite, defineSpriteFromGrid } from "../../engine/sprites";
+import { defineSpriteFromGrid } from "../../engine/sprites";
 
 /** Square sizes the cellar can be drawn at; crates and casks come in each. Biggest that fits wins. */
 export const CELLS = [24, 20, 16] as const;
@@ -137,29 +137,93 @@ for (const S of CELLS) {
   defineSpriteFromGrid(`cp_cask_${S}`, S, S, cask(S));
 }
 
-// ---- The cellar hand: red cap, blue shirt, linen apron, two steps of a walk ----
-const HAND_TOP = [
-  "....000000....",
-  "...0kkiiii0...",
-  "...0kiiiij0...",
-  "...00000000000",
-  "...0feeeed0...",
-  "...0eeaead0...",
-  "...0eeeeed0...",
-  "....0edde0....",
-  "..0000000000..",
-  ".05406sss0430.",
-  ".04306ssr0330.",
-  ".0430ssrr0330.",
-  ".0ee0ssrr0ee0.",
-  "..000ssrr000..",
-  "...0cbbbbb0...",
-  "...0cb00bb0...",
+// ---- The hedgehog who pushes the crates, facing right ----
+export const HOG_W = 20;
+export const HOG_H = 15;
+/** Poses: two steps of a trot, head down shoving a crate, and a blink while it waits. */
+export type HogPose = "walk0" | "walk1" | "push" | "blink";
+const HOG_POSES: readonly HogPose[] = ["walk0", "walk1", "push", "blink"];
+
+/** Quill tips beyond the dome: up and leaning back over the top, out and down round the back. */
+const SPIKES: [number, number][] = [
+  [5, 3], [6, 3], [5, 2],
+  [8, 3], [9, 3], [8, 2],
+  [11, 3], [11, 2], [12, 4],
+  [3, 4], [3, 3],
+  [2, 5], [1, 5],
+  [1, 7], [0, 7], [0, 8],
 ];
-defineSprite("cp_hand_0", [...HAND_TOP, "...0a0..0a0...", "..000...000..."]);
-defineSprite("cp_hand_1", [...HAND_TOP, "..0a0....0a0..", "..00......00.."]);
-export const HAND_W = 14;
-export const HAND_H = 18;
+
+function hedgehog(pose: HogPose): K[] {
+  const W = HOG_W;
+  const H = HOG_H;
+  const fill: K[] = new Array<K>(W * H).fill(null);
+  const at = (x: number, y: number) => (x >= 0 && y >= 0 && x < W && y < H ? fill[y * W + x] : null);
+  // Drawn one pixel in from the left, so the ink fits round the tail spikes.
+  const set = (x: number, y: number, k: K) => {
+    x++;
+    if (x >= 0 && y >= 0 && x < W && y < H) fill[y * W + x] = k;
+  };
+  const push = pose === "push";
+  const lean = push ? 1 : 0;
+  // Short dark legs: hind and fore, each a pair seen as one.
+  const legs = pose === "walk1" ? [3, 6, 10, 13] : push ? [2, 5, 12, 14] : [4, 5, 11, 12];
+  for (const x of legs) {
+    set(x, 12, "b");
+    set(x, 13, "a");
+  }
+  // The quills: a dome, its tips poking out round the back and leaning back.
+  const cx = 8 + lean;
+  const cy = 11.5;
+  const lit = (x: number, y: number) => -(x + 0.5 - cx) / 7.6 * 0.9 - (y + 0.5 - cy) / 8 * 1.3;
+  const tones = (x: number, y: number): [tip: PaletteKey, base: PaletteKey, lo: PaletteKey] => {
+    const l = lit(x, y);
+    return l > 1.0 ? ["e", "d", "c"] : l > 0.4 ? ["d", "c", "b"] : l > -0.2 ? ["c", "b", "a"] : ["b", "a", "a"];
+  };
+  for (let y = 2; y <= 12; y++) {
+    for (let x = 0; x < W; x++) {
+      if (Math.hypot((x + 0.5 - cx) / 7.6, (y + 0.5 - cy) / 8) > 1) continue;
+      const [, base, lo] = tones(x, y);
+      // Quills in short dashes slanting back.
+      const quill = (x - y + 60) % 3 === 0 && (x + y) % 4 < 2;
+      set(x, y, y === 12 ? "a" : quill ? lo : base);
+    }
+  }
+  for (const [x, y] of SPIKES) set(x + lean, y, tones(x + lean, y)[0]);
+  // The face: a cream wedge with a pointed snout, lower when shoving.
+  const fy = push ? 1 : 0;
+  const face: [number, number, number][] = [
+    [6, 12, 13],
+    [7, 11, 14],
+    [8, 11, 15],
+    [9, 11, 16],
+    [10, 11, 17],
+    [11, 12, 16],
+  ];
+  for (const [row, x0, x1] of face) {
+    for (let x = x0; x <= x1; x++) {
+      const k: PaletteKey = row <= 7 || (row === 8 && x >= 13) ? "f" : row === 11 || (row === 10 && x <= 12) ? "d" : "e";
+      set(x + lean, row + fy, k);
+    }
+  }
+  set(17 + lean, 10 + fy, "0"); // nose
+  set(14 + lean, 8 + fy, pose === "blink" ? "d" : "0"); // eye
+  if (pose !== "blink") set(14 + lean, 7 + fy, "6"); // its glint
+  set(12 + lean, 6 + fy, "c"); // ear
+  // An apple caught on the quills.
+  apple(set, 6 + lean, 5, 2, "i", true);
+  // Ink round everything.
+  const out = [...fill];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (at(x, y)) continue;
+      if ([at(x + 1, y), at(x - 1, y), at(x, y + 1), at(x, y - 1)].some((k) => k && k !== "0")) out[y * W + x] = "0";
+    }
+  }
+  return out;
+}
+
+for (const pose of HOG_POSES) defineSpriteFromGrid(`cp_hog_${pose}`, HOG_W, HOG_H, hedgehog(pose));
 
 // ---- Sign icon: an apple over a little press ----
 defineSpriteFromGrid("cp_sign", 16, 16, grid(16, 16, (set) => {

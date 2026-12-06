@@ -6,7 +6,7 @@
  *
  * The cellar under the press is a grid of flagstones and walls. Crates of
  * apples stand about; the press has a bed for each, marked on the floor. The
- * cellar hand walks the floor and pushes crates, one at a time and never
+ * hedgehog walks the floor and pushes crates, one at a time and never
  * pulls them. An order is done when every crate sits on a bed.
  *
  * Cellars are made backwards (see `makeCellar`): every crate starts on a bed
@@ -32,7 +32,7 @@ export interface Puzzle {
   map: string;
   /** Squares with a bed of the press, ascending. */
   goals: number[];
-  /** Where the crates and the cellar hand stand at the start. */
+  /** Where the crates and the hedgehog stand at the start. */
   crates: number[];
   worker: number;
   /** Pushes of a shortest solution. */
@@ -44,7 +44,7 @@ export interface Puzzle {
   reward: Bundle;
 }
 
-/** Where everything stands: the cellar hand and each crate (in a fixed order, so crates keep who they are). */
+/** Where everything stands: the hedgehog and each crate (in a fixed order, so crates keep who they are). */
 interface Pose {
   worker: number;
   crates: number[];
@@ -92,7 +92,7 @@ export function isFloor(p: Pick<Puzzle, "map">, i: number): boolean {
   return i >= 0 && p.map[i] === ".";
 }
 
-/** Squares the cellar hand can walk to from `from` without moving a crate, as a 0/1 array. */
+/** Squares the hedgehog can walk to from `from` without moving a crate, as a 0/1 array. */
 export function reach(p: Pick<Puzzle, "cols" | "rows" | "map">, from: number, crates: readonly number[]): Uint8Array {
   const seen = new Uint8Array(p.cols * p.rows);
   const blocked = new Set(crates);
@@ -220,7 +220,7 @@ export function liveSquares(p: Pick<Puzzle, "cols" | "rows" | "map" | "goals">):
   while (todo.length) {
     const c = todo.pop()!;
     for (const d of DIRS) {
-      // Pull: the hand stands at c + d and steps on to c + 2d, bringing the crate to c + d.
+      // Pull: the hedgehog stands at c + d and steps on to c + 2d, bringing the crate to c + d.
       const a = step(p, c, d);
       const b = a < 0 ? -1 : step(p, a, d);
       if (!isFloor(p, a) || !isFloor(p, b) || live[a]) continue;
@@ -231,7 +231,7 @@ export function liveSquares(p: Pick<Puzzle, "cols" | "rows" | "map" | "goals">):
   return live;
 }
 
-/** The lowest square the hand can reach: one name for every place it can stand without pushing. */
+/** The lowest square the hedgehog can reach: one name for every place it can stand without pushing. */
 function region(p: Pick<Puzzle, "cols" | "rows" | "map">, worker: number, crates: readonly number[]): { seen: Uint8Array; min: number } {
   const seen = reach(p, worker, crates);
   return { seen, min: seen.indexOf(1) };
@@ -384,7 +384,7 @@ export function pullApart(
   interface Node { crates: number[]; worker: number; depth: number }
   const nodes: Node[] = [];
   const seen = new Set<string>();
-  // The hand may finish anywhere it can stand: one start per separate part of the floor.
+  // The hedgehog may finish anywhere it can stand: one start per separate part of the floor.
   const covered = new Uint8Array(room.cols * room.rows);
   for (let i = 0; i < room.cols * room.rows; i++) {
     if (!isFloor(room, i) || goals.includes(i) || covered[i]) continue;
@@ -400,7 +400,7 @@ export function pullApart(
     for (let k = 0; k < n.crates.length; k++) {
       const c = n.crates[k]!;
       for (const d of DIRS) {
-        // The hand stands next to the crate on side d and steps back from it.
+        // The hedgehog stands next to the crate on side d and steps back from it.
         const stand = step(room, c, d);
         const back = stand < 0 ? -1 : step(room, stand, d);
         if (stand < 0 || !can[stand] || !isFloor(room, back) || n.crates.includes(back)) continue;
@@ -483,7 +483,7 @@ export function finishPuzzle(s: CiderState): Bundle | null {
 // ---- Validation of saved data ----
 
 
-/** A pose that fits the cellar: the hand and every crate on floor, no two on one square. */
+/** A pose that fits the cellar: the hedgehog and every crate on floor, no two on one square. */
 function validPose(p: Pick<Puzzle, "map" | "cols" | "rows">, n: number, worker: unknown, crates: unknown): crates is number[] {
   if (!isInt(worker, 0, p.map.length - 1) || !isFloor(p, worker)) return false;
   if (!Array.isArray(crates) || crates.length !== n) return false;

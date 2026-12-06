@@ -10,7 +10,7 @@ import { cider } from "./index";
 
 /**
  * A state from a drawn cellar: "#" wall, "." floor, "x" bed, "c" crate,
- * "C" crate on a bed, "@" the cellar hand.
+ * "C" crate on a bed, "@" the hedgehog.
  */
 function cellar(rows: string[]): CiderState {
   const s = newCider(1);
@@ -152,7 +152,7 @@ describe("cider press generation", () => {
   it("pulls crates as far from their beds as the room allows", () => {
     const room = { cols: 7, rows: 3, map: "#######" + "#.....#" + "#######" };
     const r = pullApart(room, [12], 1)!;
-    // The hand needs room behind it to pull, so the crate stops one short of the far wall.
+    // The hedgehog needs room behind it to pull, so the crate stops one short of the far wall.
     expect(r.pushes).toBe(3);
     expect(r.crates).toEqual([9]);
   });
