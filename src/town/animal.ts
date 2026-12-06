@@ -193,9 +193,11 @@ export class Animal {
 
   /**
    * One calm step `dt`. Walks in screen space on `ground`, so an animal keeps
-   * its pace across the gaps a tall screen opens between the rows.
+   * its pace across the gaps a tall screen opens between the rows. There is
+   * no default on purpose: every animal in the town must walk on the town's
+   * ground (TownFrame), or it jumps the gaps; pass FLAT only off the map.
    */
-  step(dt: number, ground: Ground = FLAT): void {
+  step(dt: number, ground: Ground): void {
     const a = this.acts[0];
     if (!a) return;
     this.t += dt;

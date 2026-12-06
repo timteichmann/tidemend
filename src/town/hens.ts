@@ -13,7 +13,7 @@
 import { audio } from "../engine/audio";
 import { chance, pickOne, rand, type Particles } from "../engine/fx";
 import type { PaletteKey } from "../engine/palette";
-import { Animal, RUN, type Gait, type Pt } from "./animal";
+import { Animal, FLAT, RUN, type Gait, type Ground, type Pt } from "./animal";
 import { HENS, type Hen } from "./henArt";
 
 /**
@@ -58,11 +58,16 @@ export class Hens {
   /** Birds running from the dog just now. */
   private fleeing = new Set<Animal>();
 
-  /** `row`: the screen row of a base-frame row, where the particles go. */
-  constructor(private fx: Particles, private row: (y: number) => number = (y) => y) {
+  /** `ground`: how base-frame rows map to the screen (the TownFrame), for walking across the gaps and placing the particles. */
+  constructor(private fx: Particles, private ground: () => Ground = () => FLAT) {
     this.rooster = new Animal("rooster", ROOSTER, DOOR);
     this.birds = [this.rooster, ...(Object.keys(HENS) as Hen[]).map((h) => new Animal(h, hen(h), DOOR))];
     for (const b of this.birds) b.acts.push({ do: "away", secs: Infinity });
+  }
+
+  /** The screen row of base-frame row `y`, where the particles go. */
+  private row(y: number): number {
+    return this.ground().ground(y);
   }
 
   /** The ones out in the yard. */
@@ -83,7 +88,7 @@ export class Hens {
       if (day) this.spreadOut();
     } else if (day && this.inside) this.comeOut(wasNight >= 0.5);
     else if (!day && !this.inside) this.goIn();
-    for (const b of this.birds) b.step(dt);
+    for (const b of this.birds) b.step(dt, this.ground());
     if (this.inside) return;
     this.watchForDog(w.dog);
     for (const b of this.birds) {

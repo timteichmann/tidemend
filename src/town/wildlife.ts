@@ -20,7 +20,7 @@ import { audio } from "../engine/audio";
 import { Particles, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import { getSprite } from "../engine/sprites";
-import { Animal, STREETS, type Gait, type Pt } from "./animal";
+import { Animal, FLAT, STREETS, type Gait, type Ground, type Pt } from "./animal";
 import { PLACEMENTS, type TownFrame } from "./layout";
 import type { Season } from "../core/seasons";
 import { SHORE_Y } from "./scenery";
@@ -113,8 +113,12 @@ export class Wildlife {
   private time = 0;
   readonly fx = new Particles(true);
 
-  /** Screen edges in map coordinates, for coming and going; and the screen row of a base-frame row, for the particles. */
-  constructor(private bounds: () => { left: number; right: number }, private row: (y: number) => number = (y) => y) {
+  /**
+   * `bounds`: the screen's edges in map coordinates, for coming and going.
+   * `ground`: how base-frame rows map to the screen (the TownFrame), for
+   * walking across the gaps between the rows and placing the particles.
+   */
+  constructor(private bounds: () => { left: number; right: number }, private ground: () => Ground = () => FLAT) {
     this.owl = new Animal("owl", OWL, PERCH);
     this.owl.alpha = 0;
     this.owl.dir = -1;
@@ -123,6 +127,11 @@ export class Wildlife {
     this.hog = new Animal("hog", HOG, HOG_DOOR);
     this.hog.alpha = 0;
     this.hog.acts.push({ do: "away", secs: Infinity });
+  }
+
+  /** The screen row of base-frame row `y`, where the particles go. */
+  private row(y: number): number {
+    return this.ground().ground(y);
   }
 
   private get animals(): Animal[] {
@@ -159,7 +168,7 @@ export class Wildlife {
       return;
     }
     const { duck, ducklings, trail } = f;
-    duck.step(dt);
+    duck.step(dt, this.ground());
     duck.swim = duck.y >= WATER;
     const last = trail[trail.length - 1]!;
     if (duck.x !== last.x || duck.y !== last.y) trail.push({ x: duck.x, y: duck.y, d: duck.dist });
@@ -214,7 +223,7 @@ export class Wildlife {
       this.seal = this.newSeal();
       return;
     }
-    s.step(dt);
+    s.step(dt, this.ground());
     if (!s.busy) this.seal = null;
   }
 
@@ -294,7 +303,7 @@ export class Wildlife {
     const want = w.stage >= 1 && w.night > 0.55 ? 1 : 0;
     o.alpha = Math.max(0, Math.min(1, o.alpha + Math.sign(want - o.alpha) * dt * 0.8));
     if (!o.alpha) return o.stop();
-    o.step(dt);
+    o.step(dt, this.ground());
     if (o.busy) return;
     const r = Math.random();
     if (r < 0.55) o.pose("sit", rand(1.5, 4));
@@ -306,7 +315,7 @@ export class Wildlife {
   /** Out from under the garden gate at night, snuffling along the lane; home at dawn. */
   private hogStep(dt: number, w: WildWorld): void {
     const h = this.hog;
-    h.step(dt);
+    h.step(dt, this.ground());
     const night = w.stage >= 1 && w.night > 0.6;
     if (h.hidden) {
       // Out a while after nightfall.
@@ -370,7 +379,7 @@ export class Wildlife {
       const [pose, lift] = o.look(this.time);
       const s = getSprite(o.sprite(pose));
       const eyes = pose === "sit" || pose === "hoot" ? [1, 6] : pose === "look" ? [2, 5] : [];
-      const top = f.y(Math.round(o.y)) - s.h + 1 - lift;
+      const top = Math.round(f.ground(o.y)) - s.h + 1 - lift;
       const x = Math.round(o.x - s.w / 2);
       for (const e of eyes) {
         const ex = o.dir < 0 ? s.w - 1 - e : e;
@@ -383,7 +392,7 @@ export class Wildlife {
       if (beat > GLOW) continue;
       const k = Math.sin((beat / GLOW) * Math.PI);
       const x = Math.round(fl.x);
-      const y = f.y(Math.round(fl.y));
+      const y = Math.round(f.ground(fl.y));
       g.ellipse(x, y, 3, 2, "q", 0.22 * k * night);
       if (k > 0.5) {
         g.rectA(x - 1, y, 3, 1, "q", 0.35 * k * night);

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import { Particles } from "../engine/fx";
-import { Animal, type Gait } from "./animal";
+import { Animal, FLAT, type Gait } from "./animal";
 import { Hens } from "./hens";
 
 const GAIT: Gait = { prefix: "dog", rest: "stand", halt: "stand", walk: ["stand", "walk"], stride: 3 };
@@ -245,6 +245,31 @@ describe("walking between the rows on a tall screen", () => {
     for (let y = 0; y < 320; y += 0.125) expect(f.unground(f.ground(y))).toBeCloseTo(y, 9);
   });
 
+  it("takes the ducks and their ducklings across the gaps too", async () => {
+    const { TownFrame } = await import("./layout");
+    const { Wildlife } = await import("./wildlife");
+    const f = new TownFrame(180, 480);
+    const wild = new Wildlife(() => ({ left: 0, right: 180 }), () => f);
+    const world = { stage: 1, night: 0, season: "summer" as never, wet: false };
+    const family = () => (wild as unknown as { family: { duck: Animal; ducklings: Animal[] } | null }).family;
+    for (let k = 0; k < 15 * 60 * 5 && !family(); k++) wild.step(1 / 15, world);
+    const fam = family()!;
+    expect(fam).not.toBeNull();
+    const birds = [fam.duck, ...fam.ducklings];
+    let feet = birds.map((b) => Math.round(f.ground(b.y)));
+    let crossed = false;
+    while (family()) {
+      wild.step(1 / 15, world);
+      const now = birds.map((b) => Math.round(f.ground(b.y)));
+      // Paddling or waddling, nobody moves more than a few pixels a step.
+      now.forEach((y, i) => expect(Math.abs(y - feet[i]!)).toBeLessThanOrEqual(4));
+      if (birds.every((b) => b.y >= 175)) crossed = true;
+      feet = now;
+    }
+    expect(f.lowerGap).toBeGreaterThan(0);
+    expect(crossed).toBe(true);
+  });
+
   it("crosses the gaps at its own pace instead of jumping them", async () => {
     const { TownFrame } = await import("./layout");
     const { STREETS } = await import("./animal");
@@ -274,7 +299,7 @@ describe("the notice board", () => {
       const dog = new Animal("dog", GAIT, { x: 60, y: from });
       dog.goTo({ x: 150, y: to }, 34);
       while (dog.busy) {
-        dog.step(1 / 15);
+        dog.step(1 / 15, FLAT);
         // Its feet never stand on the board's rows while its body overlaps the board's columns.
         const over = dog.x + half > BOARD.x && dog.x - half < BOARD.x + BOARD.w;
         expect(over && dog.y > BOARD.y && dog.y < BOARD.y + BOARD.h).toBe(false);

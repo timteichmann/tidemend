@@ -116,7 +116,7 @@ export class Pets {
   /** Seconds until a gull tries the market again. */
   private gullT = rand(30, 70);
   /** The croft's hens, who scatter from the dog. */
-  readonly hens = new Hens(this.fx, (y) => this.row(y));
+  readonly hens = new Hens(this.fx, () => this.ground());
 
   /**
    * `bounds`: the screen's edges in map coordinates, for going off and coming

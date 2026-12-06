@@ -98,7 +98,7 @@ export class TownScene implements Scene {
   /** The dog and cats going about the town (pets.ts). */
   private pets = new Pets(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }), () => this.f);
   /** The wild animals that come and go (wildlife.ts). */
-  private wildlife = new Wildlife(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }), (y) => this.f.y(y));
+  private wildlife = new Wildlife(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }), () => this.f);
   /** Brief brightening of the screen when a building is restored. */
   private flash = 0;
   private unsubscribe: (() => void)[] = [];
