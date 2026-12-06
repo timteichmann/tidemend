@@ -6,6 +6,7 @@ import {
   ALL_CHAINS, CHAINS, COLS, HAUL, MAX_LEVEL, STAGE_AT, topLevel, ORDER_SLOTS, RARE, RARE_CHANCE, ROWS, FIND_CHANCE,
   canMerge, deliver, drop, findMergePair, findOrderItems, genSpot, idx, maxLevel, nearestEmpty, newWorkshop, packItem,
   parseWorkshop, placeGenerators, spawnFrom, spriteFor, unlockedChains, washIn, knockAround, flotsamChance,
+  SALVAGE, SALVAGE_CHANCE, SALVAGE_HAUL, SALVAGE_PAY, SALVAGE_ORDERS_AT, salvageTop, rampOf,
   BANDED_AT, FLOTSAM_AT, MAX_FLOTSAM, BARNACLE_AT, BARNACLE_MAX_LEVEL, MAX_STUCK, barnacleChance, encrust, type WorkshopState,
 } from "./logic";
 import "./sprites";
@@ -211,13 +212,14 @@ describe("workshop", () => {
     expect(new Set(s.cells.flatMap((c) => (c?.kind === "gen" ? [c.chain] : [])))).toEqual(new Set(CHAINS));
   });
 
-  it("orders only ask for unlocked chains and never for beach finds", () => {
+  it("orders only ask for unlocked chains or salvage, and never for beach finds", () => {
     const s = newWorkshop(21);
     const seen = new Set<string>();
     for (let i = 0; i < 60; i++) {
       s.stage = 1 + Math.floor(i / 12);
       const o = s.orders[0]!;
       for (const w of o.wants) {
+        if (w.chain === SALVAGE) continue;
         expect(unlockedChains(s)).toContain(w.chain);
         seen.add(w.chain);
       }
@@ -367,13 +369,13 @@ describe("workshop", () => {
     expect(packItem(s, idx(2, 2))).toBeNull();
     s.cells[idx(1, 2)] = { kind: "item", chain: "wood", level: 1 };
     expect(drop(s, idx(0, 0), idx(1, 2))).toBe("merge");
-    expect(s.cells[idx(2, 2)]).toEqual({ kind: "flotsam", hits: 1 });
+    expect(s.cells[idx(2, 2)]).toEqual({ kind: "flotsam", hits: 1, banded: true });
     s.cells[idx(0, 0)] = { kind: "item", chain: "wood", level: 2 };
     expect(drop(s, idx(0, 0), idx(1, 2))).toBe("merge");
     expect(s.cells[idx(2, 2)]?.kind).not.toBe("flotsam");
   });
 
-  it("leaves a find in some broken crates", () => {
+  it("leaves salvage in most plain crates and always in banded ones", () => {
     let finds = 0;
     const s = newWorkshop(21);
     for (let k = 0; k < 1000; k++) {
@@ -381,12 +383,79 @@ describe("workshop", () => {
       expect(knockAround(s, idx(1, 2))).toEqual([idx(2, 2)]);
       const c = s.cells[idx(2, 2)];
       if (c) {
-        expect(c.kind).toBe("item");
+        expect(c).toEqual({ kind: "item", chain: SALVAGE, level: 1 });
         finds++;
       }
     }
-    expect(finds).toBeGreaterThan(300);
-    expect(finds).toBeLessThan(500);
+    expect(finds).toBeGreaterThan(1000 * SALVAGE_CHANCE * 0.9);
+    expect(finds).toBeLessThan(1000 * SALVAGE_CHANCE * 1.1);
+    const levels = [0, 0, 0];
+    for (let k = 0; k < 400; k++) {
+      s.cells[idx(2, 2)] = { kind: "flotsam", hits: 2 };
+      knockAround(s, idx(1, 2));
+      expect(s.cells[idx(2, 2)]).toEqual({ kind: "flotsam", hits: 1, banded: true });
+      knockAround(s, idx(1, 2));
+      const c = s.cells[idx(2, 2)];
+      expect(c?.kind === "item" && c.chain).toBe(SALVAGE);
+      levels[(c as { level: number }).level]!++;
+    }
+    expect(levels[1]).toBeGreaterThan(120);
+    expect(levels[2]).toBeGreaterThan(120);
+  });
+
+  it("merges salvage up to a ship in a bottle, and the crate pays a small haul for it", () => {
+    expect(maxLevel(SALVAGE)).toBe(5);
+    expect(canMerge({ kind: "item", chain: SALVAGE, level: 4 }, { kind: "item", chain: SALVAGE, level: 4 })).toBe(true);
+    expect(canMerge({ kind: "item", chain: SALVAGE, level: 5 }, { kind: "item", chain: SALVAGE, level: 5 })).toBe(false);
+    const s = newWorkshop(5);
+    for (let l = 1; l <= maxLevel(SALVAGE); l++) {
+      s.cells[0] = { kind: "item", chain: SALVAGE, level: l };
+      const b = packItem(s, 0)!;
+      expect(Object.values(b).reduce((a, n) => a + (n ?? 0), 0)).toBe(SALVAGE_HAUL[l]);
+      // An order pays more for it than the crate does.
+      expect(SALVAGE_PAY[l]).toBeGreaterThan(SALVAGE_HAUL[l]!);
+    }
+  });
+
+  it("never barnacles salvage", () => {
+    const s = newWorkshop(3);
+    s.stage = 5;
+    s.cells.forEach((c, i) => c?.kind === "item" && (s.cells[i] = null));
+    s.cells[idx(0, 3)] = { kind: "item", chain: SALVAGE, level: 1 };
+    for (let k = 0; k < 500; k++) expect(encrust(s)).toBeNull();
+  });
+
+  it("now and then asks for salvage, only later on, and on one card at a time", () => {
+    const s = newWorkshop(17);
+    let asked = 0;
+    let total = 0;
+    for (let i = 0; i < 600; i++) {
+      s.stage = i < 20 ? 1 : 2 + Math.floor((i - 20) / 150);
+      const slot = i % ORDER_SLOTS;
+      const o = s.orders[slot]!;
+      const salvage = o.wants.filter((w) => w.chain === SALVAGE);
+      expect(salvage.length).toBeLessThanOrEqual(1);
+      if (salvage.length) {
+        expect(rampOf(s)).toBeGreaterThanOrEqual(SALVAGE_ORDERS_AT);
+        expect(salvage[0]!.level).toBeLessThanOrEqual(salvageTop(rampOf(s)));
+        expect(o.wants.at(-1)!.chain).toBe(SALVAGE);
+        expect(o.wants.length).toBeLessThanOrEqual(3);
+        asked++;
+      }
+      total++;
+      expect(s.orders.filter((x) => x.wants.some((w) => w.chain === SALVAGE)).length).toBeLessThanOrEqual(1);
+      s.cells.forEach((c, k) => c?.kind === "item" && (s.cells[k] = null));
+      o.wants.forEach((w, n) => (s.cells[n] = { kind: "item", chain: w.chain, level: w.level }));
+      expect(deliver(s, slot)).not.toBeNull();
+    }
+    // Sometimes, but not often.
+    expect(asked).toBeGreaterThan(total * 0.04);
+    expect(asked).toBeLessThan(total * 0.15);
+    // Salvage orders survive a save.
+    const p = parseWorkshop(JSON.parse(JSON.stringify({ ...s, orders: [{ id: 1, patron: "Nell", wants: [{ chain: SALVAGE, level: 3 }], reward: { timber: 5 } }] })))!;
+    expect(p.orders[0]!.wants).toEqual([{ chain: SALVAGE, level: 3 }]);
+    const bad = parseWorkshop(JSON.parse(JSON.stringify({ ...s, orders: [{ id: 1, patron: "Nell", wants: [{ chain: SALVAGE, level: 6 }], reward: {} }] })))!;
+    expect(bad.orders[0]!.id).not.toBe(1);
   });
 
   it("saves and restores crates", () => {
@@ -394,9 +463,11 @@ describe("workshop", () => {
     s.dust[0] = s.dust[1] = false;
     s.cells[0] = { kind: "flotsam", hits: 2 };
     s.cells[1] = { kind: "flotsam", hits: 1 };
+    s.cells[2] = { kind: "flotsam", hits: 1, banded: true };
     const p = parseWorkshop(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(p.cells[0]).toEqual({ kind: "flotsam", hits: 2 });
     expect(p.cells[1]).toEqual({ kind: "flotsam", hits: 1 });
+    expect(p.cells[2]).toEqual({ kind: "flotsam", hits: 1, banded: true });
     for (const hits of [1, 2]) expect(getSprite(spriteFor({ kind: "flotsam", hits })).w).toBe(16);
   });
 

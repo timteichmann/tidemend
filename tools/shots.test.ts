@@ -262,6 +262,39 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       strip("workshop_flotsam_knock", s, 6, 0.06, { y: by + 30, h: 80 });
     }
 
+    // Workshop salvage: every piece on the board, an order that wants one, and a crate breaking into salvage.
+    {
+      const s = setup();
+      const ws = newWorkshop(33);
+      ws.dust.fill(false);
+      ws.delivered = 22;
+      s.game.state.stages.workshop = 4;
+      for (let l = 1; l <= 5; l++) ws.cells[l - 1] = { kind: "item", chain: "salvage", level: l };
+      ws.orders[1] = { id: 99, patron: "Tove", wants: [{ chain: "wood", level: 5 }, { chain: "salvage", level: 3 }], reward: { timber: 12, iron: 5, cloth: 5, herbs: 5 } };
+      ws.cells[idx(1, 3)] = { kind: "flotsam", hits: 1, banded: true };
+      ws.cells[idx(2, 3)] = { kind: "item", chain: "cloth", level: 2 };
+      ws.cells[idx(2, 1)] = { kind: "item", chain: "cloth", level: 2 };
+      s.game.state.trades.workshop = ws;
+      s.game.openTrade("workshop");
+      const CELL = 24;
+      const bx = (180 - COLS * CELL) / 2;
+      const by = BOARD_Y + Math.floor((H - 320) / 2);
+      const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
+      s.step(1);
+      s.scenes.pointerDown(center(idx(2, 0)));
+      s.scenes.pointerUp(center(idx(2, 0)));
+      s.step(0.3);
+      s.render();
+      save("workshop_salvage", s.canvas);
+      const from = center(idx(2, 1));
+      const to = center(idx(2, 3));
+      s.scenes.pointerDown(from);
+      s.scenes.pointerMove({ x: from.x, y: from.y + 10 });
+      s.scenes.pointerMove(to);
+      s.scenes.pointerUp(to);
+      strip("workshop_salvage_crate", s, 6, 0.08, { y: by + 50, h: 80 });
+    }
+
     // Workshop barnacles: stuck items, then a twin scrapes one clean.
     {
       const s = setup();
@@ -307,7 +340,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
           g.rect(l * 24 - 23, r * 24 + 1, 22, 22, (l + r) % 2 ? "f" : "e");
           g.sprite(`ws_${ch}_${l}`, l * 24 - 12, r * 24 + 12, { center: true });
         }
-        if (ch === "beach") return;
+        if (ch === "beach" || ch === "salvage") return;
         g.rect(8 * 24 + 1, r * 24 + 1, 22, 22, "e");
         g.sprite(`ws_gen_${ch}`, 8 * 24 + 12, r * 24 + 12, { center: true });
       });

@@ -25,7 +25,7 @@ import { Layer } from "../../engine/layer";
 import { edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import {
-  CHAIN_DEFS, COLS, HAUL, ORDER_SLOTS, RARE, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems, itemName,
+  CHAIN_DEFS, COLS, HAUL, ORDER_SLOTS, RARE, ROWS, SALVAGE, SALVAGE_HAUL, canMerge, deliver, drop, findMergePair, findOrderItems, itemName,
   maxLevel, neighbours, newWorkshop, packItem, parseWorkshop, placeGenerators, spawnFrom, spriteFor, washIn, encrust, type ChainId, type Order,
   type WorkshopState,
 } from "./logic";
@@ -55,6 +55,7 @@ const CHAIN_FX: Record<ChainId, { colors: PaletteKey[]; g: number; windy: number
   brass: { colors: ["g", "f", "h", "6"], g: 140, windy: 0 },
   rope: { colors: ["p", "q", "o"], g: 50, windy: 4 },
   beach: { colors: ["e", "5", "6", "g"], g: 70, windy: 0 },
+  salvage: { colors: ["5", "4", "o", "d"], g: 90, windy: 0 },
 };
 /** Splinters and bands flying off a flotsam crate. */
 const SPLINTERS: PaletteKey[] = ["d", "c", "b", "e"];
@@ -63,6 +64,8 @@ const BANDS: PaletteKey[] = ["u", "t", "v"];
 const SHELLS: PaletteKey[] = ["6", "7", "8", "o"];
 /** Colours of the glitter around beach finds. */
 const RARE_GLINT: PaletteKey[] = ["6", "g", "5"];
+/** Colours of the sea-glass glints around salvage. */
+const SALVAGE_GLINT: PaletteKey[] = ["6", "5", "p"];
 
 /** Short squash-and-stretch on a cell, plus an optional white flash. */
 interface CellAnim {
@@ -395,7 +398,14 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     this.shake = Math.max(this.shake, 0.05);
     this.fx.burst(p.x, p.y, 18, 70, { g: 180, size: 2 }, SPLINTERS);
     this.puff(p.x, p.y + 6, ["7", "s"], 6);
-    if (c) this.fx.burst(p.x, p.y, 8, 30, { life: 0.6, twinkle: true, drag: 0.05 }, c.kind === "item" && c.chain === RARE ? RARE_GLINT : ["6", "g"]);
+    if (c?.kind === "item" && c.chain === SALVAGE) {
+      // Salvage! It hops out of the wreck with a glint.
+      audio.sfx("merge", 2 + c.level);
+      this.squash(i, 0.45, 0.18, 0.08);
+      this.fx.burst(p.x, p.y, 12 + c.level * 4, 40, { life: 0.8, twinkle: true, drag: 0.05 }, SALVAGE_GLINT);
+      this.ring(p.x, p.y, 12);
+      this.rewards.floaters.say(t("Salvage!"), p.x, p.y - 20, "5");
+    } else if (c) this.fx.burst(p.x, p.y, 8, 30, { life: 0.6, twinkle: true, drag: 0.05 }, ["6", "g"]);
     if (this.selected === i && !c) this.selected = null;
   }
 
@@ -572,10 +582,10 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     this.s.cells.forEach((c, i) => {
       if (c?.kind !== "item" || this.hidden.has(i)) return;
       // Finished items and beach finds glint now and then.
-      const rate = c.level === maxLevel(c.chain) ? 0.5 : c.chain === RARE ? 0.35 : 0;
+      const rate = c.level === maxLevel(c.chain) ? 0.5 : c.chain === RARE || c.chain === SALVAGE ? 0.35 : 0;
       if (rate && chance(dt * rate)) {
         const p = this.cellPos(i);
-        this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(c.chain === RARE ? RARE_GLINT : ["6", "g"]), calm: true });
+        this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(c.chain === RARE ? RARE_GLINT : c.chain === SALVAGE ? SALVAGE_GLINT : ["6", "g"]), calm: true });
       }
     });
     // Dust motes drift up from the sheets now and then.
@@ -768,7 +778,9 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     const n = order.wants.length;
     order.wants.forEach((want, k) => {
       const cx = Math.round(x + (w * (k + 1)) / (n + 1));
-      g.panel(cx - 10, y, 20, 19, "e", "d", null);
+      // Salvage stands out: it only comes out of crates.
+      if (want.chain === SALVAGE) g.panel(cx - 10, y, 20, 19, "5", "4", null);
+      else g.panel(cx - 10, y, 20, 19, "e", "d", null);
       g.sprite(spriteFor({ kind: "item", ...want }), cx, y + 9, { center: true });
       const i = this.s.cells.findIndex((c, i) => !have.has(i) && c?.kind === "item" && !c.stuck && c.chain === want.chain && c.level === want.level);
       if (i >= 0) {
@@ -871,6 +883,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       } else {
         if (c.level === maxLevel(c.chain)) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 1.8 + i) * 0.1);
         else if (c.chain === RARE) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "5", 0.2 + Math.sin(this.time * 1.8 + i) * 0.08);
+        else if (c.chain === SALVAGE) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "4", 0.18 + Math.sin(this.time * 1.8 + i) * 0.07);
         g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
         if (c.stuck) g.sprite("ws_barnacles", cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       }
@@ -947,12 +960,13 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     if (sel?.kind === "item") {
       const top = maxLevel(sel.chain);
       const next = sel.level < top ? t("Merge two for: {name}", { name: itemName(sel.chain, sel.level + 1) }) : t("Finest of its kind!");
-      const crate = sel.chain === RARE ? t(". Crate pays {n}.", { n: HAUL[sel.level]! }) : "";
+      const haul = sel.chain === RARE ? HAUL[sel.level]! : sel.chain === SALVAGE ? SALVAGE_HAUL[sel.level]! : 0;
+      const crate = haul ? t(". Crate pays {n}.", { n: haul }) : "";
       const info = sel.stuck ? t("Barnacled! Drop a twin onto it.") : next + crate;
       lines = [`${itemName(sel.chain, sel.level)}`, `${t(CHAIN_DEFS[sel.chain].name)} ${sel.level}/${top}`, ...wrapText(info, tw)];
     } else if (sel?.kind === "flotsam") {
       const how = sel.hits > 1 ? t("Iron bands: merge next to it twice.") : t("Merge next to it to break it open.");
-      lines = [sel.hits > 1 ? t("Banded Crate") : t("Flotsam Crate"), ...wrapText(t("Washed in by the tide. {how}", { how }), tw)];
+      lines = [sel.hits > 1 ? t("Banded Crate") : t("Flotsam Crate"), ...wrapText(t("Holds salvage. {how}", { how }), tw)];
     } else if (sel?.kind === "gen") {
       lines = [t(CHAIN_DEFS[sel.chain].generator!), ...wrapText(t("Tap for {name}. Sometimes a rare beach find!", { name: t(CHAIN_DEFS[sel.chain].items[0]!) }), tw)];
     } else {
@@ -960,8 +974,9 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     }
     lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "a" }));
     if (sel?.kind === "item") {
-      // Level pips.
-      for (let l = 1; l <= maxLevel(sel.chain); l++) g.rect(tx + (l - 1) * 5, c.y + c.h + 3, 4, 3, l <= sel.level ? (sel.chain === RARE ? "5" : "g") : "a");
+      // Level pips, below the crate's foot or below the text if that runs longer.
+      const py = c.y + Math.max(c.h + 3, Math.min(lines.length, 5) * LINE_H + 1);
+      for (let l = 1; l <= maxLevel(sel.chain); l++) g.rect(tx + (l - 1) * 5, py, 4, 3, l <= sel.level ? (sel.chain === RARE ? "5" : sel.chain === SALVAGE ? "4" : "g") : "a");
     }
   }
 

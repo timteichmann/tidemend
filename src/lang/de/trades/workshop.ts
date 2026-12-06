@@ -76,6 +76,14 @@ export const WORKSHOP: Record<string, string> = {
   "Conch": "Tritonshorn",
   "Gold Coin": "Goldmünze",
   "Treasure Chest": "Schatztruhe",
+  "Salvage": "Bergungsgut",
+  "Old Bottle": "Alte Flasche",
+  "Message in a Bottle": "Flaschenpost",
+  "Sea Chart": "Seekarte",
+  "Compass": "Kompass",
+  "Ship in a Bottle": "Buddelschiff",
+  "Salvage!": "Bergungsgut!",
+  "Holds salvage. {how}": "Darin ist Bergungsgut. {how}",
 
   // The bench
   "Merge next to a dust sheet": "Verbinde neben einem Staubtuch",
@@ -97,7 +105,6 @@ export const WORKSHOP: Record<string, string> = {
   "Merge next to it to break it open.": "Daneben verbinden, um sie zu öffnen.",
   "Banded Crate": "Beschlagene Kiste",
   "Flotsam Crate": "Treibgutkiste",
-  "Washed in by the tide. {how}": "Von der Flut angespült. {how}",
   "Tap for {name}. Sometimes a rare beach find!": "Tippen für: {name}. Manchmal ein seltener Strandfund!",
   "Tap a pile or basket for items. Drag twin items together to merge.":
     "Tippe auf Stapel oder Korb für Teile. Zieh gleiche Teile zusammen, um sie zu verbinden.",

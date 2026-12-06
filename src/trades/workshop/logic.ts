@@ -21,7 +21,9 @@
  * After the first few orders the tide starts washing flotsam crates onto the
  * board: now and then a generator tap brings one to a random free cell. A
  * crate can't be moved, merged or packed; merging next to it knocks it open.
- * Later crates come iron-banded and take two knocks. Some hold a find.
+ * Later crates come iron-banded and take two knocks. Most hold salvage: a
+ * chain of its own that only crates give (banded ones always, and better).
+ * Now and then an order asks for a piece of salvage, so it is worth keeping.
  *
  * Later still, barnacles crust onto small items now and then. A barnacled
  * item is stuck: it can't be moved, delivered or packed until a twin is
@@ -51,8 +53,10 @@ export const CHAINS = ["wood", "iron", "cloth", "carving", "brass", "rope"] as c
 type GenChainId = (typeof CHAINS)[number];
 /** The rare chain: dropped now and then by any generator, never ordered. */
 export const RARE = "beach";
-export type ChainId = GenChainId | typeof RARE;
-export const ALL_CHAINS: readonly ChainId[] = [...CHAINS, RARE];
+/** The salvage chain: only found in broken crates; now and then ordered. */
+export const SALVAGE = "salvage";
+export type ChainId = GenChainId | typeof RARE | typeof SALVAGE;
+export const ALL_CHAINS: readonly ChainId[] = [...CHAINS, RARE, SALVAGE];
 
 interface ChainDef {
   name: string;
@@ -72,7 +76,13 @@ export const CHAIN_DEFS: Record<ChainId, ChainDef> = {
   brass: { name: msg("Brass"), resource: "iron", generator: msg("Tinker's Tray"), unlockAt: 12, items: [msg("Filings"), msg("Thimble"), msg("Button"), msg("Key"), msg("Pocket Watch"), msg("Bugle"), msg("Spyglass"), msg("Diving Helmet")] },
   rope: { name: msg("Rope"), resource: "cloth", generator: msg("Hemp Bale"), unlockAt: 20, items: [msg("Hemp Sheaf"), msg("Twine"), msg("Knot"), msg("Rope Coil"), msg("Fender"), msg("Life Ring"), msg("Plant Hanger"), msg("Rope Ladder")] },
   beach: { name: msg("Beach Find"), resource: null, generator: null, unlockAt: Infinity, items: [msg("Cockle"), msg("Conch"), msg("Amber"), msg("Pearl"), msg("Gold Coin"), msg("Treasure Chest")] },
+  salvage: { name: msg("Salvage"), resource: null, generator: null, unlockAt: Infinity, items: [msg("Old Bottle"), msg("Message in a Bottle"), msg("Sea Chart"), msg("Compass"), msg("Ship in a Bottle")] },
 };
+
+/** Chains with a generator (the rest come from finds: beach finds and salvage). */
+export function hasGenerator(chain: ChainId): chain is GenChainId {
+  return CHAIN_DEFS[chain].generator !== null;
+}
 
 export function maxLevel(chain: ChainId): number {
   return CHAIN_DEFS[chain].items.length;
@@ -99,6 +109,8 @@ export interface Generator {
 export interface Flotsam {
   kind: "flotsam";
   hits: number;
+  /** Was iron-banded (its bands are off now): it holds better salvage. */
+  banded?: true;
 }
 export type Cell = Item | Generator | Flotsam | null;
 
@@ -109,8 +121,17 @@ export const BANDED_AT = 10;
 const BANDED_CHANCE = 0.35;
 /** Most crates on the board at once. */
 export const MAX_FLOTSAM = 4;
-/** Chance that a broken crate holds a find (now and then a beach find). */
-const CRATE_FIND_CHANCE = 0.4;
+/** Chance that a broken plain crate holds salvage; a banded one always does. */
+export const SALVAGE_CHANCE = 0.7;
+/** Chance that a banded crate's salvage is a level 2 piece. */
+const BANDED_LEVEL2 = 0.5;
+/** Orders delivered before orders may ask for salvage. */
+export const SALVAGE_ORDERS_AT = 6;
+/** Chance that a new order also wants a piece of salvage (one such order at a time). */
+export const SALVAGE_ORDER_CHANCE = 0.15;
+/** What a piece of salvage pays in an order, by level; packed in the crate it pays SALVAGE_HAUL. */
+export const SALVAGE_PAY = [0, 4, 9, 20, 42, 88] as const;
+export const SALVAGE_HAUL = [0, 1, 3, 7, 15, 32] as const;
 
 /** Orders delivered before barnacles start crusting onto items. */
 export const BARNACLE_AT = 6;
@@ -132,7 +153,7 @@ export function flotsamChance(delivered: number): number {
 }
 
 export interface Want {
-  chain: GenChainId;
+  chain: GenChainId | typeof SALVAGE;
   level: number;
 }
 
@@ -159,7 +180,7 @@ export function itemName(chain: ChainId, level: number): string {
   return name ? t(name) : "?";
 }
 
-export function spriteFor(c: Item | Generator | Flotsam): string {
+export function spriteFor(c: Item | Generator | Omit<Flotsam, "banded">): string {
   if (c.kind === "flotsam") return c.hits > 1 ? "ws_flotsam_banded" : "ws_flotsam";
   return c.kind === "gen" ? `ws_gen_${c.chain}` : `ws_${c.chain}_${c.level}`;
 }
@@ -299,7 +320,7 @@ export function washIn(s: WorkshopState): number | null {
 
 /**
  * After a generator tap: maybe barnacles crust onto a random small item
- * (never a beach find, never `except`: the item that was just spawned).
+ * (never a beach find or salvage, never `except`: the item that was just spawned).
  * Returns the item's cell, or null.
  */
 export function encrust(s: WorkshopState, except: number | null = null): number | null {
@@ -307,14 +328,14 @@ export function encrust(s: WorkshopState, except: number | null = null): number 
   if (p <= 0 || nextRandom(s) >= p) return null;
   if (s.cells.filter((c) => c?.kind === "item" && c.stuck).length >= MAX_STUCK) return null;
   const open = s.cells.flatMap((c, i) =>
-    i !== except && c?.kind === "item" && !c.stuck && c.chain !== RARE && c.level <= BARNACLE_MAX_LEVEL ? [i] : []);
+    i !== except && c?.kind === "item" && !c.stuck && hasGenerator(c.chain) && c.level <= BARNACLE_MAX_LEVEL ? [i] : []);
   if (!open.length) return null;
   const at = pick(s, open);
   s.cells[at] = { ...(s.cells[at] as Item), stuck: true };
   return at;
 }
 
-/** Knock the crates next to `i`; returns the cells knocked. A crate that breaks may leave a find. */
+/** Knock the crates next to `i`; returns the cells knocked. A crate that breaks may leave salvage. */
 export function knockAround(s: WorkshopState, i: number): number[] {
   const out: number[] = [];
   for (const n of neighbours(i)) {
@@ -322,13 +343,12 @@ export function knockAround(s: WorkshopState, i: number): number[] {
     if (c?.kind !== "flotsam") continue;
     out.push(n);
     if (c.hits > 1) {
-      s.cells[n] = { kind: "flotsam", hits: c.hits - 1 };
+      s.cells[n] = { kind: "flotsam", hits: c.hits - 1, banded: true };
       continue;
     }
     s.cells[n] = null;
-    if (nextRandom(s) < CRATE_FIND_CHANCE) {
-      s.cells[n] = nextRandom(s) < 0.15 ? { kind: "item", chain: RARE, level: 1 } : { kind: "item", chain: pick(s, unlockedChains(s)), level: randInt(s, 1, 3) };
-    }
+    if (c.banded) s.cells[n] = { kind: "item", chain: SALVAGE, level: nextRandom(s) < BANDED_LEVEL2 ? 2 : 1 };
+    else if (nextRandom(s) < SALVAGE_CHANCE) s.cells[n] = { kind: "item", chain: SALVAGE, level: 1 };
   }
   return out;
 }
@@ -417,6 +437,11 @@ export function topLevel(delivered: number): number {
   return Math.min(6, 3 + Math.floor(delivered / 2));
 }
 
+/** Highest salvage level an order may ask for at point `at` of the progress ramp. */
+export function salvageTop(at: number): number {
+  return at >= STAGE_AT[3]! ? 4 : at >= BANDED_AT ? 3 : 2;
+}
+
 function makeOrder(s: WorkshopState): Order {
   const at = rampOf(s);
   const top = topLevel(at);
@@ -442,6 +467,15 @@ function makeOrder(s: WorkshopState): Order {
   if (count > 1) addBundle(reward, { [CHAIN_DEFS[wants[0]!.chain].resource!]: count - 1 });
   if (nextRandom(s) < 0.35) addBundle(reward, { [pick(s, TRICKLE)]: best >= 5 ? 2 : 1 });
 
+  // Now and then a piece of salvage too, last on the card; it pays well.
+  const salvageAsked = s.orders.some((o) => o.wants.some((w) => w.chain === SALVAGE));
+  if (at >= SALVAGE_ORDERS_AT && count < 3 && !salvageAsked && nextRandom(s) < SALVAGE_ORDER_CHANCE) {
+    const top = salvageTop(at);
+    const level = randInt(s, Math.max(1, top - 2), top);
+    wants.push({ chain: SALVAGE, level });
+    addBundle(reward, mixedHaul(s, SALVAGE_PAY[level]!));
+  }
+
   const busy = new Set(s.orders.map((o) => o.patron));
   const free = PATRONS.filter((p) => !busy.has(p));
   return { id: s.nextOrderId++, patron: pick(s, free.length ? free : PATRONS), wants, reward };
@@ -461,22 +495,24 @@ export function deliver(s: WorkshopState, slot: number): Bundle | null {
 
 /**
  * Put an item in the crate: frees the cell and refunds half its value. A
- * beach find pays its whole haul instead: a quarter each in timber, ironwork
- * and canvas, the rest in one resource from another trade.
+ * beach find pays its whole haul instead, salvage a smaller one (see mixedHaul).
  */
 export function packItem(s: WorkshopState, i: number): Bundle | null {
   const c = s.cells[i];
   if (!c || c.kind !== "item" || c.stuck) return null;
   s.cells[i] = null;
-  if (c.chain === RARE) {
-    const total = HAUL[c.level] ?? 0;
-    const quarter = Math.floor(total / 4);
-    const out: Bundle = quarter > 0 ? { timber: quarter, iron: quarter, cloth: quarter } : {};
-    addBundle(out, { [pick(s, TRICKLE)]: total - quarter * 3 });
-    return out;
-  }
+  if (c.chain === RARE) return mixedHaul(s, HAUL[c.level] ?? 0);
+  if (c.chain === SALVAGE) return mixedHaul(s, SALVAGE_HAUL[c.level] ?? 0);
   const n = Math.floor(itemValue(c.level) / 2);
   return n > 0 ? { [CHAIN_DEFS[c.chain].resource!]: n } : {};
+}
+
+/** `total` resources: a quarter each in timber, ironwork and canvas, the rest in one resource from another trade. */
+function mixedHaul(s: WorkshopState, total: number): Bundle {
+  const quarter = Math.floor(total / 4);
+  const out: Bundle = quarter > 0 ? { timber: quarter, iron: quarter, cloth: quarter } : {};
+  addBundle(out, { [pick(s, TRICKLE)]: total - quarter * 3 });
+  return out;
 }
 
 // ---- Validation of saved data ----
@@ -507,7 +543,7 @@ function parseCell(v: unknown): Cell {
   if (typeof v !== "object" || v === null) return null;
   const c = v as Record<string, unknown>;
   if (c.kind === "gen") return isGenChain(c.chain) ? { kind: "gen", chain: c.chain } : null;
-  if (c.kind === "flotsam") return { kind: "flotsam", hits: c.hits === 2 ? 2 : 1 };
+  if (c.kind === "flotsam") return c.hits === 2 ? { kind: "flotsam", hits: 2 } : c.banded === true ? { kind: "flotsam", hits: 1, banded: true } : { kind: "flotsam", hits: 1 };
   if (!isChain(c.chain)) return null;
   if (c.kind === "item" && typeof c.level === "number" && c.level >= 1 && c.level <= maxLevel(c.chain)) {
     const level = Math.floor(c.level);
@@ -560,7 +596,7 @@ export function parseWorkshop(raw: unknown, stage = 1): WorkshopState | null {
   for (const o of r.orders.slice(0, ORDER_SLOTS)) {
     const ord = o as Partial<Order>;
     if (typeof ord.id === "number" && typeof ord.patron === "string" && Array.isArray(ord.wants) && ord.wants.length > 0 &&
-      ord.wants.every((w) => isGenChain(w?.chain) && typeof w.level === "number" && w.level >= 1 && w.level <= MAX_LEVEL) &&
+      ord.wants.every((w) => (isGenChain(w?.chain) || w?.chain === SALVAGE) && typeof w.level === "number" && w.level >= 1 && w.level <= maxLevel(w.chain)) &&
       typeof ord.reward === "object" && ord.reward !== null) {
       s.orders.push({ id: ord.id, patron: ord.patron, wants: ord.wants.map((w) => ({ chain: w.chain, level: w.level })), reward: parseBundle(ord.reward, 99) });
     }
