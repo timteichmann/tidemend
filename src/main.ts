@@ -12,6 +12,7 @@ import { experiments } from "./engine/experiments";
 import { Gfx } from "./engine/gfx";
 import { attachInput } from "./engine/input";
 import { PerfHud } from "./engine/perfhud";
+import { FrameLoop } from "./engine/loop";
 import { FrameRecorder } from "./engine/recorder";
 import { SceneManager } from "./engine/scene";
 import { keepScreenOn } from "./engine/wakelock";
@@ -63,27 +64,39 @@ async function boot(): Promise<void> {
   // ?perf in the URL shows frame timings over the game (see engine/perfhud.ts).
   const hud = PerfHud.fromUrl();
 
-  let last = performance.now();
-  const frame = (now: number) => {
-    hud?.frameStart(now);
-    const workStart = performance.now();
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    game.stats.tick(now, !game.menu.isOpen && !game.guide.isOpen && document.visibilityState === "visible");
-    scenes.update(dt);
-    game.guide.update(dt);
-    toasts.update(dt);
-    recorder.begin();
-    const g = new Gfx(recorder as unknown as CanvasRenderingContext2D, display.w, display.h);
-    scenes.draw(g);
-    game.guide.draw(g);
-    game.menu.draw(g);
-    toasts.draw(g);
-    const drew = recorder.end(display.ctx, experiments.noskip);
-    hud?.frameEnd(drew, workStart);
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
+  // Sleeps between calm steps while the game is idle, to spare the battery (see engine/loop.ts).
+  let workStart = 0;
+  const loop = new FrameLoop({
+    frameStart: (now) => {
+      hud?.frameStart(now);
+      workStart = performance.now();
+    },
+    update: (dt) => {
+      game.stats.tick(performance.now(), !game.menu.isOpen && !game.guide.isOpen && document.visibilityState === "visible");
+      scenes.update(dt);
+      game.guide.update(dt);
+      toasts.update(dt);
+    },
+    draw: () => {
+      recorder.begin();
+      const g = new Gfx(recorder as unknown as CanvasRenderingContext2D, display.w, display.h);
+      scenes.draw(g);
+      game.guide.draw(g);
+      game.menu.draw(g);
+      toasts.draw(g);
+      const drew = recorder.end(display.ctx, experiments.noskip);
+      hud?.frameEnd(drew, workStart);
+      return drew;
+    },
+    busy: () => scenes.busy,
+  });
+  const wake = () => loop.wake();
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "keydown", "wheel", "resize"]) {
+    window.addEventListener(type, wake, { capture: true, passive: true });
+  }
+  document.addEventListener("visibilitychange", wake);
+  display.onResize(wake);
+  loop.start();
 }
 
 void boot();

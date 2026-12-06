@@ -91,6 +91,18 @@ export function sway(t: number, phase: number, max = 1): number {
  */
 const CALM_HZ = 15;
 
+/**
+ * What the calm clocks did this frame, for the frame loop (engine/loop.ts):
+ * whether any stepped, and how many seconds until the next one does.
+ */
+export const calmFrame = { stepped: false, next: Infinity };
+
+/** Reset calmFrame before a frame's updates. */
+export function startCalmFrame(): void {
+  calmFrame.stepped = false;
+  calmFrame.next = Infinity;
+}
+
 /** A clock that advances in steps of 1 / CALM_HZ seconds. */
 export class CalmClock {
   private raw = 0;
@@ -107,10 +119,13 @@ export class CalmClock {
 
   /** Advance by `dt`; returns how far `t` moved (0 on most frames). */
   tick(dt: number): number {
-    this.raw += dt * this.rate;
+    const rate = this.rate;
+    this.raw += dt * rate;
     const t = Math.floor(this.raw * CALM_HZ) / CALM_HZ;
     const step = t - this.t;
     this.t = t;
+    if (step) calmFrame.stepped = true;
+    if (rate > 0) calmFrame.next = Math.min(calmFrame.next, ((Math.floor(this.raw * CALM_HZ) + 1) / CALM_HZ - this.raw) / rate);
     return step;
   }
 }
