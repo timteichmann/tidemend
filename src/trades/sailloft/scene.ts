@@ -22,7 +22,7 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, sunbeam, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
@@ -875,37 +875,42 @@ export class SailloftScene extends TradeScene<SailloftState> {
     if (off !== 0) g.ctx.restore();
   }
 
+  private frameStamps = new Stamps(8);
+
   /** The wooden stretcher with the canvas laced into it. */
   private drawFrame(g: Gfx, geo: Geo): void {
     const { fx, fy, fw, fh } = geo;
     // The stretcher hangs on the wall: its shadow falls down and to the right.
     g.rectA(fx + 3, fy + 3, fw, fh, "0", 0.3);
     g.rectA(fx + 5, fy + 5, fw, fh, "0", 0.12);
-    g.rect(fx, fy, fw, fh, "0");
-    g.rect(fx + 1, fy + 1, fw - 2, fh - 2, "d");
-    g.rect(fx + 1, fy + 1, fw - 2, 1, "e");
-    g.rect(fx + 1, fy + 1, 1, fh - 2, "e");
-    g.rect(fx + 1, fy + fh - 2, fw - 2, 1, "c");
-    g.rect(fx + fw - 2, fy + 1, 1, fh - 2, "c");
-    // Wood grain.
-    for (let k = 0; k < 3; k++) {
-      g.rect(fx + 8 + k * 31, fy + 2, 6, 1, "c");
-      g.rect(fx + 16 + k * 29, fy + fh - 3, 5, 1, "b");
-    }
-    // Pegs in the corners.
-    for (const [px, py] of [[fx + 1, fy + 1], [fx + fw - 4, fy + 1], [fx + 1, fy + fh - 4], [fx + fw - 4, fy + fh - 4]] as const) {
-      g.rect(px, py, 3, 3, "b");
-      g.pixel(px, py, "c");
-    }
-    // The canvas inside, cream with its edge folded over.
-    const ix = fx + FRAME;
-    const iy = fy + FRAME;
-    g.rect(ix - 1, iy - 1, fw - FRAME * 2 + 2, fh - FRAME * 2 + 2, "0");
-    g.rect(ix, iy, fw - FRAME * 2, fh - FRAME * 2, "f");
-    g.rect(ix, iy, fw - FRAME * 2, 1, "6");
-    // Lacing along the top and left: little stitches binding the canvas to the frame.
-    for (let x = ix + 3; x < fx + fw - FRAME - 2; x += 6) g.rect(x, fy + 1, 1, FRAME - 1, "r");
-    for (let y = iy + 3; y < fy + fh - FRAME - 2; y += 6) g.rect(fx + 1, y, FRAME - 1, 1, "r");
+    // The stretcher and canvas are opaque and only change with the frame's size: painted once.
+    this.frameStamps.draw(g, `${fw}x${fh}`, fx, fy, fw, fh, (g, fx, fy) => {
+      g.rect(fx, fy, fw, fh, "0");
+      g.rect(fx + 1, fy + 1, fw - 2, fh - 2, "d");
+      g.rect(fx + 1, fy + 1, fw - 2, 1, "e");
+      g.rect(fx + 1, fy + 1, 1, fh - 2, "e");
+      g.rect(fx + 1, fy + fh - 2, fw - 2, 1, "c");
+      g.rect(fx + fw - 2, fy + 1, 1, fh - 2, "c");
+      // Wood grain.
+      for (let k = 0; k < 3; k++) {
+        g.rect(fx + 8 + k * 31, fy + 2, 6, 1, "c");
+        g.rect(fx + 16 + k * 29, fy + fh - 3, 5, 1, "b");
+      }
+      // Pegs in the corners.
+      for (const [px, py] of [[fx + 1, fy + 1], [fx + fw - 4, fy + 1], [fx + 1, fy + fh - 4], [fx + fw - 4, fy + fh - 4]] as const) {
+        g.rect(px, py, 3, 3, "b");
+        g.pixel(px, py, "c");
+      }
+      // The canvas inside, cream with its edge folded over.
+      const ix = fx + FRAME;
+      const iy = fy + FRAME;
+      g.rect(ix - 1, iy - 1, fw - FRAME * 2 + 2, fh - FRAME * 2 + 2, "0");
+      g.rect(ix, iy, fw - FRAME * 2, fh - FRAME * 2, "f");
+      g.rect(ix, iy, fw - FRAME * 2, 1, "6");
+      // Lacing along the top and left: little stitches binding the canvas to the frame.
+      for (let x = ix + 3; x < fx + fw - FRAME - 2; x += 6) g.rect(x, fy + 1, 1, FRAME - 1, "r");
+      for (let y = iy + 3; y < fy + fh - FRAME - 2; y += 6) g.rect(fx + 1, y, FRAME - 1, 1, "r");
+    });
   }
 
   /** Row clues left of the grid, column clues above; matched clues fade back. */
