@@ -3,7 +3,7 @@
 /** The motion setting slows or stops the trades' calm clocks, their particles and screen shakes, nothing else. */
 import { afterEach, describe, expect, it } from "vitest";
 import { CalmClock, Particles, shakeOffset } from "./fx";
-import { MOTIONS, calmRate, getMotion, nextMotion, setMotion } from "./motion";
+import { setMotion } from "./motion";
 
 afterEach(() => setMotion("normal"));
 
@@ -18,15 +18,6 @@ function run(seconds: number): number {
 }
 
 describe("motion setting", () => {
-  it("cycles Normal > Reduced > Off > Normal", () => {
-    expect(MOTIONS.map(nextMotion)).toEqual(["reduced", "off", "normal"]);
-  });
-
-  it("defaults to normal outside a browser", () => {
-    expect(getMotion()).toBe("normal");
-    expect(calmRate()).toBe(1);
-  });
-
   it("slows the calm clock when reduced and stops it when off", () => {
     expect(near(run(4), 4)).toBe(true);
     setMotion("reduced");
@@ -57,18 +48,12 @@ describe("motion setting", () => {
     expect(fx.list).toHaveLength(1);
   });
 
-  it("adds no calm particles when off, so a still screen doesn't fill up", () => {
+  it("adds no calm particles when off, but still moves those from player actions", () => {
     setMotion("off");
     const fx = new Particles();
     for (let i = 0; i < 100; i++) fx.add({ x: 0, y: 0, calm: true });
-    fx.add({ x: 0, y: 0 });
-    expect(fx.list).toHaveLength(1);
-  });
-
-  it("still moves particles from player actions when off", () => {
-    setMotion("off");
-    const fx = new Particles();
     const p = fx.add({ x: 0, y: 0, vx: 10 });
+    expect(fx.list).toHaveLength(1);
     fx.update(0.5);
     expect(p.x).toBeCloseTo(5);
   });

@@ -279,16 +279,14 @@ describe("audio engine", () => {
 });
 
 describe("volume settings", () => {
-  it("reads saves from before the volume steps, and ignores nonsense", () => {
+  it("reads saves from before the volume steps, ignores nonsense, and cycles", () => {
     expect(savedVolume(true)).toBe(FULL_VOLUME);
     expect(savedVolume(false)).toBe(0);
     expect(savedVolume(undefined)).toBe(FULL_VOLUME);
     expect(savedVolume(2)).toBe(2);
     expect(savedVolume(2.5)).toBe(FULL_VOLUME);
     expect(savedVolume(99)).toBe(FULL_VOLUME);
-  });
-
-  it("cycles from full to off, then up step by step", () => {
+    // Cycles from full to off, then up step by step.
     expect(nextVolume(FULL_VOLUME)).toBe(0);
     expect(nextVolume(0)).toBe(1);
     expect(nextVolume(FULL_VOLUME - 1)).toBe(FULL_VOLUME);

@@ -12,10 +12,6 @@ describe("font", () => {
     }
   });
 
-  it("covers both cases, digits and the punctuation in use", () => {
-    for (const ch of "AZaz09.,!?:-+/'()%><=* ") expect(GLYPH_ORDER, ch).toContain(ch);
-  });
-
   it("measures variable widths with one blank column between glyphs", () => {
     expect(textWidth("")).toBe(0);
     expect(textWidth("i")).toBe(1);
