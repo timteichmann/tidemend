@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  MAX_TIER, TIERS, allPeals, candidates, clearDraft, clearSlot, finishPuzzle, goodsFor, hint, isSolved, newBellTower,
+  CLEAN_STAGE, MAX_TIER, TIERS, allPeals, cleanPay, cleanPossible, parOf, takeClean, candidates, clearDraft, clearSlot, finishPuzzle, goodsFor, hint, isSolved, newBellTower,
   parseBellTower, place, ring, score, useHint, type BellState,
 } from "./logic";
 import { belltower } from "./index";
@@ -169,6 +169,68 @@ describe("bell tower orders", () => {
     expect(s.solved).toBe(1);
     expect(s.tries).toEqual([]);
     expect(s.draft.every((b) => b === -1)).toBe(true);
+  });
+});
+
+describe("bell tower clean peal", () => {
+  /** A tier-0 peal (par 4) at a stage where clean peals pay. */
+  const fresh = () => {
+    const s = withPeal([0, 1, 2], 4);
+    s.puzzle.tier = 0;
+    s.stage = CLEAN_STAGE;
+    return s;
+  };
+
+  it("pays a peal found within par and without a hint, once", () => {
+    const s = fresh();
+    expect(parOf(s.puzzle)).toBe(4);
+    expect(cleanPossible(s)).toBe(true);
+    tryPeal(s, [3, 2, 1]);
+    tryPeal(s, [1, 2, 0]);
+    tryPeal(s, [0, 2, 1]);
+    expect(cleanPossible(s)).toBe(true);
+    expect(takeClean(s)).toBeNull();
+    tryPeal(s, [0, 1, 2]);
+    expect(takeClean(s)).toEqual(cleanPay(0));
+    expect(s.cleans).toBe(1);
+    expect(takeClean(s)).toBeNull();
+    // The next peal starts clean again.
+    finishPuzzle(s);
+    expect(s.hinted).toBeUndefined();
+  });
+
+  it("is lost past par, or with a hint, and doesn't pay at the first stage", () => {
+    const late = fresh();
+    for (const p of [[3, 2, 1], [1, 2, 0], [0, 2, 1], [2, 0, 1]]) tryPeal(late, p);
+    expect(cleanPossible(late)).toBe(false);
+    tryPeal(late, [0, 1, 2]);
+    expect(takeClean(late)).toBeNull();
+
+    const hinted = fresh();
+    useHint(hinted, hint(hinted)!);
+    expect(cleanPossible(hinted)).toBe(false);
+    tryPeal(hinted, [0, 1, 2]);
+    expect(takeClean(hinted)).toBeNull();
+
+    const first = fresh();
+    first.stage = 1;
+    expect(cleanPossible(first)).toBe(false);
+    tryPeal(first, [0, 1, 2]);
+    expect(takeClean(first)).toBeNull();
+  });
+
+  it("has a par for every tier, never easier as tiers rise, and pays more later", () => {
+    for (let k = 1; k < TIERS.length; k++) expect(TIERS[k]!.par).toBeGreaterThanOrEqual(TIERS[k - 1]!.par);
+    expect(cleanPay(MAX_TIER).goods!).toBeGreaterThan(cleanPay(0).goods!);
+  });
+
+  it("saves a used hint", () => {
+    const s = fresh();
+    useHint(s, hint(s)!);
+    s.cleans = 2;
+    const back = parseBellTower(JSON.parse(JSON.stringify(s)))!;
+    expect(back.hinted).toBe(true);
+    expect(back.cleans).toBe(2);
   });
 });
 

@@ -29,7 +29,7 @@ import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import {
-  clearDraft, clearSlot, finishPuzzle, hint, isSolved, newBellTower, parseBellTower, place, ring, score, useHint,
+  clearDraft, clearSlot, cleanPossible, finishPuzzle, hint, isSolved, newBellTower, parOf, parseBellTower, place, ring, score, takeClean, useHint,
   type BellState, type Puzzle,
 } from "./logic";
 import { BELL_H, BELL_INK, BELL_W, DOT } from "./sprites";
@@ -38,6 +38,7 @@ import { TradeScene } from "../tradeScene";
 import { ceilingShade, edgeShade, falloff, floorShade, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { timber } from "../props";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { FindLabel } from "../rewards";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 const SLIDE_OUT = 0.35;
@@ -112,6 +113,7 @@ export class BellTowerScene extends TradeScene<BellState> {
   private enterT = 10;
   private cardT = 10;
   private note: { text: string; t: number; warn: boolean } | null = null;
+  private findLabel = new FindLabel();
   private hintSlot: number | null = null;
   private wallLayer = new Layer();
 
@@ -300,10 +302,18 @@ export class BellTowerScene extends TradeScene<BellState> {
         known: [...this.s.known], ruled: [...this.s.ruled],
       };
       const who = this.s.puzzle.who;
+      const clean = takeClean(this.s);
       const reward = finishPuzzle(this.s)!;
       this.pendingParty = { t: 0, view, who, burst: false };
       // Pay now; the counters wait for the icons.
-      this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, this.ringLength(this.ringing) + 0.35);
+      const end = this.ringLength(this.ringing);
+      this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, end + 0.35);
+      if (clean) {
+        const x = this.game.display.w / 2;
+        const y = this.boardBottom - 10;
+        this.rewards.pay(clean, x, y, end + 0.7, false);
+        this.findLabel.say(t("A clean peal!"), x, y - 10, end + 0.5);
+      }
     }
     this.persist();
   }
@@ -388,6 +398,7 @@ export class BellTowerScene extends TradeScene<BellState> {
       if (p.t >= THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
 
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -421,6 +432,7 @@ export class BellTowerScene extends TradeScene<BellState> {
     this.rewards.drawTopBar(g, msg("Bell Tower"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -768,6 +780,7 @@ export class BellTowerScene extends TradeScene<BellState> {
     } else if (s.tries.length === 0 && s.solved < 1) text = t("Tap bells, then ring them");
     else if (s.tries.length === 0 && s.puzzle.repeats && s.solved < 9) text = t("A bell may ring twice now");
     else if (s.tries.length === 0 && s.solved < 3) text = t("Find the old peal");
+    else if (cleanPossible(s)) text = t("Peal {n}   Rings {rings} of {par}", { n: s.solved + 1, rings: s.tries.length, par: parOf(s.puzzle) });
     else text = t("Peal {n}   Rings {rings}", { n: s.solved + 1, rings: s.tries.length });
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }

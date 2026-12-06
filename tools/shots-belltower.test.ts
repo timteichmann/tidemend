@@ -17,8 +17,12 @@ describe.runIf(process.env.SHOTS)("bell tower screenshots", () => {
     type State = import("../src/trades/belltower/logic").BellState;
     type Point = { x: number; y: number };
 
-    function setup(bt: State, h = H) {
+    function setup(bt: State, h = H, stage?: number) {
       const { game, scenes, canvas, step, render } = kit.stage({ h, trades: { belltower: bt } });
+      if (stage) {
+        game.state.restored.push("belltower");
+        game.state.stages.belltower = stage;
+      }
       const scene = new BellTowerScene(game);
       scenes.go(scene);
       const press = (p: Point) => {
@@ -103,6 +107,20 @@ describe.runIf(process.env.SHOTS)("bell tower screenshots", () => {
       for (const b of bt.puzzle.peal) s.bell(b);
       s.button(2);
       strip("belltower_solve", s, 16, 0.3);
+    }
+
+    // A clean peal: two rings in, the count shows the par; the right peal then pays extra.
+    {
+      const bt = at(4, 9);
+      tries(bt, 2);
+      const s = setup(bt, H, 2);
+      s.step(1);
+      s.render();
+      save("belltower_clean", s.canvas);
+      for (const b of bt.puzzle.peal) s.bell(b);
+      s.button(2);
+      s.step(1.2);
+      strip("belltower_clean_rung", s, 8, 0.2);
     }
   });
 });

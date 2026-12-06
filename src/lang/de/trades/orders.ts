@@ -76,6 +76,8 @@ export const ORDER_TRADES: Record<string, string> = {
     "Jeder Versuch bekommt eine Antwort: Gold für eine richtige Glocke am richtigen Platz, Weiß für eine richtige Glocke am falschen Platz.",
   "Let the answers narrow it down. Tries are unlimited, and Hint only tells what the answers already prove. Peals pay in goods.":
     "Lass die Antworten es eingrenzen. Versuche sind unbegrenzt, und Tipp sagt nur, was die Antworten schon beweisen. Geläute zahlen mit Waren.",
+  "Later on, find the peal in no more rings than the count at the bottom allows, without a hint, and it's a clean peal: that pays extra.":
+    "Später gilt: Findest du das Geläut in nicht mehr Versuchen, als die Zählung unten erlaubt, und ohne Tipp, ist es ein sauberes Geläut. Das zahlt extra.",
   "wants the wedding peal": "möchte das Hochzeitsgeläut",
   "asks for the harvest peal": "bittet um das Erntegeläut",
   "wants the boat-launching peal": "möchte das Geläut zum Stapellauf",
@@ -102,6 +104,8 @@ export const ORDER_TRADES: Record<string, string> = {
   "A bell may ring twice now": "Jetzt darf eine Glocke zweimal läuten",
   "Find the old peal": "Finde das alte Geläut",
   "Peal {n}   Rings {rings}": "Geläut {n}   Versuche {rings}",
+  "Peal {n}   Rings {rings} of {par}": "Geläut {n}   Versuche {rings} von {par}",
+  "A clean peal!": "Ein sauberes Geläut!",
 
   // Clam Flats
   "Ahoy! I'm Wenna. When the tide's out, the flats are full of clams, if you know where to dig.":

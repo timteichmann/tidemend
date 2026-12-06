@@ -62,6 +62,8 @@ Some trades hold something extra for those who go out of their way for it:
   can be finished without them too.
 - **Clam Flats:** from stage 2, a pearl on the order means one of the clams
   holds one. Finish the flat without a clam getting away to find it.
+- **Bell Tower:** from stage 2, a peal found in no more rings than the
+  count at the bottom allows, without a hint, is a clean peal and pays extra.
 
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and

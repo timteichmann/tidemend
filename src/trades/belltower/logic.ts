@@ -13,6 +13,10 @@
  *
  * There are no limits on tries and no timers. Hints only ever tell what the
  * answers so far already prove (see `hint`).
+ *
+ * From the second stage on, a peal found in no more tries than its par
+ * (what a careful ringer manages three times in four), without a hint, is
+ * a clean peal and pays extra goods.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -57,6 +61,10 @@ export interface BellState extends RngState {
   solved: number;
   /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
   stage?: number;
+  /** A hint was used on this peal: it can't be a clean peal any more. */
+  hinted?: true;
+  /** Clean peals rung so far. */
+  cleans?: number;
 }
 
 export const ASKS = [
@@ -156,6 +164,7 @@ export function hint(s: BellState): Hint | null {
 
 /** Apply a hint to the state: proved places go into the draft, ruled-out bells are noted. */
 export function useHint(s: BellState, h: Hint): void {
+  s.hinted = true;
   if (h.kind === "place") {
     s.known[h.slot] = h.bell;
     s.draft[h.slot] = h.bell;
@@ -212,22 +221,27 @@ export interface Tier {
   slots: number;
   bells: number;
   repeats: boolean;
+  /**
+   * Most tries for a clean peal: what a ringer who only ever tries peals
+   * that fit every answer so far needs three times in four (simulated).
+   */
+  par: number;
 }
 
-const T = (slots: number, bells: number, repeats: boolean): Tier => ({ slots, bells, repeats });
+const T = (slots: number, bells: number, repeats: boolean, par: number): Tier => ({ slots, bells, repeats, par });
 
 /** One step per order at first, then one every two, up to the last. */
 export const TIERS: readonly Tier[] = [
-  T(3, 4, false),
-  T(3, 5, false),
-  T(4, 5, false),
-  T(4, 6, false),
-  T(4, 5, true),
-  T(5, 6, false),
-  T(4, 6, true),
-  T(5, 7, false),
-  T(5, 6, true),
-  T(5, 7, true),
+  T(3, 4, false, 4),
+  T(3, 5, false, 4),
+  T(4, 5, false, 5),
+  T(4, 6, false, 5),
+  T(4, 5, true, 5),
+  T(5, 6, false, 5),
+  T(4, 6, true, 5),
+  T(5, 7, false, 6),
+  T(5, 6, true, 6),
+  T(5, 7, true, 6),
 ];
 export const MAX_TIER = TIERS.length - 1;
 
@@ -241,6 +255,35 @@ export function tierFor(s: BellState): number {
 /** Goods paid for an order of a tier: 15 for the easiest, 40 for the hardest. */
 export function goodsFor(tier: number): number {
   return tierPay(tier, MAX_TIER);
+}
+
+// ---- the clean peal ----
+
+/** Building stage from which a clean peal pays. */
+export const CLEAN_STAGE = 2;
+
+/** Most tries for a clean peal of a puzzle. */
+export const parOf = (p: Pick<Puzzle, "tier">): number => TIERS[p.tier]!.par;
+
+/** What a clean peal pays: half an order's goods or so, more for harder peals. */
+export function cleanPay(tier: number): Bundle {
+  return { goods: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+}
+
+/** Can this peal still be a clean one: past the first stage, no hint, tries to spare? */
+export function cleanPossible(s: BellState): boolean {
+  return (s.stage ?? 1) >= CLEAN_STAGE && !s.hinted && s.tries.length < parOf(s.puzzle);
+}
+
+/**
+ * Take the clean peal's pay from a peal just found in par or better without a
+ * hint: returns it (once), or null. Call before `finishPuzzle`.
+ */
+export function takeClean(s: BellState): Bundle | null {
+  if (!isSolved(s) || s.hinted || (s.stage ?? 1) < CLEAN_STAGE || s.tries.length > parOf(s.puzzle)) return null;
+  s.hinted = true;
+  s.cleans = (s.cleans ?? 0) + 1;
+  return cleanPay(s.puzzle.tier);
 }
 
 // ---- generation ----
@@ -263,11 +306,12 @@ export function makePuzzle(s: BellState): void {
   const last = s.puzzle?.who;
   const who = pick(s, FOLK.filter((f) => f !== last));
   const ask = pick(s, ASKS);
-  s.puzzle = { ...t, peal: makePeal(s, t), tier, who, ask, reward };
+  s.puzzle = { slots: t.slots, bells: t.bells, repeats: t.repeats, peal: makePeal(s, t), tier, who, ask, reward };
   s.tries = [];
   s.draft = new Array<number>(t.slots).fill(-1);
   s.known = new Array<number>(t.slots).fill(-1);
   s.ruled = [];
+  delete s.hinted;
 }
 
 export function newBellTower(seed: number, stage = 1): BellState {
@@ -322,6 +366,8 @@ export function parseBellTower(raw: unknown, stage = 1): BellState | null {
   s.draft = row(r.draft, true) ? [...r.draft] : new Array<number>(slots).fill(-1);
   // Hints must still agree with the peal.
   s.known = row(r.known, true) && r.known.every((b, i) => b < 0 || b === peal[i]) ? [...r.known] : new Array<number>(slots).fill(-1);
+  if (r.hinted === true) s.hinted = true;
+  if (countOf(r, "cleans") > 0) s.cleans = countOf(r, "cleans");
   s.ruled = Array.isArray(r.ruled) ? [...new Set((r.ruled as unknown[]).filter((b): b is number => bell(b) && !(peal as number[]).includes(b)))].sort((a, b) => a - b) : [];
   return s;
 }
