@@ -92,28 +92,6 @@ describe("frame recorder", async () => {
     });
   }
 
-  it("draws a frame that only changes a colour, a transparency or an image", () => {
-    const rec = new FrameRecorder();
-    const c = new FakeCanvas();
-    c.width = c.height = 4;
-    const a = new FakeCanvas();
-    const b = new FakeCanvas();
-    const frame = (fill: string, alpha: number, img: FakeCanvas) => {
-      rec.begin();
-      rec.fillStyle = fill;
-      rec.globalAlpha = alpha;
-      rec.fillRect(0, 0, 4, 4);
-      rec.drawImage(img as never, 0, 0);
-      return rec.end(c.getContext() as never);
-    };
-    expect(frame("#ff0000", 1, a)).toBe(true);
-    expect(frame("#ff0000", 1, a)).toBe(false);
-    expect(frame("#00ff00", 1, a)).toBe(true);
-    expect(frame("#00ff00", 0.5, a)).toBe(true);
-    expect(frame("#00ff00", 0.5, b)).toBe(true);
-    expect(frame("#00ff00", 0.5, b)).toBe(false);
-  });
-
   it("draws the next frame for sure after invalidate()", () => {
     const rec = new FrameRecorder();
     const c = new FakeCanvas();

@@ -6,7 +6,7 @@
  * software canvas, and compares. Also prints the canvas calls per frame of
  * each scene, as information (never a failure).
  */
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
 
 beforeAll(() => {
@@ -85,7 +85,7 @@ describe("cached layers", async () => {
     });
   }
 
-  it("reports canvas calls per frame", () => {
+  afterAll(() => {
     console.log(`canvas calls per frame at 180x370 (direct -> with layers):\n${calls.join("\n")}`);
   });
 });
