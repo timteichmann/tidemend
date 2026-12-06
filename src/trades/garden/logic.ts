@@ -223,12 +223,16 @@ function findSingle(shape: Shape, grid: readonly number[], cand: readonly number
   return allSingles(shape, grid, cand, true)[0] ?? null;
 }
 
+/** The order allSingles goes through the units in, by garden size. */
+const UNIT_ORDER = new Map<number, number[]>();
+
 /** Every patch that can be planted right away, in findSingle's order (only the first with `one`). */
 function allSingles(shape: Shape, grid: readonly number[], cand: readonly number[], one = false): Placement[] {
   const out: Placement[] = [];
   const n = shape.size;
-  // Beds first, then rows, then columns.
-  const order = [...Array.from({ length: n }, (_, k) => 2 * n + k), ...Array.from({ length: 2 * n }, (_, k) => k)];
+  // Beds first, then rows, then columns (worked out once per size: the solver asks this a lot).
+  let order = UNIT_ORDER.get(n);
+  if (!order) UNIT_ORDER.set(n, (order = [...Array.from({ length: n }, (_, k) => 2 * n + k), ...Array.from({ length: 2 * n }, (_, k) => k)]));
   for (const u of order) {
     const cells = shape.units[u]!;
     let have = 0;
