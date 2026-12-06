@@ -13,12 +13,13 @@
  * so it can't be rerolled. Some keepsakes only wash up in their season
  * (see seasons.ts).
  */
+import { msg } from "../engine/i18n";
 import { dayFromNumber, dayNumber, isDayKey, springTide } from "./days";
 import { hash2, nextRandom, pick, type RngState } from "../engine/rng";
 import { RESOURCE_IDS, type Bundle, type ResourceId } from "./resources";
 
 type Rarity = 0 | 1 | 2;
-export const RARITY_NAMES = ["Common", "Uncommon", "Rare"] as const;
+export const RARITY_NAMES = [msg("Common"), msg("Uncommon"), msg("Rare")] as const;
 
 export interface Keepsake {
   id: string;
@@ -37,40 +38,40 @@ const one = (r: ResourceId, rarity: Rarity): Bundle => ({ [r]: GIFT[rarity] });
 const all = (n: number): Bundle => Object.fromEntries(RESOURCE_IDS.map((id) => [id, n])) as Bundle;
 
 export const KEEPSAKES: Keepsake[] = [
-  { id: "cockle", name: "Cockle shell", about: "Ribbed like a little fan. Wenna says they sing if you listen.", rarity: 0, gift: one("fish", 0) },
-  { id: "mussel", name: "Mussel shell", about: "Blue-black outside, pearly within. Still hinged, just about.", rarity: 0, gift: one("fish", 0) },
-  { id: "limpet", name: "Limpet", about: "A tiny pointed hat. It held on to its rock for years.", rarity: 0, gift: one("goods", 0) },
-  { id: "winkle", name: "Periwinkle", about: "A snail shell in a little whorl, smooth from the sand.", rarity: 0, gift: one("fish", 0) },
-  { id: "razor", name: "Razor shell", about: "Long and straight, like the handle of an old knife.", rarity: 0, gift: one("goods", 0) },
-  { id: "driftwood", name: "Driftwood", about: "Silver-grey and light as cork. Hobb can always use a bit.", rarity: 0, gift: one("timber", 0) },
-  { id: "glass_green", name: "Green sea glass", about: "A bottle once. The sea took the edges off it.", rarity: 0, gift: one("goods", 0) },
-  { id: "kelp", name: "Kelp", about: "A slippery ribbon. Petra digs it into her beds.", rarity: 0, gift: one("herbs", 0) },
-  { id: "rope", name: "Frayed rope", about: "A length of tarred rope, salt-stiff. Good for patching.", rarity: 0, gift: one("cloth", 0) },
-  { id: "nail", name: "Ship's nail", about: "Square and rusty, from some old hull. Greta will melt it down.", rarity: 0, gift: one("iron", 0) },
-  { id: "scallop", name: "Scallop", about: "A pilgrim's shell, ribbed and blushing pink.", rarity: 1, gift: one("goods", 1) },
-  { id: "whelk", name: "Whelk", about: "A big twisting shell. Hold it up and you hear the sea.", rarity: 1, gift: one("fish", 1) },
-  { id: "urchin", name: "Sea urchin", about: "Its spines are long gone. A domed shell is left, dotted in rows.", rarity: 1, gift: one("tincture", 1) },
-  { id: "starfish", name: "Starfish", about: "Dried in the sun, five arms and one wink.", rarity: 1, gift: one("tincture", 1) },
-  { id: "crab", name: "Crab shell", about: "A crab grew out of this and left it behind, tidy as you like.", rarity: 1, gift: one("fish", 1) },
-  { id: "glass_blue", name: "Blue sea glass", about: "Cobalt blue, from a medicine bottle. Quenby wants it back.", rarity: 1, gift: one("goods", 1) },
-  { id: "cuttlebone", name: "Cuttlebone", about: "Chalky and light. The bakery's canary loves a nibble.", rarity: 1, gift: one("tincture", 1) },
-  { id: "purse", name: "Mermaid's purse", about: "A little egg case with curly corners. Something hatched from it.", rarity: 1, gift: one("herbs", 1) },
-  { id: "seabean", name: "Sea bean", about: "A seed that floated here from very far away. It may still grow.", rarity: 1, gift: one("fruit", 1) },
-  { id: "cowrie", name: "Cowrie", about: "Glossy as a teacup, and said to bring luck to whoever finds it.", rarity: 2, gift: one("goods", 2) },
-  { id: "sanddollar", name: "Sand dollar", about: "A flat white disc with a flower drawn on it. Not legal tender.", rarity: 2, gift: one("goods", 2) },
-  { id: "amber", name: "Amber", about: "Old tree sap, warm to the touch. There is a tiny fly inside.", rarity: 2, gift: one("tincture", 2) },
-  { id: "coin", name: "Old coin", about: "Worn smooth, with half a king on it. From a wreck, perhaps.", rarity: 2, gift: one("iron", 2) },
-  { id: "ammonite", name: "Ammonite", about: "A shell turned to stone, older than the cliffs it fell out of.", rarity: 2, gift: one("iron", 2) },
-  { id: "pearl", name: "Pearl", about: "Small, round and faintly pink. Wrapped in kelp, as if it was sent.", rarity: 2, gift: one("goods", 2) },
-  { id: "bottle", name: "Message in a bottle", about: "'Whoever finds this: the cove is lucky to have you.' No name.", rarity: 2, gift: all(5) },
-  { id: "glass_pink", name: "Pink sea glass", about: "Rose pink and rare. It turns up with the spring tides.", rarity: 1, gift: one("goods", 1), season: "spring" },
-  { id: "feather", name: "Gull feather", about: "Grey and white, dropped by a gull busy building a nest.", rarity: 1, gift: one("cloth", 1), season: "spring" },
-  { id: "seapotato", name: "Sea potato", about: "A heart-shaped urchin shell, thin as paper. Summer's gift.", rarity: 1, gift: one("tincture", 1), season: "summer" },
-  { id: "toyboat", name: "Toy sailboat", about: "Some child's summer boat, sailed off on its own. It made it here.", rarity: 2, gift: one("timber", 2), season: "summer" },
-  { id: "conker", name: "Conker", about: "Shiny as a new boot. It rolled down the stream and out to sea.", rarity: 1, gift: one("fruit", 1), season: "autumn" },
-  { id: "float", name: "Glass float", about: "A green glass ball from a fishing net, blown loose in an autumn gale.", rarity: 2, gift: one("fish", 2), season: "autumn" },
-  { id: "glass_frost", name: "Frosted sea glass", about: "White as the frost on the slipway. Only the winter sea makes it.", rarity: 1, gift: one("goods", 1), season: "winter" },
-  { id: "mitten", name: "Lost mitten", about: "Red wool, knitted with care. Granny Fenn says it's one of hers.", rarity: 1, gift: one("cloth", 1), season: "winter" },
+  { id: "cockle", name: msg("Cockle shell"), about: msg("Ribbed like a little fan. Wenna says they sing if you listen."), rarity: 0, gift: one("fish", 0) },
+  { id: "mussel", name: msg("Mussel shell"), about: msg("Blue-black outside, pearly within. Still hinged, just about."), rarity: 0, gift: one("fish", 0) },
+  { id: "limpet", name: msg("Limpet"), about: msg("A tiny pointed hat. It held on to its rock for years."), rarity: 0, gift: one("goods", 0) },
+  { id: "winkle", name: msg("Periwinkle"), about: msg("A snail shell in a little whorl, smooth from the sand."), rarity: 0, gift: one("fish", 0) },
+  { id: "razor", name: msg("Razor shell"), about: msg("Long and straight, like the handle of an old knife."), rarity: 0, gift: one("goods", 0) },
+  { id: "driftwood", name: msg("Driftwood"), about: msg("Silver-grey and light as cork. Hobb can always use a bit."), rarity: 0, gift: one("timber", 0) },
+  { id: "glass_green", name: msg("Green sea glass"), about: msg("A bottle once. The sea took the edges off it."), rarity: 0, gift: one("goods", 0) },
+  { id: "kelp", name: msg("Kelp"), about: msg("A slippery ribbon. Petra digs it into her beds."), rarity: 0, gift: one("herbs", 0) },
+  { id: "rope", name: msg("Frayed rope"), about: msg("A length of tarred rope, salt-stiff. Good for patching."), rarity: 0, gift: one("cloth", 0) },
+  { id: "nail", name: msg("Ship's nail"), about: msg("Square and rusty, from some old hull. Greta will melt it down."), rarity: 0, gift: one("iron", 0) },
+  { id: "scallop", name: msg("Scallop"), about: msg("A pilgrim's shell, ribbed and blushing pink."), rarity: 1, gift: one("goods", 1) },
+  { id: "whelk", name: msg("Whelk"), about: msg("A big twisting shell. Hold it up and you hear the sea."), rarity: 1, gift: one("fish", 1) },
+  { id: "urchin", name: msg("Sea urchin"), about: msg("Its spines are long gone. A domed shell is left, dotted in rows."), rarity: 1, gift: one("tincture", 1) },
+  { id: "starfish", name: msg("Starfish"), about: msg("Dried in the sun, five arms and one wink."), rarity: 1, gift: one("tincture", 1) },
+  { id: "crab", name: msg("Crab shell"), about: msg("A crab grew out of this and left it behind, tidy as you like."), rarity: 1, gift: one("fish", 1) },
+  { id: "glass_blue", name: msg("Blue sea glass"), about: msg("Cobalt blue, from a medicine bottle. Quenby wants it back."), rarity: 1, gift: one("goods", 1) },
+  { id: "cuttlebone", name: msg("Cuttlebone"), about: msg("Chalky and light. The bakery's canary loves a nibble."), rarity: 1, gift: one("tincture", 1) },
+  { id: "purse", name: msg("Mermaid's purse"), about: msg("A little egg case with curly corners. Something hatched from it."), rarity: 1, gift: one("herbs", 1) },
+  { id: "seabean", name: msg("Sea bean"), about: msg("A seed that floated here from very far away. It may still grow."), rarity: 1, gift: one("fruit", 1) },
+  { id: "cowrie", name: msg("Cowrie"), about: msg("Glossy as a teacup, and said to bring luck to whoever finds it."), rarity: 2, gift: one("goods", 2) },
+  { id: "sanddollar", name: msg("Sand dollar"), about: msg("A flat white disc with a flower drawn on it. Not legal tender."), rarity: 2, gift: one("goods", 2) },
+  { id: "amber", name: msg("Amber"), about: msg("Old tree sap, warm to the touch. There is a tiny fly inside."), rarity: 2, gift: one("tincture", 2) },
+  { id: "coin", name: msg("Old coin"), about: msg("Worn smooth, with half a king on it. From a wreck, perhaps."), rarity: 2, gift: one("iron", 2) },
+  { id: "ammonite", name: msg("Ammonite"), about: msg("A shell turned to stone, older than the cliffs it fell out of."), rarity: 2, gift: one("iron", 2) },
+  { id: "pearl", name: msg("Pearl"), about: msg("Small, round and faintly pink. Wrapped in kelp, as if it was sent."), rarity: 2, gift: one("goods", 2) },
+  { id: "bottle", name: msg("Message in a bottle"), about: msg("'Whoever finds this: the cove is lucky to have you.' No name."), rarity: 2, gift: all(5) },
+  { id: "glass_pink", name: msg("Pink sea glass"), about: msg("Rose pink and rare. It turns up with the spring tides."), rarity: 1, gift: one("goods", 1), season: "spring" },
+  { id: "feather", name: msg("Gull feather"), about: msg("Grey and white, dropped by a gull busy building a nest."), rarity: 1, gift: one("cloth", 1), season: "spring" },
+  { id: "seapotato", name: msg("Sea potato"), about: msg("A heart-shaped urchin shell, thin as paper. Summer's gift."), rarity: 1, gift: one("tincture", 1), season: "summer" },
+  { id: "toyboat", name: msg("Toy sailboat"), about: msg("Some child's summer boat, sailed off on its own. It made it here."), rarity: 2, gift: one("timber", 2), season: "summer" },
+  { id: "conker", name: msg("Conker"), about: msg("Shiny as a new boot. It rolled down the stream and out to sea."), rarity: 1, gift: one("fruit", 1), season: "autumn" },
+  { id: "float", name: msg("Glass float"), about: msg("A green glass ball from a fishing net, blown loose in an autumn gale."), rarity: 2, gift: one("fish", 2), season: "autumn" },
+  { id: "glass_frost", name: msg("Frosted sea glass"), about: msg("White as the frost on the slipway. Only the winter sea makes it."), rarity: 1, gift: one("goods", 1), season: "winter" },
+  { id: "mitten", name: msg("Lost mitten"), about: msg("Red wool, knitted with care. Granny Fenn says it's one of hers."), rarity: 1, gift: one("cloth", 1), season: "winter" },
 ];
 
 export function getKeepsake(id: string): Keepsake | undefined {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Entry point: wires display, input, saves and scenes together and runs the frame loop. */
 import "./art/icons";
+import "./lang";
 import { Game } from "./core/game";
 import { SaveManager } from "./core/saves";
 import { openBestStore } from "./core/storage";

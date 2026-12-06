@@ -8,6 +8,8 @@
  * what does not fit (the list of friends, say) scrolls under its tabs, by
  * dragging or with the mouse wheel.
  */
+import { SEASON_NAMES, type Season } from "../core/seasons";
+import { lower, t, tn } from "../engine/i18n";
 import "../art/keepsakes";
 import { keepsakeSprite } from "../art/keepsakes";
 import { KEEPSAKES, RARITY_NAMES, collected } from "../core/beach";
@@ -130,11 +132,11 @@ export class Logbook {
         this.reset();
         relayout();
       }, { style: this.tab === t ? "primary" : "plain" }));
-    tab(r.x + 8, 52, "Keepsakes", "keepsakes");
-    tab(r.x + 64, 42, "Friends", "friends");
-    tab(r.x + 110, 34, "Tides", "tides");
+    tab(r.x + 8, 52, t("Keepsakes"), "keepsakes");
+    tab(r.x + 64, 42, t("Friends"), "friends");
+    tab(r.x + 110, 34, t("Tides"), "tides");
     if (this.friend) {
-      ui.add(new Button(r.x + r.w - 48, r.y + r.h - 19, 40, 13, "Back", () => {
+      ui.add(new Button(r.x + r.w - 48, r.y + r.h - 19, 40, 13, t("Back"), () => {
         this.friend = null;
         this.reset();
         relayout();
@@ -197,7 +199,7 @@ export class Logbook {
   /** The keepsakes page; returns how far down it reaches. */
   private drawKeepsakes(g: Gfx, r: Rect): number {
     const beach = this.game.state.daily.beach;
-    g.text(`Found ${collected(beach)} of ${KEEPSAKES.length}`, r.x + 8, r.y + 38, "3");
+    g.text(t("Found {n} of {all}", { n: collected(beach), all: KEEPSAKES.length }), r.x + 8, r.y + 38, "3");
     const gx = this.gridX(r);
     KEEPSAKES.forEach((k, i) => {
       const x = gx + (i % COLS) * CELL;
@@ -209,22 +211,22 @@ export class Logbook {
     let y = r.y + 52 + rows * CELL;
     const k = KEEPSAKES.find((k) => k.id === this.picked);
     if (!k) {
-      const lines = wrapText("The tide leaves new finds on the beach every day. Tap one to pick it up.", r.w - 16);
+      const lines = wrapText(t("The tide leaves new finds on the beach every day. Tap one to pick it up."), r.w - 16);
       lines.forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, "a"));
       return y + lines.length * LINE_H;
     }
     const n = beach.found[k.id] ?? 0;
-    g.text(n ? k.name : "Not found yet", r.x + 8, y, "b");
-    g.text(RARITY_NAMES[k.rarity], r.x + r.w - 8, y, RARITY_COLOR[k.rarity]!, { align: "right" });
+    g.text(n ? t(k.name) : t("Not found yet"), r.x + 8, y, "b");
+    g.text(t(RARITY_NAMES[k.rarity]), r.x + r.w - 8, y, RARITY_COLOR[k.rarity]!, { align: "right" });
     y += LINE_H + 2;
     if (!n) {
       if (!k.season) return y;
-      g.text(`Washes up in ${k.season}`, r.x + 8, y, "8");
+      g.text(t("Washes up in {season}", { season: lower(SEASON_NAMES[k.season as Season]) }), r.x + 8, y, "8");
       return y + LINE_H;
     }
-    wrapText(k.about, r.w - 16).forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, "a"));
+    wrapText(t(k.about), r.w - 16).forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, "a"));
     y += 3 * LINE_H + 2;
-    g.text(n === 1 ? "Found once" : `Found ${n} times`, r.x + 8, y, "8");
+    g.text(tn(n, "Found once", "Found {n} times"), r.x + 8, y, "8");
     return y + LINE_H;
   }
 
@@ -232,18 +234,18 @@ export class Logbook {
   private drawFriends(g: Gfx, r: Rect): number {
     const met = this.met();
     const hearts = this.game.state.daily.favours.hearts;
-    g.text("Hearts of friendship, from favours", r.x + 8, r.y + 38, "3");
+    g.text(t("Hearts of friendship, from favours"), r.x + 8, r.y + 38, "3");
     met.forEach((id, i) => {
       const y = r.y + 51 + i * 12;
       const c = getCharacter(id);
       const told = storiesOf(this.game.state.daily.favours, id).length;
-      g.text(c.name, r.x + 8, y, told ? "a" : "b");
+      g.text(t(c.name), r.x + 8, y, told ? "a" : "b");
       for (let h = 0; h < MAX_HEARTS; h++) g.sprite(h < (hearts[id] ?? 0) ? "heart" : "heart_empty", r.x + r.w - 44 + h * 7, y + 1);
       if (told) g.text(">", r.x + r.w - 9, y, "8");
     });
     const y = r.y + 54 + met.length * 12;
     if (met.length >= CHARACTERS.length) return y - 3;
-    g.text(`${CHARACTERS.length - met.length} more to meet`, r.x + 8, y, "8");
+    g.text(t("{n} more to meet", { n: CHARACTERS.length - met.length }), r.x + 8, y, "8");
     return y + LINE_H;
   }
 
@@ -253,24 +255,24 @@ export class Logbook {
     const day = todayKey();
     const x = r.x + 8;
     let y = r.y + 40;
-    g.text(springTide(day) ? "Today: spring tide" : "Today: neap tide", x, y, "b");
+    g.text(springTide(day) ? t("Today: spring tide") : t("Today: neap tide"), x, y, "b");
     y += LINE_H + 2;
     const about = springTide(day)
-      ? "Around new and full moon the sea goes out furthest. The beach has more finds, and rarer ones."
-      : "The tide turns gently today. Spring tides come around new and full moon.";
+      ? t("Around new and full moon the sea goes out furthest. The beach has more finds, and rarer ones.")
+      : t("The tide turns gently today. Spring tides come around new and full moon.");
     const lines = wrapText(about, r.w - 16);
     lines.forEach((l, i) => g.text(l, x, y + i * LINE_H, "a"));
     y += lines.length * LINE_H + 8;
-    g.text("Tide puzzle", x, y, "b");
+    g.text(t("Tide puzzle"), x, y, "b");
     y += LINE_H + 2;
-    const trade = tide.day === day && tide.trade ? TRADES.find((t) => t.id === tide.trade) : undefined;
-    const now = !trade ? "The tide puzzle comes once a second trade is open."
-      : tide.solved ? `Solved today, at the ${trade.name}. The next comes tomorrow.`
-      : `Today at the ${trade.name}. Look for the wave over its sign: it pays double.`;
+    const trade = tide.day === day && tide.trade ? TRADES.find((d) => d.id === tide.trade) : undefined;
+    const now = !trade ? t("The tide puzzle comes once a second trade is open.")
+      : tide.solved ? t("Solved today, at the {trade}. The next comes tomorrow.", { trade: t(trade.name) })
+      : t("Today at the {trade}. Look for the wave over its sign: it pays double.", { trade: t(trade.name) });
     const nl = wrapText(now, r.w - 16);
     nl.forEach((l, i) => g.text(l, x, y + i * LINE_H, "a"));
     y += nl.length * LINE_H + 8;
-    g.text(`Stamps: ${tide.stamps}`, x, y, "b");
+    g.text(t("Stamps: {n}", { n: tide.stamps }), x, y, "b");
     y += LINE_H + 2;
     // A stamp for every tide puzzle solved, up to a page full.
     const shown = Math.min(tide.stamps, 40);

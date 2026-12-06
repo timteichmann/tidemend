@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Loading, debounced autosaving, and export/import of save files. */
+import { msg } from "../engine/i18n";
 import { newGameState, parseState, type GameState } from "./state";
 import type { KeyValueStore } from "./storage";
 
@@ -62,10 +63,10 @@ export function importSave(text: string): GameState {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("That file isn't a save file");
+    throw new Error(msg("That file isn't a save file"));
   }
   if (typeof data !== "object" || data === null || (data as { format?: unknown }).format !== EXPORT_TAG) {
-    throw new Error("That file isn't a Tidemend save");
+    throw new Error(msg("That file isn't a Tidemend save"));
   }
   return parseState((data as { state?: unknown }).state);
 }

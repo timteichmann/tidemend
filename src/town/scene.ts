@@ -10,6 +10,7 @@
 
 /** Seconds a press on a restored building takes to open its sheet instead of the trade. */
 const LONG_PRESS = 0.45;
+import { lower, msg, t, tn } from "../engine/i18n";
 import { Critters } from "../art/critters";
 import { PORTRAIT_H, PORTRAIT_W, drawPortrait } from "../art/portraits";
 import { getCharacter, keeperOf } from "../core/characters";
@@ -73,15 +74,9 @@ const BAND_H = 18;
 /** The buildings back to front, by the row their walls stand on. */
 const BY_DEPTH = [...PLACEMENTS].sort((a, b) => a.y + a.art.h - (b.y + b.art.h));
 
-const INTRO =
-  "Welcome to " + TOWN_NAME + "! Our old trades have gone quiet, but the cove still has a kind heart. " +
-  "Start at the Workshop: fill the neighbours' requests, then spend what you earn to mend the town, one building at a time. " +
-  "There is no rush.";
+const INTRO = msg("Welcome to {town}! Our old trades have gone quiet, but the cove still has a kind heart. Start at the Workshop: fill the neighbours' requests, then spend what you earn to mend the town, one building at a time. There is no rush.");
 
-const LETTER =
-  "The cove is waking up! The neighbours have pinned bigger plans to the notice board by the Workshop. " +
-  "Each one needs a bit of everything, so bring what you can, a little at a time. " +
-  "Short of something? Traders at the board swap goods, at a price.";
+const LETTER = msg("The cove is waking up! The neighbours have pinned bigger plans to the notice board by the Workshop. Each one needs a bit of everything, so bring what you can, a little at a time. Short of something? Traders at the board swap goods, at a price.");
 
 export class TownScene implements Scene {
   private ui = new ButtonGroup();
@@ -281,7 +276,7 @@ export class TownScene implements Scene {
     // The resource row fills the header's width, so the button is a little shorter than in the trades.
     this.ui.add(menuButton(this.game, 1, 11));
     if (m.kind === "intro") {
-      this.ui.add(new Button(w / 2 - 32, dialogFoot(this.letterBox()), 64, 15, "Let's begin", () => {
+      this.ui.add(new Button(w / 2 - 32, dialogFoot(this.letterBox()), 64, 15, t("Let's begin"), () => {
         this.game.state.seenIntro = true;
         this.game.save();
         this.setModal({ kind: "none" });
@@ -291,30 +286,30 @@ export class TownScene implements Scene {
     } else if (m.kind === "board") {
       this.board.layout(this.ui);
     } else if (m.kind === "letter") {
-      this.ui.add(new Button(w / 2 - 36, dialogFoot(this.letterBox()), 72, 15, "To the board", () => {
+      this.ui.add(new Button(w / 2 - 36, dialogFoot(this.letterBox()), 72, 15, t("To the board"), () => {
         this.game.state.works.seenLetter = true;
         this.game.save();
         this.board.tab = "works";
         this.setModal({ kind: "board" });
       }, { style: "primary" }));
     } else if (m.kind === "finished") {
-      this.ui.add(new Button(w / 2 - 20, h / 2 + 34, 40, 13, "Lovely", () => this.setModal({ kind: "none" }), { style: "primary" }));
+      this.ui.add(new Button(w / 2 - 20, h / 2 + 34, 40, 13, t("Lovely"), () => this.setModal({ kind: "none" }), { style: "primary" }));
     } else if (m.kind === "story") {
-      this.ui.add(new Button(w / 2 - 20, dialogFoot(this.storyBox(m.text)), 40, 15, "Lovely", () => this.setModal({ kind: "none" }), { style: "primary" }));
+      this.ui.add(new Button(w / 2 - 20, dialogFoot(this.storyBox(m.text)), 40, 15, t("Lovely"), () => this.setModal({ kind: "none" }), { style: "primary" }));
     } else if (m.kind === "keepsake") {
       const b = cardButton(w, h, getKeepsake(m.id)!, m.hint);
-      this.ui.add(new Button(b.x, b.y, 40, 13, "Lovely", () => this.setModal({ kind: "none" }), { style: "primary" }));
+      this.ui.add(new Button(b.x, b.y, 40, 13, t("Lovely"), () => this.setModal({ kind: "none" }), { style: "primary" }));
     }
   }
 
   /** Auntie Marrow's letters, in the dialog box. */
   private letterText(): string {
-    return this.modal.kind === "intro" ? INTRO : LETTER;
+    return this.modal.kind === "intro" ? t(INTRO, { town: TOWN_NAME }) : t(LETTER);
   }
 
   private storyBox(text: string): DialogBox {
     const { w, h } = this.game.display;
-    return dialogBox(w, h, dialogLines(text, w).length);
+    return dialogBox(w, h, dialogLines(t(text), w).length);
   }
 
   private letterBox(): DialogBox {
@@ -338,24 +333,24 @@ export class TownScene implements Scene {
     this.ui.add(new Button(w - 16, y + 4, 12, 11, "X", () => this.setModal({ kind: "none" }), { style: "plain" }));
     if (this.isRestored(b.id)) {
       const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-      if (trade) this.ui.add(new Button(w / 2 - 45, y + this.sheetH() - 23, 90, 15, `Open ${trade.name}`, () => this.game.openTrade(trade.id), { style: "primary" }));
+      if (trade) this.ui.add(new Button(w / 2 - 45, y + this.sheetH() - 23, 90, 15, t("Open {trade}", { trade: t(trade.name) }), () => this.game.openTrade(trade.id), { style: "primary" }));
       const bands = this.bands(b.id);
       bands.forEach((band, i) => {
         const at = y + 54 + i * BAND_H;
         if (band === "favour") {
-          this.ui.add(new Button(w - 46, at, 42, 13, "Give", () => this.giveFavour(b), { style: "primary", enabled: this.favourReady(b.id) }));
+          this.ui.add(new Button(w - 46, at, 42, 13, t("Give"), () => this.giveFavour(b), { style: "primary", enabled: this.favourReady(b.id) }));
         } else if (this.tideReady(b.id)) {
-          this.ui.add(new Button(w - 46, at, 42, 13, "Play", () => this.game.openTrade(b.unlocksTrade!, true), { style: "primary" }));
+          this.ui.add(new Button(w - 46, at, 42, 13, t("Play"), () => this.game.openTrade(b.unlocksTrade!, true), { style: "primary" }));
         }
       });
       const by = y + bands.length * BAND_H;
       nextUpgrade(this.game.state, b.id).forEach((r, i) => {
-        this.ui.add(new Button(w - 46, by + 69 + i * 17, 42, 13, "Upgrade", () => this.upgrade(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
+        this.ui.add(new Button(w - 46, by + 69 + i * 17, 42, 13, t("Upgrade"), () => this.upgrade(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
       });
       return;
     }
     b.recipes.forEach((r, i) => {
-      this.ui.add(new Button(w - 42, y + 61 + i * 18, 36, 13, "Mend", () => this.restore(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
+      this.ui.add(new Button(w - 42, y + 61 + i * 18, 36, 13, t("Mend"), () => this.restore(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
     });
   }
 
@@ -369,9 +364,9 @@ export class TownScene implements Scene {
     this.game.save();
     this.celebrate(b.id);
     audio.sfx("restore");
-    this.game.toasts.show(`${b.name} restored!`);
+    this.game.toasts.show(t("{name} restored!", { name: t(b.name) }));
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-    if (trade) this.game.toasts.show(`New trade: ${trade.name}`);
+    if (trade) this.game.toasts.show(t("New trade: {trade}", { trade: t(trade.name) }));
     this.setModal({ kind: "building", id: b.id });
     if (this.lettersDue()) this.queued = { modal: { kind: "letter" }, t: 2 };
   }
@@ -382,8 +377,8 @@ export class TownScene implements Scene {
     this.game.save();
     this.celebrate(b.id);
     audio.sfx("restore");
-    this.game.toasts.show(`${b.name}: stage ${stage}!`);
-    this.game.toasts.show("Harder puzzles, bigger pay");
+    this.game.toasts.show(t("{name}: stage {stage}!", { name: t(b.name), stage }));
+    this.game.toasts.show(t("Harder puzzles, bigger pay"));
     this.setModal({ kind: "building", id: b.id });
   }
 
@@ -394,12 +389,12 @@ export class TownScene implements Scene {
     this.flash = 0.25;
     const fx = this.scenery.fx;
     if (f.kind === "work") {
-      this.game.toasts.show(`${f.work.name} built!`);
+      this.game.toasts.show(t("{name} built!", { name: t(f.work.name) }));
       const p = workSpot(f.work.id);
       fx.burst(p.x, this.f.y(p.y), 28, 70, { g: 90, drag: 0.15, life: 1.4, size: 2 }, ["g", "k", "5", "p", "6", "h"]);
       fx.burst(p.x, this.f.y(p.y), 14, 40, { life: 0.9, twinkle: true, drag: 0.1 }, ["6", "f"]);
     } else {
-      this.game.toasts.show(`Cove Festival ${f.n}!`);
+      this.game.toasts.show(t("Cove Festival {n}!", { n: f.n }));
       this.fireworks = 5;
     }
     this.queued = { modal: { kind: "finished", f }, t: 1.6 };
@@ -409,12 +404,12 @@ export class TownScene implements Scene {
     const n = cratesWaiting(this.game.state.works, today());
     const got = takeCargo(this.game.state, today());
     if (!got) {
-      this.game.toasts.show("Next crate tomorrow");
+      this.game.toasts.show(t("Next crate tomorrow"));
       return;
     }
     this.game.save();
     audio.sfx("reward");
-    this.game.toasts.show(n > 1 ? `The Tidemend brought ${n} crates!` : "The Tidemend brought a crate!");
+    this.game.toasts.show(tn(n, "The Tidemend brought a crate!", "The Tidemend brought {n} crates!"));
     const x = SHIP.x + 21;
     const y = this.f.y(SHIP.y) - 4;
     this.scenery.fx.burst(x, y, 22, 60, { g: 90, drag: 0.15, life: 1.2, size: 2 }, ["g", "d", "6", "f"]);
@@ -427,8 +422,8 @@ export class TownScene implements Scene {
     this.game.save();
     audio.sfx("reward");
     const keeper = getCharacter(got.favour.keeper);
-    this.game.toasts.show(`${keeper.name}: Thank you!`);
-    this.game.toasts.show(`${payText(got.favour.pay)}, and a heart`);
+    this.game.toasts.show(t("{name}: Thank you!", { name: t(keeper.name) }));
+    this.game.toasts.show(t("{pay}, and a heart", { pay: payText(got.favour.pay) }));
     const p = PLACEMENTS.find((p) => p.id === b.id);
     if (p) {
       const fx = this.scenery.fx;
@@ -451,7 +446,7 @@ export class TownScene implements Scene {
     fx.burst(b.x + 3, b.y + 3, 8 + 6 * k.rarity, 30, { life: 0.8, twinkle: true, drag: 0.2 }, ["6", "f", "g"]);
     if (got.first) {
       audio.sfx("reward");
-      const hint = collected(beach) === 1 ? "The tide brings more every day." : null;
+      const hint = collected(beach) === 1 ? msg("The tide brings more every day.") : null;
       this.setModal({ kind: "keepsake", id: k.id, hint });
     } else {
       audio.sfx(k.rarity ? "ping" : "pick", k.rarity * 2);
@@ -881,20 +876,20 @@ export class TownScene implements Scene {
       g.dim(0.5);
       const c = getCharacter(m.keeper);
       const box = this.storyBox(m.text);
-      drawDialog(g, box, { id: c.id, frame: idleFace(this.time), title: c.name, sub: c.role }, dialogLines(m.text, g.w));
+      drawDialog(g, box, { id: c.id, frame: idleFace(this.time), title: t(c.name), sub: t(c.role) }, dialogLines(t(m.text), g.w));
       drawHearts(g, box.x + box.w - 7 - MAX_HEARTS * 7, box.y + 39, m.hearts);
       return;
     }
     g.dim(0.5);
     if (m.kind === "intro" || m.kind === "letter") {
-      const who = { id: "marrow", frame: idleFace(this.time), title: "A letter", sub: "from Auntie Marrow" };
+      const who = { id: "marrow", frame: idleFace(this.time), title: t("A letter"), sub: t("from Auntie Marrow") };
       drawDialog(g, this.letterBox(), who, dialogLines(this.letterText(), g.w));
     } else if (m.kind === "finished") {
       const f = m.f;
-      const title = f.kind === "work" ? `${f.work.name} built!` : `Cove Festival ${f.n}!`;
+      const title = f.kind === "work" ? t("{name} built!", { name: t(f.work.name) }) : t("Cove Festival {n}!", { n: f.n });
       const body = f.kind === "work"
-        ? `Perk: ${f.work.perk}`
-        : "The whole cove danced on the lanes until late. The next festival will be grander still.";
+        ? t("Perk: {perk}", { perk: t(f.work.perk) })
+        : t("The whole cove danced on the lanes until late. The next festival will be grander still.");
       const lines = wrapText(body, 132);
       const ph = lines.length * LINE_H + 44;
       const py = Math.floor(g.h / 2 + 46 - ph);
@@ -910,11 +905,11 @@ export class TownScene implements Scene {
     g.rect(0, y - 1, g.w, 1, "0");
     g.panel(0, y, g.w, g.h - y + 2, "f", "a");
     const restored = this.isRestored(b.id);
-    g.text(b.name, restored && keeperOf(b.id) ? SHEET_TEXT_X : 6, y + 5, "b");
+    g.text(t(b.name), restored && keeperOf(b.id) ? SHEET_TEXT_X : 6, y + 5, "b");
     if (restored) return this.drawStageSheet(g, b, y);
-    g.text("Needs mending", 6, y + 15, "8");
-    wrapText(b.blurb, g.w - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 27 + i * LINE_H, "a"));
-    g.text("Mend with any one of:", 6, y + 50, "b");
+    g.text(t("Needs mending"), 6, y + 15, "8");
+    wrapText(t(b.blurb), g.w - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 27 + i * LINE_H, "a"));
+    g.text(t("Mend with any one of:"), 6, y + 50, "b");
     b.recipes.forEach((r, i) => {
       let x = 6;
       const ry = y + 64 + i * 18;
@@ -928,7 +923,7 @@ export class TownScene implements Scene {
       }
     });
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-    if (trade) g.text(`Opens: ${trade.name} (${trade.kind})`, 6, g.h - 13, "3");
+    if (trade) g.text(t("Opens: {trade} ({kind})", { trade: t(trade.name), kind: t(trade.kind) }), 6, g.h - 13, "3");
   }
 
   /** A restored building: its stage, and the ways to pay for the next one. */
@@ -941,10 +936,10 @@ export class TownScene implements Scene {
       g.shadow(5, y + 4, PORTRAIT_W + 2, PORTRAIT_H + 2, 0.2);
       drawPortrait(g, keeper.id, 6, y + 5);
     }
-    g.text(`Stage ${stage} of ${STAGES}`, tx, y + 15, "o");
+    g.text(t("Stage {stage} of {stages}", { stage, stages: STAGES }), tx, y + 15, "o");
     this.drawStagePips(g, g.w - 50, y + 16, stage);
     const favour = this.favourAt(b.id) ? this.game.state.daily.favours.open : null;
-    const words = keeper ? `${keeper.name}: ${favour ? askText(favour) : b.restoredText}` : b.restoredText;
+    const words = keeper ? `${t(keeper.name)}: ${favour ? askText(favour) : t(b.restoredText)}` : t(b.restoredText);
     // Hearts of friendship, once there is any to show, left of the close button.
     const hearts = keeper ? this.game.state.daily.favours.hearts[keeper.id] ?? 0 : 0;
     if (hearts > 0 || favour) drawHearts(g, g.w - 19 - MAX_HEARTS * 7, y + 6, hearts);
@@ -955,7 +950,7 @@ export class TownScene implements Scene {
       const solved = !this.tideReady(b.id);
       drawSunk(g, 4, ty, solved ? g.w - 8 : g.w - 54, 13, "5");
       g.sprite("tide_wave", 7, ty + 5);
-      g.text(solved ? "Tide puzzle solved. More tomorrow." : "Tide puzzle: pays double", 16, ty + 3, solved ? "3" : "1");
+      g.text(solved ? t("Tide puzzle solved. More tomorrow.") : t("Tide puzzle: pays double"), 16, ty + 3, solved ? "3" : "1");
     }
     if (favour) {
       const wallet = this.game.state.resources;
@@ -977,12 +972,12 @@ export class TownScene implements Scene {
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
     const next = nextUpgrade(this.game.state, b.id);
     if (!next.length) {
-      g.text("Fully upgraded", g.w / 2, y + 62, "o", { align: "center" });
-      if (trade) g.text(`The hardest ${trade.kind.toLowerCase()} puzzles`, g.w / 2, y + 75, "b", { align: "center" });
-      g.text("and the best pay in the cove", g.w / 2, y + 85, "b", { align: "center" });
+      g.text(t("Fully upgraded"), g.w / 2, y + 62, "o", { align: "center" });
+      if (trade) g.text(t("The hardest {kind} puzzles", { kind: lower(trade.kind) }), g.w / 2, y + 75, "b", { align: "center" });
+      g.text(t("and the best pay in the cove"), g.w / 2, y + 85, "b", { align: "center" });
       return;
     }
-    g.text("Upgrade: harder puzzles, more pay", 6, y + 58, "b");
+    g.text(t("Upgrade: harder puzzles, more pay"), 6, y + 58, "b");
     next.forEach((r, i) => {
       let x = 6;
       const ry = y + 72 + i * 17;
@@ -1004,5 +999,5 @@ function drawHearts(g: Gfx, x: number, y: number, n: number): void {
 
 /** "+30 fruit, +30 herbs", for the thanks of a favour. */
 function payText(b: Bundle): string {
-  return entries(b).map(([id, n]) => `+${n} ${RESOURCES[id].name.toLowerCase()}`).join(", ");
+  return entries(b).map(([id, n]) => `+${n} ${lower(RESOURCES[id].name)}`).join(", ");
 }

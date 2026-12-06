@@ -6,6 +6,7 @@
  * greets the player on the building's sheet in town. Their portraits are
  * drawn in art/portraits.ts.
  */
+import { msg } from "../engine/i18n";
 import { BUILDINGS } from "./buildings";
 
 export interface Character {
@@ -19,23 +20,23 @@ export interface Character {
 }
 
 export const CHARACTERS: Character[] = [
-  { id: "marrow", name: "Auntie Marrow", role: "Harbor keeper", home: "harbor" },
-  { id: "hobb", name: "Old Hobb", role: "Carpenter", home: "workshop" },
-  { id: "lowen", name: "Lowen", role: "Net mender", home: "boardwalk" },
-  { id: "posy", name: "Posy", role: "Orchard keeper", home: "orchard" },
-  { id: "quenby", name: "Quenby", role: "Apothecary", home: "apothecary" },
-  { id: "dot", name: "Dot", role: "Stallholder", home: "market" },
-  { id: "tilly", name: "Tilly", role: "Baker", home: "bakery" },
-  { id: "merryn", name: "Merryn", role: "Sailmaker", home: "sailloft" },
-  { id: "fenn", name: "Granny Fenn", role: "Knitter", home: "croft" },
-  { id: "petra", name: "Petra", role: "Gardener", home: "garden" },
-  { id: "barnaby", name: "Barnaby", role: "Innkeeper", home: "tavern" },
-  { id: "oswin", name: "Oswin", role: "Lamp keeper", home: "lighthouse" },
-  { id: "greta", name: "Greta", role: "Smith", home: "smithy" },
-  { id: "linnet", name: "Linnet", role: "Bell ringer", home: "belltower" },
-  { id: "wenna", name: "Wenna", role: "Clam digger", home: "clams" },
-  { id: "jory", name: "Jory", role: "Cider maker", home: "cider" },
-  { id: "ansel", name: "Ansel", role: "Sawyer", home: "tidemill" },
+  { id: "marrow", name: msg("Auntie Marrow"), role: msg("Harbor keeper"), home: "harbor" },
+  { id: "hobb", name: msg("Old Hobb"), role: msg("Carpenter"), home: "workshop" },
+  { id: "lowen", name: msg("Lowen"), role: msg("Net mender"), home: "boardwalk" },
+  { id: "posy", name: msg("Posy"), role: msg("Orchard keeper"), home: "orchard" },
+  { id: "quenby", name: msg("Quenby"), role: msg("role::Apothecary"), home: "apothecary" },
+  { id: "dot", name: msg("Dot"), role: msg("Stallholder"), home: "market" },
+  { id: "tilly", name: msg("Tilly"), role: msg("Baker"), home: "bakery" },
+  { id: "merryn", name: msg("Merryn"), role: msg("Sailmaker"), home: "sailloft" },
+  { id: "fenn", name: msg("Granny Fenn"), role: msg("Knitter"), home: "croft" },
+  { id: "petra", name: msg("Petra"), role: msg("Gardener"), home: "garden" },
+  { id: "barnaby", name: msg("Barnaby"), role: msg("Innkeeper"), home: "tavern" },
+  { id: "oswin", name: msg("Oswin"), role: msg("Lamp keeper"), home: "lighthouse" },
+  { id: "greta", name: msg("Greta"), role: msg("Smith"), home: "smithy" },
+  { id: "linnet", name: msg("Linnet"), role: msg("Bell ringer"), home: "belltower" },
+  { id: "wenna", name: msg("Wenna"), role: msg("Clam digger"), home: "clams" },
+  { id: "jory", name: msg("Jory"), role: msg("Cider maker"), home: "cider" },
+  { id: "ansel", name: msg("Ansel"), role: msg("Sawyer"), home: "tidemill" },
 ];
 
 export function getCharacter(id: string): Character {

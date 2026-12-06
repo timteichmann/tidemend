@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** The whole persistent game state, plus validation and migration of loaded data. */
+import { msg } from "../engine/i18n";
 import { BUILDINGS } from "./buildings";
 import { newDaily, parseDaily, type DailyState } from "./daily";
 import { parseStages } from "./stages";
@@ -65,10 +66,10 @@ function isObj(v: unknown): v is Record<string, unknown> {
  * Throws if the data is not a Tidemend save at all; repairs minor problems.
  */
 export function parseState(raw: unknown): GameState {
-  if (!isObj(raw)) throw new Error("Save data is not an object");
+  if (!isObj(raw)) throw new Error(msg("Save data is not an object"));
   const version = raw.version;
-  if (typeof version !== "number" || version < 1) throw new Error("Save data has no valid version");
-  if (version > SAVE_VERSION) throw new Error("This save was made by a newer version of Tidemend");
+  if (typeof version !== "number" || version < 1) throw new Error(msg("Save data has no valid version"));
+  if (version > SAVE_VERSION) throw new Error(msg("This save was made by a newer version of Tidemend"));
 
   const base = newGameState();
   const resources = emptyWallet();

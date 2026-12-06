@@ -24,6 +24,9 @@ export interface ButtonOpts {
   icon?: (g: Gfx, x: number, y: number) => void;
 }
 
+/** Labels drawn wider than their button, for the tests to catch (text in a longer language, say). */
+export const overflowing = new Set<string>();
+
 export class Button {
   style: ButtonStyle;
   enabled: boolean;
@@ -61,6 +64,7 @@ export class Button {
     const textC = this.enabled ? s.text : "8";
     const iconW = this.icon ? 9 : 0;
     const tw = textWidth(this.label) + iconW;
+    if (tw > this.w - 2) overflowing.add(`${this.label} (${tw} > ${this.w - 2})`);
     const tx = this.x + Math.floor((this.w - tw) / 2);
     const ty = this.y + off + Math.floor((this.h - CAP_H) / 2);
     this.icon?.(g, tx, ty);

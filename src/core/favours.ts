@@ -11,6 +11,7 @@
  * Favours start once a second trade is open, so the player has something to
  * bring that the keeper lacks.
  */
+import { lower, msg, t } from "../engine/i18n";
 import { CHARACTERS, keeperOf } from "./characters";
 import { dayNumber, isDayKey } from "./days";
 import { grant } from "./economy";
@@ -156,106 +157,106 @@ export function storiesOf(s: FavoursState, keeper: string): string[] {
 
 /** Why a keeper wants a resource, short enough for the building's sheet. */
 const REASONS: Record<ResourceId, string> = {
-  timber: "My shelf's given way.",
-  iron: "My hinges have rusted.",
-  cloth: "My awning's torn again.",
-  fruit: "I've promised a pie.",
-  herbs: "I've a scratchy throat.",
-  tincture: "My back aches in the damp.",
-  goods: "It's my sister's birthday.",
-  fish: "The cats are giving me looks.",
+  timber: msg("My shelf's given way."),
+  iron: msg("My hinges have rusted."),
+  cloth: msg("My awning's torn again."),
+  fruit: msg("I've promised a pie."),
+  herbs: msg("I've a scratchy throat."),
+  tincture: msg("My back aches in the damp."),
+  goods: msg("It's my sister's birthday."),
+  fish: msg("The cats are giving me looks."),
 };
 
 /** The favour as the keeper asks it. */
 export function askText(f: Favour): string {
-  return `Could you spare ${f.n} ${RESOURCES[f.want].name.toLowerCase()}? ${REASONS[f.want]}`;
+  return t("Could you spare {n} {what}? {why}", { n: f.n, what: lower(RESOURCES[f.want].name), why: t(REASONS[f.want]) });
 }
 
 /** What each keeper tells at STORY_AT hearts. */
 export const STORIES: Record<string, readonly [string, string, string]> = {
   marrow: [
-    "I kept the harbor when ships came in by the dozen. Every ledger is soup now, but I remember them all.",
-    "My brother sailed the Tidemend before she was laid up. He'd laugh to see us fussing over the old girl.",
-    "Between you and me, I wrote those letters hoping someone would answer. You did. Thank you, dear.",
+    msg("I kept the harbor when ships came in by the dozen. Every ledger is soup now, but I remember them all."),
+    msg("My brother sailed the Tidemend before she was laid up. He'd laugh to see us fussing over the old girl."),
+    msg("Between you and me, I wrote those letters hoping someone would answer. You did. Thank you, dear."),
   ],
   hobb: [
-    "Fifty years at that bench. My first job was a stool. I still have it. It still wobbles.",
-    "I taught half the cove to plane a board. Merryn was the best of them. Don't tell her I said so.",
-    "I'd meant to shut the workshop for good. Then you turned up asking for planks. Funny how things go.",
+    msg("Fifty years at that bench. My first job was a stool. I still have it. It still wobbles."),
+    msg("I taught half the cove to plane a board. Merryn was the best of them. Don't tell her I said so."),
+    msg("I'd meant to shut the workshop for good. Then you turned up asking for planks. Funny how things go."),
   ],
   lowen: [
-    "My grandad said a good net is mostly holes, tied together with patience.",
-    "On calm nights I row out past the point, just to look back at the lights. There are more every week.",
-    "I've knotted you a little net bracelet, for luck. Don't let it get wet. Well, it will. That's fine.",
+    msg("My grandad said a good net is mostly holes, tied together with patience."),
+    msg("On calm nights I row out past the point, just to look back at the lights. There are more every week."),
+    msg("I've knotted you a little net bracelet, for luck. Don't let it get wet. Well, it will. That's fine."),
   ],
   posy: [
-    "Every tree in the orchard has a name. That one's Gerald. He sulks in a dry summer.",
-    "I planted the youngest tree the day the bakery went cold. Now it fruits, and the oven's warm again.",
-    "Come and see the blossom with me in spring. The whole hill goes pink. Bring a blanket.",
+    msg("Every tree in the orchard has a name. That one's Gerald. He sulks in a dry summer."),
+    msg("I planted the youngest tree the day the bakery went cold. Now it fruits, and the oven's warm again."),
+    msg("Come and see the blossom with me in spring. The whole hill goes pink. Bring a blanket."),
   ],
   quenby: [
-    "Most of my remedies are mint and a kind word. The kind word does the heavy lifting.",
-    "My mother kept the shop before me. Her labels were all in code. I'm still cracking it.",
-    "I've named a tonic after you. It's for tiredness. It mostly tastes of honey, which helps.",
+    msg("Most of my remedies are mint and a kind word. The kind word does the heavy lifting."),
+    msg("My mother kept the shop before me. Her labels were all in code. I'm still cracking it."),
+    msg("I've named a tonic after you. It's for tiredness. It mostly tastes of honey, which helps."),
   ],
   dot: [
-    "I'll sell anything twice, love. Once to someone who needs it, once to someone who thinks they do.",
-    "I came here on a cart with one crate of buttons, and never left. Best bargain I ever made.",
-    "There's a button jar under the counter with your name on it. Take one whenever you like.",
+    msg("I'll sell anything twice, love. Once to someone who needs it, once to someone who thinks they do."),
+    msg("I came here on a cart with one crate of buttons, and never left. Best bargain I ever made."),
+    msg("There's a button jar under the counter with your name on it. Take one whenever you like."),
   ],
   tilly: [
-    "I'm up at four for the bread. The gulls are the only ones awake, and they're no help at all.",
-    "The note on the door said back soon. I meant it. It took a while, that's all.",
-    "The first loaf out of the oven each morning is yours from now on. Don't argue. It's decided.",
+    msg("I'm up at four for the bread. The gulls are the only ones awake, and they're no help at all."),
+    msg("The note on the door said back soon. I meant it. It took a while, that's all."),
+    msg("The first loaf out of the oven each morning is yours from now on. Don't argue. It's decided."),
   ],
   merryn: [
-    "A sail is just a big patient kite. Treat it kindly and it'll take you anywhere.",
-    "Old Hobb taught me to plane wood before I ever held a needle. I was terrible at it.",
-    "When the Tidemend sails again, there'll be a stitch of mine in every sail. And one of yours.",
+    msg("A sail is just a big patient kite. Treat it kindly and it'll take you anywhere."),
+    msg("Old Hobb taught me to plane wood before I ever held a needle. I was terrible at it."),
+    msg("When the Tidemend sails again, there'll be a stitch of mine in every sail. And one of yours."),
   ],
   fenn: [
-    "I've unravelled more jumpers than I've knitted, dear. Wool remembers every shape it's been.",
-    "Forty winters I've knitted Oswin a scarf. He pretends he doesn't wear them.",
-    "Here, a pair of socks. Odd ones, on purpose. Matching socks are for people in a hurry.",
+    msg("I've unravelled more jumpers than I've knitted, dear. Wool remembers every shape it's been."),
+    msg("Forty winters I've knitted Oswin a scarf. He pretends he doesn't wear them."),
+    msg("Here, a pair of socks. Odd ones, on purpose. Matching socks are for people in a hurry."),
   ],
   petra: [
-    "One of each herb in every row. Plants like a bit of order, same as people.",
-    "I talk to the seedlings, mostly about the weather. They're very polite listeners.",
-    "I've saved you a corner bed. Plant whatever you like. Even nettles. I won't judge. Much.",
+    msg("One of each herb in every row. Plants like a bit of order, same as people."),
+    msg("I talk to the seedlings, mostly about the weather. They're very polite listeners."),
+    msg("I've saved you a corner bed. Plant whatever you like. Even nettles. I won't judge. Much."),
   ],
   barnaby: [
-    "Best seat in the house is by the fire, second from the left. The draught misses it.",
-    "The card game left on the table when we shut? I finished it the night we reopened. I lost.",
-    "Your mug's on the hook by the door now. Everyone who belongs here has one.",
+    msg("Best seat in the house is by the fire, second from the left. The draught misses it."),
+    msg("The card game left on the table when we shut? I finished it the night we reopened. I lost."),
+    msg("Your mug's on the hook by the door now. Everyone who belongs here has one."),
   ],
   oswin: [
-    "I count the boats home every night. Lately there are more to count. I don't mind.",
-    "Granny Fenn's scarves keep me warm up there. Don't tell her. She'd be unbearable.",
-    "On clear nights the beam sweeps past your window. That's on purpose. Sleep well.",
+    msg("I count the boats home every night. Lately there are more to count. I don't mind."),
+    msg("Granny Fenn's scarves keep me warm up there. Don't tell her. She'd be unbearable."),
+    msg("On clear nights the beam sweeps past your window. That's on purpose. Sleep well."),
   ],
   greta: [
-    "Iron's honest. Hit it right and it does as it's told. Hit it wrong and it tells you.",
-    "My first chain was for the harbor bell. Forty years, and it's never slipped a link.",
-    "I made you a little hook shaped like a gull. For your keys, or your coat, or a gull.",
+    msg("Iron's honest. Hit it right and it does as it's told. Hit it wrong and it tells you."),
+    msg("My first chain was for the harbor bell. Forty years, and it's never slipped a link."),
+    msg("I made you a little hook shaped like a gull. For your keys, or your coat, or a gull."),
   ],
   linnet: [
-    "Each bell has a voice. The big one's grumpy. The little one won't stop gossiping.",
-    "I found the old peal pencilled in the margin of a hymn book. It took me a year to read it.",
-    "I've written a new peal. It's called Pellbury Mended. You'll hear it on Sundays.",
+    msg("Each bell has a voice. The big one's grumpy. The little one won't stop gossiping."),
+    msg("I found the old peal pencilled in the margin of a hymn book. It took me a year to read it."),
+    msg("I've written a new peal. It's called Pellbury Mended. You'll hear it on Sundays."),
   ],
   wenna: [
-    "Read the sand, not the sky. The sky tells fibs. The sand never does.",
-    "My hut has stood on that sandbar through eleven storms. I rebuilt the door every time.",
-    "If you find a cowrie on the beach, keep it. That's how I knew I'd stay here.",
+    msg("Read the sand, not the sky. The sky tells fibs. The sand never does."),
+    msg("My hut has stood on that sandbar through eleven storms. I rebuilt the door every time."),
+    msg("If you find a cowrie on the beach, keep it. That's how I knew I'd stay here."),
   ],
   jory: [
-    "Cider's just apples with patience. Mine have more patience than most.",
-    "Posy names the trees, and I name the barrels. We've had words about it.",
-    "There's a barrel in the back with your name chalked on it. Ready next autumn. Worth the wait.",
+    msg("Cider's just apples with patience. Mine have more patience than most."),
+    msg("Posy names the trees, and I name the barrels. We've had words about it."),
+    msg("There's a barrel in the back with your name chalked on it. Ready next autumn. Worth the wait."),
   ],
   ansel: [
-    "The sea fills my pond twice a day and asks nothing back. Best partner I ever had.",
-    "My gran ran this mill. She could tell the hour by the sound of the wheels. I'm still learning.",
-    "I cut you a board from the old pier post, smooth as a pebble. Hang it by your door for luck.",
+    msg("The sea fills my pond twice a day and asks nothing back. Best partner I ever had."),
+    msg("My gran ran this mill. She could tell the hour by the sound of the wheels. I'm still learning."),
+    msg("I cut you a board from the old pier post, smooth as a pebble. Hang it by your door for luck."),
   ],
 };

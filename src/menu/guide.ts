@@ -11,6 +11,7 @@
  * once, or turns to the next. With motion off, pages show whole and the
  * keeper keeps still.
  */
+import { t } from "../engine/i18n";
 import { hostOf, type Character } from "../core/characters";
 import type { Game } from "../core/game";
 import { audio } from "../engine/audio";
@@ -76,7 +77,7 @@ export class Guide implements PointerHandler {
     this.scenes.pointerCancel();
     this.trade = story.key;
     this.host = host;
-    this.pages = story.pages;
+    this.pages = story.pages.map((p) => t(p));
     this.unsubscribe = [this.game.display.onResize(() => this.layout())];
     this.turnTo(0);
   }
@@ -138,8 +139,8 @@ export class Guide implements PointerHandler {
     const by = dialogFoot(r);
     const last = this.page + 1 >= this.pages.length;
     this.ui.add(new Button(r.x + r.w - 19, r.y + 6, 13, 13, "X", () => this.close()));
-    if (this.page > 0) this.ui.add(new Button(r.x + PAD, by, 44, 15, "Back", () => this.back()));
-    this.ui.add(new Button(r.x + r.w - PAD - 56, by, 56, 15, last ? "Let's go" : "Next", () => this.next(), { style: "primary" }));
+    if (this.page > 0) this.ui.add(new Button(r.x + PAD, by, 44, 15, t("Back"), () => this.back()));
+    this.ui.add(new Button(r.x + r.w - PAD - 56, by, 56, 15, last ? t("Let's go") : t("Next"), () => this.next(), { style: "primary" }));
   }
 
   // ---- input: the open guide takes everything, otherwise the scene gets it ----
@@ -197,7 +198,7 @@ export class Guide implements PointerHandler {
     const r = this.box();
     const host = this.host;
     const lines = dialogLines(this.pages[this.page] ?? "", this.game.display.w);
-    drawDialog(g, r, { id: host.id, frame: this.face(), title: host.name, sub: host.role }, lines, this.typed);
+    drawDialog(g, r, { id: host.id, frame: this.face(), title: t(host.name), sub: t(host.role) }, lines, this.typed);
 
     // A dot per page, the current one lit.
     const n = this.pages.length;

@@ -9,9 +9,14 @@
  * except screen shakes (`shakeOffset` in fx.ts), which move the whole view.
  */
 
+import { msg } from "./i18n";
+
 type Motion = "normal" | "reduced" | "off";
 
 export const MOTIONS: readonly Motion[] = ["normal", "reduced", "off"];
+
+/** Each setting's name on the menu button (translated there). */
+export const MOTION_NAMES: Record<Motion, string> = { normal: msg("normal"), reduced: msg("reduced"), off: msg("off") };
 
 const RATES: Record<Motion, number> = { normal: 1, reduced: 0.5, off: 0 };
 

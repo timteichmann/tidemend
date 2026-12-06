@@ -15,6 +15,7 @@
 import { Composer, getTheme, pentatonic, type Ambience, type NoteEvent, type Theme, type Voice } from "./composer";
 import { experiments } from "./experiments";
 import { buzz } from "./haptics";
+import { msg } from "./i18n";
 import { normalizationScale, soundEnd } from "./reverb";
 import type { ReverbDone, ReverbInit, ReverbJob } from "./reverbWorker";
 
@@ -34,7 +35,7 @@ export type Volume = number;
 
 /** Gain of each volume step, Off > Low > Medium > High > Full, roughly evenly spaced in loudness. */
 const VOLUME_GAINS = [0, 0.2, 0.4, 0.65, 1];
-export const VOLUME_STEPS: readonly string[] = ["Off", "Low", "Medium", "High", "Full"];
+export const VOLUME_STEPS: readonly string[] = [msg("Off"), msg("Low"), msg("Medium"), msg("High"), msg("Full")];
 export const FULL_VOLUME: Volume = VOLUME_GAINS.length - 1;
 
 /** The next volume in the menu's cycle: from Full to Off first, then up again step by step. */

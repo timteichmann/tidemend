@@ -17,6 +17,7 @@
  *
  * Everything here is plain logic on the saved state; the town draws it.
  */
+import { msg } from "../engine/i18n";
 import { BUILDINGS } from "./buildings";
 import { dayNumber, isDayKey, todayKey } from "./days";
 import { addBundle, bundleSize, entries, grant } from "./economy";
@@ -42,41 +43,41 @@ const cost = (c: Wallet): Wallet =>
 export const WORKS: WorkDef[] = [
   {
     id: "breakwater",
-    name: "Breakwater",
-    blurb: "A stone arm against the swell, so trading boats dare to call again.",
-    perk: "Trading boats call again, with far better prices.",
+    name: msg("Breakwater"),
+    blurb: msg("A stone arm against the swell, so trading boats dare to call again."),
+    perk: msg("Trading boats call again, with far better prices."),
     swap: 6,
     cost: cost({ timber: 6, iron: 8, cloth: 3, fruit: 3, herbs: 3, tincture: 3, goods: 5, fish: 5 }),
   },
   {
     id: "lamps",
-    name: "Lamplit Lanes",
-    blurb: "Lanterns along the paths, so folks can work and stroll after dusk.",
-    perk: "Every payout brings 1 more of its main resource.",
+    name: msg("Lamplit Lanes"),
+    blurb: msg("Lanterns along the paths, so folks can work and stroll after dusk."),
+    perk: msg("Every payout brings 1 more of its main resource."),
     swap: 5,
     cost: cost({ timber: 6, iron: 10, cloth: 4, fruit: 4, herbs: 4, tincture: 8, goods: 6, fish: 4 }),
   },
   {
     id: "fountain",
-    name: "Wishing Fountain",
-    blurb: "A fountain on the upper path. Neighbours toss in what they can spare.",
-    perk: "Every 5th payout brings 2 of your scarcest resource.",
+    name: msg("Wishing Fountain"),
+    blurb: msg("A fountain on the upper path. Neighbours toss in what they can spare."),
+    perk: msg("Every 5th payout brings 2 of your scarcest resource."),
     swap: 4,
     cost: cost({ timber: 6, iron: 8, cloth: 5, fruit: 6, herbs: 8, tincture: 6, goods: 10, fish: 5 }),
   },
   {
     id: "windmill",
-    name: "Hill Windmill",
-    blurb: "Sails on the hill to grind grain and pump water for the whole cove.",
-    perk: "Every payout brings 1 of another resource, each in turn.",
+    name: msg("Hill Windmill"),
+    blurb: msg("Sails on the hill to grind grain and pump water for the whole cove."),
+    perk: msg("Every payout brings 1 of another resource, each in turn."),
     swap: 3,
     cost: cost({ timber: 14, iron: 8, cloth: 12, fruit: 8, herbs: 6, tincture: 6, goods: 8, fish: 6 }),
   },
   {
     id: "ship",
-    name: "The Tidemend",
-    blurb: "The cove's old trading ship, rebuilt plank by plank.",
-    perk: "Once a day the ship brings a crate: 30 of everything. Crates wait up to 3 days.",
+    name: msg("The Tidemend"),
+    blurb: msg("The cove's old trading ship, rebuilt plank by plank."),
+    perk: msg("Once a day the ship brings a crate: 30 of everything. Crates wait up to 3 days."),
     swap: 2,
     cost: cost({ timber: 18, iron: 12, cloth: 16, fruit: 8, herbs: 8, tincture: 8, goods: 10, fish: 12 }),
   },

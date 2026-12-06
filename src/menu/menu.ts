@@ -5,7 +5,7 @@
  * showing. Scenes only place a MENU button (see `menuButton`); while the menu
  * is open it takes all input and the scene underneath keeps running.
  */
-import { ABOUT_TEXT, COPYRIGHT, SOURCE_URL } from "../core/about";
+import { COPYRIGHT, SOURCE_URL, aboutText } from "../core/about";
 import { addBundle } from "../core/economy";
 import { downloadText, pickTextFile } from "../core/files";
 import type { Game } from "../core/game";
@@ -19,7 +19,8 @@ import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClic
 import type { Gfx } from "../engine/gfx";
 import type { PointerHandler } from "../engine/input";
 import { canVibrate, hapticsOn, setHaptics } from "../engine/haptics";
-import { getMotion, nextMotion, setMotion } from "../engine/motion";
+import { LANGUAGE_NAMES, language, nextLanguage, setLanguage, t } from "../engine/i18n";
+import { MOTION_NAMES, getMotion, nextMotion, setMotion } from "../engine/motion";
 import { Button, ButtonGroup, drawPaper, drawRule } from "../engine/ui";
 import {
   SEASON_CHOICES, TIME_CHOICES, WEATHER_CHOICES, getSeasonChoice, getTimeChoice, getWeatherChoice, nextChoice, seasonLabel,
@@ -83,19 +84,19 @@ export class Menu implements PointerHandler {
       this.listItems().forEach((it, i) =>
         this.ui.add(new Button(x, r.y + 14 + i * 17, 90, 13, it.label, it.fn, { style: it.style ?? "plain" })));
     } else if (this.page === "confirmReset") {
-      this.ui.add(new Button(w / 2 - 62, h / 2 + 10, 60, 13, "Keep town", () => this.show("menu"), { style: "primary" }));
-      this.ui.add(new Button(w / 2 + 2, h / 2 + 10, 60, 13, "Erase", () => void this.reset(), { style: "danger" }));
+      this.ui.add(new Button(w / 2 - 62, h / 2 + 10, 60, 13, t("Keep town"), () => this.show("menu"), { style: "primary" }));
+      this.ui.add(new Button(w / 2 + 2, h / 2 + 10, 60, 13, t("Erase"), () => void this.reset(), { style: "danger" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
       const by = r.y + r.h - 19;
-      this.ui.add(new Button(r.x + 10, by, 66, 13, "Source code", () => void window.open(SOURCE_URL, "_blank", "noopener")));
-      this.ui.add(new Button(r.x + r.w - 60, by, 50, 13, "Back", () => this.show("menu"), { style: "primary" }));
+      this.ui.add(new Button(r.x + 10, by, 66, 13, t("Source code"), () => void window.open(SOURCE_URL, "_blank", "noopener")));
+      this.ui.add(new Button(r.x + r.w - 60, by, 50, 13, t("Back"), () => this.show("menu"), { style: "primary" }));
     } else if (this.page === "stats") {
       const r = this.statsRect();
       const by = r.y + r.h - 19;
-      this.ui.add(new Button(r.x + 8, by, 52, 13, "Export CSV", () => this.exportStats()));
-      this.ui.add(new Button(r.x + 64, by, 44, 13, this.clearArmed ? "Sure?" : "Clear", () => void this.clearStats(), { style: "danger" }));
-      this.ui.add(new Button(r.x + r.w - 48, by, 40, 13, "Back", () => this.show("menu"), { style: "primary" }));
+      this.ui.add(new Button(r.x + 8, by, 52, 13, t("Export CSV"), () => this.exportStats()));
+      this.ui.add(new Button(r.x + 64, by, 44, 13, this.clearArmed ? t("Sure?") : t("Clear"), () => void this.clearStats(), { style: "danger" }));
+      this.ui.add(new Button(r.x + r.w - 48, by, 40, 13, t("Back"), () => this.show("menu"), { style: "primary" }));
     }
   }
 
@@ -109,33 +110,39 @@ export class Menu implements PointerHandler {
       this.layout();
     });
     if (this.page === "settings") {
-      setting(`Music: ${VOLUME_STEPS[audio.settings.music]}`, () => audio.setMusic(nextVolume(audio.settings.music)));
-      setting(`Sounds: ${VOLUME_STEPS[audio.settings.sounds]}`, () => audio.setSounds(nextVolume(audio.settings.sounds)));
-      if (canVibrate()) setting(`Haptics: ${hapticsOn() ? "on" : "off"}`, () => setHaptics(!hapticsOn()));
+      setting(t("Music: {v}", { v: t(VOLUME_STEPS[audio.settings.music]!) }), () => audio.setMusic(nextVolume(audio.settings.music)));
+      setting(t("Sounds: {v}", { v: t(VOLUME_STEPS[audio.settings.sounds]!) }), () => audio.setSounds(nextVolume(audio.settings.sounds)));
+      if (canVibrate()) setting(hapticsOn() ? t("Haptics: on") : t("Haptics: off"), () => setHaptics(!hapticsOn()));
       // Idle animation can make some players motion sick: Normal > Reduced > Off.
-      setting(`Motion: ${getMotion()}`, () => setMotion(nextMotion(getMotion())));
+      setting(t("Motion: {v}", { v: t(MOTION_NAMES[getMotion()]) }), () => setMotion(nextMotion(getMotion())));
       // The town's look: follow the clock and calendar, or keep a time of day and a season.
-      setting(`Time: ${timeLabel(getTimeChoice())}`, () => setTimeChoice(nextChoice(TIME_CHOICES, getTimeChoice())));
-      setting(`Season: ${seasonLabel(getSeasonChoice())}`, () => setSeasonChoice(nextChoice(SEASON_CHOICES, getSeasonChoice())));
-      setting(`Weather: ${weatherLabel(getWeatherChoice())}`, () => setWeatherChoice(nextChoice(WEATHER_CHOICES, getWeatherChoice())));
-      add("Back", () => this.show("menu"), "primary");
+      setting(t("Time: {v}", { v: timeLabel(getTimeChoice()) }), () => setTimeChoice(nextChoice(TIME_CHOICES, getTimeChoice())));
+      setting(t("Season: {v}", { v: seasonLabel(getSeasonChoice()) }), () => setSeasonChoice(nextChoice(SEASON_CHOICES, getSeasonChoice())));
+      setting(t("Weather: {v}", { v: weatherLabel(getWeatherChoice()) }), () => setWeatherChoice(nextChoice(WEATHER_CHOICES, getWeatherChoice())));
+      // The language, each named in itself so anyone can find their own.
+      setting(LANGUAGE_NAMES[language()], () => {
+        setLanguage(nextLanguage(language()));
+        // Everything laid out in words lays itself out again.
+        (this.game.display as { resize?: () => void }).resize?.();
+      });
+      add(t("Back"), () => this.show("menu"), "primary");
       return items;
     }
     const trade = this.game.trade;
     if (trade && this.game.guide.has(trade)) {
-      add("How to play", () => {
+      add(t("How to play"), () => {
         this.close();
         this.game.guide.open(trade);
       });
     }
-    if (canFullscreen()) add(isFullscreen() ? "Exit fullscreen" : "Fullscreen", toggleFullscreenOnClick);
-    add("Settings", () => this.show("settings"));
-    add("Export save", () => this.exportSave());
-    add("Import save", () => void this.importSave());
-    add("Play stats", () => this.show("stats"));
-    add("About", () => this.show("about"));
-    add("Start over", () => this.show("confirmReset"), "danger");
-    add("Close", () => this.close(), "primary");
+    if (canFullscreen()) add(isFullscreen() ? t("Exit fullscreen") : t("Fullscreen"), toggleFullscreenOnClick);
+    add(t("Settings"), () => this.show("settings"));
+    add(t("Export save"), () => this.exportSave());
+    add(t("Import save"), () => void this.importSave());
+    add(t("Play stats"), () => this.show("stats"));
+    add(t("About"), () => this.show("about"));
+    add(t("Start over"), () => this.show("confirmReset"), "danger");
+    add(t("Close"), () => this.close(), "primary");
     return items;
   }
 
@@ -145,7 +152,7 @@ export class Menu implements PointerHandler {
   }
 
   private aboutLines(): string[] {
-    return wrapText(ABOUT_TEXT, 144);
+    return wrapText(aboutText(), 144);
   }
 
   private aboutRect() {
@@ -154,12 +161,12 @@ export class Menu implements PointerHandler {
   }
 
   /** Trades with recorded play, most played first. */
-  private statsRows(): { name: string; t: TradeTotals }[] {
+  private statsRows(): { name: string; tot: TradeTotals }[] {
     const name = (id: string) => (TRADES.find((d) => d.id === id)?.name ?? id);
     return Object.entries(this.game.stats.data.trades)
-      .filter(([, t]) => t.ms >= 1000 || t.payouts > 0)
-      .map(([id, t]) => ({ name: name(id), t }))
-      .sort((a, b) => b.t.ms - a.t.ms);
+      .filter(([, tot]) => tot.ms >= 1000 || tot.payouts > 0)
+      .map(([id, tot]) => ({ name: name(id), tot }))
+      .sort((a, b) => b.tot.ms - a.tot.ms);
   }
 
   private statsRect() {
@@ -173,13 +180,13 @@ export class Menu implements PointerHandler {
   private exportSave(): void {
     const date = new Date().toISOString().slice(0, 10);
     downloadText(`tidemend-save-${date}.json`, exportSave(this.game.state));
-    this.game.toasts.show("Save exported");
+    this.game.toasts.show(t("Save exported"));
   }
 
   private exportStats(): void {
     const date = new Date().toISOString().slice(0, 10);
     downloadText(`tidemend-stats-${date}.csv`, this.game.stats.toCsv(), "text/csv");
-    this.game.toasts.show("Stats exported");
+    this.game.toasts.show(t("Stats exported"));
   }
 
   private async clearStats(): Promise<void> {
@@ -190,7 +197,7 @@ export class Menu implements PointerHandler {
     }
     await this.game.stats.clear();
     this.show("stats");
-    this.game.toasts.show("Stats cleared");
+    this.game.toasts.show(t("Stats cleared"));
   }
 
   private async importSave(): Promise<void> {
@@ -200,16 +207,16 @@ export class Menu implements PointerHandler {
       const s = importSave(text);
       this.close();
       await this.game.replaceState(s);
-      this.game.toasts.show("Save imported");
+      this.game.toasts.show(t("Save imported"));
     } catch (e) {
-      this.game.toasts.show(e instanceof Error ? e.message : "Import failed");
+      this.game.toasts.show(e instanceof Error ? t(e.message) : t("Import failed"));
     }
   }
 
   private async reset(): Promise<void> {
     this.close();
     await this.game.replaceState(newGameState());
-    this.game.toasts.show("A fresh start");
+    this.game.toasts.show(t("A fresh start"));
   }
 
   // ---- input: the open menu takes everything, otherwise the scene gets it ----
@@ -246,7 +253,7 @@ export class Menu implements PointerHandler {
     if (this.page === "menu" || this.page === "settings") {
       const r = this.listRect();
       drawPaper(g, r.x, r.y, r.w, r.h);
-      const title = this.page === "menu" ? "Menu" : "Settings";
+      const title = this.page === "menu" ? t("Menu") : t("Settings");
       g.text(title, g.w / 2, r.y + 4, "b", { align: "center" });
       // Rules either side of the title, leaving it a little room.
       const cx = Math.floor(g.w / 2);
@@ -255,7 +262,7 @@ export class Menu implements PointerHandler {
       drawRule(g, cx + gap, r.y + 7, r.x + r.w - cx - gap - 10);
     } else if (this.page === "confirmReset") {
       drawPaper(g, Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60);
-      wrapText("Start over? This erases your whole town. Export a save first if you may want it back.", 136).forEach((l, i) =>
+      wrapText(t("Start over? This erases your whole town. Export a save first if you may want it back."), 136).forEach((l, i) =>
         g.text(l, g.w / 2, g.h / 2 - 24 + i * LINE_H, "a", { align: "center" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
@@ -274,35 +281,35 @@ export class Menu implements PointerHandler {
   private drawStats(g: Gfx): void {
     const r = this.statsRect();
     drawPaper(g, r.x, r.y, r.w, r.h);
-    g.text("Play stats", g.w / 2, r.y + 6, "b", { align: "center" });
+    g.text(t("Play stats"), g.w / 2, r.y + 6, "b", { align: "center" });
     const since = new Date(this.game.stats.data.since).toISOString().slice(0, 10);
-    g.text(`Since ${since}`, g.w / 2, r.y + 16, "8", { align: "center" });
+    g.text(t("Since {date}", { date: since }), g.w / 2, r.y + 16, "8", { align: "center" });
     const left = r.x + 8;
     const timeX = r.x + r.w - 40;
     const rateX = r.x + r.w - 8;
     let y = r.y + 29;
-    g.text("Trade", left, y, "8");
-    g.text("Active", timeX, y, "8", { align: "right" });
+    g.text(t("Trade"), left, y, "8");
+    g.text(t("Active"), timeX, y, "8", { align: "right" });
     g.text("/min", rateX, y, "8", { align: "right" });
     y += 11;
     const rows = this.statsRows();
-    if (rows.length === 0) g.text("Nothing played yet", left, y, "a");
+    if (rows.length === 0) g.text(t("Nothing played yet"), left, y, "a");
     const all: TradeTotals = { ms: 0, openMs: 0, payouts: 0, base: {}, got: {} };
-    for (const { name, t } of rows) {
-      g.text(name, left, y, "a");
-      g.text(playTime(t.ms), timeX, y, "a", { align: "right" });
-      g.text(rate(perMinute(t)), rateX, y, "b", { align: "right" });
-      all.ms += t.ms;
-      addBundle(all.got, t.got);
+    for (const { name, tot } of rows) {
+      g.text(t(name), left, y, "a");
+      g.text(playTime(tot.ms), timeX, y, "a", { align: "right" });
+      g.text(rate(perMinute(tot)), rateX, y, "b", { align: "right" });
+      all.ms += tot.ms;
+      addBundle(all.got, tot.got);
       y += LINE_H;
     }
     y = r.y + 29 + 11 + Math.max(1, rows.length) * LINE_H + 1;
     g.rect(left, y, r.w - 16, 1, "8");
     y += 3;
-    g.text("All", left, y, "a");
+    g.text(t("All"), left, y, "a");
     g.text(playTime(all.ms), timeX, y, "a", { align: "right" });
     g.text(rate(perMinute(all)), rateX, y, "b", { align: "right" });
-    wrapText("/min: resources earned per minute of active play.", r.w - 16).forEach((l, i) =>
+    wrapText(t("/min: resources earned per minute of active play."), r.w - 16).forEach((l, i) =>
       g.text(l, left, y + 12 + i * LINE_H, "8"));
   }
 }

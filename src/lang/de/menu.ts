@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/** German for the menu, settings and the engine's own bits of text. */
+export const MENU: Record<string, string> = {
+  // The menu
+  "Menu": "Menü",
+  "How to play": "Spielanleitung",
+  "Fullscreen": "Vollbild",
+  "Exit fullscreen": "Vollbild beenden",
+  "Settings": "Einstellungen",
+  "Export save": "Spielstand sichern",
+  "Import save": "Spielstand laden",
+  "Play stats": "Spielstatistik",
+  "About": "Über",
+  "Start over": "Neu anfangen",
+  "Close": "Schließen",
+  "Back": "Zurück",
+  "Save exported": "Spielstand gesichert",
+  "Save imported": "Spielstand geladen",
+  "Import failed": "Laden fehlgeschlagen",
+  "That file isn't a save file": "Das ist keine Spielstand-Datei",
+  "That file isn't a Tidemend save": "Das ist kein Tidemend-Spielstand",
+  "A fresh start": "Ein neuer Anfang",
+  "Start over? This erases your whole town. Export a save first if you may want it back.":
+    "Neu anfangen? Das löscht deine ganze Stadt. Sichere vorher deinen Spielstand, falls du ihn zurückhaben willst.",
+  "Keep town": "Behalten",
+  "Erase": "Löschen",
+
+  // Settings
+  "Music: {v}": "Musik: {v}",
+  "Sounds: {v}": "Klänge: {v}",
+  "Off": "Aus",
+  "Low": "Leise",
+  "Medium": "Mittel",
+  "High": "Laut",
+  "Full": "Voll",
+  "Haptics: on": "Vibration: an",
+  "Haptics: off": "Vibration: aus",
+  "Motion: {v}": "Bewegung: {v}",
+  "normal": "normal",
+  "reduced": "wenig",
+  "off": "aus",
+  "Time: {v}": "Zeit: {v}",
+  "Clock": "Uhr",
+  "Day": "Tag",
+  "Night": "Nacht",
+  "Season: {v}": "Jahreszeit: {v}",
+  "Calendar": "Kalender",
+  "Spring": "Frühling",
+  "Summer": "Sommer",
+  "Autumn": "Herbst",
+  "Winter": "Winter",
+  "Weather: {v}": "Wetter: {v}",
+  "Changing": "wechselnd",
+  "weather::Clear": "klar",
+  "Cloudy": "bewölkt",
+  "Rain": "Regen",
+  "Fog": "Nebel",
+  "Storm": "Sturm",
+
+  // Play stats
+  "Since {date}": "Seit {date}",
+  "Trade": "Handwerk",
+  "Active": "Aktiv",
+  "Nothing played yet": "Noch nichts gespielt",
+  "All": "Alle",
+  "/min: resources earned per minute of active play.": "/min: verdiente Waren je Minute aktiven Spielens.",
+  "Export CSV": "CSV sichern",
+  "Clear": "Löschen",
+  "Sure?": "Sicher?",
+  "Stats exported": "Statistik gesichert",
+  "Stats cleared": "Statistik gelöscht",
+
+  // About
+  "Source code": "Quellcode",
+  "A cozy puzzle collection. No ads, no timers, no accounts. Your town lives in this browser, so export a save now and then.":
+    "Eine gemütliche Rätselsammlung. Keine Werbung, keine Wartezeiten, kein Konto. Deine Stadt lebt in diesem Browser, also sichere ab und zu deinen Spielstand.",
+  "Tidemend is free software under the GNU AGPL v3 (AGPL-3.0-only). It comes with ABSOLUTELY NO WARRANTY. You may share and change it under that license. See LICENSE in the source code:":
+    "Tidemend ist freie Software unter der GNU AGPL v3 (AGPL-3.0-only). Sie kommt OHNE JEDE GEWÄHRLEISTUNG. Du darfst sie unter dieser Lizenz weitergeben und verändern. Siehe LICENSE im Quellcode:",
+  "The Tidemend name and logo are not covered by the license.": "Der Name Tidemend und das Logo fallen nicht unter die Lizenz.",
+};

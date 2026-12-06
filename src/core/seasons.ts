@@ -8,6 +8,8 @@
  */
 import { monthOf } from "./days";
 
+import { msg } from "../engine/i18n";
+
 export const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
 export type Season = (typeof SEASONS)[number];
 
@@ -17,4 +19,4 @@ export function seasonOf(day: string): Season {
   return m >= 3 && m <= 5 ? "spring" : m >= 6 && m <= 8 ? "summer" : m >= 9 && m <= 11 ? "autumn" : "winter";
 }
 
-export const SEASON_NAMES: Record<Season, string> = { spring: "Spring", summer: "Summer", autumn: "Autumn", winter: "Winter" };
+export const SEASON_NAMES: Record<Season, string> = { spring: msg("Spring"), summer: msg("Summer"), autumn: msg("Autumn"), winter: msg("Winter") };

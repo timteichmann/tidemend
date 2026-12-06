@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Shared context handed to every scene: state, saving, navigation and toasts. */
+import { t } from "../engine/i18n";
 import { audio } from "../engine/audio";
 import type { Display } from "../engine/display";
 import type { Scene, SceneManager } from "../engine/scene";
@@ -60,7 +61,7 @@ export class Game {
     // The tide puzzle's first payout for a finished puzzle comes twice over.
     if (finished && this.tideTrade && this.stats.trade === this.tideTrade && solveTide(this.state.daily.tide)) {
       addBundle(got, b);
-      this.toasts.show("Tide puzzle solved: double pay!");
+      this.toasts.show(t("Tide puzzle solved: double pay!"));
     }
     grant(this.state.resources, got);
     this.stats.payout(b, got);

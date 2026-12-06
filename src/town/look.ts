@@ -9,6 +9,7 @@
  */
 import { SEASONS, SEASON_NAMES, seasonOf, type Season } from "../core/seasons";
 import { WEATHERS, weatherAt, type Weather } from "../core/weather";
+import { msg, t } from "../engine/i18n";
 
 type TimeChoice = "clock" | "day" | "night";
 type SeasonChoice = "calendar" | Season;
@@ -70,19 +71,19 @@ export function shownWeather(day: string, hour: number, season: Season): Weather
 
 /** A choice's name on its menu button. */
 export function timeLabel(c: TimeChoice): string {
-  return c === "clock" ? "Clock" : c === "day" ? "Day" : "Night";
+  return c === "clock" ? t("Clock") : c === "day" ? t("Day") : t("Night");
 }
 
 export function seasonLabel(c: SeasonChoice): string {
-  return c === "calendar" ? "Calendar" : SEASON_NAMES[c];
+  return c === "calendar" ? t("Calendar") : t(SEASON_NAMES[c]);
 }
 
 const WEATHER_NAMES: Record<WeatherChoice, string> = {
-  changing: "Changing", clear: "Clear", cloudy: "Cloudy", rain: "Rain", fog: "Fog", storm: "Storm",
+  changing: msg("Changing"), clear: msg("weather::Clear"), cloudy: msg("Cloudy"), rain: msg("Rain"), fog: msg("Fog"), storm: msg("Storm"),
 };
 
 export function weatherLabel(c: WeatherChoice): string {
-  return WEATHER_NAMES[c];
+  return t(WEATHER_NAMES[c]);
 }
 
 function load<T extends string>(key: string, all: readonly T[], fallback: T): T {

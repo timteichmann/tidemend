@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Town resources. Each trade mainly produces some of them; see trades/registry.ts. */
+import { msg } from "../engine/i18n";
 export const RESOURCE_IDS = ["timber", "iron", "cloth", "fruit", "herbs", "tincture", "goods", "fish"] as const;
 export type ResourceId = (typeof RESOURCE_IDS)[number];
 
@@ -12,14 +13,14 @@ interface ResourceDef {
 }
 
 export const RESOURCES: Record<ResourceId, ResourceDef> = {
-  timber: { id: "timber", name: "Timber", icon: "res_timber" },
-  iron: { id: "iron", name: "Ironwork", icon: "res_iron" },
-  cloth: { id: "cloth", name: "Canvas", icon: "res_cloth" },
-  fruit: { id: "fruit", name: "Fruit", icon: "res_fruit" },
-  herbs: { id: "herbs", name: "Herbs", icon: "res_herbs" },
-  tincture: { id: "tincture", name: "Tinctures", icon: "res_tincture" },
-  goods: { id: "goods", name: "Goods", icon: "res_goods" },
-  fish: { id: "fish", name: "Fish", icon: "res_fish" },
+  timber: { id: "timber", name: msg("Timber"), icon: "res_timber" },
+  iron: { id: "iron", name: msg("Ironwork"), icon: "res_iron" },
+  cloth: { id: "cloth", name: msg("Canvas"), icon: "res_cloth" },
+  fruit: { id: "fruit", name: msg("Fruit"), icon: "res_fruit" },
+  herbs: { id: "herbs", name: msg("Herbs"), icon: "res_herbs" },
+  tincture: { id: "tincture", name: msg("Tinctures"), icon: "res_tincture" },
+  goods: { id: "goods", name: msg("Goods"), icon: "res_goods" },
+  fish: { id: "fish", name: msg("Fish"), icon: "res_fish" },
 };
 
 /** Every trade but the workshop pays this many times its base amounts. */

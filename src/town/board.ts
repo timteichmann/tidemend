@@ -6,6 +6,7 @@
  * exchange, where traders swap resources at a loss. Lives at the bottom of the town screen
  * like the building sheet, the same height on every tab; the logbook scrolls what does not fit.
  */
+import { t } from "../engine/i18n";
 import type { Game } from "../core/game";
 import type { Point } from "../engine/display";
 import { RESOURCE_IDS, RESOURCES, type ResourceId } from "../core/resources";
@@ -90,9 +91,9 @@ export class BoardSheet {
         this.tab = t;
         this.relayout();
       }, { style: this.tab === t ? "primary" : "plain" }));
-    tab(this.ox() + 4, 46, "Logbook", "logbook");
-    tab(this.ox() + 53, 36, "Works", "works");
-    tab(this.ox() + 92, 48, "Exchange", "exchange");
+    tab(this.ox() + 4, 46, t("Logbook"), "logbook");
+    tab(this.ox() + 53, 36, t("Works"), "works");
+    tab(this.ox() + 92, 48, t("Exchange"), "exchange");
     ui.add(new Button(w - 16, y + 4, 12, 11, "X", this.close, { style: "plain" }));
     if (this.tab === "works") this.layoutWorks(ui);
     else if (this.tab === "exchange") this.layoutExchange(ui);
@@ -106,12 +107,12 @@ export class BoardSheet {
       const need = stillNeeded(st.works, id);
       if (need === 0) return;
       const p = this.cellPos(i);
-      ui.add(new Button(this.ox() + p.x + CELL_W - 25, p.y + 2, 23, 13, "Give", () => {
+      ui.add(new Button(this.ox() + p.x + CELL_W - 25, p.y + 2, 23, 13, t("Give"), () => {
         if (contribute(st, id) > 0) this.paid();
       }, { enabled: st.resources[id] > 0 }));
     });
     const any = RESOURCE_IDS.some((id) => stillNeeded(st.works, id) > 0 && st.resources[id] > 0);
-    ui.add(new Button(w / 2 - 30, this.top() + 170, 60, 14, "Give all", () => {
+    ui.add(new Button(w / 2 - 30, this.top() + 170, 60, 14, t("Give all"), () => {
       contributeAll(st);
       this.paid();
     }, { style: "primary", enabled: any }));
@@ -154,7 +155,7 @@ export class BoardSheet {
       this.relayout();
     };
     const can = st.resources[this.from] >= rate;
-    ui.add(new Button(w / 2 - 66, y + 156, 42, 14, "Swap", swap(1), { style: "primary", enabled: can }));
+    ui.add(new Button(w / 2 - 66, y + 156, 42, 14, t("Swap"), swap(1), { style: "primary", enabled: can }));
     ui.add(new Button(w / 2 - 21, y + 156, 42, 14, "x10", swap(10), { enabled: can }));
     ui.add(new Button(w / 2 + 24, y + 156, 42, 14, "x100", swap(100), { enabled: can }));
   }
@@ -174,11 +175,11 @@ export class BoardSheet {
     const w = this.game.state.works;
     const work = currentWork(w);
     const cost = projectCost(w);
-    g.text(work ? work.name : `Cove Festival ${w.festivals + 1}`, 6, y + 23, "b");
-    g.text(work ? `${w.done + 1}/${WORKS.length}` : "Festivals", LOGICAL_W - 6, y + 23, "3", { align: "right" });
-    const blurb = work ? work.blurb : "Lanterns, music and dancing on the lanes. Each festival is grander than the last.";
+    g.text(work ? t(work.name) : t("Cove Festival {n}", { n: w.festivals + 1 }), 6, y + 23, "b");
+    g.text(work ? `${w.done + 1}/${WORKS.length}`   : t("Festivals"), LOGICAL_W - 6, y + 23, "3", { align: "right" });
+    const blurb = work ? t(work.blurb) : t("Lanterns, music and dancing on the lanes. Each festival is grander than the last.");
     wrapText(blurb, LOGICAL_W - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 34 + i * LINE_H, "a"));
-    const perk = work ? `Perk: ${work.perk} Exchange ${work.swap} for 1.` : `Held so far: ${w.festivals}`;
+    const perk = work ? t("Perk: {perk} Exchange {n} for 1.", { perk: t(work.perk), n: work.swap }) : t("Held so far: {n}", { n: w.festivals });
     wrapText(perk, LOGICAL_W - 12).slice(0, 3).forEach((l, i) => g.text(l, 6, y + 56 + i * LINE_H, "n"));
     RESOURCE_IDS.forEach((id, i) => {
       const p = this.cellPos(i);
@@ -193,16 +194,16 @@ export class BoardSheet {
       g.rect(p.x + 3, p.y + 13, Math.round(((bw + 7) * given) / want), 1, given >= want ? "p" : "g");
       if (given >= want) g.text("OK", p.x + CELL_W - 14, p.y + 5, "o", { align: "center" });
     });
-    if (isFunded(w)) g.text("Ready!", LOGICAL_W / 2, y + 168, "o", { align: "center" });
+    if (isFunded(w)) g.text(t("Ready!"), LOGICAL_W / 2, y + 168, "o", { align: "center" });
   }
 
   private drawExchange(g: Gfx, y: number): void {
     const rate = exchangeRate(this.game.state.works);
-    g.text(`Traders swap ${rate} for 1`, 6, y + 23, "b");
-    const hint = rate > 2 ? "Every Cove Work brings more boats and better prices." : "The boats behind the breakwater trade fairly.";
+    g.text(t("Traders swap {n} for 1", { n: rate }), 6, y + 23, "b");
+    const hint = rate > 2 ? t("Every Cove Work brings more boats and better prices.") : t("The boats behind the breakwater trade fairly.");
     wrapText(hint, LOGICAL_W - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 34 + i * LINE_H, "a"));
-    g.text("Give", 6, y + 57, "3");
-    g.text("Get", 6, y + 97, "3");
+    g.text(t("Give"), 6, y + 57, "3");
+    g.text(t("Get"), 6, y + 97, "3");
     const res = this.game.state.resources;
     RESOURCE_IDS.forEach((id, i) => {
       g.text(shortCount(res[id]), 16 + i * 21, y + 85, "a", { align: "center" });

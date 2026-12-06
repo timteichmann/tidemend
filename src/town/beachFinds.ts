@@ -6,6 +6,7 @@
  * noticed without anything calling for attention. And the card shown when a
  * find is new to the collection.
  */
+import { lower, t } from "../engine/i18n";
 import "../art/keepsakes";
 import { keepsakeSprite } from "../art/keepsakes";
 import { RARITY_NAMES, type Find, type Keepsake } from "../core/beach";
@@ -74,7 +75,7 @@ const CARD_W = 148;
 
 /** The card's height for `k`, with a line of `hint` or not. */
 function cardH(k: Keepsake, hint: string | null): number {
-  return 74 + (wrapText(k.about, CARD_W - 16).length + (hint ? 1 : 0)) * LINE_H + 22;
+  return 74 + (wrapText(t(k.about), CARD_W - 16).length + (hint ? 1 : 0)) * LINE_H + 22;
 }
 
 /** The card of a new keepsake, centred on the screen; returns where its button goes (40x13). */
@@ -91,20 +92,20 @@ export function drawKeepsakeCard(g: Gfx, k: Keepsake, hint: string | null): void
   const y = Math.floor(g.h / 2 - ch / 2);
   drawPaper(g, x, y, CARD_W, ch);
   const cx = Math.floor(g.w / 2);
-  g.text("New keepsake!", cx, y + 6, "b", { align: "center" });
+  g.text(t("New keepsake!"), cx, y + 6, "b", { align: "center" });
   drawRule(g, x + 8, y + 16, CARD_W - 16);
   g.ellipse(cx, y + 36, 15, 12, "e", 1);
   g.sprite(keepsakeSprite(k.id), cx - 10, y + 24, { scale: 3 });
-  g.text(k.name, cx, y + 52, "a", { align: "center" });
-  g.text(RARITY_NAMES[k.rarity], cx, y + 62, RARITY_COLOR[k.rarity]!, { align: "center" });
-  const lines = wrapText(k.about, CARD_W - 16);
+  g.text(t(k.name), cx, y + 52, "a", { align: "center" });
+  g.text(t(RARITY_NAMES[k.rarity]), cx, y + 62, RARITY_COLOR[k.rarity]!, { align: "center" });
+  const lines = wrapText(t(k.about), CARD_W - 16);
   lines.forEach((l, i) => g.text(l, x + 8, y + 74 + i * LINE_H, "a"));
-  if (hint) g.text(hint, cx, y + 74 + lines.length * LINE_H + 1, "3", { align: "center" });
+  if (hint) g.text(t(hint), cx, y + 74 + lines.length * LINE_H + 1, "3", { align: "center" });
 }
 
 /** "Cockle shell: +5 fish", for the toast of a pick-up. */
 export function giftText(k: Keepsake): string {
   const parts = entries(k.gift);
-  if (parts.length > 2) return `${k.name}: +${parts[0]![1]} of everything`;
-  return `${k.name}: ` + parts.map(([id, n]) => `+${n} ${RESOURCES[id].name.toLowerCase()}`).join(", ");
+  if (parts.length > 2) return t("{name}: +{n} of everything", { name: t(k.name), n: parts[0]![1] });
+  return `${t(k.name)}: ` + parts.map(([id, n]) => `+${n} ${lower(RESOURCES[id].name)}`).join(", ");
 }
