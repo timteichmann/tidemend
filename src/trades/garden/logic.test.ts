@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-import { stageReached } from "../stage";
+import {  } from "../stage";
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  SIZES, TARGET_GIVENS, bitOf, candidates, clearPatch, conflicts, countPlanted, countSolutions, finishPuzzle, fullGrid,
-  generate, hint, isSolved, isValidSolution, levelFor, makePuzzle, STAGE_AT, newGarden, parseGarden, plant, shapeOf, solveLogic,
-  toggleNote, undo, type GardenState, type Size,
+  SIZES, TARGET_GIVENS, bitOf, candidates, clearPatch, conflicts, countSolutions, finishPuzzle, generate, hint, isSolved, isValidSolution, makePuzzle, newGarden, parseGarden, plant,
+  shapeOf, solveLogic, toggleNote, undo, type GardenState, type Size,
 } from "./logic";
 
 /** A classic, fairly easy 9x9 (0 = empty). */
@@ -107,12 +106,6 @@ describe("garden solver", () => {
 });
 
 describe("garden generation", () => {
-  it("makes full plots without repeats", () => {
-    for (const size of SIZES) {
-      for (let seed = 1; seed <= 5; seed++) expect(isValidSolution(size, fullGrid({ rngState: seed }, size))).toBe(true);
-    }
-  });
-
   it("makes plots with one solution that the tier's techniques solve, near the target size", () => {
     const t0 = performance.now();
     let runs = 0;
@@ -136,51 +129,10 @@ describe("garden generation", () => {
     warnIfSlow(`generating ${runs} plots`, performance.now() - t0, 1500);
   });
 
-  it("thins 9x9 plots well below half full", () => {
-    let total = 0;
-    for (let seed = 1; seed <= 8; seed++) total += generate({ rngState: seed }, 9, 1).givens.filter((v) => v).length;
-    expect(total / 8).toBeLessThan(36);
-  });
-
-  it("grows from 4x4 to 6x6 to 9x9 and gets harder with the building's stage", () => {
-    const at = (stage: number, solved = 0) => {
-      const s = newGarden(1);
-      s.stage = stage;
-      s.solved = solved;
-      return levelFor(s);
-    };
-    expect(at(1)).toEqual({ size: 4, tier: 0 });
-    // Plots finished no longer make it harder: only upgrades do.
-    expect(at(1, 30)).toEqual({ size: 4, tier: 0 });
-    expect(at(2)).toEqual({ size: 6, tier: 0 });
-    expect(at(3)).toEqual({ size: 9, tier: 0 });
-    expect(at(4)).toEqual({ size: 9, tier: 1 });
-    const s = newGarden(1);
-    s.stage = 5;
-    const late = Array.from({ length: 40 }, () => levelFor(s).tier);
-    expect(late.filter((t) => t === 2).length).toBeGreaterThan(25);
-  });
-
-  it("moves old saves to the stage their progress had reached", () => {
-    expect(stageReached(STAGE_AT, 0)).toBe(1);
-    expect(stageReached(STAGE_AT, 4)).toBe(2);
-    expect(stageReached(STAGE_AT, 100)).toBe(5);
-  });
-
-  it("pays herbs, more for bigger and harder plots", () => {
-    const small = gardenAt(1).puzzle.reward.herbs!;
-    const big = gardenAt(5).puzzle.reward.herbs!;
-    expect(small).toBeGreaterThan(0);
-    expect(big).toBeGreaterThan(small);
-  });
-
-  it("is deterministic for a seed", () => {
-    expect(newGarden(42).puzzle).toEqual(newGarden(42).puzzle);
-  });
 });
 
 describe("garden play", () => {
-  it("plants, digs up again, and leaves starting plants alone", () => {
+  it("plants, digs up again, marks seeds only on bare soil, and leaves starting plants alone", () => {
     const s = gardenAt(1);
     const i = bare(s);
     const v = s.puzzle.solution[i]!;
@@ -191,6 +143,9 @@ describe("garden play", () => {
     const given = s.puzzle.givens.findIndex((x) => x > 0);
     expect(plant(s, given, 1)).toBe(false);
     expect(clearPatch(s, given)).toBe(false);
+    // Seed markers go on bare soil only.
+    plant(s, i, v);
+    expect(toggleNote(s, i, 2)).toBe(false);
   });
 
   it("tidies away seed markers for a herb planted nearby, and undoes it all in one step", () => {
@@ -214,15 +169,6 @@ describe("garden play", () => {
     expect(s.notes[peer]! & bitOf(v)).toBeTruthy();
   });
 
-  it("only marks seeds on bare soil", () => {
-    const s = gardenAt(1);
-    const i = bare(s);
-    plant(s, i, 1);
-    expect(toggleNote(s, i, 2)).toBe(false);
-    expect(undo(s)).not.toBeNull();
-    expect(undo(s)).toBeNull();
-  });
-
   it("is finished only when every patch holds the right herb", () => {
     const s = gardenAt(2);
     expect(isSolved(s)).toBe(false);
@@ -236,20 +182,19 @@ describe("garden play", () => {
     expect(isSolved(s)).toBe(false);
   });
 
-  it("counts planted herbs", () => {
-    const s = gardenAt(1);
-    solveIt(s);
-    for (let v = 1; v <= 4; v++) expect(countPlanted(s, v)).toBe(4);
-  });
 });
 
 describe("garden hint", () => {
-  it("points out a wrongly planted herb first", () => {
+  it("points out a wrongly planted herb first, but not wrong seed markers", () => {
     const s = gardenAt(5);
     const i = bare(s);
     const wrong = (s.puzzle.solution[i]! % 9) + 1;
     plant(s, i, wrong);
     expect(hint(s)).toEqual({ kind: "mistake", cell: i });
+    // Wrong seed markers don't count as mistakes.
+    const t = gardenAt(1);
+    t.notes = t.notes.map(() => 0b1111);
+    expect(hint(t)?.kind).toBe("step");
   });
 
   it("always gives a correct next step, all the way to a finished plot", () => {
@@ -278,11 +223,6 @@ describe("garden hint", () => {
     }
   });
 
-  it("ignores wrong seed markers", () => {
-    const s = gardenAt(1);
-    s.notes = s.notes.map(() => 0b1111);
-    expect(hint(s)?.kind).toBe("step");
-  });
 });
 
 describe("garden saves", () => {

@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { HERBS, flowerNumberMap } from "./sprites";
 
 describe("flower numbers", () => {
-  for (const blossom of [true, false]) {
-    it(`fit a seed packet on a 9x9 plot and are outlined in ink at every size${blossom ? ", with a blossom" : ""}`, () => {
+  it("fit a seed packet on a 9x9 plot and are outlined in ink at every size, with a blossom or without", () => {
+    for (const blossom of [true, false]) {
       for (let v = 1; v <= 9; v++) {
         const m = flowerNumberMap(v, blossom);
         // The narrowest packet is 19 px wide (18 inside its gap) and 22 tall.
@@ -13,8 +13,8 @@ describe("flower numbers", () => {
         expect(m.ih).toBeLessThanOrEqual(22);
         for (const scale of [2, 3, 4]) outlined(v, flowerNumberMap(v, blossom, scale));
       }
-    });
-  }
+    }
+  });
 });
 
 /** Every pixel is in the herb's tones or ink, and colour never touches a clear pixel. */
