@@ -177,7 +177,9 @@ export class AudioEngine {
     this.noteQuiet();
     this.startTrack(false);
     this.setWeather(this.weatherWant.rain, this.weatherWant.wind);
-    setInterval(() => this.tick(), 100);
+    // Notes are scheduled LOOKAHEAD (0.6 s) ahead and rendered music further: five ticks a
+    // second leave a margin of 0.4 s, and wake the page half as often as ten.
+    setInterval(() => this.tick(), 200);
   }
 
   private build(ctx: AudioContext): void {
