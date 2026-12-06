@@ -73,8 +73,10 @@ class GlyphSheet {
 const FULL = new GlyphSheet(GLYPH_ORDER, GLYPH_H, false);
 const SMALL = new GlyphSheet(SMALL_ORDER, SMALL_H, true);
 
-/** Labels by colours, size and text (see Gfx.text): an image, or how often seen so far. */
-const texts = new Map<string, Baked | number>();
+/** Labels by colours, size and text (see Gfx.text). */
+const texts = new Map<string, Baked>();
+/** How often labels not yet in `texts` were drawn: kept apart, so a counter running up doesn't push labels out. */
+const textSeen = new Map<string, number>();
 
 /** Panels by size and colours (see Gfx.panel). */
 const panels = new Map<string, Baked>();
@@ -214,13 +216,15 @@ export class Gfx {
     // see-through: then its shadow and letters would each blend where they overlap.
     if (caching.on && this.ctx.globalAlpha === 1 && s.length > 1) {
       const key = `${c}|${o.shadow ?? ""}|${scale}|${small ? "s" : ""}|${s}`;
-      const seen = texts.get(key);
-      if (typeof seen === "object") {
-        this.ctx.drawImage(seen, sx, sy);
+      const cached = texts.get(key);
+      if (cached) {
+        this.ctx.drawImage(cached, sx, sy);
         return;
       }
       // Only text shown for a few frames at least, not every step of a counter running up.
-      if ((seen ?? 0) >= 2) {
+      const seen = textSeen.get(key) ?? 0;
+      if (seen >= 2) {
+        textSeen.delete(key);
         let tw = 0;
         for (const ch of s) tw += (glyph(ch, small).w + 1) * scale;
         const th = (GLYPH_H + (o.shadow ? 1 : 0)) * scale;
@@ -234,7 +238,8 @@ export class Gfx {
         this.ctx.drawImage(img, sx, sy);
         return;
       }
-      texts.set(key, (seen ?? 0) + 1);
+      if (textSeen.size >= 512) textSeen.clear();
+      textSeen.set(key, seen + 1);
     }
     if (o.shadow) this.drawText(s, sx, sy + scale, o.shadow, scale, small);
     this.drawText(s, sx, sy, c, scale, small);
