@@ -153,6 +153,9 @@ function thwart(g: Grid, y: number, paint: HullLook): void {
 const DECK = new Set<PaletteKey | null>(["d", "c", "e"]);
 const isDeck = (k: PaletteKey | null): boolean => DECK.has(k);
 
+/** Each hull length's rings (see boatGrid), by grid cell with a border of one; 0 is not yet known. */
+const RINGS = new Map<number, Int8Array>();
+
 /** A boat of `len` cells, bow up, in `look` with the fittings of `kind` (the barge for look 0). */
 function boatGrid(len: number, look: number, kind: number): Grid {
   const W = BOAT_W;
@@ -164,14 +167,20 @@ function boatGrid(len: number, look: number, kind: number): Grid {
     return x >= W / 2 - h && x < W / 2 + h;
   };
   const g: Grid = new Array(W * L).fill(null);
+  // The hull's shape only depends on its length: its rings are worked out once per length.
+  let rings = RINGS.get(L);
+  if (!rings) RINGS.set(L, (rings = new Int8Array((W + 2) * (L + 2))));
+  const memo = rings;
   /** Distance (in rings) to the outside, capped at 4. */
   const ring = (x: number, y: number): number => {
+    const i = (y + 1) * (W + 2) + x + 1;
+    if (memo[i]) return memo[i]!;
     for (let r = 1; r <= 4; r++) {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && !inside(x + dx, y + dy) && (r === 1 ? dx === 0 || dy === 0 : true)) return r;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && !inside(x + dx, y + dy) && (r === 1 ? dx === 0 || dy === 0 : true)) return (memo[i] = r);
       }
     }
-    return 5;
+    return (memo[i] = 5);
   };
   for (let y = 0; y < L; y++) {
     for (let x = 0; x < W; x++) {
