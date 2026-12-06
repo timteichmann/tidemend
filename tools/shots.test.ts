@@ -385,7 +385,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
     }
 
     // The harbour: a Saturday with the trader at the pier and the boats out fishing, boats putting out
-    // at dawn, moored with their lanterns at night, and keepers out visiting.
+    // at dawn, and moored with their lanterns at night.
     {
       const { WORKS } = await import("../src/core/works");
       pinDay("2026-06-20");
@@ -407,9 +407,6 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       strip("town_harbour_bay", harbour(12), 2, 0.6, { y: 210, h: 170 });
       strip("town_harbour_dawn", harbour(5.9, 6.8), 3, 1.5, { y: 210, h: 170 });
       strip("town_harbour_night", harbour(23), 1, 0.6, { y: 210, h: 170 });
-      const folk = harbour(12);
-      folk.step(40);
-      strip("town_folk", folk, 3, 2);
       pinDay("2026-06-15");
       pinHour(12);
     }

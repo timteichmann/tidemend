@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
-import { Folk } from "./folk";
 import { Harbour, traderCalls, type HarbourWorld } from "./harbour";
 import { TownFrame } from "./layout";
 
@@ -51,22 +50,5 @@ describe("harbour", () => {
     expect(h.traderShown).toBe(true);
     run(h, world({ market: true, hour: 18.5 }), 60);
     expect(h.traderShown).toBe(false);
-  });
-});
-
-describe("townsfolk", () => {
-  const restored = () => true;
-
-  it("go visiting by day, and stay in at night and in the rain", () => {
-    const day = new Folk();
-    for (let t = 0; t < 60; t += 0.1) day.step(0.1, { restored, stage: 2, night: 0, wet: false });
-    expect(day.walkers.length).toBeGreaterThan(0);
-    expect(day.walkers.length).toBeLessThanOrEqual(2);
-    // A shower: everyone heads home and goes in.
-    for (let t = 0; t < 60; t += 0.1) day.step(0.1, { restored, stage: 2, night: 0, wet: true });
-    expect(day.walkers.length).toBe(0);
-    const night = new Folk();
-    for (let t = 0; t < 60; t += 0.1) night.step(0.1, { restored, stage: 2, night: 1, wet: false });
-    expect(night.walkers.length).toBe(0);
   });
 });

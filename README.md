@@ -81,8 +81,7 @@ A little comes every day, and nothing is lost by staying away:
 - **Harbour life:** once the pier is mended, fishing boats lie along it at
   night with their lanterns lit, put out at dawn to fish the bay and come
   home at dusk. After the cove's first festival, a trading ship calls every
-  Saturday. And the keepers of mended buildings step out now and then to
-  visit each other; tap one and they wave.
+  Saturday.
 - **The ship's crate** from the last Cove Work waits up to three days too.
 
 **The notice board's Logbook tab** shows your keepsakes, your friends' hearts and

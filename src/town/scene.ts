@@ -27,7 +27,6 @@ import { seasonOf } from "../core/seasons";
 import { snowCap } from "./seasonArt";
 import { getSeasonChoice, getTimeChoice, getWeatherChoice, shownSeason, shownWeather } from "./look";
 import { WeatherFx } from "./weather";
-import { Folk } from "./folk";
 import { Harbour, traderCalls } from "./harbour";
 import { cargoReady, cratesWaiting, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
@@ -120,8 +119,6 @@ export class TownScene implements Scene {
   private weather: WeatherFx;
   /** The fishing boats and the Saturday trader (harbour.ts). */
   private harbour: Harbour;
-  /** The keepers out visiting each other (folk.ts). */
-  private folk = new Folk(() => this.f);
   /** The menu's time and season choices (look.ts) as last seen: a change shows at once. */
   private look = "";
 
@@ -505,7 +502,6 @@ export class TownScene implements Scene {
       : this.onBoard(m) ? "@board"
       : this.onShip(m) ? "@ship"
       : this.pets.at(m.x, m.y, this.f) ? "@pet"
-      : this.folk.at(m.x, m.y, this.f) ? "@folk"
       : this.wildlife.at(m.x, m.y, this.f) ? "@wild"
       : this.placementAt(m)?.id ?? null;
   }
@@ -548,10 +544,6 @@ export class TownScene implements Scene {
     }
     if (this.downOn === "@pet") {
       this.pets.tap(p.x, p.y, this.f);
-      return;
-    }
-    if (this.downOn === "@folk") {
-      this.folk.tap(p.x, p.y, this.f);
       return;
     }
     if (this.downOn === "@wild") {
@@ -649,13 +641,11 @@ export class TownScene implements Scene {
     });
     this.pets.update(dt);
     if (calmStep > 0) {
-      this.folk.step(calmStep, { restored: (id) => this.isRestored(id), stage: this.stage(), night: this.light.night, wet: this.weather.sheltering });
       this.harbour.step(calmStep, {
         hour: hourNow(), pier: this.isRestored("boardwalk"), stage: this.stage(), storm: this.weather.weather === "storm",
         market: traderCalls(todayKey(), this.game.state.works.festivals),
       });
     }
-    this.folk.update(dt);
     if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night, season: this.scenery.season, wet: this.weather.sheltering });
     this.wildlife.update(dt);
     if (this.queued && (this.queued.t -= dt) <= 0) {
@@ -690,7 +680,6 @@ export class TownScene implements Scene {
       this.works.drawFront(g, f, this.time, w);
       // Critters in front of every building; the rest went in between them.
       this.pets.drawRows(g, f, front, Infinity);
-      this.folk.drawRows(g, f, front, Infinity);
       this.wildlife.drawRows(g, f, front, Infinity);
       this.critters.drawRows(g, front, Infinity);
       this.pets.fx.draw(g);
@@ -775,7 +764,6 @@ export class TownScene implements Scene {
       const y = this.f.y(p.y);
       const base = y + p.art.h;
       this.pets.drawRows(g, this.f, row, base);
-      this.folk.drawRows(g, this.f, row, base);
       this.wildlife.drawRows(g, this.f, row, base);
       this.critters.drawRows(g, row, base);
       row = Math.max(row, base);
