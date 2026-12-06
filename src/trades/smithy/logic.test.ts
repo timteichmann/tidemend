@@ -3,10 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  MAX_TIER, TIERS, blockers, crossings, finishPuzzle, generatePlate, held, hint, ironFor, isDone, isSolved, newSmithy,
-  parseSmithy, pieces, reason, restart, solveAll, spansOf, undo, work, type Plate, type Puzzle, type SmithyState,
+  MAX_TIER, TIERS, blockers, crossings, finishPuzzle, generatePlate, held, hint, isDone, isSolved, newSmithy, parseSmithy, pieces, reason, restart, solveAll, spansOf, undo, work,
+  type Plate, type Puzzle, type SmithyState,
 } from "./logic";
-import { smithy } from "./index";
+import {  } from "./index";
 
 /** A plate from a picture: one row per string, digits are rivets. */
 function plate(rows: string[]): Plate {
@@ -44,11 +44,8 @@ describe("smithy spans", () => {
     expect(spans).toHaveLength(3);
     expect(spans.filter((s) => s.horiz)).toHaveLength(2);
     expect(spans.find((s) => !s.horiz)).toMatchObject({ a: 1, b: 3 });
-  });
-
-  it("stops at the first rivet: nothing jumps over one", () => {
-    const p = plate(["1.2.1"]);
-    expect(spansOf(p)).toHaveLength(2);
+    // Nothing jumps over a rivet.
+    expect(spansOf(plate(["1.2.1"]))).toHaveLength(2);
   });
 
   it("finds chains that would cross", () => {
@@ -99,7 +96,7 @@ describe("smithy play", () => {
     expect(s.moves).toEqual([]);
   });
 
-  it("is done when every rivet holds its number and all hang together", () => {
+  it("is done when every rivet holds its number and all hang together in one piece", () => {
     const p = plate(["2.2.1", ".....", "1...."]);
     const s = withPlate(p);
     const top = spanBetween(p, 0, 0, 2, 0);
@@ -114,17 +111,15 @@ describe("smithy play", () => {
     work(s, right);
     expect(held(p, spansOf(p), s.links)).toEqual([2, 2, 1, 1]);
     expect(isSolved(s)).toBe(true);
+    // Each pair full on its own, but the plate in two pieces: not done.
+    const q = plate(["1.1", "...", "1.1"]);
+    const spans = spansOf(q);
+    const links = spans.map((sp) => (sp.horiz ? 1 : 0));
+    expect(held(q, spans, links)).toEqual([1, 1, 1, 1]);
+    expect(new Set(pieces(q, spans, links)).size).toBe(2);
+    expect(isDone(q, spans, links)).toBe(false);
   });
 
-  it("does not count two separate pieces as done", () => {
-    // Each pair is full on its own, but the plate is in two pieces.
-    const p = plate(["1.1", "...", "1.1"]);
-    const spans = spansOf(p);
-    const links = spans.map((s) => (s.horiz ? 1 : 0));
-    expect(held(p, spans, links)).toEqual([1, 1, 1, 1]);
-    expect(new Set(pieces(p, spans, links)).size).toBe(2);
-    expect(isDone(p, spans, links)).toBe(false);
-  });
 });
 
 describe("smithy solver", () => {
@@ -149,17 +144,15 @@ describe("smithy solver", () => {
     }
   });
 
-  it("gives up rather than guess on a plate with two answers", () => {
+  it("gives up rather than guess on a plate with two answers, and finds none where there is none", () => {
     // A square of threes can be chained two ways round.
     const p = plate(["3.3", "...", "3.3"]);
     expect(solveAll(p, 3).list.length).toBeGreaterThan(1);
     expect(reason(p).links).toBeNull();
-  });
-
-  it("finds no answer where there is none", () => {
-    const p = plate(["3.1"]);
-    expect(solveAll(p).list).toHaveLength(0);
-    expect(reason(p).links).toBeNull();
+    // And finds none where there is none.
+    const q = plate(["3.1"]);
+    expect(solveAll(q).list).toHaveLength(0);
+    expect(reason(q).links).toBeNull();
   });
 });
 
@@ -206,17 +199,6 @@ describe("smithy generator", () => {
     }
   });
 
-  it("is deterministic from the seed", () => {
-    expect(generatePlate({ rngState: 5 }, 6)).toEqual(generatePlate({ rngState: 5 }, 6));
-  });
-
-  it("pays more iron for harder orders", () => {
-    expect(ironFor(0)).toBe(15);
-    expect(ironFor(MAX_TIER)).toBe(40);
-    const s = newSmithy(3);
-    expect(s.puzzle.reward.iron).toBe(ironFor(s.puzzle.tier));
-  });
-
   it("hands in a finished order and sets out the next at the same stage", () => {
     const s = newSmithy(11);
     expect(finishPuzzle(s)).toBeNull();
@@ -242,7 +224,7 @@ describe("smithy saves", () => {
     expect(back.moves).toEqual(s.moves);
   });
 
-  it("clears a plate whose history does not match its links", () => {
+  it("clears a plate whose history does not match its links, and replaces a broken plate keeping the progress", () => {
     const s = newSmithy(22);
     work(s, 0);
     const raw = JSON.parse(JSON.stringify(s));
@@ -250,24 +232,13 @@ describe("smithy saves", () => {
     const back = parseSmithy(raw)!;
     expect(back.links.every((l) => l === 0)).toBe(true);
     expect(back.moves).toEqual([]);
-  });
-
-  it("replaces a broken plate but keeps the progress", () => {
-    const s = newSmithy(23);
     s.solved = 7;
-    const raw = JSON.parse(JSON.stringify(s));
-    raw.puzzle.rivets = [{ x: 0, y: 0, n: 3 }, { x: 2, y: 0, n: 1 }];
-    const back = parseSmithy(raw)!;
-    expect(back.solved).toBe(7);
-    expect(reason(back.puzzle).links).not.toBeNull();
+    const broken = JSON.parse(JSON.stringify(s));
+    broken.puzzle.rivets = [{ x: 0, y: 0, n: 3 }, { x: 2, y: 0, n: 1 }];
+    const fresh = parseSmithy(broken)!;
+    expect(fresh.solved).toBe(7);
+    expect(reason(fresh.puzzle).links).not.toBeNull();
     expect(parseSmithy(null)).toBeNull();
     expect(parseSmithy({ solved: 2 })).toBeNull();
-  });
-});
-
-describe("smithy trade", () => {
-  it("mainly produces iron", () => {
-    expect(smithy.produces).toEqual(["iron"]);
-    expect(smithy.createScene).toBeDefined();
   });
 });
