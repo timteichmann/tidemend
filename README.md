@@ -78,6 +78,11 @@ A little comes every day, and nothing is lost by staying away:
   with wind, lightning and thunder (blizzards in winter). The hens go in,
   the cats stay home and the dog dozes under the Workshop's eaves until the
   rain passes. **Menu, then Settings** can keep one weather instead.
+- **Harbour life:** once the pier is mended, fishing boats lie along it at
+  night with their lanterns lit, put out at dawn to fish the bay and come
+  home at dusk. After the cove's first festival, a trading ship calls every
+  Saturday. And the keepers of mended buildings step out now and then to
+  visit each other; tap one and they wave.
 - **The ship's crate** from the last Cove Work waits up to three days too.
 
 **The notice board's Logbook tab** shows your keepsakes, your friends' hearts and

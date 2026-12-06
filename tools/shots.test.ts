@@ -383,5 +383,35 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       setSeasonChoice("calendar");
       pinHour(12);
     }
+
+    // The harbour: a Saturday with the trader at the pier and the boats out fishing, boats putting out
+    // at dawn, moored with their lanterns at night, and keepers out visiting.
+    {
+      const { WORKS } = await import("../src/core/works");
+      pinDay("2026-06-20");
+      const harbour = (hour: number, then?: number) => {
+        pinHour(hour);
+        const r = setup();
+        r.game.state.restored = BUILDINGS.map((b) => b.id);
+        r.game.state.works.done = WORKS.length;
+        r.game.state.works.festivals = 1;
+        r.game.state.works.seenLetter = true;
+        r.game.goTown();
+        r.step(1);
+        if (then !== undefined) {
+          pinHour(then);
+          r.step(6);
+        }
+        return r;
+      };
+      strip("town_harbour_bay", harbour(12), 2, 0.6, { y: 210, h: 170 });
+      strip("town_harbour_dawn", harbour(5.9, 6.8), 3, 1.5, { y: 210, h: 170 });
+      strip("town_harbour_night", harbour(23), 1, 0.6, { y: 210, h: 170 });
+      const folk = harbour(12);
+      folk.step(40);
+      strip("town_folk", folk, 3, 2);
+      pinDay("2026-06-15");
+      pinHour(12);
+    }
   });
 });
