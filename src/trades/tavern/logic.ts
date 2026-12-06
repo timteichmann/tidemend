@@ -23,6 +23,7 @@
  * shuffled in as slack. Harder deals are re-rolled until a naive "play the
  * first card that fits" strategy fails on them, so they need some thought.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
@@ -77,23 +78,23 @@ export function layout(name: string, rows: readonly string[]): Layout {
 
 /** Table shapes named after things around the cove, smallest first. */
 export const LAYOUTS: readonly Layout[] = [
-  layout("Three Mugs", [
+  layout(msg("Three Mugs"), [
     "..x.....x.....x..",
     ".x.x...x.x...x.x.",
     "..x.....x.....x..",
   ]),
-  layout("Rowboat", [
+  layout(msg("Rowboat"), [
     "...x.x.x.x.x.x...",
     "....x.x.x.x.x....",
     ".....x.x.x.x.....",
   ]),
-  layout("Gull", [
+  layout(msg("Gull"), [
     "x.x...........x.x",
     ".x.x.........x.x.",
     "...x.x.....x.x...",
     ".....x.x.x.x.....",
   ]),
-  layout("Lighthouse", [
+  layout(msg("Lighthouse"), [
     ".......x.x.......",
     "........x........",
     ".......x.x.......",
@@ -102,7 +103,7 @@ export const LAYOUTS: readonly Layout[] = [
     "......x.x.x......",
     ".....x.x.x.x.....",
   ]),
-  layout("Anchor", [
+  layout(msg("Anchor"), [
     "........x........",
     ".......x.x.......",
     "........x........",
@@ -111,24 +112,24 @@ export const LAYOUTS: readonly Layout[] = [
     "....x.x...x.x....",
     "......x.x.x......",
   ]),
-  layout("Twin Taps", [
+  layout(msg("Twin Taps"), [
     "...x.........x...",
     "..x.x.......x.x..",
     ".x.x.x.....x.x.x.",
     "x.x.x.x.x.x.x.x.x",
   ]),
-  layout("Keg", [
+  layout(msg("Keg"), [
     "....x.x.x.x.x....",
     "...x.x.x.x.x.x...",
     "...x.x.x.x.x.x...",
     "....x.x.x.x.x....",
   ]),
-  layout("Harbour Wall", [
+  layout(msg("Harbour Wall"), [
     "x.x.x.x.x.x.x.x.x",
     ".x.x.x.x.x.x.x.x.",
     "x.x.x.x.x.x.x.x.x",
   ]),
-  layout("Galleon", [
+  layout(msg("Galleon"), [
     "....x...x...x....",
     "....x...x...x....",
     "...x.x.x.x.x.x...",
@@ -183,9 +184,9 @@ export function tierIndexFor(solved: number): number {
 export const PATRONS = ["Nell", "Bram", "Pip", "Marisol", "Odalys", "Tove", "Wynn", "Ada", "Kofi", "Ruth", "Hale", "Isolde"] as const;
 
 export const ORDERS = [
-  "a mug of hot cider", "a sloe cordial", "a round for the crew", "a ginger brew", "a honey mead",
-  "a nip of plum cordial", "a warm spiced punch", "an elderflower fizz", "a pot of nettle beer",
-  "a cup of mulled wine", "a blackberry shrub", "a toast to the tide",
+  msg("a mug of hot cider"), msg("a sloe cordial"), msg("a round for the crew"), msg("a ginger brew"), msg("a honey mead"),
+  msg("a nip of plum cordial"), msg("a warm spiced punch"), msg("an elderflower fizz"), msg("a pot of nettle beer"),
+  msg("a cup of mulled wine"), msg("a blackberry shrub"), msg("a toast to the tide"),
 ] as const;
 
 /** Off-trade resources the tavern yields as a trickle (soft interdependence). */

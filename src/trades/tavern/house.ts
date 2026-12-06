@@ -10,6 +10,7 @@
  * the first time it is opened. The tide puzzle (core/tide.ts) holds a house
  * of its own with one table, picked from the day's seed.
  */
+import { msg } from "../../engine/i18n";
 import type { Chalk } from "./room";
 import { newTavern, parseTavern, type TavernState } from "./logic";
 import { newPyramid, parsePyramid, type PyramidState } from "./pyramid";
@@ -26,9 +27,9 @@ interface TableInfo {
 }
 
 export const TABLE_INFO: Record<TableId, TableInfo> = {
-  tideturn: { name: "Tideturn", chalk: ["Tideturn", "One up or down", "K and A meet"] },
-  pyramid: { name: "Pyramid", chalk: ["Pyramid", "Pairs make 13", "K goes alone"] },
-  squares: { name: "Squares", chalk: ["Poker Squares", "Every row and", "column scores"] },
+  tideturn: { name: msg("Tideturn"), chalk: [msg("Tideturn"), msg("One up or down"), msg("K and A meet")] },
+  pyramid: { name: msg("Pyramid"), chalk: [msg("Pyramid"), msg("Pairs make 13"), msg("K goes alone")] },
+  squares: { name: msg("Squares"), chalk: [msg("Poker Squares"), msg("Every row and"), msg("column scores")] },
 };
 
 export interface HouseState {

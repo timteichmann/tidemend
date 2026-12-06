@@ -50,6 +50,7 @@ export const TOWN: Record<string, string> = {
   "Logbook": "Logbuch",
   "Works": "Werke",
   "Exchange": "Tausch",
+  "board::Give": "Gib",
   "Give all": "Alles geben",
   "Swap": "Tauschen",
   "Get": "Bekommen",

@@ -12,6 +12,7 @@
  * kept as a snapshot for the reveal until the player moves on. Resource
  * counters lag behind until the reward icons arrive.
  */
+import { msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
@@ -185,15 +186,15 @@ export class SailloftScene extends TradeScene<SailloftState> {
     const by = h - 19;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
-        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "Next sail", () => this.next(), { style: "primary" }));
+        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, t("Next sail"), () => this.next(), { style: "primary" }));
       }
     } else {
       const ox = contentX(w);
-      this.ui.add(new Button(ox + 3, by, 38, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+      this.ui.add(new Button(ox + 3, by, 38, 14, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
       const tb = this.ui.add(new Button(ox + 44, by, 54, 14, "", () => this.toggleMode()));
       tb.icon = (g) => this.drawToggle(g, tb);
-      this.ui.add(new Button(ox + 101, by, 38, 14, "Clear", () => this.doClear()));
-      this.ui.add(new Button(ox + 142, by, 35, 14, "Hint", () => this.doHint(), { style: "primary" }));
+      this.ui.add(new Button(ox + 101, by, 38, 14, t("Clear"), () => this.doClear()));
+      this.ui.add(new Button(ox + 142, by, 35, 14, t("Hint"), () => this.doHint(), { style: "primary" }));
     }
     this.flags = Array.from({ length: Math.ceil(w / 12) }, (_, k) => ({ ph: rand(0, 10), c: k % 4 }));
     this.dust = Array.from({ length: 9 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
@@ -448,7 +449,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     this.shownHint = null;
     const before = this.doneLines();
     const cells = undo(this.s);
-    if (!cells) return this.refuse("Nothing to undo");
+    if (!cells) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     this.popCells(cells, -1);
     this.glintNew(before);
@@ -462,7 +463,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     if (clearAll(this.s) === 0) return;
     audio.sfx("slide");
     this.popCells(marked, BLANK);
-    this.game.toasts.show("Unpicked - undo brings it back");
+    this.game.toasts.show(t("Unpicked - undo brings it back"));
     this.persist();
   }
 
@@ -472,7 +473,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     this.shownHint = h;
     this.hintT = 0;
     if (h) audio.sfx("ping", 2);
-    else this.game.toasts.show("All stitched!");
+    else this.game.toasts.show(t("All stitched!"));
   }
 
   // ---- effects ----
@@ -783,7 +784,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Sail Loft", "5");
+    this.rewards.drawTopBar(g, msg("Sail Loft"), "5");
   }
 
   private drawCard(g: Gfx): void {
@@ -807,7 +808,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 4, puzzle.patron, "Just what I wanted!");
+      cardThanks(g, x, y + 4, puzzle.patron, t("Just what I wanted!"));
       cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
@@ -817,8 +818,8 @@ export class SailloftScene extends TradeScene<SailloftState> {
     const n = widthOf(puzzle.rows);
     g.text(puzzle.patron, tx, y + 3, "a");
     g.text(`${n}x${n}`, x + w - 38, y + 3, "d", { align: "right" });
-    g.text("A sail for", tx, y + 12, "c");
-    g.text(puzzle.boat, tx, y + 21, "c");
+    g.text(t("A sail for"), tx, y + 12, "c");
+    g.text(t(puzzle.boat), tx, y + 21, "c");
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 11 : 6 + k * 10));
   }
 
@@ -938,7 +939,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   private drawBanner(g: Gfx, geo: Geo, p: Celebration): void {
     const k = clamp01((p.t - p.done) / 0.35);
     if (k <= 0) return;
-    const text = `${capitalize(p.puzzle.name)}!`;
+    const text = `${capitalize(t(p.puzzle.name))}!`;
     const w = textWidth(text) + 12;
     const cx = geo.gx + Math.floor(geo.size / 2);
     const x = Math.round(Math.max(geo.fx + 2, Math.min(geo.fx + geo.fw - 2 - w, cx - w / 2)));
@@ -1107,13 +1108,13 @@ export class SailloftScene extends TradeScene<SailloftState> {
     const p = this.party;
     let text: string;
     const h = this.shownHint;
-    if (p) text = p.t >= p.done ? "Stitched to perfection!" : "";
-    else if (h?.kind === "mistake") text = "This square doesn't belong";
-    else if (h?.kind === "step") text = `${h.row ? "Row" : "Column"} ${h.line + 1} decides this one`;
-    else if (this.stroke) text = this.stroke.to === BLANK ? "Unpicking" : this.stroke.to === CROSS ? "Marking plain canvas" : "Stitching";
-    else if (this.s.solved < 2 && this.s.history.length === 0) text = "Drag to stitch to the numbers";
-    else if (this.mode === CROSS) text = "Mark squares that stay plain";
-    else text = `Sail ${this.s.solved + 1}`;
+    if (p) text = p.t >= p.done ? t("Stitched to perfection!") : "";
+    else if (h?.kind === "mistake") text = t("This square doesn't belong");
+    else if (h?.kind === "step") text = h.row ? t("Row {n} decides this one", { n: h.line + 1 }) : t("Column {n} decides this one", { n: h.line + 1 });
+    else if (this.stroke) text = this.stroke.to === BLANK ? t("Unpicking") : this.stroke.to === CROSS ? t("Marking plain canvas") : t("Stitching");
+    else if (this.s.solved < 2 && this.s.history.length === 0) text = t("Drag to stitch to the numbers");
+    else if (this.mode === CROSS) text = t("Mark squares that stay plain");
+    else text = t("Sail {n}", { n: this.s.solved + 1 });
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

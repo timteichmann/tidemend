@@ -15,6 +15,8 @@
  * to the heap stay hidden until they land, and resource counters lag behind
  * until the reward icons arrive.
  */
+import { t, tn } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import { textWidth } from "../../engine/font";
 import type { Game } from "../../core/game";
@@ -255,14 +257,14 @@ export class MarketScene extends TradeScene<MarketState> {
     // The buttons keep a wider row than the short tray so they don't crowd each other.
     const row = Math.max(TRAY_SLOTS * SLOT - 1, BUTTON_ROW);
     const rowX = Math.floor((w - row) / 2);
-    this.undoBtn = this.ui.add(new Button(rowX, btnY, 54, 14, "Undo", () => this.doUndo(), {
+    this.undoBtn = this.ui.add(new Button(rowX, btnY, 54, 14, t("Undo"), () => this.doUndo(), {
       icon: (g, x, y) => g.sprite("mk_icon_undo", x, y),
     }));
-    this.shuffleBtn = this.ui.add(new Button(rowX + row - 64, btnY, 64, 14, "Shuffle", () => this.doShuffle(), {
+    this.shuffleBtn = this.ui.add(new Button(rowX + row - 64, btnY, 64, 14, t("Shuffle"), () => this.doShuffle(), {
       icon: (g, x, y) => g.sprite("mk_icon_shuffle", x, y),
     }));
     this.lostUi.clear();
-    this.lostUi.add(new Button(w / 2 - 34, 0, 68, 15, "Try again", () => this.tryAgain(), { style: "primary" }));
+    this.lostUi.add(new Button(w / 2 - 34, 0, 68, 15, t("Try again"), () => this.tryAgain(), { style: "primary" }));
   }
 
   /** Centre the current heap in the space between the card and the tray. */
@@ -497,7 +499,7 @@ export class MarketScene extends TradeScene<MarketState> {
     });
     if (!this.crateHinted && !r.lost) {
       this.crateHinted = true;
-      this.game.toasts.show(`Sell ${c.hits} set${c.hits > 1 ? "s" : ""} to open the crate`);
+      this.game.toasts.show(tn(c.hits, t("Sell {n} set to open the crate"), t("Sell {n} sets to open the crate")));
     }
     this.persist();
   }
@@ -525,9 +527,9 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private doUndo(): void {
-    if (this.s.undosLeft <= 0) return this.refuse("No undos left this order");
+    if (this.s.undosLeft <= 0) return this.refuse(t("No undos left this order"));
     const i = undo(this.s);
-    if (i === null) return this.refuse(this.s.tray.length ? "Can't undo past a cleared set" : "Nothing to undo");
+    if (i === null) return this.refuse(this.s.tray.length ? t("Can't undo past a cleared set") : t("Nothing to undo"));
     audio.sfx("undo");
     if (i < 0) return this.undoCrate(~i);
     const k = this.tray.findIndex((e) => e.tile === i && e.round === this.s.roundId && e.clear === undefined);
@@ -576,9 +578,9 @@ export class MarketScene extends TradeScene<MarketState> {
 
   private doShuffle(): void {
     if (this.s.lost) return;
-    if (this.s.shufflesLeft <= 0) return this.refuse("No shuffles left this order");
+    if (this.s.shufflesLeft <= 0) return this.refuse(t("No shuffles left this order"));
     const old = this.s.tiles.map((t) => t.kind);
-    if (!shuffle(this.s)) return this.refuse(this.s.undosLeft > 0 ? "Tray too full - try undo" : "Tray too full to shuffle");
+    if (!shuffle(this.s)) return this.refuse(this.s.undosLeft > 0 ? t("Tray too full - try undo") : t("Tray too full to shuffle"));
     audio.sfx("slide");
     this.s.tiles.forEach((t, i) => {
       if (t.at !== "heap") return;
@@ -711,8 +713,8 @@ export class MarketScene extends TradeScene<MarketState> {
     this.ambient(dt, free);
     this.undoBtn.enabled = this.s.undo.length > 0 && this.s.undosLeft > 0;
     this.shuffleBtn.enabled = !this.s.lost && this.s.shufflesLeft > 0 && this.s.tiles.some((t) => t.at === "heap");
-    this.undoBtn.label = `Undo ${this.s.undosLeft}`;
-    this.shuffleBtn.label = `Shuffle ${this.s.shufflesLeft}`;
+    this.undoBtn.label = t("Undo {n}", { n: this.s.undosLeft });
+    this.shuffleBtn.label = t("Shuffle {n}", { n: this.s.shufflesLeft });
 
   }
 
@@ -725,7 +727,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.fx.burst(x, y, 7, 50, { g: 90, drag: 0.08, size: 2 }, colors);
     this.fx.burst(x, y - 2, 4, 26, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
     if (this.tray.filter((o) => o.clear !== undefined && o.clear < 1 && o.clearTo === e.clearTo).length === 0) {
-      this.rewards.floaters.say("Sold!", x, y - 14, "6");
+      this.rewards.floaters.say(t("Sold!"), x, y - 14, "6");
     }
   }
 
@@ -735,7 +737,7 @@ export class MarketScene extends TradeScene<MarketState> {
     const y = this.slotY() + FH / 2;
     this.fx.burst(x, y, 10, 60, { g: 140, drag: 0.06, size: 2 }, ["c", "d", "b", "a"]);
     this.fx.burst(x, y - 2, 5, 28, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
-    this.rewards.floaters.say("Open!", x, y - 14, "e");
+    this.rewards.floaters.say(t("Open!"), x, y - 14, "e");
   }
 
   /** Little bits of life: an occasional glint across a free tile. */
@@ -1027,7 +1029,7 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Market Stall", "g");
+    this.rewards.drawTopBar(g, msg("Market Stall"), "g");
   }
 
   private drawCard(g: Gfx): void {
@@ -1057,13 +1059,13 @@ export class MarketScene extends TradeScene<MarketState> {
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : "f", thanks ? "n" : "a");
     g.text(info.patron, r.x + 6, y + 3, "a");
     if (thanks) {
-      g.text("Thank you!", r.x + 6, y + 12, "n");
-      g.text("Just in time.", r.x + 6, y + 21, "n");
+      g.text(t("Thank you!"), r.x + 6, y + 12, "n");
+      g.text(t("Just in time."), r.x + 6, y + 21, "n");
       cardHeart(g, r.x + r.w - 16, y + 13, this.time);
       return;
     }
-    g.text("Stock my stall for", r.x + 6, y + 12, "8");
-    g.text(info.occasion, r.x + 6, y + 21, "b");
+    g.text(t("Stock my stall for"), r.x + 6, y + 12, "8");
+    g.text(t(info.occasion), r.x + 6, y + 21, "b");
     // Reward, right-aligned.
     const items = entries(info.reward);
     let x = r.x + r.w - 5;
@@ -1097,10 +1099,10 @@ export class MarketScene extends TradeScene<MarketState> {
     g.rectA(0, this.cardY + 34, g.w, this.trayY - this.cardY - 36, "0", 0.35 * clamp01((this.lostT - 0.25) / 0.2));
     g.rectA(x + 2, y + h, w - 2, 3, "0", 0.3);
     g.panel(x, y, w, h, "f", "a");
-    g.text("The tray is full", g.w / 2, y + 6, "a", { align: "center" });
-    g.text("No harm done -", g.w / 2, y + 18, "c", { align: "center" });
-    g.text("Same heap, fresh start", g.w / 2, y + 28, "c", { align: "center" });
-    if (this.s.undosLeft > 0) g.text("Or undo a tile", g.w / 2, y + 60, "8", { align: "center" });
+    g.text(t("The tray is full"), g.w / 2, y + 6, "a", { align: "center" });
+    g.text(t("No harm done -"), g.w / 2, y + 18, "c", { align: "center" });
+    g.text(t("Same heap, fresh start"), g.w / 2, y + 28, "c", { align: "center" });
+    if (this.s.undosLeft > 0) g.text(t("Or undo a tile"), g.w / 2, y + 60, "8", { align: "center" });
     const b = this.lostUi.buttons[0]!;
     b.y = y + 40;
   }

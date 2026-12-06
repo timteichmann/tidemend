@@ -13,6 +13,7 @@
  * and replaced in the rules, so the scene keeps the old one for its last
  * stitches and the celebration.
  */
+import { msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { type Bundle, type ResourceId } from "../../core/resources";
 import { Critters, isTap } from "../../art/critters";
@@ -275,16 +276,16 @@ export class CroftScene extends TradeScene<CroftState> {
     const p = this.party;
     if (p) {
       if (p.t >= 0.8 && p.leaving === null) {
-        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "Next picture", () => this.next(), { style: "primary" }));
+        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, t("Next picture"), () => this.next(), { style: "primary" }));
       }
     } else {
       this.undoBtn = this.ui.add(new Button(ox + 3, by, 62, 14, "", () => this.doUndo(), { icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a") }));
-      this.ui.add(new Button(ox + 109, by, 68, 14, "Start again", () => this.doRestart()));
+      this.ui.add(new Button(ox + 109, by, 68, 14, t("Start again"), () => this.doRestart()));
       // The stuck notice offers the same two ways out, right where the eye is.
       const geo = this.geo();
       this.stuckY = geo.fy + Math.round(geo.fh / 2) - 23;
       this.stuckUndoBtn = this.stuckUi.add(new Button(Math.round(w / 2 - 62), this.stuckY + 27, 58, 14, "", () => this.doUndo()));
-      this.stuckUi.add(new Button(Math.round(w / 2 + 4), this.stuckY + 27, 58, 14, "Start again", () => this.doRestart(), { style: "primary" }));
+      this.stuckUi.add(new Button(Math.round(w / 2 + 4), this.stuckY + 27, 58, 14, t("Start again"), () => this.doRestart(), { style: "primary" }));
     }
     this.syncUndoLabel();
     this.sheep = Array.from({ length: 3 }, (_, k) => ({ x: rand(0, 1), ph: rand(0, 10), dir: k % 2 ? 1 : -1 }));
@@ -292,11 +293,11 @@ export class CroftScene extends TradeScene<CroftState> {
 
   private syncUndoLabel(): void {
     if (this.stuckUndoBtn) {
-      this.stuckUndoBtn.label = `Undo ${this.s.undosLeft}`;
+      this.stuckUndoBtn.label = t("Undo {n}", { n: this.s.undosLeft });
       this.stuckUndoBtn.enabled = this.s.undosLeft > 0;
     }
     if (!this.undoBtn) return;
-    this.undoBtn.label = `Undo ${this.s.undosLeft}`;
+    this.undoBtn.label = t("Undo {n}", { n: this.s.undosLeft });
     this.undoBtn.enabled = this.s.undosLeft > 0 && this.s.moves.length > 0;
   }
 
@@ -421,7 +422,7 @@ export class CroftScene extends TradeScene<CroftState> {
     // The winder as shown decides: a spool only goes where the last one has visibly left.
     const why = cannotTake(this.s.puzzle, this.play, col) ?? (this.slotBusy(freeSlot(this.play)) ? "full" : null);
     if (why) {
-      if (why === "full") this.game.toasts.show("The winder is full");
+      if (why === "full") this.game.toasts.show(t("The winder is full"));
       if (why !== "done") {
         audio.sfx("invalid");
         this.refused = { col, t: this.now };
@@ -526,9 +527,9 @@ export class CroftScene extends TradeScene<CroftState> {
 
   private doUndo(): void {
     if (this.party) return;
-    if (this.s.moves.length === 0) return this.refuse("Nothing to undo");
+    if (this.s.moves.length === 0) return this.refuse(t("Nothing to undo"));
     const play = undo(this.s);
-    if (!play) return this.refuse(`No undos left - start again?`);
+    if (!play) return this.refuse(t("No undos left - start again?"));
     this.play = play;
     audio.sfx("undo");
     this.snap();
@@ -548,7 +549,7 @@ export class CroftScene extends TradeScene<CroftState> {
       const c = this.cellCenter(i, geo);
       this.fx.add({ x: c.x, y: c.y, vx: rand(-8, 8), vy: rand(-16, -6), life: 0.35, twinkle: true, color: pickOne(["6", "g"]) });
     }
-    this.game.toasts.show(`Fresh start - ${UNDOS} undos`);
+    this.game.toasts.show(t("Fresh start - {n} undos", { n: UNDOS }));
     this.syncUndoLabel();
     this.persist();
   }
@@ -692,7 +693,7 @@ export class CroftScene extends TradeScene<CroftState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
-    this.rewards.drawTopBar(g, "Wool Croft", "k");
+    this.rewards.drawTopBar(g, msg("Wool Croft"), "k");
     this.drawInfo(g);
     if (this.stuckShown()) this.drawStuck(g);
     this.rewards.drawFloaters(g);
@@ -929,14 +930,14 @@ export class CroftScene extends TradeScene<CroftState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 4, pz.patron, "Good as new yarn, thank you!");
+      cardThanks(g, x, y + 4, pz.patron, t("Good as new yarn, thank you!"));
       return;
     }
     g.sprite("cr_sign", x + 3, y + 7);
     const tx = x + 22;
-    g.text(`${pz.patron}'s old`, tx, y + 3, "a");
-    g.text(pz.garment, tx, y + 12, "c");
-    g.text(`with ${pz.name}`, tx, y + 21, "c");
+    g.text(t("{name}'s old", { name: pz.patron }), tx, y + 3, "a");
+    g.text(t(pz.garment), tx, y + 12, "c");
+    g.text(t("with {pattern}", { pattern: t(pz.name) }), tx, y + 21, "c");
     cardPay(g, x + w, y, h, pz.reward, (n, k) => (n === 1 ? 11 : 6 + k * 10));
   }
 
@@ -1007,8 +1008,8 @@ export class CroftScene extends TradeScene<CroftState> {
   /** After the last stitch, the picture's name on a ribbon across the empty frame. */
   private drawBanner(g: Gfx, geo: Geo, p: Party): void {
     const k = clamp01(p.t / 0.35);
-    const text = `${capitalize(p.puzzle.name)}, unravelled!`;
-    const short = textWidth(text) + 12 > g.w - 8 ? "All unravelled!" : text;
+    const text = t("{pattern}, unravelled!", { pattern: capitalize(t(p.puzzle.name)) });
+    const short = textWidth(text) + 12 > g.w - 8 ? t("All unravelled!") : text;
     const w = textWidth(short) + 12;
     const x = Math.round(Math.max(4, Math.min(g.w - 4 - w, geo.px + geo.size / 2 - w / 2)));
     const y = geo.py + Math.round(geo.size / 2) - 6 - Math.round((1 - easeOutBack(k)) * 6);
@@ -1156,11 +1157,11 @@ export class CroftScene extends TradeScene<CroftState> {
     const y = g.h - 32;
     const p = this.party;
     let text: string;
-    if (p) text = p.t >= 0 ? "Ready for the loom!" : "";
-    else if (this.s.solved === 0 && this.s.moves.length === 0) text = "Tap a spool to wind its colour";
-    else if (this.s.solved < 2 && this.play.slots.some((s) => s && s.got < s.n) && this.settled()) text = "Spools wait till their colour is free";
-    else if (this.s.solved < 3 && this.s.moves.length < 3) text = "Yarn comes off from the edge in";
-    else text = `Picture ${this.s.solved + 1}`;
+    if (p) text = p.t >= 0 ? t("Ready for the loom!") : "";
+    else if (this.s.solved === 0 && this.s.moves.length === 0) text = t("Tap a spool to wind its colour");
+    else if (this.s.solved < 2 && this.play.slots.some((s) => s && s.got < s.n) && this.settled()) text = t("Spools wait till their colour is free");
+    else if (this.s.solved < 3 && this.s.moves.length < 3) text = t("Yarn comes off from the edge in");
+    else text = t("Picture {n}", { n: this.s.solved + 1 });
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

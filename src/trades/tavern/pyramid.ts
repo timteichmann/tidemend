@@ -21,6 +21,7 @@
  * of the stock. Harder deals are re-rolled while random play clears them
  * too often.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
@@ -57,8 +58,8 @@ function pyramid(name: string, rows: number): Layout {
 
 /** Table shapes, smallest first. */
 export const LAYOUTS: readonly Layout[] = [
-  pyramid("Cairn", 4),
-  pyramid("Haystack", 5),
+  pyramid(msg("Cairn"), 4),
+  pyramid(msg("Haystack"), 5),
   layout("Ziggurat", [
     "...x.x.x...",
     "..x.x.x.x..",
@@ -71,7 +72,7 @@ export const LAYOUTS: readonly Layout[] = [
     ".x.x.x...x.x.x.",
     "x.x.x.x.x.x.x.x",
   ]),
-  pyramid("Bell Tower", 6),
+  pyramid(msg("Bell Tower"), 6),
   layout("Two Masts", [
     "..x.......x..",
     "..x.......x..",
@@ -79,7 +80,7 @@ export const LAYOUTS: readonly Layout[] = [
     "x.x.x...x.x.x",
     ".x.x.x.x.x.x.",
   ]),
-  pyramid("Great Pyramid", 7),
+  pyramid(msg("Great Pyramid"), 7),
 ];
 
 // ---- difficulty ----

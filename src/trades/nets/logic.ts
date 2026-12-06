@@ -16,6 +16,7 @@
  * construction (it is kept in the state for hints). The generator prefers
  * nets the solver proves to have exactly one solution.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
@@ -29,11 +30,11 @@ export const MAX_PAIRS = 10;
 export const HISTORY = 40;
 
 /** Fisherfolk of Pellbury Cove who bring their nets by. */
-const FISHERS = ["Old Tam", "Morwenna", "Jory", "Elowen", "Kit", "Bryok", "Senara", "Davy", "Loveday", "Pasco"] as const;
+const FISHERS = [msg("Old Tam"), msg("Morwenna"), msg("Jory"), msg("Elowen"), msg("Kit"), msg("Bryok"), msg("Senara"), msg("Davy"), msg("Loveday"), msg("Pasco")] as const;
 
 const JOBS = [
-  "the herring net", "a crab-pot net", "the old trawl", "a shrimping net", "the seine net", "a lobster net",
-  "the drift net", "a landing net", "the mackerel net", "a sprat net", "the pilchard net", "a keep net",
+  msg("the herring net"), msg("a crab-pot net"), msg("the old trawl"), msg("a shrimping net"), msg("the seine net"), msg("a lobster net"),
+  msg("the drift net"), msg("a landing net"), msg("the mackerel net"), msg("a sprat net"), msg("the pilchard net"), msg("a keep net"),
 ] as const;
 
 /** Off-trade resources the boardwalk yields as a trickle (soft interdependence). */

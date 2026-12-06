@@ -1,0 +1,117 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/** German for the Tavern's three tables. The cards keep their usual letters: A, J, Q and K. */
+export const TAVERN: Record<string, string> = {
+  "Pull up a chair! Barnaby's the name. Fancy a hand of Tideturn? House rules, nice and easy.":
+    "Nimm dir einen Stuhl! Ich heiße Barnaby. Lust auf eine Runde Flutwende? Hausregeln, schön einfach.",
+  "Tap a card one higher or one lower than the top of the pile below. King and Ace count as neighbours too.":
+    "Tippe eine Karte, die eins höher oder eins niedriger ist als die oberste auf dem Stapel unten. König und Ass gelten auch als Nachbarn.",
+  "Only cards with nothing on top can be taken. Nothing fits? Tap the stock to turn a new card.":
+    "Nur Karten, auf denen nichts liegt, lassen sich nehmen. Nichts passt? Tippe auf den Stapel, um eine neue Karte aufzudecken.",
+  "Clear the table to win the deal. Run out of stock and what you cleared still pays a little. Deals pay in tinctures.":
+    "Räum den Tisch ab, um die Runde zu gewinnen. Ist der Stapel leer, bringt das Abgeräumte trotzdem ein wenig. Runden zahlen mit Tinkturen.",
+  "Two more tables, Pyramid and Poker Squares: tap their signs under the order to sit down. Every table keeps its own deal.":
+    "Es gibt zwei weitere Tische, Pyramide und Poker-Quadrat: Tippe auf ihre Schilder unter der Bestellung, um dich zu setzen. Jeder Tisch behält seine eigene Runde.",
+  "Pyramid, is it? Same deck, but here the cards go in pairs.": "Pyramide also? Gleiches Blatt, aber hier gehen die Karten paarweise.",
+  "Tap two uncovered cards that add up to 13 and both come off. Jacks count 11, Queens 12. A King is 13 on his own: one tap.":
+    "Tippe zwei freie Karten an, die zusammen 13 ergeben, und beide gehen weg. Buben (J) zählen 11, Damen (Q) 12. Ein König ist allein 13: einmal tippen.",
+  "Tap the stock to turn a card. The top turned card pairs with the table too, and the ones under it come back as you use it.":
+    "Tippe auf den Stapel, um eine Karte aufzudecken. Die oberste aufgedeckte Karte passt auch zum Tisch, und die darunter kommen wieder, wenn du sie nutzt.",
+  "Clear the pyramid to win the deal. Out of cards, what you cleared still pays a little. Undo, Restart and Hint are free.":
+    "Räum die Pyramide ab, um die Runde zu gewinnen. Gehen die Karten aus, bringt das Abgeräumte trotzdem ein wenig. Zurück, Neustart und Tipp kosten nichts.",
+  "Poker Squares! The old pub game: twenty-five cards and a five by five grid.": "Poker-Quadrat! Das alte Kneipenspiel: fünfundzwanzig Karten und ein Raster von fünf mal fünf.",
+  "Cards come one at a time. Tap an empty square to put the card there. It stays put, so think where it fits best.":
+    "Die Karten kommen einzeln. Tippe ein leeres Feld an, um die Karte dorthin zu legen. Sie bleibt liegen, also überleg, wo sie am besten passt.",
+  "Every row and every column is a poker hand. A pair scores 2, a straight 15, a flush 20, a full house 25. Hands lists them all.":
+    "Jede Zeile und jede Spalte ist eine Pokerhand. Ein Paar zählt 2, eine Straße 15, ein Flush 20, ein Full House 25. Unter Hände stehen alle.",
+  "Reach the patron's target score and they pay in full. Fall short and a share is yours, or try the same cards again.":
+    "Erreichst du das Ziel des Gastes, zahlt er voll. Bleibst du darunter, bekommst du einen Teil, oder versuchst dieselben Karten noch einmal.",
+
+  // The tables and their chalk signs
+  "Tideturn": "Flutwende",
+  "One up or down": "Eins rauf/runter",
+  "K and A meet": "K trifft A",
+  "Pyramid": "Pyramide",
+  "Pairs make 13": "Paare ergeben 13",
+  "K goes alone": "K geht allein",
+  "Squares": "Quadrat",
+  "Poker Squares": "Poker-Quadrat",
+  "Every row and": "Jede Zeile und",
+  "column scores": "Spalte zählt",
+
+  // Layouts
+  "Three Mugs": "Drei Krüge",
+  "Rowboat": "Ruderboot",
+  "Gull": "Möwe",
+  "Twin Taps": "Zwei Zapfhähne",
+  "Keg": "Fässchen",
+  "Harbour Wall": "Hafenmauer",
+  "Galleon": "Galeone",
+  "Cairn": "Steinmännchen",
+  "Haystack": "Heuhaufen",
+  "Great Pyramid": "Große Pyramide",
+
+  // Orders
+  "a mug of hot cider": "heißen Most",
+  "a sloe cordial": "Schlehenlikör",
+  "a round for the crew": "eine Runde für alle",
+  "a ginger brew": "Ingwerbier",
+  "a honey mead": "Honigmet",
+  "a nip of plum cordial": "Pflaumenlikör",
+  "a warm spiced punch": "Gewürzpunsch",
+  "an elderflower fizz": "Holunderbrause",
+  "a pot of nettle beer": "Nesselbier",
+  "a cup of mulled wine": "Glühwein",
+  "a blackberry shrub": "Brombeersirup",
+  "a toast to the tide": "ein Prost auf die Tide",
+  "would like {order}": "möchte {order}",
+  "Cheers, that hits the spot!": "Prost, das tut gut!",
+
+  // Play
+  "Collect": "Kassieren",
+  "Next deal": "Nächste Runde",
+  "Hands": "Hände",
+  "Deal {n}": "Runde {n}",
+  "Run {n}": "Serie {n}",
+  "Pays {n}": "Zahlt {n}",
+  "Out of cards": "Keine Karten mehr",
+  "Cleared {n} of {all}": "{n} von {all} abgeräumt",
+  "Undo or try again?": "Zurück oder nochmal?",
+  "{n} card left on the table": "Noch {n} Karte auf dem Tisch",
+  "{n} cards left on the table": "Noch {n} Karten auf dem Tisch",
+  "Clear the cards on top first": "Erst die Karten obendrauf abräumen",
+  "No clear from here - try undo": "Von hier geht es nicht auf - versuch Zurück",
+  "Needs {cards}": "Braucht {cards}",
+  " or ": " oder ",
+  "Table cleared!": "Tisch abgeräumt!",
+  "Tap a card one up or down": "Eine Karte höher oder tiefer",
+  "Nothing fits - turn the stock": "Nichts passt - deck den Stapel auf",
+  "{a} and {b} make {sum}, not 13": "{a} und {b} ergeben {sum}, nicht 13",
+  "Pyramid cleared!": "Pyramide abgeräumt!",
+  "{a} needs a {b}": "{a} braucht eine {b}",
+  "Tap two cards that make 13": "Tippe zwei Karten, die 13 ergeben",
+  "Nothing pairs - turn the stock": "Kein Paar - deck den Stapel auf",
+  "That square is taken": "Das Feld ist belegt",
+  "Target reached!": "Ziel erreicht!",
+  "Tap a square for the card in hand": "Tippe ein Feld für die Karte in der Hand",
+  "The same cards again": "Dieselben Karten noch einmal",
+  "Score {n}": "Punkte {n}",
+  "Target {n}": "Ziel {n}",
+  "Card {n} of {all}": "Karte {n} von {all}",
+  "Short of the mark": "Knapp daneben",
+  "Scored {n} of {all}": "{n} von {all} Punkten",
+  "Try the same cards again?": "Dieselben Karten nochmal?",
+  "{n} card to go": "Noch {n} Karte",
+  "{n} cards to go": "Noch {n} Karten",
+
+  // Poker hands
+  "Royal flush": "Royal Flush",
+  "Straight flush": "Straight Flush",
+  "Four of a kind": "Vierling",
+  "Full house": "Full House",
+  "Flush": "Flush",
+  "Straight": "Straße",
+  "Three of a kind": "Drilling",
+  "Two pair": "Zwei Paare",
+  "One pair": "Ein Paar",
+};

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import type { Scene } from "../../engine/scene";
 import { countOf } from "../saved";
@@ -24,8 +25,8 @@ setTableScenes(tableScene);
 
 export const tavern: TradeDef = {
   id: "tavern",
-  name: "Tavern",
-  kind: "Solitaire",
+  name: msg("Tavern"),
+  kind: msg("Solitaire"),
   produces: ["tincture"],
   icon: "tv_sign",
   legacyStage: (raw) => stageReached(STAGE_AT, countOf(tideturnRaw(raw), "solved")),

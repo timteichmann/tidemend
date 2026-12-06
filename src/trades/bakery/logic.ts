@@ -14,6 +14,7 @@
  * so every batch can be finished by construction; the solver double-checks it
  * and, further along, picks the cut with the fewest ways to finish.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
@@ -78,9 +79,9 @@ export const MAX_TIER = TIERS.length - 1;
 export const PATRONS = ["Mara", "Jory", "Elsie", "Tamsin", "Hollis", "Wren", "Ned", "Ottilie", "Sol", "Bea"] as const;
 
 export const ORDERS = [
-  "the ferry crossing", "the net-menders' lunch", "a picnic on the dunes", "the lighthouse tea", "a wedding on the quay",
-  "the fleet's breakfast", "a birthday by the cove", "a rainy afternoon", "the harbor fair", "the school bake sale",
-  "the night watch", "a walk to the point", "the choir practice", "a supper for two",
+  msg("the ferry crossing"), msg("the net-menders' lunch"), msg("a picnic on the dunes"), msg("the lighthouse tea"), msg("a wedding on the quay"),
+  msg("the fleet's breakfast"), msg("a birthday by the cove"), msg("a rainy afternoon"), msg("the harbor fair"), msg("the school bake sale"),
+  msg("the night watch"), msg("a walk to the point"), msg("the choir practice"), msg("a supper for two"),
 ] as const;
 
 /** Off-trade resources the bakery yields as a trickle (soft interdependence). */

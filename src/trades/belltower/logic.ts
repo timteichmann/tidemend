@@ -14,6 +14,7 @@
  * There are no limits on tries and no timers. Hints only ever tell what the
  * answers so far already prove (see `hint`).
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
@@ -59,9 +60,9 @@ export interface BellState extends RngState {
 }
 
 export const ASKS = [
-  "wants the wedding peal", "asks for the harvest peal", "wants the boat-launching peal", "asks for the fog peal",
-  "wants the peal for the fleet coming home", "asks for the midsummer peal", "wants the christening peal",
-  "asks for the Sunday peal", "wants the peal for the fair", "asks for the old new-year peal",
+  msg("wants the wedding peal"), msg("asks for the harvest peal"), msg("wants the boat-launching peal"), msg("asks for the fog peal"),
+  msg("wants the peal for the fleet coming home"), msg("asks for the midsummer peal"), msg("wants the christening peal"),
+  msg("asks for the Sunday peal"), msg("wants the peal for the fair"), msg("asks for the old new-year peal"),
 ] as const;
 
 /** Off-trade resources the bell tower yields as a trickle (soft interdependence). */

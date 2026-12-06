@@ -19,6 +19,7 @@
  * of being set right: where the solver finds two, a flume is nailed in place
  * until only one is left. A hint sets one wrong flume right.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
@@ -102,10 +103,10 @@ export interface TideMillState extends RngState {
 }
 
 export const ASKS = [
-  "wants planks for a jetty", "asks for boards for a roof", "wants a keel for a dinghy",
-  "asks for barrel staves", "wants beams for the barn", "asks for laths for a coop",
-  "wants posts for a fence", "asks for oars for the gig", "wants shelves for a shop",
-  "asks for a new mast",
+  msg("wants planks for a jetty"), msg("asks for boards for a roof"), msg("wants a keel for a dinghy"),
+  msg("asks for barrel staves"), msg("wants beams for the barn"), msg("asks for laths for a coop"),
+  msg("wants posts for a fence"), msg("asks for oars for the gig"), msg("wants shelves for a shop"),
+  msg("asks for a new mast"),
 ] as const;
 
 /** Off-trade resources the mill yields as a trickle (soft interdependence). */

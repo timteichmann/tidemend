@@ -7,6 +7,7 @@
  * patron's order card across the top. The tables (Tideturn, Pyramid, Poker
  * Squares) draw their cards on top.
  */
+import { t } from "../../engine/i18n";
 import type { Bundle } from "../../core/resources";
 import { LINE_H, wrapText } from "../../engine/font";
 import { CalmClock, chance, rand } from "../../engine/fx";
@@ -229,9 +230,9 @@ export class Room {
     g.rect(x + 3, y + 3, w - 6, h - 6, "0");
     g.rect(x + 4, y + 4, w - 8, h - 8, "2");
     g.rect(x + 4, y + 4, w - 8, 1, "9");
-    g.text(chalk[0], x + w / 2, y + 5, "f", { align: "center" });
-    g.text(chalk[1], x + w / 2, y + 14, "7", { align: "center" });
-    g.text(chalk[2], x + w / 2, y + 23, "7", { align: "center" });
+    g.text(t(chalk[0]), x + w / 2, y + 5, "f", { align: "center" });
+    g.text(t(chalk[1]), x + w / 2, y + 14, "7", { align: "center" });
+    g.text(t(chalk[2]), x + w / 2, y + 23, "7", { align: "center" });
     // A stub of chalk on the ledge.
     g.rect(x + w - 14, y + h - 2, 4, 1, "6");
   }
@@ -323,14 +324,14 @@ export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: n
   }
   cardPanel(g, x, y, w, h, thanks);
   if (thanks) {
-    cardThanks(g, x, y + 6, order.patron, "Cheers, that hits the spot!");
+    cardThanks(g, x, y + 6, order.patron, t("Cheers, that hits the spot!"));
     cardHeart(g, x + w - 12, y + 22, time);
     return;
   }
   g.sprite("tv_sign", x + 3, y + 8);
   const tx = x + 22;
   g.text(order.patron, tx, y + 4, "a");
-  const lines = wrapText(`would like ${order.order}`, w - 22 - 34);
+  const lines = wrapText(t("would like {order}", { order: t(order.order) }), w - 22 - 34);
   lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
   cardPay(g, x + w, y, h, order.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
 }

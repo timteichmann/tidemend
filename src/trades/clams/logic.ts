@@ -15,6 +15,7 @@
  * and the order pays a little less (see `payFor`). Hints only ever tell what
  * the open squares already prove.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
@@ -50,10 +51,10 @@ export interface ClamState extends RngState {
 }
 
 export const ASKS = [
-  "wants clams for a chowder", "asks for a bucket of cockles", "wants bait for the long lines",
-  "asks for clams to steam with herbs", "wants a supper for the whole crew", "asks for clams for the fish pie",
-  "wants a pail for the beach fire", "asks for clams for the harvest feast", "wants a few for the sick cat",
-  "asks for the biggest razor clams", "wants clams for the Sunday broth",
+  msg("wants clams for a chowder"), msg("asks for a bucket of cockles"), msg("wants bait for the long lines"),
+  msg("asks for clams to steam with herbs"), msg("wants a supper for the whole crew"), msg("asks for clams for the fish pie"),
+  msg("wants a pail for the beach fire"), msg("asks for clams for the harvest feast"), msg("wants a few for the sick cat"),
+  msg("asks for the biggest razor clams"), msg("wants clams for the Sunday broth"),
 ] as const;
 
 /** Off-trade resources the flats yield as a trickle (soft interdependence). */

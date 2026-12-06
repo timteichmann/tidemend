@@ -11,6 +11,8 @@
  * them. When a puzzle is solved the finished bay is kept as a snapshot until
  * it has slid away. Resource counters lag behind until the reward icons arrive.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
@@ -140,9 +142,9 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.by = top + Math.max(4, Math.floor((bottom - top - p.rows * this.cell) / 2));
     this.resetButtons();
     this.addFootButtons([
-      ["Undo", () => this.doUndo(), { icon: undoIcon }],
-      ["Restart", () => this.doRestart()],
-      ["Hint", () => this.doHint(), { style: "primary" }],
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary" }],
     ]);
     this.glints = Array.from({ length: Math.floor(h / 14) }, () => ({ x: rand(0, w), y: rand(top - 6, h - 24), ph: rand(0, 10) }));
     this.placeScenery(top, p.rows * this.cell);
@@ -315,7 +317,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.hintCell = null;
     const before = [...this.s.orient];
     const c = undo(this.s);
-    if (c === null) return this.refuse("Nothing to undo");
+    if (c === null) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     this.turned(c, before[c]!);
     this.persist();
@@ -672,7 +674,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Lamp Room", "g");
+    this.rewards.drawTopBar(g, msg("Lamp Room"), "g");
   }
 
   private drawCard(g: Gfx): void {
@@ -697,7 +699,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     cardPanel(g, x, y, w, h, thanks);
     const boat = `lh_boat_${this.hullFor(puzzle.vessel.length)}`;
     if (thanks) {
-      cardThanks(g, x, y + 5, capitalize(p!.vessel), "Home safe, thank you!");
+      cardThanks(g, x, y + 5, capitalize(t(p!.vessel)), t("Home safe, thank you!"));
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
@@ -705,8 +707,8 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     const bob = Math.round(Math.sin(this.time * 1.3) * 0.6);
     g.sprite(boat, x + 3, y + 9 + bob);
     const tx = x + 22;
-    g.text(capitalize(puzzle.vessel), tx, y + 3, "a");
-    const lines = wrapText(puzzle.ask, w - 22 - 34);
+    g.text(capitalize(t(puzzle.vessel)), tx, y + 3, "a");
+    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
@@ -959,12 +961,12 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     const boats = [...p.cells].filter((k) => k === BOAT).length;
     const lit = [...this.lanterns.keys()].length;
     let text: string;
-    if (this.party && this.party.t >= this.party.at) text = "Every boat sees the light!";
+    if (this.party && this.party.t >= this.party.at) text = t("Every boat sees the light!");
     else if (this.party) text = "";
-    else if (this.s.moves.length === 0 && this.s.solved < 2) text = "Tap a mirror to turn it";
-    else if (this.s.moves.length === 0 && /[sS]/.test(p.cells) && this.s.solved < 8) text = "Glass splits the beam in two";
-    else if (this.s.moves.length === 0 && boats > 1 && this.s.solved < 4) text = `Light all ${boats} boats at once`;
-    else text = `Night ${this.s.solved + 1}   Lit ${lit}/${boats}`;
+    else if (this.s.moves.length === 0 && this.s.solved < 2) text = t("Tap a mirror to turn it");
+    else if (this.s.moves.length === 0 && /[sS]/.test(p.cells) && this.s.solved < 8) text = t("Glass splits the beam in two");
+    else if (this.s.moves.length === 0 && boats > 1 && this.s.solved < 4) text = t("Light all {n} boats at once", { n: boats });
+    else text = t("Night {n}   Lit {lit}/{all}", { n: this.s.solved + 1, lit, all: boats });
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

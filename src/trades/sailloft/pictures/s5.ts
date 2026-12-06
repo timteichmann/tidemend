@@ -2,213 +2,214 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Hand-drawn 5x5 pictures. Same rules as in ../motifs.ts: palette keys, "." for canvas,
 // and every picture uniquely solvable by line logic.
+import { msg } from "../../../engine/i18n";
 import type { Motif } from "../motifs";
 
 export const S5: readonly Motif[] = [
-  { id: "sun", name: "the sun", rows: [
+  { id: "sun", name: msg("the sun"), rows: [
     "g.g.g",
     ".ggg.",
     "ggggg",
     ".ggg.",
     "g.g.g",
   ] },
-  { id: "moon", name: "a crescent moon", rows: [
+  { id: "moon", name: msg("a crescent moon"), rows: [
     ".ggg.",
     "gg...",
     "g....",
     "gg...",
     ".ggg.",
   ] },
-  { id: "teacup", name: "a teacup", rows: [
+  { id: "teacup", name: msg("a teacup"), rows: [
     ".....",
     "6666.",
     "66666",
     "6666.",
     ".66..",
   ] },
-  { id: "fish5", name: "a minnow", rows: [
+  { id: "fish5", name: msg("a minnow"), rows: [
     ".....",
     ".33.3",
     "33333",
     ".33.3",
     ".....",
   ] },
-  { id: "arrow", name: "an arrow", rows: [
+  { id: "arrow", name: msg("an arrow"), rows: [
     "..0..",
     ".000.",
     "00000",
     "..0..",
     "..0..",
   ] },
-  { id: "pine", name: "a pine tree", rows: [
+  { id: "pine", name: msg("a pine tree"), rows: [
     "..n..",
     ".nnn.",
     "nnnnn",
     ".nnn.",
     "..b..",
   ] },
-  { id: "toadstool5", name: "a red toadstool", rows: [
+  { id: "toadstool5", name: msg("a red toadstool"), rows: [
     ".iii.",
     "iiiii",
     "i6i6i",
     "..s..",
     ".sss.",
   ] },
-  { id: "bell5", name: "a little bell", rows: [
+  { id: "bell5", name: msg("a little bell"), rows: [
     "..g..",
     ".ggg.",
     ".ggg.",
     "ggggg",
     "..h..",
   ] },
-  { id: "ghost", name: "a ghost", rows: [
+  { id: "ghost", name: msg("a ghost"), rows: [
     ".666.",
     "60606",
     "66666",
     "66666",
     "6.6.6",
   ] },
-  { id: "catface", name: "a cat's face", rows: [
+  { id: "catface", name: msg("a cat's face"), rows: [
     "h...h",
     "hh.hh",
     "hhhhh",
     "h0h0h",
     "hhhhh",
   ] },
-  { id: "crown", name: "a crown", rows: [
+  { id: "crown", name: msg("a crown"), rows: [
     "g.g.g",
     "ggggg",
     "gigig",
     "ggggg",
     ".....",
   ] },
-  { id: "gem", name: "a gemstone", rows: [
+  { id: "gem", name: msg("a gemstone"), rows: [
     ".444.",
     "44544",
     ".454.",
     "..4..",
     ".....",
   ] },
-  { id: "umbrella", name: "an umbrella", rows: [
+  { id: "umbrella", name: msg("an umbrella"), rows: [
     ".iii.",
     "iiiii",
     "i.c.i",
     "..c..",
     ".cc..",
   ] },
-  { id: "apple5", name: "a red apple", rows: [
+  { id: "apple5", name: msg("a red apple"), rows: [
     "..b..",
     ".iii.",
     "iiiii",
     "iiiii",
     ".i.i.",
   ] },
-  { id: "pear5", name: "a pear", rows: [
+  { id: "pear5", name: msg("a pear"), rows: [
     "..b..",
     "..o..",
     ".ooo.",
     "ooooo",
     ".ooo.",
   ] },
-  { id: "cherries", name: "two cherries", rows: [
+  { id: "cherries", name: msg("two cherries"), rows: [
     "..oo.",
     ".o..o",
     ".o..o",
     "ii.ii",
     "ii.ii",
   ] },
-  { id: "flag", name: "a flag", rows: [
+  { id: "flag", name: msg("a flag"), rows: [
     "0iii.",
     "0iiii",
     "0iii.",
     "0....",
     "0....",
   ] },
-  { id: "anchor5", name: "a small anchor", rows: [
+  { id: "anchor5", name: msg("a small anchor"), rows: [
     "..0..",
     ".000.",
     "..0..",
     "0.0.0",
     ".000.",
   ] },
-  { id: "smile", name: "a smiling face", rows: [
+  { id: "smile", name: msg("a smiling face"), rows: [
     ".ggg.",
     "g0g0g",
     "ggggg",
     "g000g",
     ".ggg.",
   ] },
-  { id: "lolly", name: "a lollipop", rows: [
+  { id: "lolly", name: msg("a lollipop"), rows: [
     ".kkk.",
     "kkfkk",
     ".kkk.",
     "..d..",
     "..d..",
   ] },
-  { id: "icecream", name: "an ice cream", rows: [
+  { id: "icecream", name: msg("an ice cream"), rows: [
     ".kkk.",
     "kkkkk",
     "ddddd",
     ".ddd.",
     "..d..",
   ] },
-  { id: "hourglass", name: "an hourglass", rows: [
+  { id: "hourglass", name: msg("an hourglass"), rows: [
     "ddddd",
     ".eee.",
     "..e..",
     ".eee.",
     "ddddd",
   ] },
-  { id: "tulip5", name: "a tulip", rows: [
+  { id: "tulip5", name: msg("a tulip"), rows: [
     "k.k.k",
     "kkkkk",
     ".kkk.",
     "..o..",
     ".ooo.",
   ] },
-  { id: "cactus5", name: "a cactus", rows: [
+  { id: "cactus5", name: msg("a cactus"), rows: [
     "..o..",
     "o.o.o",
     "ooooo",
     "..o..",
     "..o..",
   ] },
-  { id: "spade", name: "a spade", rows: [
+  { id: "spade", name: msg("a spade"), rows: [
     "..0..",
     ".000.",
     "00000",
     "0.0.0",
     ".000.",
   ] },
-  { id: "duck5", name: "a duckling", rows: [
+  { id: "duck5", name: msg("a duckling"), rows: [
     ".gg..",
     ".ggh.",
     ".gg..",
     "ggggg",
     ".ggg.",
   ] },
-  { id: "bottle5", name: "a bottle", rows: [
+  { id: "bottle5", name: msg("a bottle"), rows: [
     "..c..",
     "..5..",
     ".555.",
     ".555.",
     ".555.",
   ] },
-  { id: "candle", name: "a candle", rows: [
+  { id: "candle", name: msg("a candle"), rows: [
     "..g..",
     "..h..",
     "..6..",
     "..6..",
     ".666.",
   ] },
-  { id: "wineglass", name: "a glass of wine", rows: [
+  { id: "wineglass", name: msg("a glass of wine"), rows: [
     ".jjj.",
     ".jjj.",
     "..6..",
     "..6..",
     ".666.",
   ] },
-  { id: "key5", name: "a key", rows: [
+  { id: "key5", name: msg("a key"), rows: [
     ".....",
     "gg...",
     "g.ggg",

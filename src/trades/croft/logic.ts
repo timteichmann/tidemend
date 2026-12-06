@@ -36,6 +36,7 @@
  * baskets are "tight": they need every slot at once, which is what traps a
  * player who thinks ahead (random deals hardly ever do).
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
@@ -57,7 +58,7 @@ const RECENT = 10;
 
 /** Villagers whose old knits get unravelled. */
 export const PATRONS = ["Tove", "Nell", "Bram", "Pip", "Marisol", "Odalys", "Wynn", "Ada", "Kofi", "Ruth", "Ivo", "Saoirse"] as const;
-const GARMENTS = ["jumper", "scarf", "tea cosy", "cushion", "blanket", "mittens", "wall hanging", "bobble hat", "cardigan", "shawl"] as const;
+const GARMENTS = [msg("jumper"), msg("scarf"), msg("tea cosy"), msg("cushion"), msg("blanket"), msg("mittens"), msg("wall hanging"), msg("bobble hat"), msg("cardigan"), msg("shawl")] as const;
 
 /** Off-trade resources the croft yields as a trickle (soft interdependence): dye plants and odds and ends. */
 export const TRICKLE: readonly ResourceId[] = ["herbs", "goods"];
@@ -941,7 +942,7 @@ export function parseCroft(raw: unknown, stage = 1): CroftState | null {
   }
   const puzzle: Puzzle = {
     motif: shortString(p.motif, 24) ? p.motif : "knit",
-    name: shortString(p.name, 30) ? p.name : "a pattern",
+    name: shortString(p.name, 30) ? p.name : msg("a pattern"),
     patron: shortString(p.patron, 12) ? p.patron : pick(s, PATRONS),
     garment: shortString(p.garment, 16) ? p.garment.toLowerCase() : pick(s, GARMENTS),
     rows,

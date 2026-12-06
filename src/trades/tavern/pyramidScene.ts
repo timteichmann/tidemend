@@ -10,6 +10,7 @@
  * change instantly; everything here only animates the result, as at the
  * Tideturn table (scene.ts).
  */
+import { msg, t, tn } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
@@ -89,14 +90,14 @@ export class PyramidScene extends TableScene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary", enabled: !this.outShown }));
+    this.ui.add(new Button(gap, by, bw, 14, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, t("Restart"), () => this.doRestart()));
+    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, t("Hint"), () => this.doHint(), { style: "primary", enabled: !this.outShown }));
     if (this.outShown) {
       const p = this.outPanel();
       const pay = partialReward(this.ps.deal, clearedCount(board(this.ps))).tincture ?? 0;
-      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, "Try again", () => this.doRestart()));
-      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? "Collect" : "Next deal", () => this.doCollect(), { style: "primary" }));
+      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, t("Try again"), () => this.doRestart()));
+      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? t("Collect") : t("Next deal"), () => this.doCollect(), { style: "primary" }));
     }
   }
 
@@ -233,7 +234,7 @@ export class PyramidScene extends TableScene {
     this.hintMove = null;
     const before = board(this.ps);
     const card = openCard(this.ps.deal, before, at);
-    if (card === null) return this.refuseCard(at, "Clear the cards on top first");
+    if (card === null) return this.refuseCard(at, t("Clear the cards on top first"));
     if (rankOf(card) === SUM) {
       take(this.ps, at);
       this.selected = null;
@@ -251,7 +252,7 @@ export class PyramidScene extends TableScene {
       const sum = rankOf(other) + rankOf(card);
       this.shakes.set(sel, 0);
       this.selected = at;
-      return this.refuseCard(at, `${label(other)} and ${label(card)} make ${sum}, not 13`);
+      return this.refuseCard(at, t("{a} and {b} make {sum}, not 13", { a: label(other), b: label(card), sum }));
     }
     this.selected = null;
     this.took([sel, at], [other, card]);
@@ -327,7 +328,7 @@ export class PyramidScene extends TableScene {
     this.selected = null;
     const before = board(this.ps);
     const m = undo(this.ps);
-    if (m === null) return this.refuse("Nothing to undo");
+    if (m === null) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     const after = board(this.ps);
     if (m === DRAW) {
@@ -366,7 +367,7 @@ export class PyramidScene extends TableScene {
     if (this.busy() || this.outShown) return;
     this.landAll();
     const m = hint(this.ps);
-    if (m === null) return this.refuse("No clear from here - try undo");
+    if (m === null) return this.refuse(t("No clear from here - try undo"));
     audio.sfx("ping", 2);
     this.selected = null;
     this.hintMove = m;
@@ -486,7 +487,7 @@ export class PyramidScene extends TableScene {
     const p = this.party;
     if (p) drawOrder(g, p.deal, p.t >= AT ? p.t - AT : null, Infinity, this.room.time);
     else drawOrder(g, this.ps.deal, null, this.cardT, this.room.time);
-    this.rewards.drawTopBar(g, "Tavern", "g");
+    this.rewards.drawTopBar(g, msg("Tavern"), "g");
     this.drawInfo(g);
     if (this.outShown) this.drawOut(g);
     this.rewards.drawFloaters(g);
@@ -546,10 +547,10 @@ export class PyramidScene extends TableScene {
       g.text("0", s.x + CW / 2, this.deckY + 9, "o", { align: "center" });
     }
     if (left > 0) {
-      const t = String(left);
-      const tw = (textWidth(t, true) + 1) + 3;
+      const tag = String(left);
+      const tw = (textWidth(tag, true) + 1) + 3;
       g.panel(s.x + CW / 2 - tw / 2, this.deckY + CH - 3, tw, 9, "g", "a", "f");
-      g.text(t, s.x + CW / 2 + 1, this.deckY + CH - 1, "a", { align: "center", small: true });
+      g.text(tag, s.x + CW / 2 + 1, this.deckY + CH - 1, "a", { align: "center", small: true });
     }
     // The waste: its top card (which plays) and the edges of the two under it.
     const hidden = this.flights.filter((f) => f.dest.kind === "waste").length;
@@ -592,7 +593,7 @@ export class PyramidScene extends TableScene {
     const { deal, board: b } = this.view();
     let text: string;
     let c: PaletteKey = "f";
-    if (this.party) text = this.party.t >= AT ? "Pyramid cleared!" : "";
+    if (this.party) text = this.party.t >= AT ? t("Pyramid cleared!") : "";
     else if (this.outShown) text = "";
     else if (this.note && this.noteT < 2.2) {
       text = this.note;
@@ -600,19 +601,19 @@ export class PyramidScene extends TableScene {
     } else if (this.flights.some((f) => f.delay > 0)) text = "";
     else if (this.selected !== null) {
       const card = openCard(deal, b, this.selected);
-      text = card === null ? "" : `${label(card)} needs a ${RANK_LABELS[SUM - rankOf(card) - 1]}`;
-    } else if (this.ps.moves.length === 0 && this.ps.solved < 2) text = "Tap two cards that make 13";
-    else if (takes(deal, b).length === 0 && b.drawn < deal.stock.length) text = "Nothing pairs - turn the stock";
-    else text = `${deal.table.length - clearedCount(b)} cards left on the table`;
+      text = card === null ? "" : t("{a} needs a {b}", { a: label(card), b: RANK_LABELS[SUM - rankOf(card) - 1]! });
+    } else if (this.ps.moves.length === 0 && this.ps.solved < 2) text = t("Tap two cards that make 13");
+    else if (takes(deal, b).length === 0 && b.drawn < deal.stock.length) text = t("Nothing pairs - turn the stock");
+    else text = tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
     if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });
     const ix = WASTE_X + CW + 12;
-    g.text(LAYOUTS[deal.layout]!.name, ix, this.deckY + 1, "e", { shadow: "0" });
-    g.text(`Deal ${this.ps.rounds + (this.party ? 0 : 1)}`, ix, this.deckY + 11, "p", { shadow: "0" });
+    g.text(t(LAYOUTS[deal.layout]!.name), ix, this.deckY + 1, "e", { shadow: "0" });
+    g.text(t("Deal {n}", { n: this.ps.rounds + (this.party ? 0 : 1) }), ix, this.deckY + 11, "p", { shadow: "0" });
   }
 
   private drawOut(g: Gfx): void {
     const b = board(this.ps);
     const cleared = clearedCount(b);
-    this.drawShort(g, this.outPanel(), "Out of cards", `Cleared ${cleared} of ${b.removed.length}`, partialReward(this.ps.deal, cleared).tincture ?? 0, "Undo or try again?");
+    this.drawShort(g, this.outPanel(), t("Out of cards"), t("Cleared {n} of {all}", { n: cleared, all: b.removed.length }), partialReward(this.ps.deal, cleared).tincture ?? 0, t("Undo or try again?"));
   }
 }

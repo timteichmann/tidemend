@@ -12,6 +12,7 @@
  * plot is kept as a snapshot for the celebration until the player moves on.
  * Resource counters lag behind until the reward icons arrive.
  */
+import { lower, msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { type Bundle, type ResourceId } from "../../core/resources";
 import { Critters, isTap } from "../../art/critters";
@@ -153,11 +154,11 @@ export class GardenScene extends TradeScene<GardenState> {
     const by = h - BUTTONS_UP;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
-        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, "Next plot", () => this.next(), { style: "primary" }));
+        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, t("Next plot"), () => this.next(), { style: "primary" }));
       }
     } else {
       const ox = contentX(w);
-      this.ui.add(new Button(ox + 3, by, 38, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
+      this.ui.add(new Button(ox + 3, by, 38, 14, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
       const tb = this.ui.add(new Button(ox + 44, by, 54, 14, "", () => this.toggleMarking()));
       tb.icon = (g) => this.drawToggle(g, tb);
       const nb = this.ui.add(new Button(ox + 101, by, 38, 14, "", () => this.toggleNumbers()));
@@ -169,7 +170,7 @@ export class GardenScene extends TradeScene<GardenState> {
         }
         g.text("123", nb.x + nb.w / 2, ty + 1, "a", { align: "center" });
       };
-      this.ui.add(new Button(ox + 142, by, 35, 14, "Hint", () => this.doHint(), { style: "primary" }));
+      this.ui.add(new Button(ox + 142, by, 35, 14, t("Hint"), () => this.doHint(), { style: "primary" }));
       const geo = this.geo();
       for (let v = 1; v <= geo.n; v++) {
         const b = this.ui.add(new Button(geo.tx + (v - 1) * geo.tw, geo.ty, geo.tw - 1, TRAY_H, "", () => this.onSeed(v), { style: "plain" }));
@@ -382,8 +383,8 @@ export class GardenScene extends TradeScene<GardenState> {
   private onSeed(v: number): void {
     if (this.party) return;
     const i = this.selected;
-    if (i === null) return this.refuse("Tap a patch first");
-    if (isGiven(this.s, i)) return this.refuse("This one is already growing");
+    if (i === null) return this.refuse(t("Tap a patch first"));
+    if (isGiven(this.s, i)) return this.refuse(t("This one is already growing"));
     const before = this.doneUnits();
     const had = this.s.cells[i]!;
     if (this.marking && !had) {
@@ -458,7 +459,7 @@ export class GardenScene extends TradeScene<GardenState> {
     this.shownHint = null;
     const before = this.doneUnits();
     const cells = undo(this.s);
-    if (!cells) return this.refuse("Nothing to undo");
+    if (!cells) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     // Show where the step was undone: its first patch is the one that was planted or marked.
     this.selected = cells[cells.length - 1]!;
@@ -473,7 +474,7 @@ export class GardenScene extends TradeScene<GardenState> {
     this.shownHint = h;
     this.hintT = 0;
     if (!h) {
-      this.game.toasts.show("All planted!");
+      this.game.toasts.show(t("All planted!"));
       return;
     }
     this.selected = h.cell;
@@ -842,7 +843,7 @@ export class GardenScene extends TradeScene<GardenState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Kitchen Garden", "p");
+    this.rewards.drawTopBar(g, msg("Kitchen Garden"), "p");
   }
 
   private drawCard(g: Gfx): void {
@@ -866,17 +867,17 @@ export class GardenScene extends TradeScene<GardenState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 4, puzzle.patron, "Smells wonderful!");
+      cardThanks(g, x, y + 4, t(puzzle.patron), t("Smells wonderful!"));
       cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
     // The neighbour's order on the left, the payment on the right.
     g.sprite("gd_sign", x + 3, y + 7);
     const tx = x + 22;
-    g.text(puzzle.patron, tx, y + 3, "a");
+    g.text(t(puzzle.patron), tx, y + 3, "a");
     g.text(`${puzzle.size}x${puzzle.size}`, x + w - 38, y + 3, "d", { align: "right" });
-    g.text("Herbs for", tx, y + 12, "c");
-    g.text(puzzle.dish, tx, y + 21, "c");
+    g.text(t("Herbs for"), tx, y + 12, "c");
+    g.text(t(puzzle.dish), tx, y + 21, "c");
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 11 : 6 + k * 10));
   }
 
@@ -1125,19 +1126,21 @@ export class GardenScene extends TradeScene<GardenState> {
     const sel = this.selected;
     const shape = shapeOf(this.s.puzzle.size);
     let text: string;
-    if (p) text = p.t >= p.done ? "A fine crop!" : "";
-    else if (h?.kind === "mistake") text = "This herb doesn't belong here";
+    if (p) text = p.t >= p.done ? t("A fine crop!") : "";
+    else if (h?.kind === "mistake") text = t("This herb doesn't belong here");
     else if (h?.kind === "step") {
-      const name = HERBS[h.herb - 1]!.name.toLowerCase();
-      if (h.deep) text = `Think it through: ${name} goes here`;
-      else if (h.why === "cell") text = `Only ${name} can grow here`;
-      else text = `Only spot for ${name} in this ${h.why === "row" ? "row" : h.why === "col" ? "column" : "bed"}`;
-    } else if (sel !== null && conflicts(shape, this.s.cells).has(sel)) text = "Same herb twice in a line or bed";
-    else if (this.marking) text = "Seed markers: note what could grow";
-    else if (this.s.solved < 2 && this.s.history.length === 0) text = sel === null ? "One of each in every row, column, bed" : "Now pick a seed below";
-    else if (sel !== null && this.s.cells[sel]) text = HERBS[this.s.cells[sel]! - 1]!.name;
-    else if (sel === null) text = "Tap a patch, then a seed";
-    else text = `Plot ${this.s.solved + 1}`;
+      const name = lower(HERBS[h.herb - 1]!.name);
+      if (h.deep) text = t("Think it through: {herb} goes here", { herb: name });
+      else if (h.why === "cell") text = t("Only {herb} can grow here", { herb: name });
+      else if (h.why === "row") text = t("Only spot for {herb} in this row", { herb: name });
+      else if (h.why === "col") text = t("Only spot for {herb} in this column", { herb: name });
+      else text = t("Only spot for {herb} in this bed", { herb: name });
+    } else if (sel !== null && conflicts(shape, this.s.cells).has(sel)) text = t("Same herb twice in a line or bed");
+    else if (this.marking) text = t("Seed markers: note what could grow");
+    else if (this.s.solved < 2 && this.s.history.length === 0) text = sel === null ? t("One of each in every row, column, bed") : t("Now pick a seed below");
+    else if (sel !== null && this.s.cells[sel]) text = t(HERBS[this.s.cells[sel]! - 1]!.name);
+    else if (sel === null) text = t("Tap a patch, then a seed");
+    else text = t("Plot {n}", { n: this.s.solved + 1 });
     // Keep it on screen on the narrowest phones.
     while (textWidth(text) > g.w - 4 && text.includes(" ")) text = text.slice(0, text.lastIndexOf(" "));
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });

@@ -10,6 +10,7 @@
  * one. A line that scores more says so with a label rising from its score.
  * The rules live in squares.ts; this only animates the result.
  */
+import { msg, t, tn } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
@@ -97,13 +98,13 @@ export class SquaresScene extends TableScene {
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 2 * bw) / 3);
-    this.ui.add(new Button(gap, by, bw, 14, this.handsShown ? "Close" : "Hands", () => this.toggleHands()));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Hint", () => this.doHint(), { style: "primary", enabled: !this.outShown && !this.handsShown }));
+    this.ui.add(new Button(gap, by, bw, 14, this.handsShown ? t("Close") : t("Hands"), () => this.toggleHands()));
+    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, t("Hint"), () => this.doHint(), { style: "primary", enabled: !this.outShown && !this.handsShown }));
     if (this.outShown && !this.handsShown) {
       const p = this.outPanel();
       const pay = partialReward(this.sq.deal, score(this.sq)).tincture ?? 0;
-      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, "Try again", () => this.doTryAgain()));
-      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? "Collect" : "Next deal", () => this.doCollect(), { style: "primary" }));
+      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, t("Try again"), () => this.doTryAgain()));
+      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? t("Collect") : t("Next deal"), () => this.doCollect(), { style: "primary" }));
     }
   }
 
@@ -216,7 +217,7 @@ export class SquaresScene extends TableScene {
     if (card === null) return;
     if (!place(this.sq, i)) {
       audio.sfx("invalid");
-      this.say("That square is taken");
+      this.say(t("That square is taken"));
       return;
     }
     audio.sfx("card");
@@ -330,7 +331,7 @@ export class SquaresScene extends TableScene {
       this.shownScores[k] = now;
       if (now <= was || !announce) return;
       const cards = line.flatMap((i) => (g[i]! >= 0 ? [g[i]!] : []));
-      const name = handOf(cards)?.name ?? "";
+      const name = t(handOf(cards)?.name ?? "");
       const at = this.labelPos(k);
       this.lineUp.set(k, 0);
       this.rewards.floaters.say(name, k < SIZE ? at.x - 12 : at.x, at.y - 4, now >= 20 ? "g" : "f");
@@ -410,7 +411,7 @@ export class SquaresScene extends TableScene {
     const p = this.party;
     if (p) drawOrder(g, p.deal, p.t >= AT ? p.t - AT : null, Infinity, this.room.time);
     else drawOrder(g, this.sq.deal, null, this.cardT, this.room.time);
-    this.rewards.drawTopBar(g, "Tavern", "g");
+    this.rewards.drawTopBar(g, msg("Tavern"), "g");
     this.drawInfo(g);
     if (this.handsShown) this.drawHands(g);
     else if (this.outShown) this.drawOut(g);
@@ -484,20 +485,20 @@ export class SquaresScene extends TableScene {
     const pts = totalScore(cards);
     let text: string;
     let c: PaletteKey = "f";
-    if (this.party) text = this.party.t >= AT ? "Target reached!" : "";
+    if (this.party) text = this.party.t >= AT ? t("Target reached!") : "";
     else if (this.outShown || this.handsShown) text = "";
     else if (this.note && this.noteT < 2.2) {
       text = this.note;
       c = "e";
-    } else if (this.sq.moves.length === 0 && this.sq.rounds < 2) text = "Tap a square for the card in hand";
-    else if (this.sq.tries > 0 && this.sq.moves.length === 0) text = "The same cards again";
-    else text = `${CELLS - this.sq.moves.length} cards to go`;
+    } else if (this.sq.moves.length === 0 && this.sq.rounds < 2) text = t("Tap a square for the card in hand");
+    else if (this.sq.tries > 0 && this.sq.moves.length === 0) text = t("The same cards again");
+    else text = tn(CELLS - this.sq.moves.length, "{n} card to go", "{n} cards to go");
     if (text) g.text(text, g.w / 2, this.deckY - 11, c, { align: "center", shadow: "0" });
     const reached = pts >= deal.target;
-    g.text(`Score ${pts}`, INFO_X, this.deckY + 1, reached ? "g" : "f", { shadow: "0" });
-    g.text(`Target ${deal.target}`, INFO_X, this.deckY + 11, "e", { shadow: "0" });
+    g.text(t("Score {n}", { n: pts }), INFO_X, this.deckY + 1, reached ? "g" : "f", { shadow: "0" });
+    g.text(t("Target {n}", { n: deal.target }), INFO_X, this.deckY + 11, "e", { shadow: "0" });
     const placed = this.party ? CELLS : this.sq.moves.length;
-    g.text(`Card ${Math.min(CELLS, placed + 1)} of ${CELLS}`, INFO_X, this.deckY + 21, "p", { shadow: "0" });
+    g.text(t("Card {n} of {all}", { n: Math.min(CELLS, placed + 1), all: CELLS }), INFO_X, this.deckY + 21, "p", { shadow: "0" });
   }
 
   /** The scoring card: every hand and what it scores. */
@@ -509,13 +510,13 @@ export class SquaresScene extends TableScene {
     g.text("Each row and column", p.x + p.w / 2, p.y + 5, "a", { align: "center" });
     HAND_LIST.forEach((h, k) => {
       const y = p.y + 16 + k * 10;
-      g.text(h.name, p.x + 10, y, "c");
+      g.text(t(h.name), p.x + 10, y, "c");
       g.text(String(h.points), p.x + p.w - 10, y, "a", { align: "right" });
     });
   }
 
   private drawOut(g: Gfx): void {
     const pts = score(this.sq);
-    this.drawShort(g, this.outPanel(), "Short of the mark", `Scored ${pts} of ${this.sq.deal.target}`, partialReward(this.sq.deal, pts).tincture ?? 0, "Try the same cards again?");
+    this.drawShort(g, this.outPanel(), t("Short of the mark"), t("Scored {n} of {all}", { n: pts, all: this.sq.deal.target }), partialReward(this.sq.deal, pts).tincture ?? 0, t("Try the same cards again?"));
   }
 }

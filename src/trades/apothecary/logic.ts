@@ -14,6 +14,7 @@
  * has its own recipe (see RECIPES): more colours, then only one spare bottle,
  * and shuffles that trap a careless player more often.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { clampStage } from "../../core/stages";
@@ -34,9 +35,9 @@ export type Move = [from: number, to: number, units: number];
 export const PATRONS = ["Nell", "Bram", "Pip", "Marisol", "Odalys", "Tove", "Wynn", "Ada", "Kofi", "Ruth"] as const;
 
 const REMEDIES = [
-  "a calming draught", "a cough syrup", "a sea-sick tonic", "a sleeping draught", "a salve for sore hands",
-  "a warming cordial", "a tonic for the nerves", "a remedy for chills", "a soothing balm", "a fever tea",
-  "a draught for courage", "an elixir of cheer", "a drop for tired eyes", "a sweet throat syrup",
+  msg("a calming draught"), msg("a cough syrup"), msg("a sea-sick tonic"), msg("a sleeping draught"), msg("a salve for sore hands"),
+  msg("a warming cordial"), msg("a tonic for the nerves"), msg("a remedy for chills"), msg("a soothing balm"), msg("a fever tea"),
+  msg("a draught for courage"), msg("an elixir of cheer"), msg("a drop for tired eyes"), msg("a sweet throat syrup"),
 ] as const;
 
 /** Off-trade resources the apothecary yields as a trickle (soft interdependence). */

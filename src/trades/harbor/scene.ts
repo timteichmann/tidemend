@@ -16,6 +16,8 @@
  * frame (logic.planCharter), so finishing never stalls on generating a hard
  * basin.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
@@ -137,9 +139,9 @@ export class HarborScene extends TradeScene<HarborState> {
     this.bx = Math.floor((w - BOARD) / 2);
     this.resetButtons();
     this.addFootButtons([
-      ["Undo", () => this.doUndo(), { icon: undoIcon }],
-      ["Restart", () => this.doRestart()],
-      ["Hint", () => this.doHint(), { style: "primary" }],
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary" }],
     ]);
     this.waves = Array.from({ length: Math.round((h - 80) / 9) }, () => ({ x: rand(0, w), y: rand(this.seaTop, this.by + BOARD), ph: rand(0, 10), len: pickOne([2, 3, 3, 4]) }));
     this.gulls = Array.from({ length: h > 400 ? 2 : 1 }, () => ({ x: rand(0, w), y: rand(this.seaTop + 4, this.by - 16), v: rand(5, 9), ph: rand(0, 10) }));
@@ -285,7 +287,7 @@ export class HarborScene extends TradeScene<HarborState> {
     if (this.busy()) return;
     this.hintMove = null;
     const m = undo(this.s);
-    if (!m) return this.refuse("Nothing to undo");
+    if (!m) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     this.persist();
   }
@@ -922,7 +924,7 @@ export class HarborScene extends TradeScene<HarborState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Harbor", "5");
+    this.rewards.drawTopBar(g, msg("Harbor"), "5");
   }
 
   private drawCard(g: Gfx): void {
@@ -946,7 +948,7 @@ export class HarborScene extends TradeScene<HarborState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 6, c.skipper, p?.best ? "Finest seamanship!" : "Fair winds, thank you!");
+      cardThanks(g, x, y + 6, c.skipper, p?.best ? t("Finest seamanship!") : t("Fair winds, thank you!"));
       cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
@@ -954,7 +956,7 @@ export class HarborScene extends TradeScene<HarborState> {
     g.sprite("hb_anchor", x + 3, y + 10);
     const tx = x + 22;
     g.text(c.skipper, tx, y + 4, "a");
-    const lines = wrapText(`My barge must reach ${c.ship}`, w - 22 - 40);
+    const lines = wrapText(t("My barge must reach {ship}", { ship: t(c.ship) }), w - 22 - 40);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
     cardPay(g, x + w, y, h, c.reward, (n, k) => (n === 1 ? 14 : n === 2 ? 8 + k * 12 : 4 + k * 10));
   }
@@ -965,19 +967,19 @@ export class HarborScene extends TradeScene<HarborState> {
     const c = this.s.charter;
     const moves = this.s.moves.length;
     if (p) {
-      const text = p.t < SAIL ? "" : p.best ? `Best route! +${p.charter.bonus} bonus` : "Safe passage!";
+      const text = p.t < SAIL ? "" : p.best ? t("Best route! +{n} bonus", { n: p.charter.bonus }) : t("Safe passage!");
       g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
       return;
     }
     if (moves === 0 && this.s.solved < 2) {
-      g.text("Drag boats to free the gold barge", g.w / 2, y, "f", { align: "center", shadow: "0" });
+      g.text(t("Drag boats to free the gold barge"), g.w / 2, y, "f", { align: "center", shadow: "0" });
       return;
     }
     // Moves on the left, the soft goal on the right.
     // The bonus fades once it is out of reach, but there is never a penalty.
     const over = moves > c.optimal;
-    const left = `Moves ${moves}`;
-    const right = `Best ${c.optimal}  +${c.bonus}`;
+    const left = t("Moves {n}", { n: moves });
+    const right = t("Best {n}  +{bonus}", { n: c.optimal, bonus: c.bonus });
     const total = textWidth(`${left}   ${right}`) + 9;
     const x0 = Math.round((g.w - total) / 2);
     g.text(left, x0, y, "f", { shadow: "0" });

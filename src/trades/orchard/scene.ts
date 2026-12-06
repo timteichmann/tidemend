@@ -11,6 +11,8 @@
  * behind until the flying icons arrive, so what you see always catches up
  * with the real state.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
@@ -561,7 +563,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
   }
 
   private shuffle(perm: number[], skip: ReadonlySet<number>): void {
-    this.game.toasts.show("No moves left - shuffling");
+    this.game.toasts.show(t("No moves left - shuffling"));
     audio.sfx("slide");
     perm.forEach((from, to) => {
       if (skip.has(to)) return;
@@ -864,7 +866,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Orchard", "g");
+    this.rewards.drawTopBar(g, msg("Orchard"), "g");
   }
 
   private drawCard(g: Gfx, slot: number): void {
@@ -896,8 +898,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : full ? "q" : "f", thanks || full ? "n" : "a");
     g.text(basket.patron, r.x + r.w / 2, y + 2, "a", { align: "center" });
     if (thanks) {
-      g.text("Thank", r.x + r.w / 2, y + 14, "n", { align: "center" });
-      g.text("you!", r.x + r.w / 2, y + 24, "n", { align: "center" });
+      g.text(t("Thank"), r.x + r.w / 2, y + 14, "n", { align: "center" });
+      g.text(t("you!"), r.x + r.w / 2, y + 24, "n", { align: "center" });
       g.sprite("ui_heart", r.x + r.w / 2, y + 40 + Math.round(Math.sin(this.time * 5)), { center: true });
       return;
     }
@@ -1092,27 +1094,27 @@ export class OrchardScene extends TradeScene<OrchardState> {
     g.panel(x0, y0, 64, 45, "d", "a", "e");
     g.rect(x0 + 2, y0 + 22, 60, 1, "c");
     g.sprite("or_bee", x0 + 5, y0 + 7 + Math.round(Math.sin(this.time * 1.8)));
-    g.text("4 in a", x0 + 20, y0 + 3, "a");
-    g.text("row", x0 + 20, y0 + 12, "a");
+    g.text(t("4 in a"), x0 + 20, y0 + 3, "a");
+    g.text(t("row"), x0 + 20, y0 + 12, "a");
     g.sprite(Math.sin(this.time * 2) > 0 ? "or_sun" : "or_sun_2", x0 + 10, y0 + 33, { center: true });
-    g.text("5 or L", x0 + 20, y0 + 25, "a");
-    g.text("shape", x0 + 20, y0 + 34, "a");
+    g.text(t("5 or L"), x0 + 20, y0 + 25, "a");
+    g.text(t("shape"), x0 + 20, y0 + 34, "a");
 
     const tx = x0 + 70;
     const tw = this.bx + COLS * CELL - tx;
     const sel = this.selected !== null ? this.s.tiles[this.selected] : null;
     let lines: string[];
     if (sel?.stone) {
-      lines = ["Stone", ...wrapText(`Match next to it or send a bee over. ${sel.stone > 1 ? "Two hits" : "One more hit"} to break.`, tw)];
+      lines = [t("Stone"), ...wrapText(sel.stone > 1 ? t("Match next to it or send a bee over. Two hits to break.") : t("Match next to it or send a bee over. One more hit to break."), tw)];
     } else if (sel?.bramble) {
-      lines = ["Bramble", ...wrapText("Stuck fast. Line it up or send a bee to cut it free.", tw)];
+      lines = [t("Bramble"), ...wrapText(t("Stuck fast. Line it up or send a bee to cut it free."), tw)];
     } else if (sel) {
-      const what = sel.special === "sun" ? ["Sunbeam", ...wrapText("Swap with any neighbour to clear all of its kind", tw)]
-        : [KIND_DEFS[sel.kind].name, KIND_DEFS[sel.kind].resource === "fruit" ? "Fruit" : "Herb",
-          ...(sel.special ? wrapText(`Bee: clears its ${sel.special === "row" ? "row" : "column"}`, tw) : [])];
+      const what = sel.special === "sun" ? [t("Sunbeam"), ...wrapText(t("Swap with any neighbour to clear all of its kind"), tw)]
+        : [t(KIND_DEFS[sel.kind].name), KIND_DEFS[sel.kind].resource === "fruit" ? t("Fruit") : t("Herb"),
+          ...(sel.special ? wrapText(sel.special === "row" ? t("Bee: clears its row") : t("Bee: clears its column"), tw) : [])];
       lines = what;
     } else {
-      lines = [...wrapText("Swap neighbours to line up 3 or more.", tw), ...wrapText("Tap a basket to fill it first.", tw), `Baskets: ${this.s.delivered}`];
+      lines = [...wrapText(t("Swap neighbours to line up 3 or more."), tw), ...wrapText(t("Tap a basket to fill it first."), tw), t("Baskets: {n}", { n: this.s.delivered })];
     }
     lines.slice(0, 5).forEach((l, k) => g.text(l, tx, y0 - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
   }

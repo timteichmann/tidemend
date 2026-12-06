@@ -8,6 +8,7 @@
  * reached in gold, and the next one filling up as its upgrade is saved for,
  * blinking green once it can be paid. Tapping the title spells that out.
  */
+import { t } from "../engine/i18n";
 import type { Game } from "../core/game";
 import { textWidth } from "../engine/font";
 import { RESOURCES, type ResourceId } from "../core/resources";
@@ -41,13 +42,13 @@ export interface StageBadge {
 
 /** The MENU button for a scene's top bar. Its right edge lines up on every screen. */
 export function menuButton(game: Game, y: number, h: number): Button {
-  return new Button(game.display.w - 31, y, 28, h, "Menu", () => game.menu.open(), { style: "quiet" });
+  return new Button(game.display.w - 31, y, 28, h, t("Menu"), () => game.menu.open(), { style: "quiet" });
 }
 
 export function addButtons(ui: ButtonGroup, game: Game, tradeId: string): void {
   // Added first, so the buttons on either side win where their slack overlaps it.
   ui.add(new Button(TOWN_RIGHT + 3, 1, game.display.w - COUNTERS_RIGHT_GAP - TOWN_RIGHT - 6, 15, "", () => tellStage(game, tradeId), { style: "bare" }));
-  ui.add(new Button(3, 2, 34, 13, "< Town", () => game.goTown(), { style: "quiet" }));
+  ui.add(new Button(3, 2, 34, 13, t("< Town"), () => game.goTown(), { style: "quiet" }));
   ui.add(menuButton(game, 2, 13));
 }
 
@@ -73,12 +74,12 @@ function titleX(w: number, counters: readonly Counter[]): number {
 function tellStage(game: Game, tradeId: string): void {
   const id = buildingOf(tradeId);
   const stage = Math.max(1, stageOf(game.state, id));
-  game.toasts.show(`Stage ${stage} of ${STAGES}`);
+  game.toasts.show(t("Stage {stage} of {stages}", { stage, stages: STAGES }));
   const next = nextUpgrade(game.state, id);
-  if (!next.length) return game.toasts.show("Fully upgraded");
+  if (!next.length) return game.toasts.show(t("Fully upgraded"));
   const saved = savedFor(game.state.resources, next);
   // Rounded down: 100% only once it can be paid.
-  game.toasts.show(saved >= 1 ? "Ready to upgrade in town" : `Next upgrade: ${Math.floor(saved * 100)}% saved`);
+  game.toasts.show(saved >= 1 ? t("Ready to upgrade in town") : t("Next upgrade: {pct}% saved", { pct: Math.floor(saved * 100) }));
 }
 
 const PIP_W = 5;

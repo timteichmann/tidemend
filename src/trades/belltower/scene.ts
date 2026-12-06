@@ -15,6 +15,8 @@
  * snapshot until it has slid away. Resource counters lag behind until the
  * reward icons arrive.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { ResourceId } from "../../core/resources";
@@ -133,9 +135,9 @@ export class BellTowerScene extends TradeScene<BellState> {
     this.boardTop = Math.max(CARD_Y + CARD_H + 6, this.boardBottom - (BOARD_PAD + MAX_ROWS * ROW_H));
     this.resetButtons();
     this.addFootButtons([
-      ["Clear", () => this.doClear()],
-      ["Hint", () => this.doHint()],
-      ["Ring", () => this.doRing(), { style: "primary" }],
+      [t("Clear"), () => this.doClear()],
+      [t("Hint"), () => this.doHint()],
+      [t("Ring"), () => this.doRing(), { style: "primary" }],
     ]);
   }
 
@@ -220,8 +222,8 @@ export class BellTowerScene extends TradeScene<BellState> {
     this.hintSlot = null;
     const slot = this.s.draft.indexOf(-1);
     const r = place(this.s, b);
-    if (r === "twice") return this.warn("Each bell rings once here");
-    if (r === "full") return this.warn("Tap a place to empty it");
+    if (r === "twice") return this.warn(t("Each bell rings once here"));
+    if (r === "full") return this.warn(t("Tap a place to empty it"));
     this.note = null;
     this.pops.set(slot, 0);
     this.persist();
@@ -268,15 +270,15 @@ export class BellTowerScene extends TradeScene<BellState> {
     if (h.kind === "place") {
       this.hintSlot = h.slot;
       this.pops.set(h.slot, 0);
-      this.note = { text: `Proved: bell ${h.bell + 1} goes there`, t: 0, warn: false };
+      this.note = { text: t("Proved: bell {n} goes there", { n: h.bell + 1 }), t: 0, warn: false };
     } else if (h.kind === "absent") {
       this.hintSlot = null;
       this.swing(h.bell);
-      this.note = { text: `Proved: no bell ${h.bell + 1} in this peal`, t: 0, warn: false };
+      this.note = { text: t("Proved: no bell {n} in this peal", { n: h.bell + 1 }), t: 0, warn: false };
     } else {
       this.hintSlot = null;
       this.s.draft.forEach((_, i) => this.pops.set(i, -i * 0.05));
-      this.note = { text: "This peal fits every answer", t: 0, warn: false };
+      this.note = { text: t("This peal fits every answer"), t: 0, warn: false };
     }
     this.persist();
   }
@@ -284,8 +286,8 @@ export class BellTowerScene extends TradeScene<BellState> {
   private doRing(): void {
     if (this.busy()) return;
     const r = ring(this.s);
-    if (r === "unfinished") return this.warn("Fill every place first");
-    if (r === "again") return this.warn("Already rung that one");
+    if (r === "unfinished") return this.warn(t("Fill every place first"));
+    if (r === "again") return this.warn(t("Already rung that one"));
     this.note = null;
     this.hintSlot = null;
     const peal = this.s.tries[this.s.tries.length - 1]!;
@@ -416,7 +418,7 @@ export class BellTowerScene extends TradeScene<BellState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, "Bell Tower", "g");
+    this.rewards.drawTopBar(g, msg("Bell Tower"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
@@ -586,14 +588,14 @@ export class BellTowerScene extends TradeScene<BellState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, p!.who, "The old peal! Thank you!");
+      cardThanks(g, x, y + 5, t(p!.who), t("The old peal! Thank you!"));
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
     g.sprite("bt_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(puzzle.who, tx, y + 3, "a");
-    const lines = wrapText(puzzle.ask, w - 22 - 34);
+    g.text(t(puzzle.who), tx, y + 3, "a");
+    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
@@ -631,8 +633,8 @@ export class BellTowerScene extends TradeScene<BellState> {
     // The key along the foot of the board.
     const ky = bottom - 11;
     g.rect(x0 + 4, ky - 2, x1 - x0 - 8, 1, "b");
-    const legend = "Right place";
-    const other = "Wrong place";
+    const legend = t("Right place");
+    const other = t("Wrong place");
     const lx = Math.floor((g.w - (6 + (textWidth(legend) + 1) + 8 + 6 + (textWidth(other) + 1))) / 2);
     this.drawPeg(g, lx, ky + 1, "gold");
     g.text(legend, lx + 6, ky + 1, "e");
@@ -758,15 +760,15 @@ export class BellTowerScene extends TradeScene<BellState> {
     const s = this.s;
     let text: string;
     let color: PaletteKey = "f";
-    if (this.party) text = "The old peal, rung true!";
+    if (this.party) text = t("The old peal, rung true!");
     else if (this.ringing) text = "";
     else if (this.note) {
       text = this.note.text;
       color = this.note.warn ? "k" : "f";
-    } else if (s.tries.length === 0 && s.solved < 1) text = "Tap bells, then ring them";
-    else if (s.tries.length === 0 && s.puzzle.repeats && s.solved < 9) text = "A bell may ring twice now";
-    else if (s.tries.length === 0 && s.solved < 3) text = "Find the old peal";
-    else text = `Peal ${s.solved + 1}   Rings ${s.tries.length}`;
+    } else if (s.tries.length === 0 && s.solved < 1) text = t("Tap bells, then ring them");
+    else if (s.tries.length === 0 && s.puzzle.repeats && s.solved < 9) text = t("A bell may ring twice now");
+    else if (s.tries.length === 0 && s.solved < 3) text = t("Find the old peal");
+    else text = t("Peal {n}   Rings {rings}", { n: s.solved + 1, rings: s.tries.length });
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
 }

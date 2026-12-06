@@ -11,6 +11,8 @@
  * finished one is kept as a snapshot until it has slid away. Resource
  * counters lag behind until the reward icons arrive.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
@@ -121,9 +123,9 @@ export class NetsScene extends TradeScene<NetsState> {
   protected layout(): void {
     this.resetButtons();
     this.addFootButtons([
-      ["Undo", () => this.doUndo(), { icon: undoIcon }],
-      ["Restart", () => this.doRestart()],
-      ["Hint", () => this.doHint(), { style: "primary" }],
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary" }],
     ]);
   }
 
@@ -276,7 +278,7 @@ export class NetsScene extends TradeScene<NetsState> {
     const net = this.s.net;
     if (this.gapToast || !net.ends.every((_, i) => isJoined(net, this.s.paths, i))) return;
     this.gapToast = true;
-    this.refuse("Every hole needs twine");
+    this.refuse(t("Every hole needs twine"));
   }
 
   private solved(): void {
@@ -291,7 +293,7 @@ export class NetsScene extends TradeScene<NetsState> {
   private doUndo(): void {
     if (this.busy()) return;
     this.finishHint();
-    if (!undo(this.s)) return this.refuse("Nothing to undo");
+    if (!undo(this.s)) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     this.syncJoined();
     this.persist();
@@ -581,7 +583,7 @@ export class NetsScene extends TradeScene<NetsState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Net Mender", "5");
+    this.rewards.drawTopBar(g, msg("Net Mender"), "5");
   }
 
   private drawCard(g: Gfx): void {
@@ -605,15 +607,15 @@ export class NetsScene extends TradeScene<NetsState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, net.fisher, "Good as new, thank you!");
+      cardThanks(g, x, y + 5, t(net.fisher), t("Good as new, thank you!"));
       cardHeart(g, x + w - 12, y + 13, this.time);
       return;
     }
     // The fisher's request on the left, the payment on the right.
     g.sprite("nt_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(net.fisher, tx, y + 3, "a");
-    const lines = wrapText(`needs ${net.job} mended`, w - 22 - 34);
+    g.text(t(net.fisher), tx, y + 3, "a");
+    const lines = wrapText(t("needs {job} mended", { job: t(net.job) }), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, net.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
   }
@@ -847,11 +849,11 @@ export class NetsScene extends TradeScene<NetsState> {
     const pct = Math.floor((covered(this.viewPaths()) / (net.size * net.size)) * 100);
     const allJoined = net.ends.every((_, i) => isJoined(net, this.s.paths, i));
     let text: string;
-    if (this.party && this.party.t >= SHINE) text = "Mended, good as new!";
+    if (this.party && this.party.t >= SHINE) text = t("Mended, good as new!");
     else if (this.party) text = "";
-    else if (this.s.mended < 2 && !this.stroke && this.s.paths.every((p) => p.length === 0)) text = "Drag a float to its twin";
-    else if (allJoined && !this.stroke) text = "Fill every hole in the net";
-    else text = `Net ${this.s.mended + 1}   Mended ${pct}%`;
+    else if (this.s.mended < 2 && !this.stroke && this.s.paths.every((p) => p.length === 0)) text = t("Drag a float to its twin");
+    else if (allJoined && !this.stroke) text = t("Fill every hole in the net");
+    else text = t("Net {n}   Mended {pct}%", { n: this.s.mended + 1, pct });
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

@@ -15,6 +15,7 @@
  * undo, as the next card is the whole game, but a few of the coming cards
  * show at the lower building stages, and the hint suggests a square.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
@@ -33,15 +34,15 @@ interface HandKind {
 
 /** From best to worst, as the scoring card lists them. */
 export const HANDS = {
-  royal: { name: "Royal flush", points: 100 },
-  straightFlush: { name: "Straight flush", points: 75 },
-  four: { name: "Four of a kind", points: 50 },
-  fullHouse: { name: "Full house", points: 25 },
-  flush: { name: "Flush", points: 20 },
-  straight: { name: "Straight", points: 15 },
-  three: { name: "Three of a kind", points: 10 },
-  twoPair: { name: "Two pair", points: 5 },
-  pair: { name: "One pair", points: 2 },
+  royal: { name: msg("Royal flush"), points: 100 },
+  straightFlush: { name: msg("Straight flush"), points: 75 },
+  four: { name: msg("Four of a kind"), points: 50 },
+  fullHouse: { name: msg("Full house"), points: 25 },
+  flush: { name: msg("Flush"), points: 20 },
+  straight: { name: msg("Straight"), points: 15 },
+  three: { name: msg("Three of a kind"), points: 10 },
+  twoPair: { name: msg("Two pair"), points: 5 },
+  pair: { name: msg("One pair"), points: 2 },
 } as const satisfies Record<string, HandKind>;
 
 export const HAND_LIST: readonly HandKind[] = Object.values(HANDS);

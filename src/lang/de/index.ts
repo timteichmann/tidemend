@@ -8,5 +8,12 @@ import { CORE } from "./core";
 import { DAILY } from "./daily";
 import { MENU } from "./menu";
 import { TOWN } from "./town";
+import { SHARED } from "./trades/shared";
+import { WORKSHOP } from "./trades/workshop";
+import { ORCHARD_TO_NETS } from "./trades/orchard-nets";
+import { BAKERY_SAILLOFT } from "./trades/bakery-sailloft";
+import { CROFT_HARBOR_GARDEN } from "./trades/croft-garden";
+import { TAVERN } from "./trades/tavern";
+import { ORDER_TRADES } from "./trades/orders";
 
-export const DE: Readonly<Record<string, string>> = { ...MENU, ...CORE, ...DAILY, ...TOWN };
+export const DE: Readonly<Record<string, string>> = { ...MENU, ...CORE, ...DAILY, ...TOWN, ...SHARED, ...WORKSHOP, ...ORCHARD_TO_NETS, ...BAKERY_SAILLOFT, ...CROFT_HARBOR_GARDEN, ...TAVERN, ...ORDER_TRADES };

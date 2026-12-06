@@ -14,6 +14,7 @@
  * are only kept when the solver below works them out by reasoning alone, so
  * every plate has exactly one answer and never needs a guess.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
@@ -60,9 +61,9 @@ export interface SmithyState extends RngState {
 }
 
 export const ASKS = [
-  "needs an anchor chain", "wants a new gate hinge", "lost the kettle hook", "needs hoops for the barrels",
-  "wants a chain for the well bucket", "needs mooring chain", "wants a swing for the orchard",
-  "needs a crane for the hearth pot", "wants a lantern bracket", "needs a chain for the drawbridge",
+  msg("needs an anchor chain"), msg("wants a new gate hinge"), msg("lost the kettle hook"), msg("needs hoops for the barrels"),
+  msg("wants a chain for the well bucket"), msg("needs mooring chain"), msg("wants a swing for the orchard"),
+  msg("needs a crane for the hearth pot"), msg("wants a lantern bracket"), msg("needs a chain for the drawbridge"),
 ] as const;
 
 /** Off-trade resources the smithy yields as a trickle (soft interdependence). */

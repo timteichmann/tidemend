@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { msg } from "../../engine/i18n";
 import { countOf } from "../saved";
 import { stageReached } from "../stage";
 import type { TradeDef } from "../types";
@@ -10,8 +11,8 @@ import "./sprites";
 
 export const apothecary: TradeDef = {
   id: "apothecary",
-  name: "Apothecary",
-  kind: "Sorting",
+  name: msg("Apothecary"),
+  kind: msg("Sorting"),
   produces: ["tincture"],
   icon: "ap_flask",
   legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "brewed")),

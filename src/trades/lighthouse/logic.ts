@@ -16,6 +16,7 @@
  * generated from the RNG kept inside the state by laying a beam path first
  * and are always checked with the solver, so every puzzle can be solved.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { orderTier, tierPay } from "../orders";
@@ -56,13 +57,13 @@ export const isSplitter = (k: string | undefined): boolean => k === SPLITTER || 
 
 /** Boats that come home past the point at dusk. */
 const VESSELS = [
-  "the Kestrel", "the Marigold", "the Puffin", "the Salty Nell", "the Bramble", "the Grey Gull", "the Tern",
-  "the Little Wren", "the Periwinkle", "the Dory Mae", "the Cormorant", "the Juniper",
+  msg("the Kestrel"), msg("the Marigold"), msg("the Puffin"), msg("the Salty Nell"), msg("the Bramble"), msg("the Grey Gull"), msg("the Tern"),
+  msg("the Little Wren"), msg("the Periwinkle"), msg("the Dory Mae"), msg("the Cormorant"), msg("the Juniper"),
 ] as const;
 
 export const ASKS = [
-  "is coming home at dusk", "is out in the fog", "needs a light past the rocks", "is bringing the catch in",
-  "is late back from the reef", "lost sight of the cove", "is rowing in with lobster pots", "is looking for the harbour mouth",
+  msg("is coming home at dusk"), msg("is out in the fog"), msg("needs a light past the rocks"), msg("is bringing the catch in"),
+  msg("is late back from the reef"), msg("lost sight of the cove"), msg("is rowing in with lobster pots"), msg("is looking for the harbour mouth"),
 ] as const;
 
 /** Off-trade resources the lamp room yields as a trickle (soft interdependence). */

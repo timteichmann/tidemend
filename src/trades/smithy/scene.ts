@@ -13,6 +13,8 @@
  * snapshot until it has slid away. Resource counters lag behind until the
  * reward icons arrive.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { ResourceId } from "../../core/resources";
@@ -94,7 +96,8 @@ export class SmithyScene extends TradeScene<SmithyState> {
   private enterT = 10;
   private cardT = 10;
   private hinted: Hint | null = null;
-  private note: { text: string; t: number } | null = null;
+  /** A line under the board for a moment; `warn` shows it in rose, for a move that was refused. */
+  private note: { text: string; t: number; warn: boolean } | null = null;
   private shake = 0;
   private wallLayer = new Layer();
   /** The hearth below the plate, when tall screens leave room. */
@@ -134,9 +137,9 @@ export class SmithyScene extends TradeScene<SmithyState> {
     this.by = top + Math.max(6, Math.floor(room * (room > 70 ? 0.3 : 0.5)));
     this.resetButtons();
     this.addFootButtons([
-      ["Undo", () => this.doUndo(), { icon: undoIcon }],
-      ["Restart", () => this.doRestart()],
-      ["Hint", () => this.doHint(), { style: "primary" }],
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary" }],
     ]);
     // Scenery in the gaps: tools hung above the plate, the hearth below it.
     const plateBottom = this.by + bh + 8;
@@ -322,7 +325,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     if (block.length > 0) {
       for (const k of block) this.shakes.set(k, 0);
       audio.sfx("invalid");
-      this.note = { text: "Chains can't cross", t: 0 };
+      this.note = { text: t("Chains can't cross"), t: 0, warn: true };
       return;
     }
     const before = held(this.s.puzzle, this.spans, this.s.links);
@@ -382,7 +385,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     this.picked = null;
     const before = held(this.s.puzzle, this.spans, this.s.links);
     const span = undo(this.s);
-    if (span === null) return this.refuse("Nothing to undo");
+    if (span === null) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     if (this.s.links[span]! > 0) this.heat.set(span, HEAT * 0.5);
     this.changed(before);
@@ -413,7 +416,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     if (!h) return;
     audio.sfx("tick", 5);
     this.hinted = h;
-    this.note = { text: h.remove ? "Take a link off here" : "Add a link here", t: 0 };
+    this.note = { text: h.remove ? t("Take a link off here") : t("Add a link here"), t: 0, warn: false };
   }
 
   // ---- effects ----
@@ -529,7 +532,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawCard(g);
-    this.rewards.drawTopBar(g, "Smithy", "g");
+    this.rewards.drawTopBar(g, msg("Smithy"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
@@ -713,15 +716,15 @@ export class SmithyScene extends TradeScene<SmithyState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, p!.who, "Just the thing, thank you!");
+      cardThanks(g, x, y + 5, t(p!.who), t("Just the thing, thank you!"));
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
     // The order on the left, the payment on the right.
     g.sprite("sm_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(puzzle.who, tx, y + 3, "a");
-    const lines = wrapText(puzzle.ask, w - 22 - 34);
+    g.text(t(puzzle.who), tx, y + 3, "a");
+    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
@@ -884,16 +887,16 @@ export class SmithyScene extends TradeScene<SmithyState> {
     const done = v.puzzle.rivets.filter((r, i) => h[i] === r.n).length;
     let text: string;
     let color: PaletteKey = "f";
-    if (this.party && this.party.t >= COOL) text = "All in one piece!";
+    if (this.party && this.party.t >= COOL) text = t("All in one piece!");
     else if (this.party) text = "";
     else if (this.note) {
       text = this.note.text;
-      color = this.note.text.startsWith("Chains") ? "k" : "f";
-    } else if (s.moves.length === 0 && s.solved < 1) text = "Drag from a rivet to link it";
-    else if (s.moves.length === 0 && s.solved < 3) text = "Each number counts its links";
-    else if (done === v.puzzle.rivets.length) text = "Join it all into one piece";
-    else if (s.moves.length === 0 && s.solved < 5) text = "Two links at most, none cross";
-    else text = `Order ${s.solved + 1}   Rivets ${done}/${v.puzzle.rivets.length}`;
+      color = this.note.warn ? "k" : "f";
+    } else if (s.moves.length === 0 && s.solved < 1) text = t("Drag from a rivet to link it");
+    else if (s.moves.length === 0 && s.solved < 3) text = t("Each number counts its links");
+    else if (done === v.puzzle.rivets.length) text = t("Join it all into one piece");
+    else if (s.moves.length === 0 && s.solved < 5) text = t("Two links at most, none cross");
+    else text = t("Order {n}   Rivets {done}/{all}", { n: s.solved + 1, done, all: v.puzzle.rivets.length });
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
 }

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { msg } from "../../engine/i18n";
 import { S5 } from "./pictures/s5";
 import { S6 } from "./pictures/s6";
 import { S7 } from "./pictures/s7";
@@ -27,35 +28,35 @@ export interface Motif {
 
 export const CLASSIC: readonly Motif[] = [
   // ---- 5x5 ----
-  { id: "heart", name: "a heart", rows: [
+  { id: "heart", name: msg("a heart"), rows: [
     ".i.i.",
     "ikiii",
     "iiiij",
     ".iij.",
     "..j..",
   ] },
-  { id: "dinghy", name: "a dinghy", rows: [
+  { id: "dinghy", name: msg("a dinghy"), rows: [
     "..6..",
     "..66.",
     ".r666",
     "ccccc",
     ".cbb.",
   ] },
-  { id: "star", name: "a star", rows: [
+  { id: "star", name: msg("a star"), rows: [
     "..f..",
     ".fgg.",
     "fgggh",
     ".ggh.",
     ".h.h.",
   ] },
-  { id: "mug", name: "a mug of cocoa", rows: [
+  { id: "mug", name: msg("a mug of cocoa"), rows: [
     "bccc.",
     "66sss",
     "6ss.s",
     "6ssrr",
     "rrrr.",
   ] },
-  { id: "cottage", name: "a cottage", rows: [
+  { id: "cottage", name: msg("a cottage"), rows: [
     "..i..",
     ".iij.",
     "iiijj",
@@ -64,7 +65,7 @@ export const CLASSIC: readonly Motif[] = [
   ] },
 
   // ---- 6x6 ----
-  { id: "fish", name: "a mackerel", rows: [
+  { id: "fish", name: msg("a mackerel"), rows: [
     "..33..",
     ".334.3",
     "3.4443",
@@ -72,7 +73,7 @@ export const CLASSIC: readonly Motif[] = [
     ".555.3",
     "..5...",
   ] },
-  { id: "key", name: "a brass key", rows: [
+  { id: "key", name: msg("a brass key"), rows: [
     ".gg...",
     "g.g...",
     ".gh...",
@@ -80,7 +81,7 @@ export const CLASSIC: readonly Motif[] = [
     "..ghh.",
     "..gh..",
   ] },
-  { id: "bell", name: "a ship's bell", rows: [
+  { id: "bell", name: msg("a ship's bell"), rows: [
     "..aa..",
     ".fggg.",
     ".fggh.",
@@ -88,7 +89,7 @@ export const CLASSIC: readonly Motif[] = [
     "gggghh",
     "..hh..",
   ] },
-  { id: "mushroom", name: "a toadstool", rows: [
+  { id: "mushroom", name: msg("a toadstool"), rows: [
     ".iiii.",
     "i6ii6i",
     "iiiiij",
@@ -96,7 +97,7 @@ export const CLASSIC: readonly Motif[] = [
     "..6s..",
     ".6sss.",
   ] },
-  { id: "bottle", name: "a message in a bottle", rows: [
+  { id: "bottle", name: msg("a message in a bottle"), rows: [
     "...dd.",
     "...55.",
     "..5f54",
@@ -106,7 +107,7 @@ export const CLASSIC: readonly Motif[] = [
   ] },
 
   // ---- 7x7 ----
-  { id: "anchor", name: "an anchor", rows: [
+  { id: "anchor", name: msg("an anchor"), rows: [
     "...u...",
     "..u.u..",
     "...u...",
@@ -115,7 +116,7 @@ export const CLASSIC: readonly Motif[] = [
     "uu.u.uu",
     ".uuuuu.",
   ], mirror: false },
-  { id: "gull", name: "a gull", rows: [
+  { id: "gull", name: msg("a gull"), rows: [
     ".......",
     "66...66",
     "r66.66r",
@@ -124,7 +125,7 @@ export const CLASSIC: readonly Motif[] = [
     "...h...",
     ".......",
   ], mirror: false },
-  { id: "shell", name: "a scallop shell", rows: [
+  { id: "shell", name: msg("a scallop shell"), rows: [
     "..kkk..",
     ".kkkkk.",
     "kk.k.kk",
@@ -133,7 +134,7 @@ export const CLASSIC: readonly Motif[] = [
     "..kkk..",
     "..j.j..",
   ], mirror: false },
-  { id: "apple", name: "an apple", rows: [
+  { id: "apple", name: msg("an apple"), rows: [
     "....n..",
     "...bo..",
     ".ii.ii.",
@@ -142,7 +143,7 @@ export const CLASSIC: readonly Motif[] = [
     ".iiiij.",
     "..j.j..",
   ] },
-  { id: "lantern", name: "a ship's lantern", rows: [
+  { id: "lantern", name: msg("a ship's lantern"), rows: [
     "...a...",
     "..a.a..",
     ".00000.",
@@ -153,7 +154,7 @@ export const CLASSIC: readonly Motif[] = [
   ] },
 
   // ---- 8x8 ----
-  { id: "crab", name: "a crab", rows: [
+  { id: "crab", name: msg("a crab"), rows: [
     ".ii..ii.",
     "i.i..i.i",
     ".ii..ii.",
@@ -163,7 +164,7 @@ export const CLASSIC: readonly Motif[] = [
     ".iiiiii.",
     "i.j..j.i",
   ], mirror: false },
-  { id: "lighthouse", name: "a lighthouse", rows: [
+  { id: "lighthouse", name: msg("a lighthouse"), rows: [
     "...00...",
     "..0gg0..",
     "...ii...",
@@ -173,7 +174,7 @@ export const CLASSIC: readonly Motif[] = [
     ".iiiiii.",
     "88888888",
   ] },
-  { id: "lifering", name: "a life ring", rows: [
+  { id: "lifering", name: msg("a life ring"), rows: [
     "...ii...",
     ".66ii66.",
     ".6j..j6.",
@@ -183,7 +184,7 @@ export const CLASSIC: readonly Motif[] = [
     ".66jj66.",
     "...jj...",
   ], mirror: false },
-  { id: "whale", name: "a little whale", rows: [
+  { id: "whale", name: msg("a little whale"), rows: [
     "......5.",
     ".3333.55",
     "333333.5",
@@ -195,7 +196,7 @@ export const CLASSIC: readonly Motif[] = [
   ] },
 
   // ---- 9x9 ----
-  { id: "sailboat", name: "a sailboat", rows: [
+  { id: "sailboat", name: msg("a sailboat"), rows: [
     "....i....",
     "....0....",
     "...60s...",
@@ -206,7 +207,7 @@ export const CLASSIC: readonly Motif[] = [
     ".cbbbbbc.",
     "..44444..",
   ] },
-  { id: "octopus", name: "an octopus", rows: [
+  { id: "octopus", name: msg("an octopus"), rows: [
     "...lll...",
     "..lllll..",
     ".llklkll.",
@@ -217,7 +218,7 @@ export const CLASSIC: readonly Motif[] = [
     "l..l.l..l",
     ".l.m.m.l.",
   ], mirror: false },
-  { id: "teapot", name: "a teapot", rows: [
+  { id: "teapot", name: msg("a teapot"), rows: [
     "....i....",
     "...iii...",
     "..kkkk...",
@@ -230,7 +231,7 @@ export const CLASSIC: readonly Motif[] = [
   ] },
 
   // ---- 10x10 ----
-  { id: "ship", name: "a tall ship", rows: [
+  { id: "ship", name: msg("a tall ship"), rows: [
     "....i.....",
     "...60.6...",
     "..660.66..",
@@ -242,7 +243,7 @@ export const CLASSIC: readonly Motif[] = [
     ".cbbbbbbc.",
     "4.444444.4",
   ] },
-  { id: "cat", name: "the harbour cat", rows: [
+  { id: "cat", name: msg("the harbour cat"), rows: [
     ".h......h.",
     ".hh....hh.",
     ".hhhhhhhh.",
@@ -254,7 +255,7 @@ export const CLASSIC: readonly Motif[] = [
     ".hhhhhhh.h",
     ".hh.hh.hh.",
   ] },
-  { id: "tower", name: "the old lighthouse", rows: [
+  { id: "tower", name: msg("the old lighthouse"), rows: [
     "....00....",
     "...0gg0...",
     "..000000..",
@@ -266,7 +267,7 @@ export const CLASSIC: readonly Motif[] = [
     ".iiiiiiii.",
     "8888888888",
   ] },
-  { id: "turtle", name: "a sea turtle", rows: [
+  { id: "turtle", name: msg("a sea turtle"), rows: [
     "..........",
     "..o....o..",
     "...nnnn...",

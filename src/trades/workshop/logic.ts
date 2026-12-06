@@ -27,6 +27,7 @@
  * item is stuck: it can't be moved, delivered or packed until a twin is
  * dropped onto it, and the merge scrapes it clean.
  */
+import { msg, t } from "../../engine/i18n";
 import { addBundle } from "../../core/economy";
 import { type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
@@ -64,13 +65,13 @@ interface ChainDef {
 }
 
 export const CHAIN_DEFS: Record<ChainId, ChainDef> = {
-  wood: { name: "Wood", resource: "timber", generator: "Woodpile", unlockAt: 0, items: ["Twig", "Driftwood", "Plank", "Plank Stack", "Stool", "Barrel", "Wheelbarrow", "Sailboat"] },
-  iron: { name: "Iron", resource: "iron", generator: "Scrap Bucket", unlockAt: 0, items: ["Scrap", "Nail", "Hinge", "Hook", "Lantern", "Ship Bell", "Anchor", "Stove"] },
-  cloth: { name: "Cloth", resource: "cloth", generator: "Mending Basket", unlockAt: 0, items: ["Wool Tuft", "Yarn", "Swatch", "Canvas Roll", "Pennant", "Kite", "Hammock", "Quilt"] },
-  carving: { name: "Carving", resource: "timber", generator: "Whittling Stump", unlockAt: 5, items: ["Wood Chip", "Spinning Top", "Spoon", "Bowl", "Duck Decoy", "Carved Gull", "Birdhouse", "Ship's Wheel"] },
-  brass: { name: "Brass", resource: "iron", generator: "Tinker's Tray", unlockAt: 12, items: ["Filings", "Thimble", "Button", "Key", "Pocket Watch", "Bugle", "Spyglass", "Diving Helmet"] },
-  rope: { name: "Rope", resource: "cloth", generator: "Hemp Bale", unlockAt: 20, items: ["Hemp Sheaf", "Twine", "Knot", "Rope Coil", "Fender", "Life Ring", "Plant Hanger", "Rope Ladder"] },
-  beach: { name: "Beach Find", resource: null, generator: null, unlockAt: Infinity, items: ["Cockle", "Conch", "Amber", "Pearl", "Gold Coin", "Treasure Chest"] },
+  wood: { name: msg("Wood"), resource: "timber", generator: msg("Woodpile"), unlockAt: 0, items: [msg("Twig"), msg("Driftwood"), msg("Plank"), msg("Plank Stack"), msg("Stool"), msg("Barrel"), msg("Wheelbarrow"), msg("Sailboat")] },
+  iron: { name: msg("Iron"), resource: "iron", generator: msg("Scrap Bucket"), unlockAt: 0, items: [msg("Scrap"), msg("Nail"), msg("Hinge"), msg("Hook"), msg("Lantern"), msg("Ship Bell"), msg("Anchor"), msg("Stove")] },
+  cloth: { name: msg("Cloth"), resource: "cloth", generator: msg("Mending Basket"), unlockAt: 0, items: [msg("Wool Tuft"), msg("Yarn"), msg("Swatch"), msg("Canvas Roll"), msg("Pennant"), msg("Kite"), msg("Hammock"), msg("Quilt")] },
+  carving: { name: msg("Carving"), resource: "timber", generator: msg("Whittling Stump"), unlockAt: 5, items: [msg("Wood Chip"), msg("Spinning Top"), msg("Spoon"), msg("Bowl"), msg("Duck Decoy"), msg("Carved Gull"), msg("Birdhouse"), msg("Ship's Wheel")] },
+  brass: { name: msg("Brass"), resource: "iron", generator: msg("Tinker's Tray"), unlockAt: 12, items: [msg("Filings"), msg("Thimble"), msg("Button"), msg("Key"), msg("Pocket Watch"), msg("Bugle"), msg("Spyglass"), msg("Diving Helmet")] },
+  rope: { name: msg("Rope"), resource: "cloth", generator: msg("Hemp Bale"), unlockAt: 20, items: [msg("Hemp Sheaf"), msg("Twine"), msg("Knot"), msg("Rope Coil"), msg("Fender"), msg("Life Ring"), msg("Plant Hanger"), msg("Rope Ladder")] },
+  beach: { name: msg("Beach Find"), resource: null, generator: null, unlockAt: Infinity, items: [msg("Cockle"), msg("Conch"), msg("Amber"), msg("Pearl"), msg("Gold Coin"), msg("Treasure Chest")] },
 };
 
 export function maxLevel(chain: ChainId): number {
@@ -154,7 +155,8 @@ export interface WorkshopState extends RngState {
 }
 
 export function itemName(chain: ChainId, level: number): string {
-  return CHAIN_DEFS[chain].items[level - 1] ?? "?";
+  const name = CHAIN_DEFS[chain].items[level - 1];
+  return name ? t(name) : "?";
 }
 
 export function spriteFor(c: Item | Generator | Flotsam): string {

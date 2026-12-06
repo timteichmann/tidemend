@@ -10,6 +10,8 @@
  * the finished shelf is kept as a snapshot until it has slid away. Resource
  * counters lag behind until the reward icons arrive.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
@@ -327,9 +329,9 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.shelfTop = Math.max(96, Math.floor((h + 46) / 2) - Math.floor((ROW_H + BH) / 2));
     this.resetButtons();
     this.addFootButtons([
-      ["Undo", () => this.doUndo(), { icon: undoIcon }],
-      ["Restart", () => this.doRestart()],
-      ["Hint", () => this.doHint(), { style: "primary" }],
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary" }],
     ]);
     this.dust = Array.from({ length: 10 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
   }
@@ -438,7 +440,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const dir = this.home(i).x >= this.home(from).x ? 1 : -1;
     this.pourAnim = { src: from, dst: i, color, n, t: 0, dir, moving: true };
     if (isSolved(this.s.bottles)) this.solved();
-    else if (!hasMoves(this.s.bottles)) this.game.toasts.show("Stuck? Try undo or restart");
+    else if (!hasMoves(this.s.bottles)) this.game.toasts.show(t("Stuck? Try undo or restart"));
     this.persist();
   }
 
@@ -482,7 +484,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.hintMove = null;
     this.selected = null;
     const m = undo(this.s);
-    if (!m) return this.refuse("Nothing to undo");
+    if (!m) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     const [from, to, n] = m;
     const b = this.s.bottles[from]!;
@@ -513,7 +515,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.skipPour();
     this.selected = null;
     const m = hint(this.s);
-    if (!m) return this.refuse("No way on from here - try undo");
+    if (!m) return this.refuse(t("No way on from here - try undo"));
     this.hintMove = m;
   }
 
@@ -805,7 +807,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Apothecary", "k");
+    this.rewards.drawTopBar(g, msg("Apothecary"), "k");
   }
 
   private drawCard(g: Gfx): void {
@@ -829,7 +831,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 6, brew.patron, "Thank you kindly!");
+      cardThanks(g, x, y + 6, brew.patron, t("Thank you kindly!"));
       cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
@@ -837,7 +839,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     g.sprite("ap_flask", x + 3, y + 10);
     const tx = x + 22;
     g.text(brew.patron, tx, y + 4, "a");
-    const lines = wrapText(`needs ${brew.remedy}`, w - 22 - 34);
+    const lines = wrapText(t("needs {remedy}", { remedy: t(brew.remedy) }), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
     cardPay(g, x + w, y, h, brew.reward, (n, k) => (n === 1 ? 14 : 8 + k * 12));
   }
@@ -1105,11 +1107,11 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const brewNo = this.s.brewed + 1;
     const pours = this.s.moves.length;
     let text: string;
-    if (this.party && this.party.t >= this.party.at) text = "Brewed to perfection!";
+    if (this.party && this.party.t >= this.party.at) text = t("Brewed to perfection!");
     else if (this.party) text = "";
-    else if (this.selected !== null) text = "Now tap where to pour";
-    else if (pours === 0 && this.s.brewed < 2) text = "Tap a bottle, then another";
-    else text = `Brew ${brewNo}   Pours ${pours}`;
+    else if (this.selected !== null) text = t("Now tap where to pour");
+    else if (pours === 0 && this.s.brewed < 2) text = t("Tap a bottle, then another");
+    else text = t("Brew {n}   Pours {pours}", { n: brewNo, pours });
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

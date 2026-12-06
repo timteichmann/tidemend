@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { msg } from "../../engine/i18n";
 import { countOf } from "../saved";
 import { stageReached } from "../stage";
 import type { TradeDef } from "../types";
@@ -9,8 +10,8 @@ import { OrchardScene } from "./scene";
 
 export const orchard: TradeDef = {
   id: "orchard",
-  name: "Orchard",
-  kind: "Match 3",
+  name: msg("Orchard"),
+  kind: msg("Match 3"),
   produces: ["fruit", "herbs"],
   icon: "or_apple",
   legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "delivered")),

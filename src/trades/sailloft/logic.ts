@@ -14,6 +14,7 @@
  * player never has to guess and the hint can always explain the next step.
  * There are no timers or mistakes counted; undo and clearing are free.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { isPaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
@@ -39,8 +40,8 @@ export const PATRONS = ["Nell", "Bram", "Pip", "Marisol", "Odalys", "Tove", "Wyn
 
 /** Boats of Pellbury Cove that need new canvas. */
 const BOATS = [
-  "the Gull's Rest", "the Merry Herring", "the Bramble", "the Saltwhistle", "the Dawn Tide", "the Little Wren",
-  "the Brine Rose", "the Pell Lass", "the Cockle", "the Slow Otter", "the Kittiwake", "the Lantern",
+  msg("the Gull's Rest"), msg("the Merry Herring"), msg("the Bramble"), msg("the Saltwhistle"), msg("the Dawn Tide"), msg("the Little Wren"),
+  msg("the Brine Rose"), msg("the Pell Lass"), msg("the Cockle"), msg("the Slow Otter"), msg("the Kittiwake"), msg("the Lantern"),
 ] as const;
 
 /** Off-trade resources the sail loft yields as a trickle (soft interdependence). */
@@ -414,7 +415,7 @@ export function makePuzzle(s: SailloftState): void {
   if (s.solved >= 6 && nextRandom(s) < 0.2) {
     rows = generateEmblem(s, size);
     motif = "emblem";
-    name = "a sailmaker's knot";
+    name = msg("a sailmaker's knot");
   }
   if (!rows) {
     const m = pickMotif(s, size);
@@ -500,7 +501,7 @@ export function parseSailloft(raw: unknown, stage = 1): SailloftState | null {
   const size = rows.length;
   s.puzzle = {
     motif: shortString(p.motif, 24) ? p.motif : "emblem",
-    name: shortString(p.name, 30) ? p.name : "an emblem",
+    name: shortString(p.name, 30) ? p.name : msg("an emblem"),
     patron: shortString(p.patron, 12) ? p.patron : pick(s, PATRONS),
     boat: shortString(p.boat, 24) ? p.boat : pick(s, BOATS),
     rows,

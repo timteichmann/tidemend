@@ -5,14 +5,15 @@
  * Clam Flats, Lamp Room, Smithy, Tide Mill): who comes asking, how hard the
  * next order is and what a tier pays.
  */
+import { msg } from "../engine/i18n";
 import { REWARD_SCALE } from "../core/resources";
 import { nextRandom, type RngState } from "../engine/rng";
 import { rampAt } from "./stage";
 
 /** The townsfolk who place the orders. */
 export const FOLK = [
-  "Old Pim", "Nell Baker", "The harbourmaster", "Widow Tansy", "The ferryman", "Bran the cooper", "Miss Wick",
-  "The Dory twins", "Captain Hale", "Auntie Marrow", "Young Tam", "The net menders",
+  msg("Old Pim"), msg("Nell Baker"), msg("The harbourmaster"), msg("Widow Tansy"), msg("The ferryman"), msg("Bran the cooper"), msg("Miss Wick"),
+  msg("The Dory twins"), msg("Captain Hale"), msg("Auntie Marrow"), msg("Young Tam"), msg("The net menders"),
 ] as const;
 
 /**

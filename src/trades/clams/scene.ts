@@ -15,12 +15,13 @@
  * then the tide washes in over the flat and draws back from a fresh one.
  * Resource counters lag behind until the reward icons arrive.
  */
+import { msg, t } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
+import { textWidth, wrapText } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -130,7 +131,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     const by = h - 19;
     const tb = this.ui.add(new Button(Math.round(w / 2) - 66, by, 72, 14, "", () => this.toggleTool()));
     tb.icon = (g) => this.drawToggle(g, tb);
-    this.ui.add(new Button(Math.round(w / 2) + 10, by, 54, 14, "Hint", () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(Math.round(w / 2) + 10, by, 54, 14, t("Hint"), () => this.doHint(), { style: "primary" }));
   }
 
   // ---- geometry ----
@@ -205,7 +206,7 @@ export class ClamsScene extends TradeScene<ClamState> {
   private toggleTool(): void {
     this.tool = this.tool === "dig" ? "mark" : "dig";
     audio.sfx("tap");
-    this.note = { text: this.tool === "dig" ? "Tap sand to dig" : "Tap sand to mark a clam", t: 0, warn: false };
+    this.note = { text: this.tool === "dig" ? t("Tap sand to dig") : t("Tap sand to mark a clam"), t: 0, warn: false };
   }
 
   /** Dig or mark a covered square; on an open number, dig round it. */
@@ -222,7 +223,7 @@ export class ClamsScene extends TradeScene<ClamState> {
       this.persist();
       return;
     }
-    if (s.marks.includes(i)) return this.warn("Take the mark off first");
+    if (s.marks.includes(i)) return this.warn(t("Take the mark off first"));
     this.applyDigs([dig(s, i)], i);
   }
 
@@ -276,7 +277,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     for (let k = 0; k < 7; k++) {
       this.fx.add({ x, y: y - 2, vx: rand(-12, 12), vy: rand(-70, -40), g: 160, life: rand(0.5, 0.8), color: pickOne<PaletteKey>(["5", "6", "4"]) });
     }
-    this.note = { text: "A clam got away!", t: 0, warn: true };
+    this.note = { text: t("A clam got away!"), t: 0, warn: true };
   }
 
   /** Bare sand gets a crab, the sea a fish. */
@@ -301,7 +302,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     if (!h) return;
     this.shownHint = h;
     audio.sfx("tick", 5);
-    const text = h.kind === "wrong" ? "That mark is on empty sand" : h.kind === "clam" ? "Proved: a clam under there" : "Proved: empty sand there";
+    const text = h.kind === "wrong" ? t("That mark is on empty sand") : h.kind === "clam" ? t("Proved: a clam under there") : t("Proved: empty sand there");
     this.note = { text, t: 0, warn: false };
   }
 
@@ -409,7 +410,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, "Clam Flats", "e");
+    this.rewards.drawTopBar(g, msg("Clam Flats"), "e");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
@@ -721,7 +722,9 @@ export class ClamsScene extends TradeScene<ClamState> {
         g.rect(x, y, w, 1, "h");
       }
       g.sprite(m === "dig" ? "cf_spade" : "cf_flag", x + 3, y + 1);
-      g.text(m === "dig" ? "Dig" : "Mark", x + 11, y + 2, on ? "a" : "c");
+      // The word beside the icon, if it fits (some languages need more room than the half has).
+      const label = m === "dig" ? t("Dig") : t("Mark");
+      if (textWidth(label) <= w - 13) g.text(label, x + 11, y + 2, on ? "a" : "c");
     }
   }
 
@@ -747,14 +750,14 @@ export class ClamsScene extends TradeScene<ClamState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, p!.who, "A fine haul! Thank you!");
+      cardThanks(g, x, y + 5, t(p!.who), t("A fine haul! Thank you!"));
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
     g.sprite("cf_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(puzzle.who, tx, y + 3, "a");
-    const lines = wrapText(puzzle.ask, w - 22 - 34);
+    g.text(t(puzzle.who), tx, y + 3, "a");
+    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, payFor(puzzle, escaped), (n, k) => (n === 1 ? 13 : 8 + k * 11), (id) => (id === "fish" && escaped > 0 ? "i" : "a"));
   }
@@ -764,15 +767,15 @@ export class ClamsScene extends TradeScene<ClamState> {
     const s = this.s;
     let text: string;
     let color: PaletteKey = "a";
-    if (this.party) text = "The tide comes in";
+    if (this.party) text = t("The tide comes in");
     else if (this.pendingParty) text = "";
     else if (this.note) {
       text = this.note.text;
       color = this.note.warn ? "i" : "a";
-    } else if (s.solved < 1 && s.marks.length === 0 && s.escaped.length === 0) text = "Tap sand to dig, hold to mark";
+    } else if (s.solved < 1 && s.marks.length === 0 && s.escaped.length === 0) text = t("Tap sand to dig, hold to mark");
     else {
-      text = `Clams left ${Math.max(0, clamsLeft(s))}`;
-      if (s.escaped.length) text += `   Got away ${s.escaped.length}`;
+      text = t("Clams left {n}", { n: Math.max(0, clamsLeft(s)) });
+      if (s.escaped.length) text += `   ${t("Got away {n}", { n: s.escaped.length })}`;
     }
     // Dark ink on the dry sand, with a lit edge under it.
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "f" });

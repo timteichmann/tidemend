@@ -15,6 +15,8 @@
  * flies, the card says thanks and the floor slides away for the next.
  * Resource counters lag behind until the reward icons arrive.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { ResourceId } from "../../core/resources";
@@ -153,9 +155,9 @@ export class TideMillScene extends TradeScene<TideMillState> {
   protected layout(): void {
     this.resetButtons();
     this.addFootButtons([
-      ["Undo", () => this.doUndo(), { icon: undoIcon }],
-      ["Restart", () => this.doRestart()],
-      ["Hint", () => this.doHint(), { style: "primary" }],
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary" }],
     ]);
   }
 
@@ -270,8 +272,8 @@ export class TideMillScene extends TradeScene<TideMillState> {
       const at = this.cellXY(i, g, v.puzzle.cols);
       return this.critters.play("crab", at.x + g.S / 2, at.y + g.S / 2);
     }
-    if (r === "nailed") return this.warn("That one's nailed down");
-    if (r === "pinned") return this.warn("Pinned: hold it to unpin");
+    if (r === "nailed") return this.warn(t("That one's nailed down"));
+    if (r === "pinned") return this.warn(t("Pinned: hold it to unpin"));
     this.turning.set(i, { from: before, t: 0 });
     audio.sfx("tap");
     this.note = null;
@@ -286,7 +288,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     this.pops.set(i, 0);
     const pinned = this.s.pins.includes(i);
     audio.sfx(pinned ? "drop" : "pick");
-    this.note = { text: pinned ? "Pinned: it won't turn now" : "Unpinned", t: 0, warn: false };
+    this.note = { text: pinned ? t("Pinned: it won't turn now") : t("Unpinned"), t: 0, warn: false };
     this.persist();
   }
 
@@ -325,7 +327,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     if (!restart(this.s)) return;
     this.turning.clear();
     audio.sfx("slide");
-    this.note = { text: "Back to the start. Undo takes it back", t: 0, warn: false };
+    this.note = { text: t("Back to the start. Undo takes it back"), t: 0, warn: false };
     this.reflow();
     this.persist();
   }
@@ -339,7 +341,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     if (s.tiles[h.cell] !== before[h.cell]) this.turning.set(h.cell, { from: before[h.cell]!, t: 0 });
     this.pops.set(h.cell, 0);
     audio.sfx("tick", 5);
-    this.note = { text: h.wasPinned ? "That one was pinned wrong: set right" : "Set right and pinned", t: 0, warn: false };
+    this.note = { text: h.wasPinned ? t("That one was pinned wrong: set right") : t("Set right and pinned"), t: 0, warn: false };
     this.reflow();
     if (isSolved(s)) this.finish();
     this.persist();
@@ -486,7 +488,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, "Tide Mill", "5");
+    this.rewards.drawTopBar(g, msg("Tide Mill"), "5");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
@@ -878,14 +880,14 @@ export class TideMillScene extends TradeScene<TideMillState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, p!.who, "Fine straight boards! Thank you!");
+      cardThanks(g, x, y + 5, t(p!.who), t("Fine straight boards! Thank you!"));
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
     g.sprite("tm_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(puzzle.who, tx, y + 3, "a");
-    const lines = wrapText(puzzle.ask, w - 22 - 34);
+    g.text(t(puzzle.who), tx, y + 3, "a");
+    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
@@ -895,14 +897,14 @@ export class TideMillScene extends TradeScene<TideMillState> {
     const s = this.s;
     let text: string;
     let color: PaletteKey = "f";
-    if (this.party) text = "The saws are singing!";
+    if (this.party) text = t("The saws are singing!");
     else if (this.note) {
       text = this.note.text;
       color = this.note.warn ? "k" : "f";
-    } else if (s.solved < 1 && s.history.length === 0) text = "Tap a flume to turn it";
+    } else if (s.solved < 1 && s.history.length === 0) text = t("Tap a flume to turn it");
     else {
       const { turning, all } = wheelCount(s);
-      text = this.spills.length ? `Wheels ${turning}/${all}   Spilling ${this.spills.length}` : `Wheels turning ${turning}/${all}`;
+      text = this.spills.length ? t("Wheels {n}/{all}   Spilling {spills}", { n: turning, all, spills: this.spills.length }) : t("Wheels turning {n}/{all}", { n: turning, all });
     }
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }

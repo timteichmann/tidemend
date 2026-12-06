@@ -63,12 +63,15 @@ export class Button {
     g.panel(this.x, this.y + off, this.w, this.h, this.enabled ? (pressed ? s.press : s.fill) : "7", s.border, this.enabled && !pressed ? s.hi : null);
     const textC = this.enabled ? s.text : "8";
     const iconW = this.icon ? 9 : 0;
-    const tw = textWidth(this.label) + iconW;
-    if (tw > this.w - 2) overflowing.add(`${this.label} (${tw} > ${this.w - 2})`);
+    // A label too long for its button beside an icon (a longer language, say): the icon says it alone.
+    const iconOnly = !!this.icon && this.label !== "" && textWidth(this.label) + iconW > this.w - 2;
+    const label = iconOnly ? "" : this.label;
+    const tw = iconOnly ? iconW - 2 : textWidth(label) + iconW;
+    if (tw > this.w - 2) overflowing.add(`${label} (${tw} > ${this.w - 2})`);
     const tx = this.x + Math.floor((this.w - tw) / 2);
     const ty = this.y + off + Math.floor((this.h - CAP_H) / 2);
     this.icon?.(g, tx, ty);
-    g.text(this.label, tx + iconW, ty, textC);
+    if (label) g.text(label, tx + iconW, ty, textC);
   }
 }
 

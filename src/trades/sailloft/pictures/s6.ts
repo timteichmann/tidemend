@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Hand-drawn 6x6 pictures. Same rules as in ../motifs.ts: palette keys, "." for canvas,
 // and every picture uniquely solvable by line logic.
+import { msg } from "../../../engine/i18n";
 import type { Motif } from "../motifs";
 
 export const S6: readonly Motif[] = [
-  { id: "snail", name: "a snail", rows: [
+  { id: "snail", name: msg("a snail"), rows: [
     "...hhh",
     "..hhhh",
     "e.hhgh",
@@ -13,7 +14,7 @@ export const S6: readonly Motif[] = [
     "eeeeee",
     "......",
   ] },
-  { id: "boot", name: "a sea boot", rows: [
+  { id: "boot", name: msg("a sea boot"), rows: [
     ".ggg..",
     ".ggg..",
     ".ggg..",
@@ -21,7 +22,7 @@ export const S6: readonly Motif[] = [
     ".ggggg",
     ".hhhhh",
   ] },
-  { id: "sock", name: "a woolly sock", rows: [
+  { id: "sock", name: msg("a woolly sock"), rows: [
     "..666.",
     "..iii.",
     "..666.",
@@ -29,7 +30,7 @@ export const S6: readonly Motif[] = [
     "iiiii.",
     "iiii..",
   ] },
-  { id: "mitten", name: "a mitten", rows: [
+  { id: "mitten", name: msg("a mitten"), rows: [
     ".ll...",
     ".lll.l",
     ".lllll",
@@ -37,7 +38,7 @@ export const S6: readonly Motif[] = [
     ".llll.",
     ".6666.",
   ] },
-  { id: "hammer", name: "a hammer", rows: [
+  { id: "hammer", name: msg("a hammer"), rows: [
     ".tttt.",
     "ttttt.",
     "..c...",
@@ -45,7 +46,7 @@ export const S6: readonly Motif[] = [
     "..c...",
     "..c...",
   ] },
-  { id: "axe", name: "an axe", rows: [
+  { id: "axe", name: msg("an axe"), rows: [
     "..uu..",
     ".uuuc.",
     "uuuuc.",
@@ -53,7 +54,7 @@ export const S6: readonly Motif[] = [
     "....c.",
     "....c.",
   ] },
-  { id: "note", name: "a musical note", rows: [
+  { id: "note", name: msg("a musical note"), rows: [
     "...00.",
     "...0.0",
     "...0..",
@@ -61,7 +62,7 @@ export const S6: readonly Motif[] = [
     "0000..",
     ".00...",
   ] },
-  { id: "rabbit", name: "a rabbit", rows: [
+  { id: "rabbit", name: msg("a rabbit"), rows: [
     ".7.7..",
     ".7.7..",
     ".777..",
@@ -69,7 +70,7 @@ export const S6: readonly Motif[] = [
     ".7777.",
     "777777",
   ] },
-  { id: "chick", name: "a chick", rows: [
+  { id: "chick", name: msg("a chick"), rows: [
     "..gg..",
     ".g0gh.",
     ".gggg.",
@@ -77,7 +78,7 @@ export const S6: readonly Motif[] = [
     ".gggg.",
     "..h.h.",
   ] },
-  { id: "penguin", name: "a penguin", rows: [
+  { id: "penguin", name: msg("a penguin"), rows: [
     "..000.",
     ".0f0h.",
     ".0ff0.",
@@ -85,7 +86,7 @@ export const S6: readonly Motif[] = [
     ".0ff0.",
     "hh..hh",
   ] },
-  { id: "frog", name: "a frog", rows: [
+  { id: "frog", name: msg("a frog"), rows: [
     ".o..o.",
     "o0oo0o",
     "oooooo",
@@ -93,7 +94,7 @@ export const S6: readonly Motif[] = [
     "oooooo",
     "o.o.o.",
   ] },
-  { id: "kettle", name: "a kettle", rows: [
+  { id: "kettle", name: msg("a kettle"), rows: [
     "..00..",
     ".uuuu.",
     "uuuuuu",
@@ -101,7 +102,7 @@ export const S6: readonly Motif[] = [
     "uuuuuu",
     ".uuuu.",
   ] },
-  { id: "pan", name: "a frying pan", rows: [
+  { id: "pan", name: msg("a frying pan"), rows: [
     ".000..",
     "00000.",
     "000000",
@@ -109,7 +110,7 @@ export const S6: readonly Motif[] = [
     ".000..",
     "......",
   ] },
-  { id: "carrot", name: "a carrot", rows: [
+  { id: "carrot", name: msg("a carrot"), rows: [
     "....oo",
     "...hoo",
     "..hhh.",
@@ -117,7 +118,7 @@ export const S6: readonly Motif[] = [
     "hhhh..",
     "hh....",
   ] },
-  { id: "leaf", name: "a leaf", rows: [
+  { id: "leaf", name: msg("a leaf"), rows: [
     "...ooo",
     "..oooo",
     ".ooopo",
@@ -125,7 +126,7 @@ export const S6: readonly Motif[] = [
     ".poo..",
     "p.....",
   ] },
-  { id: "banana", name: "a banana", rows: [
+  { id: "banana", name: msg("a banana"), rows: [
     ".....b",
     "....gg",
     "....gg",
@@ -133,7 +134,7 @@ export const S6: readonly Motif[] = [
     "gggggg",
     ".gggg.",
   ] },
-  { id: "lemon", name: "a lemon", rows: [
+  { id: "lemon", name: msg("a lemon"), rows: [
     "......",
     "..qqq.",
     ".qqqqq",
@@ -141,7 +142,7 @@ export const S6: readonly Motif[] = [
     ".qqqqq",
     "..qqq.",
   ] },
-  { id: "strawberry", name: "a strawberry", rows: [
+  { id: "strawberry", name: msg("a strawberry"), rows: [
     "..oo..",
     ".oooo.",
     "iiiiii",
@@ -149,7 +150,7 @@ export const S6: readonly Motif[] = [
     ".iifi.",
     "..ii..",
   ] },
-  { id: "grapes", name: "a bunch of grapes", rows: [
+  { id: "grapes", name: msg("a bunch of grapes"), rows: [
     "...oo.",
     "..oo..",
     "llllll",
@@ -157,7 +158,7 @@ export const S6: readonly Motif[] = [
     ".lll..",
     "..l...",
   ] },
-  { id: "flowerpot", name: "a potted flower", rows: [
+  { id: "flowerpot", name: msg("a potted flower"), rows: [
     "..k...",
     ".kgk..",
     "..k.o.",
@@ -165,7 +166,7 @@ export const S6: readonly Motif[] = [
     ".hhhh.",
     "..hh..",
   ] },
-  { id: "rain", name: "a rain cloud", rows: [
+  { id: "rain", name: msg("a rain cloud"), rows: [
     ".77...",
     "777777",
     "777777",
@@ -173,7 +174,7 @@ export const S6: readonly Motif[] = [
     "4.4.4.",
     "4.4.4.",
   ] },
-  { id: "bolt", name: "a lightning bolt", rows: [
+  { id: "bolt", name: msg("a lightning bolt"), rows: [
     "...gg.",
     "..gg..",
     ".gggg.",
@@ -181,7 +182,7 @@ export const S6: readonly Motif[] = [
     "..gg..",
     ".gg...",
   ] },
-  { id: "kite", name: "a kite", rows: [
+  { id: "kite", name: msg("a kite"), rows: [
     "..ii..",
     ".iiii.",
     "ikiiik",
@@ -189,7 +190,7 @@ export const S6: readonly Motif[] = [
     "..ii..",
     "...h.h",
   ] },
-  { id: "balloon", name: "a balloon", rows: [
+  { id: "balloon", name: msg("a balloon"), rows: [
     ".kkkk.",
     "kkkkkk",
     "kkkkkk",
@@ -197,7 +198,7 @@ export const S6: readonly Motif[] = [
     "..k...",
     "...0..",
   ] },
-  { id: "rocket", name: "a rocket", rows: [
+  { id: "rocket", name: msg("a rocket"), rows: [
     "...i..",
     "..666.",
     "..646.",
@@ -205,7 +206,7 @@ export const S6: readonly Motif[] = [
     ".i666i",
     ".i.h.i",
   ] },
-  { id: "car", name: "a little car", rows: [
+  { id: "car", name: msg("a little car"), rows: [
     "......",
     "..444.",
     ".44444",
@@ -213,7 +214,7 @@ export const S6: readonly Motif[] = [
     ".0..0.",
     "......",
   ] },
-  { id: "train", name: "a toy train", rows: [
+  { id: "train", name: msg("a toy train"), rows: [
     "0.....",
     "0.iiii",
     "iii44i",
@@ -221,7 +222,7 @@ export const S6: readonly Motif[] = [
     "iiiiii",
     ".0.0..",
   ] },
-  { id: "wheelbarrow", name: "a wheelbarrow", rows: [
+  { id: "wheelbarrow", name: msg("a wheelbarrow"), rows: [
     "......",
     "cccccc",
     ".cccc.",
@@ -229,7 +230,7 @@ export const S6: readonly Motif[] = [
     "c.0..c",
     "...0.c",
   ] },
-  { id: "bucket", name: "a bucket and spade", rows: [
+  { id: "bucket", name: msg("a bucket and spade"), rows: [
     "......",
     ".d..u.",
     ".d.uuu",
@@ -237,7 +238,7 @@ export const S6: readonly Motif[] = [
     "ddduuu",
     ".d.uuu",
   ] },
-  { id: "starfish", name: "a starfish", rows: [
+  { id: "starfish", name: msg("a starfish"), rows: [
     "..h...",
     "..hh..",
     "hhhhhh",
@@ -245,7 +246,7 @@ export const S6: readonly Motif[] = [
     ".hh.hh",
     ".h...h",
   ] },
-  { id: "seahorse", name: "a seahorse", rows: [
+  { id: "seahorse", name: msg("a seahorse"), rows: [
     "..gg..",
     ".gg0g.",
     "..gg..",
@@ -253,7 +254,7 @@ export const S6: readonly Motif[] = [
     "..gg..",
     ".gg...",
   ] },
-  { id: "jelly", name: "a jellyfish", rows: [
+  { id: "jelly", name: msg("a jellyfish"), rows: [
     ".kkkk.",
     "kkkkkk",
     "kkkkkk",

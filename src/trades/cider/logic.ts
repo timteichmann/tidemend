@@ -14,6 +14,7 @@
  * Undo and starting over are free and unlimited, and a hint shows the next
  * push of a shortest way from where things stand (see `solve`).
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
@@ -68,10 +69,10 @@ export interface CiderState extends RngState, Pose {
 }
 
 export const ASKS = [
-  "wants a cask for the harvest supper", "asks for sweet cider for the fair", "wants a jug for the wedding",
-  "asks for apple juice for the children", "wants a barrel for the tavern", "asks for cider for the long voyage",
-  "wants a flagon for the dance", "asks for the first pressing", "wants apples pressed for jelly",
-  "asks for mulled cider for winter",
+  msg("wants a cask for the harvest supper"), msg("asks for sweet cider for the fair"), msg("wants a jug for the wedding"),
+  msg("asks for apple juice for the children"), msg("wants a barrel for the tavern"), msg("asks for cider for the long voyage"),
+  msg("wants a flagon for the dance"), msg("asks for the first pressing"), msg("wants apples pressed for jelly"),
+  msg("asks for mulled cider for winter"),
 ] as const;
 
 /** Off-trade resources the press yields as a trickle (soft interdependence). */

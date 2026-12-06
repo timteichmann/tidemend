@@ -103,7 +103,8 @@ is stored in the browser (IndexedDB). Use **Menu, then Export save** now and
 then to keep a backup file, and **Import save** to restore it or move to
 another device.
 
-**Menu, then Settings** sets the music and sound volume, how much the
+Tidemend speaks English and German. It starts in your browser's language;
+**Menu, then Settings** switches it. **Menu, then Settings** also sets the music and sound volume, how much the
 scenery moves on its own, and haptics: on phones that can vibrate, picks,
 matches and rewards are felt as a short buzz.
 

@@ -11,6 +11,8 @@
  * and when a tray is filled the finished batch is kept as a snapshot until it
  * has slid away. Resource counters lag behind until the reward icons arrive.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
@@ -174,9 +176,9 @@ export class BakeryScene extends TradeScene<BakeryState> {
     this.lay = this.fit(this.view().batch, w, h);
     this.resetButtons();
     this.addFootButtons([
-      ["Undo", () => this.doUndo(), { icon: undoIcon }],
-      ["Restart", () => this.doRestart()],
-      ["Hint", () => this.doHint(), { style: "primary" }],
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary" }],
     ]);
     this.motes = Array.from({ length: 12 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
   }
@@ -428,7 +430,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     this.hintShown = null;
     const before = this.s.spots.map((s) => [...s] as Spot);
     const i = undo(this.s);
-    if (i === null) return this.refuse("Nothing to undo");
+    if (i === null) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     const was = this.home(i, before[i]!);
     this.glideHome(i, was, was.s, onTray(this.s.spots[i]!), 0.2);
@@ -459,7 +461,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     audio.sfx("ping", 2);
     this.hintShown = { h, t: 0 };
     if (h.kind === "lift") {
-      this.game.toasts.show(h.pieces.length === 1 ? "Lift this one off" : "Lift these off");
+      this.game.toasts.show(h.pieces.length === 1 ? t("Lift this one off") : t("Lift these off"));
       for (const i of h.pieces) this.shakes.set(i, 0);
     }
   }
@@ -947,7 +949,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Bakery", "g");
+    this.rewards.drawTopBar(g, msg("Bakery"), "g");
   }
 
   private drawCard(g: Gfx): void {
@@ -970,7 +972,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 6, batch.patron, "Smells wonderful!");
+      cardThanks(g, x, y + 6, batch.patron, t("Smells wonderful!"));
       cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
@@ -978,7 +980,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     g.sprite("bk_sign", x + 3, y + Math.floor((h - 16) / 2));
     const tx = x + 22;
     g.text(batch.patron, tx, y + 4, "a");
-    const lines = wrapText(`a tray for ${batch.order}`, w - 22 - 38);
+    const lines = wrapText(t("a tray for {order}", { order: t(batch.order) }), w - 22 - 38);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
     cardPay(g, x + w, y, h, batch.reward, (n, k) => (n === 1 ? Math.floor(h / 2) - 3 : Math.floor(h / 2) - 9 + k * 12));
   }
@@ -988,16 +990,16 @@ export class BakeryScene extends TradeScene<BakeryState> {
     const left = this.s.spots.filter((s) => !onTray(s)).length;
     let text: string;
     const p = this.party;
-    if (p && p.t >= p.at && p.t < p.at + THANKS + SLIDE_OUT) text = "Fresh from the oven!";
+    if (p && p.t >= p.at && p.t < p.at + THANKS + SLIDE_OUT) text = t("Fresh from the oven!");
     else if (p) text = "";
-    else if (this.drag) text = "Drop it on the tray";
+    else if (this.drag) text = t("Drop it on the tray");
     else if (this.hintShown?.h.kind === "place") {
       const hp = this.hintShown.h;
-      text = this.s.spots[hp.piece]![0] === hp.spot[0] ? "It goes where it glows" : "Tap to turn it, then place it";
+      text = this.s.spots[hp.piece]![0] === hp.spot[0] ? t("It goes where it glows") : t("Tap to turn it, then place it");
     }
-    else if (this.s.moves.length === 0 && this.s.baked < 2) text = "Drag pastries onto the tray";
-    else if (this.s.baked < 2 && left > 0 && this.s.moves.length < 6) text = "Tap a pastry to turn it";
-    else text = `Batch ${this.s.baked + 1}   Left ${left}`;
+    else if (this.s.moves.length === 0 && this.s.baked < 2) text = t("Drag pastries onto the tray");
+    else if (this.s.baked < 2 && left > 0 && this.s.moves.length < 6) text = t("Tap a pastry to turn it");
+    else text = t("Batch {n}   Left {left}", { n: this.s.baked + 1, left });
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

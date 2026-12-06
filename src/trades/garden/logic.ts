@@ -15,6 +15,7 @@
  * and the hint can always point at the next patch that can be worked out.
  * There are no timers or mistakes counted; undo is free.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
@@ -26,12 +27,12 @@ export type Size = (typeof SIZES)[number];
 export const HISTORY_LIMIT = 200;
 
 /** Neighbours who come by for herbs. */
-export const PATRONS = ["Auntie Marrow", "Bram", "Hester", "Pip", "Odalys", "Tove", "Wynn", "Kofi", "Ruth", "Ivo", "Saoirse", "Old Jem"] as const;
+export const PATRONS = [msg("Auntie Marrow"), "Bram", "Hester", "Pip", "Odalys", "Tove", "Wynn", "Kofi", "Ruth", "Ivo", "Saoirse", msg("Old Jem")] as const;
 
 /** What the herbs are for. */
 const DISHES = [
-  "the fish stew", "a herb loaf", "the harvest pie", "a pot of tea", "the cockle broth", "a salve", "the pickling jars",
-  "a posy", "the Sunday roast", "a cough syrup", "the crab cakes", "a bowl of soup",
+  msg("the fish stew"), msg("a herb loaf"), msg("the harvest pie"), msg("a pot of tea"), msg("the cockle broth"), msg("a salve"), msg("the pickling jars"),
+  msg("a posy"), msg("the Sunday roast"), msg("a cough syrup"), msg("the crab cakes"), msg("a bowl of soup"),
 ] as const;
 
 /** Off-trade resources the garden yields as a trickle (soft interdependence). */

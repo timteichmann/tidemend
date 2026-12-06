@@ -16,6 +16,7 @@
  * and the "best" move count shown to the player is the true optimum. There
  * are no timers or move limits; undo and restart are free.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
@@ -57,8 +58,8 @@ const SKIPPERS = ["Wren", "Hollis", "Maren", "Tobin", "Isolde", "Cato", "Agnes",
 
 /** Timber ships waiting outside the mouth for the barge. */
 const SHIPS = [
-  "the Oak Queen", "the Larch", "the Sawdust Sal", "the Good Elm", "the Brave Birch", "the Spruce Goose",
-  "the Old Ash", "the Pine Marten", "the Cedar Lass", "the Driftwood", "the Alder Rose", "the Tall Beech",
+  msg("the Oak Queen"), msg("the Larch"), msg("the Sawdust Sal"), msg("the Good Elm"), msg("the Brave Birch"), msg("the Spruce Goose"),
+  msg("the Old Ash"), msg("the Pine Marten"), msg("the Cedar Lass"), msg("the Driftwood"), msg("the Alder Rose"), msg("the Tall Beech"),
 ] as const;
 
 /** Off-trade resources the harbor yields as a trickle (soft interdependence). */

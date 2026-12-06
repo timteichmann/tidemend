@@ -20,6 +20,7 @@
  * Later baskets may also ask for a task instead of some produce: bees or
  * sunbeams set off, brambles cut or stones broken.
  */
+import { msg } from "../../engine/i18n";
 import { addBundle } from "../../core/economy";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
@@ -34,12 +35,12 @@ export const KINDS = ["apple", "pear", "plum", "mint", "chamomile", "lavender"] 
 export type Kind = (typeof KINDS)[number];
 
 export const KIND_DEFS: Record<Kind, { name: string; resource: "fruit" | "herbs" }> = {
-  apple: { name: "Apple", resource: "fruit" },
-  pear: { name: "Pear", resource: "fruit" },
-  plum: { name: "Plum", resource: "fruit" },
-  mint: { name: "Mint", resource: "herbs" },
-  chamomile: { name: "Chamomile", resource: "herbs" },
-  lavender: { name: "Lavender", resource: "herbs" },
+  apple: { name: msg("Apple"), resource: "fruit" },
+  pear: { name: msg("Pear"), resource: "fruit" },
+  plum: { name: msg("Plum"), resource: "fruit" },
+  mint: { name: msg("Mint"), resource: "herbs" },
+  chamomile: { name: msg("Chamomile"), resource: "herbs" },
+  lavender: { name: msg("Lavender"), resource: "herbs" },
 };
 
 /** "row"/"col": a bee that clears its row or column. "sun": a sunbeam that clears one kind. */
@@ -68,10 +69,10 @@ export type Goal = Kind | Task;
 
 /** `worth`: produce a task stands in for, both in basket size and in reward. */
 export const TASK_DEFS: Record<Task, { name: string; worth: number; sprite: string }> = {
-  bee: { name: "Bees", worth: 6, sprite: "or_bee" },
-  sun: { name: "Sunbeams", worth: 10, sprite: "or_sun" },
-  bramble: { name: "Brambles", worth: 3, sprite: "or_bramble" },
-  stone: { name: "Stones", worth: 5, sprite: "or_stone" },
+  bee: { name: msg("Bees"), worth: 6, sprite: "or_bee" },
+  sun: { name: msg("Sunbeams"), worth: 10, sprite: "or_sun" },
+  bramble: { name: msg("Brambles"), worth: 3, sprite: "or_bramble" },
+  stone: { name: msg("Stones"), worth: 5, sprite: "or_stone" },
 };
 
 export const isTask = (g: Goal): g is Task => (TASKS as readonly string[]).includes(g);

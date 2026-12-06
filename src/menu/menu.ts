@@ -76,7 +76,7 @@ export class Menu implements PointerHandler {
   // ---- layout ----
 
   private layout(): void {
-    const { w, h } = this.game.display;
+    const { w } = this.game.display;
     this.ui.clear();
     if (this.page === "menu" || this.page === "settings") {
       const r = this.listRect();
@@ -84,8 +84,9 @@ export class Menu implements PointerHandler {
       this.listItems().forEach((it, i) =>
         this.ui.add(new Button(x, r.y + 14 + i * 17, 90, 13, it.label, it.fn, { style: it.style ?? "plain" })));
     } else if (this.page === "confirmReset") {
-      this.ui.add(new Button(w / 2 - 62, h / 2 + 10, 60, 13, t("Keep town"), () => this.show("menu"), { style: "primary" }));
-      this.ui.add(new Button(w / 2 + 2, h / 2 + 10, 60, 13, t("Erase"), () => void this.reset(), { style: "danger" }));
+      const by = this.resetBox().y + this.resetBox().h - 20;
+      this.ui.add(new Button(w / 2 - 62, by, 60, 13, t("Keep town"), () => this.show("menu"), { style: "primary" }));
+      this.ui.add(new Button(w / 2 + 2, by, 60, 13, t("Erase"), () => void this.reset(), { style: "danger" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
       const by = r.y + r.h - 19;
@@ -149,6 +150,18 @@ export class Menu implements PointerHandler {
   private listRect() {
     const h = this.listItems().length * 17 + 19;
     return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
+  }
+
+  /** The warning before starting over, broken into lines. */
+  private resetLines(): string[] {
+    return wrapText(t("Start over? This erases your whole town. Export a save first if you may want it back."), 136);
+  }
+
+  /** The start-over box: three lines fit the 60 px it always had; a longer language makes it taller. */
+  private resetBox(): { y: number; h: number } {
+    const extra = Math.max(0, this.resetLines().length - 3) * LINE_H;
+    const h = this.game.display.h;
+    return { y: h / 2 - 30 - Math.floor(extra / 2), h: 60 + extra };
   }
 
   private aboutLines(): string[] {
@@ -261,9 +274,9 @@ export class Menu implements PointerHandler {
       drawRule(g, r.x + 10, r.y + 7, cx - gap - r.x - 10);
       drawRule(g, cx + gap, r.y + 7, r.x + r.w - cx - gap - 10);
     } else if (this.page === "confirmReset") {
-      drawPaper(g, Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60);
-      wrapText(t("Start over? This erases your whole town. Export a save first if you may want it back."), 136).forEach((l, i) =>
-        g.text(l, g.w / 2, g.h / 2 - 24 + i * LINE_H, "a", { align: "center" }));
+      const r = this.resetBox();
+      drawPaper(g, Math.floor(g.w / 2) - 76, r.y, 152, r.h);
+      this.resetLines().forEach((l, i) => g.text(l, g.w / 2, r.y + 6 + i * LINE_H, "a", { align: "center" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
       drawPaper(g, r.x, r.y, r.w, r.h);

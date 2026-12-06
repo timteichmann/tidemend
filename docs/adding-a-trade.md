@@ -67,3 +67,14 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
    other trades' resources. `src/trades/registry.test.ts` checks that every
    building can still be restored when any single trade is skipped.
 5. Add the trade to the smoke test if it changes the town flow.
+
+## Text and translations
+
+Write text in English and pass it through `t()` (src/engine/i18n.ts) where
+it is shown: `t("Nothing to undo")`, with placeholders for anything that
+changes, `t("Batch {n}", { n })`, and `tn(n, one, other)` for plurals. Text
+kept in data (names, orders, intros) is marked with `msg("...")` and
+translated with `t()` when drawn. Every marked text needs its German in
+`src/lang/de/`; `tools/i18n.test.ts` lists anything missing, and
+`tools/german.test.ts` fails if a German button label doesn't fit
+(`SHOTS=1` also saves the German screens to `shots/de_*.png`).

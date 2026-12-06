@@ -7,6 +7,7 @@
  * three tones per material. Every plant has its own colour and shape, so
  * they tell apart at a glance and without colour too.
  */
+import { msg } from "../../engine/i18n";
 import { bake, type Baked } from "../../engine/bake";
 import { glyph } from "../../engine/font";
 import { defineSprite } from "../../engine/sprites";
@@ -26,15 +27,15 @@ export interface Herb {
 
 /** The herbs in order: herb v in the rules is HERBS[v - 1]. Small plots use the first four or six, so those differ most. */
 export const HERBS: readonly Herb[] = [
-  { name: "Mint", sprite: "gd_mint", color: "o", light: "p", dark: "n", eye: "q" },
-  { name: "Lavender", sprite: "gd_lavender", color: "l", light: "k", dark: "m", eye: "k" },
-  { name: "Marigold", sprite: "gd_marigold", color: "h", light: "g", dark: "i", eye: "j" },
-  { name: "Chamomile", sprite: "gd_chamomile", color: "6", light: "6", dark: "7", eye: "g" },
-  { name: "Borage", sprite: "gd_borage", color: "4", light: "5", dark: "3", eye: "6" },
-  { name: "Radish", sprite: "gd_radish", color: "i", light: "k", dark: "j", eye: "6" },
-  { name: "Sage", sprite: "gd_sage", color: "u", light: "v", dark: "t", eye: "6" },
-  { name: "Chives", sprite: "gd_chives", color: "k", light: "6", dark: "l", eye: "6" },
-  { name: "Dill", sprite: "gd_dill", color: "q", light: "6", dark: "g", eye: "h" },
+  { name: msg("Mint"), sprite: "gd_mint", color: "o", light: "p", dark: "n", eye: "q" },
+  { name: msg("Lavender"), sprite: "gd_lavender", color: "l", light: "k", dark: "m", eye: "k" },
+  { name: msg("Marigold"), sprite: "gd_marigold", color: "h", light: "g", dark: "i", eye: "j" },
+  { name: msg("Chamomile"), sprite: "gd_chamomile", color: "6", light: "6", dark: "7", eye: "g" },
+  { name: msg("Borage"), sprite: "gd_borage", color: "4", light: "5", dark: "3", eye: "6" },
+  { name: msg("Radish"), sprite: "gd_radish", color: "i", light: "k", dark: "j", eye: "6" },
+  { name: msg("Sage"), sprite: "gd_sage", color: "u", light: "v", dark: "t", eye: "6" },
+  { name: msg("Chives"), sprite: "gd_chives", color: "k", light: "6", dark: "l", eye: "6" },
+  { name: msg("Dill"), sprite: "gd_dill", color: "q", light: "6", dark: "g", eye: "h" },
 ];
 
 // All plants are 12x12 and stand on the bottom row.

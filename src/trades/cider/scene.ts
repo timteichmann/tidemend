@@ -13,6 +13,8 @@
  * runs from every bed, the card says thanks, and the cellar slides away for
  * the next. Resource counters lag behind until the reward icons arrive.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { ResourceId } from "../../core/resources";
@@ -125,9 +127,9 @@ export class CiderScene extends TradeScene<CiderState> {
   protected layout(): void {
     this.resetButtons();
     this.addFootButtons([
-      ["Undo", () => this.doUndo(), { icon: undoIcon }],
-      ["Restart", () => this.doRestart()],
-      ["Hint", () => this.doHint(), { style: "primary" }],
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary" }],
     ]);
   }
 
@@ -228,14 +230,14 @@ export class CiderScene extends TradeScene<CiderState> {
     const p = s.puzzle;
     if (s.crates.includes(i)) {
       const d = ([0, 1, 2, 3] as Dir[]).find((d) => step(p, s.worker, d) === i);
-      if (d === undefined) return this.warn("Stand next to a crate to push it");
+      if (d === undefined) return this.warn(t("Stand next to a crate to push it"));
       return this.doMove(d);
     }
     if (!isFloor(p, i)) return this.tapScenery(this.centre(i));
     if (i === s.worker) return;
     const from = s.worker;
     const route = walkTo(s, i);
-    if (!route) return this.warn("No way through there");
+    if (!route) return this.warn(t("No way through there"));
     this.finishAnimation();
     this.startWalk(from, route);
     audio.sfx("tap");
@@ -332,7 +334,7 @@ export class CiderScene extends TradeScene<CiderState> {
     this.finishAnimation();
     this.shownHint = null;
     audio.sfx("slide");
-    this.note = { text: "Back to the start. Undo takes it back", t: 0, warn: false };
+    this.note = { text: t("Back to the start. Undo takes it back"), t: 0, warn: false };
     this.persist();
   }
 
@@ -342,8 +344,8 @@ export class CiderScene extends TradeScene<CiderState> {
     if (!h) return;
     this.shownHint = h;
     audio.sfx("tick", 5);
-    if (h.kind === "stuck") this.note = { text: "A crate is stuck: undo a few moves", t: 0, warn: true };
-    else this.note = { text: "Push this crate the way of the arrow", t: 0, warn: false };
+    if (h.kind === "stuck") this.note = { text: t("A crate is stuck: undo a few moves"), t: 0, warn: true };
+    else this.note = { text: t("Push this crate the way of the arrow"), t: 0, warn: false };
   }
 
   private finish(): void {
@@ -454,7 +456,7 @@ export class CiderScene extends TradeScene<CiderState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, "Cider Press", "i");
+    this.rewards.drawTopBar(g, msg("Cider Press"), "i");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
@@ -894,14 +896,14 @@ export class CiderScene extends TradeScene<CiderState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, p!.who, "Sweet as summer! Thank you!");
+      cardThanks(g, x, y + 5, t(p!.who), t("Sweet as summer! Thank you!"));
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
     g.sprite("cp_sign", x + 3, y + 8);
     const tx = x + 22;
-    g.text(puzzle.who, tx, y + 3, "a");
-    const lines = wrapText(puzzle.ask, w - 22 - 34);
+    g.text(t(puzzle.who), tx, y + 3, "a");
+    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
@@ -911,14 +913,14 @@ export class CiderScene extends TradeScene<CiderState> {
     const s = this.s;
     let text: string;
     let color: PaletteKey = "f";
-    if (this.party) text = "Pressed! The cider runs";
+    if (this.party) text = t("Pressed! The cider runs");
     else if (this.note) {
       text = this.note.text;
       color = this.note.warn ? "k" : "f";
-    } else if (s.solved < 1 && s.history.length === 0) text = "Push every crate onto a bed";
+    } else if (s.solved < 1 && s.history.length === 0) text = t("Push every crate onto a bed");
     else {
       const left = s.crates.filter((c) => !s.puzzle.goals.includes(c)).length;
-      text = `Crates to go ${left}   Pushes ${s.pushes}`;
+      text = t("Crates to go {n}   Pushes {pushes}", { n: left, pushes: s.pushes });
     }
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }

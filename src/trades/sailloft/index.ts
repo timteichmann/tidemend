@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { msg } from "../../engine/i18n";
 import { countOf } from "../saved";
 import { stageReached } from "../stage";
 import type { TradeDef } from "../types";
@@ -10,8 +11,8 @@ import "./sprites";
 
 export const sailloft: TradeDef = {
   id: "sailloft",
-  name: "Sail Loft",
-  kind: "Nonogram",
+  name: msg("Sail Loft"),
+  kind: msg("Nonogram"),
   produces: ["cloth"],
   icon: "sl_sign",
   legacyStage: (raw) => stageReached(STAGE_AT, countOf(raw, "solved")),

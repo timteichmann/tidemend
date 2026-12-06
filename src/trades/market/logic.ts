@@ -41,6 +41,7 @@
  * Coordinates are in half tiles: a tile at (x, y) covers the cells x..x+1 and
  * y..y+1, so tiles in upper layers can sit across two tiles below them.
  */
+import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
@@ -68,8 +69,8 @@ export const PATRONS = ["Bram", "Nell", "Pip", "Marisol", "Odalys", "Tove", "Wyn
 
 /** What the patron needs the stall stocked for (flavour on the order card). */
 const OCCASIONS = [
-  "market day", "the tide fair", "a rainy week", "the harvest", "visitors", "the lighthouse", "a wedding",
-  "the ferry", "winter", "the school",
+  msg("market day"), msg("the tide fair"), msg("a rainy week"), msg("the harvest"), msg("visitors"), msg("the lighthouse"), msg("a wedding"),
+  msg("the ferry"), msg("winter"), msg("the school"),
 ] as const;
 
 /** Off-trade resources the market yields as a trickle (soft interdependence). */

@@ -9,6 +9,8 @@
  * until they land, and resource counters lag behind until reward icons
  * arrive, so what you see always catches up with the real state.
  */
+import { t } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
@@ -223,7 +225,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     else if (!this.dragging && this.downAt) {
       const i = this.cellAt(p);
       if (i !== null && this.s.dust[i] && i === this.cellAt(this.downAt)) {
-        this.refuse("Merge next to a dust sheet");
+        this.refuse(t("Merge next to a dust sheet"));
         this.squash(i, 0.3, 0.05);
       } else if (isTap(this.downAt, p) && this.onBench(p)) {
         this.critters.play("mouse", p.x, p.y);
@@ -385,7 +387,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       audio.sfx("tick", 2);
       this.squash(i, 0.35, 0.14, 0.06);
       this.fx.burst(p.x, p.y, 10, 55, { g: 160, size: 2 }, BANDS);
-      this.rewards.floaters.say("Crack!", p.x, p.y - 10, "7");
+      this.rewards.floaters.say(t("Crack!"), p.x, p.y - 10, "7");
       return;
     }
     audio.sfx("drop");
@@ -402,7 +404,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     const p = this.cellCenter(i);
     audio.sfx("scuttle");
     this.fx.burst(p.x, p.y, 14, 60, { g: 170, size: 2 }, SHELLS);
-    this.rewards.floaters.say("Scraped clean!", p.x, p.y - 18, "5");
+    this.rewards.floaters.say(t("Scraped clean!"), p.x, p.y - 18, "5");
   }
 
   /** Barnacles crust onto an item with a wet crunch. */
@@ -411,7 +413,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     audio.sfx("scuttle");
     this.squash(i, 0.4, 0.14, 0.06);
     this.fx.burst(p.x, p.y + 4, 10, 35, { g: 120, size: 2 }, ["5", "4", "7"]);
-    this.rewards.floaters.say("Barnacles!", p.x, p.y - 10, "7");
+    this.rewards.floaters.say(t("Barnacles!"), p.x, p.y - 10, "7");
   }
 
   /** A crate drifts in from the side of the board and lands with a splash. */
@@ -423,7 +425,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       audio.sfx("splash");
       this.squash(at, 0.45, 0.18);
       this.fx.burst(p.x, p.y + 8, 12, 45, { g: 140, size: 2 }, ["5", "4", "6"]);
-      this.rewards.floaters.say("Washed in!", p.x, p.y - 10, "5");
+      this.rewards.floaters.say(t("Washed in!"), p.x, p.y - 10, "5");
     });
   }
 
@@ -438,7 +440,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     if (c.kind === "gen") {
       const at = spawnFrom(this.s, i);
       this.squash(i, 0.3, 0.12);
-      if (at === null) return this.refuse("Board full - merge or pack items");
+      if (at === null) return this.refuse(t("Board full - merge or pack items"));
       const g = this.cellCenter(i);
       const rare = this.s.cells[at]?.kind === "item" && (this.s.cells[at] as { chain: ChainId }).chain === RARE;
       audio.sfx("pick");
@@ -452,7 +454,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
           audio.sfx("merge", 4);
           this.fx.burst(p.x, p.y, 14, 40, { life: 0.8, twinkle: true, drag: 0.05 }, RARE_GLINT);
           this.ring(p.x, p.y, 12);
-          this.rewards.floaters.say("Rare find!", p.x, p.y - 10, "g");
+          this.rewards.floaters.say(t("Rare find!"), p.x, p.y - 10, "g");
         } else {
           this.squash(at, 0.35, 0.12);
         }
@@ -468,11 +470,11 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     } else if (c.kind === "flotsam") {
       this.squash(i, 0.3, 0.1);
       audio.sfx("invalid");
-      this.game.toasts.show(c.hits > 1 ? "Merge next to it twice to break it" : "Merge next to it to break it");
+      this.game.toasts.show(c.hits > 1 ? t("Merge next to it twice to break it") : t("Merge next to it to break it"));
     } else if (c.stuck) {
       this.squash(i, 0.3, 0.06);
       audio.sfx("invalid");
-      this.game.toasts.show("Stuck! Drop a twin onto it");
+      this.game.toasts.show(t("Stuck! Drop a twin onto it"));
     } else {
       this.squash(i, 0.3, 0.08);
       audio.sfx("tick");
@@ -484,7 +486,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     const order = this.s.orders[slot];
     if (!order || this.cards.has(slot)) return;
     const cells = findOrderItems(this.s, order);
-    if (!cells) return this.refuse(`${order.patron} is still waiting`);
+    if (!cells) return this.refuse(t("{name} is still waiting", { name: order.patron }));
     // Capture the items before the rules remove them.
     const leaving = cells.map((i) => ({ sprite: spriteFor(this.s.cells[i]!), from: this.cellCenter(i) }));
     const reward = deliver(this.s, slot)!;
@@ -518,7 +520,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       if (p.moved !== undefined) this.flyInto(p.moved, this.cellCenter(p.at), 0.3, 12, () => this.squash(p.moved!, 0.3, 0.1));
       this.anims.set(p.at, { t: -delay, dur: 0.6, amount: 0.25, flash: 0.1 });
       this.unlocking.set(p.at, delay);
-      this.game.toasts.show(`New: ${CHAIN_DEFS[p.chain].generator!}!`);
+      this.game.toasts.show(t("New: {name}!", { name: t(CHAIN_DEFS[p.chain].generator!) }));
     }
   }
 
@@ -550,7 +552,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       this.fx.burst(p.x, p.y, 20, 60, { g: 80, size: 2 }, CHAIN_FX[c.chain].colors);
       this.fx.burst(p.x, p.y, 10, 35, { life: 0.8, twinkle: true, drag: 0.05 }, ["6", "g"]);
       this.ring(p.x, p.y, 14);
-      this.rewards.floaters.say(CHAIN_DEFS[c.chain].generator!, p.x, p.y - 12, "g");
+      this.rewards.floaters.say(t(CHAIN_DEFS[c.chain].generator!), p.x, p.y - 12, "g");
       this.selected = k;
     }
     for (const [k, c] of this.cards) {
@@ -689,7 +691,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Workshop", "g");
+    this.rewards.drawTopBar(g, msg("Workshop"), "g");
   }
 
   private drawOrder(g: Gfx, slot: number): void {
@@ -720,8 +722,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : ready ? "q" : "f", ready || thanks ? "n" : "a");
     g.text(order.patron, r.x + r.w / 2, y + 2, "a", { align: "center" });
     if (thanks) {
-      g.text("Thank", r.x + r.w / 2, y + 14, "n", { align: "center" });
-      g.text("you!", r.x + r.w / 2, y + 24, "n", { align: "center" });
+      g.text(t("Thank"), r.x + r.w / 2, y + 14, "n", { align: "center" });
+      g.text(t("you!"), r.x + r.w / 2, y + 24, "n", { align: "center" });
       g.sprite("ui_heart", r.x + r.w / 2, y + ORDER_H - 11 + Math.round(Math.sin(this.time * 5)), { center: true });
       return;
     }
@@ -734,9 +736,9 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       // Slowly, with a pause between sweeps.
       const sweep = ((this.time * 25) % 110) - 10;
       if (sweep > 0 && sweep < r.w - 18) g.rect(r.x + 9 + sweep, by + 1, 2, 10, "f");
-      g.text("Give", r.x + r.w / 2, by + 3, "a", { align: "center" });
+      g.text(t("Give"), r.x + r.w / 2, by + 3, "a", { align: "center" });
     } else {
-      g.text("Wants", r.x + r.w / 2, by + 3, "8", { align: "center" });
+      g.text(t("Wants"), r.x + r.w / 2, by + 3, "8", { align: "center" });
     }
   }
 
@@ -936,7 +938,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     g.rect(c.x - 1, c.y + lid, c.w + 2, 4, "0");
     g.rect(c.x, c.y + 1 + lid, c.w, 2, hot ? "h" : "b");
     g.sprite("res_goods", c.x + c.w / 2, c.y + 16, { center: true, sx: gulp[0], sy: gulp[1] });
-    g.text("Crate", c.x + c.w / 2, c.y + c.h + 3, "f", { align: "center", shadow: "0" });
+    g.text(t("Crate"), c.x + c.w / 2, c.y + c.h + 3, "f", { align: "center", shadow: "0" });
 
     const tx = c.x + c.w + 6;
     const tw = this.bx + COLS * CELL - tx;
@@ -944,17 +946,17 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     let lines: string[];
     if (sel?.kind === "item") {
       const top = maxLevel(sel.chain);
-      const next = sel.level < top ? `Merge two for: ${itemName(sel.chain, sel.level + 1)}` : "Finest of its kind!";
-      const crate = sel.chain === RARE ? `. Crate pays ${HAUL[sel.level]}.` : "";
-      const info = sel.stuck ? "Barnacled! Drop a twin onto it." : next + crate;
-      lines = [`${itemName(sel.chain, sel.level)}`, `${CHAIN_DEFS[sel.chain].name} ${sel.level}/${top}`, ...wrapText(info, tw)];
+      const next = sel.level < top ? t("Merge two for: {name}", { name: itemName(sel.chain, sel.level + 1) }) : t("Finest of its kind!");
+      const crate = sel.chain === RARE ? t(". Crate pays {n}.", { n: HAUL[sel.level]! }) : "";
+      const info = sel.stuck ? t("Barnacled! Drop a twin onto it.") : next + crate;
+      lines = [`${itemName(sel.chain, sel.level)}`, `${t(CHAIN_DEFS[sel.chain].name)} ${sel.level}/${top}`, ...wrapText(info, tw)];
     } else if (sel?.kind === "flotsam") {
-      const how = sel.hits > 1 ? "Iron bands: merge next to it twice." : "Merge next to it to break it open.";
-      lines = [sel.hits > 1 ? "Banded Crate" : "Flotsam Crate", ...wrapText(`Washed in by the tide. ${how}`, tw)];
+      const how = sel.hits > 1 ? t("Iron bands: merge next to it twice.") : t("Merge next to it to break it open.");
+      lines = [sel.hits > 1 ? t("Banded Crate") : t("Flotsam Crate"), ...wrapText(t("Washed in by the tide. {how}", { how }), tw)];
     } else if (sel?.kind === "gen") {
-      lines = [CHAIN_DEFS[sel.chain].generator!, ...wrapText(`Tap for ${CHAIN_DEFS[sel.chain].items[0]}. Sometimes a rare beach find!`, tw)];
+      lines = [t(CHAIN_DEFS[sel.chain].generator!), ...wrapText(t("Tap for {name}. Sometimes a rare beach find!", { name: t(CHAIN_DEFS[sel.chain].items[0]!) }), tw)];
     } else {
-      lines = wrapText("Tap a pile or basket for items. Drag twin items together to merge.", tw);
+      lines = wrapText(t("Tap a pile or basket for items. Drag twin items together to merge."), tw);
     }
     lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "a" }));
     if (sel?.kind === "item") {

@@ -11,6 +11,8 @@
  * snapshot until the thanks are over. Resource counters lag behind until the
  * reward icons arrive.
  */
+import { t, tn } from "../../engine/i18n";
+import { msg } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
@@ -95,16 +97,16 @@ export class TavernScene extends TableScene {
     this.outShown = !this.party && isOut(this.tv);
     this.layoutRoom();
     this.addFootButtons([
-      ["Undo", () => this.doUndo(), { icon: undoIcon }],
-      ["Restart", () => this.doRestart()],
-      ["Hint", () => this.doHint(), { style: "primary", enabled: !this.outShown }],
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary", enabled: !this.outShown }],
     ]);
     if (this.outShown) {
       const p = this.outPanel();
       const cleared = clearedCount(board(this.tv));
       const pay = partialReward(this.tv.deal, cleared).tincture ?? 0;
-      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, "Try again", () => this.doRestart()));
-      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? "Collect" : "Next deal", () => this.doCollect(), { style: "primary" }));
+      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, t("Try again"), () => this.doRestart()));
+      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? t("Collect") : t("Next deal"), () => this.doCollect(), { style: "primary" }));
     }
   }
 
@@ -222,9 +224,9 @@ export class TavernScene extends TableScene {
       // A soft "no", with the reason underneath.
       this.shakes.set(i, 0);
       audio.sfx("invalid");
-      if (!isUncovered(l, before, i)) this.say("Clear the cards on top first");
+      if (!isUncovered(l, before, i)) this.say(t("Clear the cards on top first"));
       else {
-        this.say(`Needs ${neighbours(rankOf(topOf(before))).join(" or ")}`);
+        this.say(t("Needs {cards}", { cards: neighbours(rankOf(topOf(before))).join(t(" or ")) }));
       }
       return;
     }
@@ -294,7 +296,7 @@ export class TavernScene extends TableScene {
     this.hintMove = null;
     const before = board(this.tv);
     const m = undo(this.tv);
-    if (m === null) return this.refuse("Nothing to undo");
+    if (m === null) return this.refuse(t("Nothing to undo"));
     audio.sfx("undo");
     const card = topOf(before);
     const after = board(this.tv);
@@ -326,7 +328,7 @@ export class TavernScene extends TableScene {
     if (this.busy() || this.outShown) return;
     this.landAll();
     const m = hint(this.tv);
-    if (m === null) return this.refuse("No clear from here - try undo");
+    if (m === null) return this.refuse(t("No clear from here - try undo"));
     audio.sfx("ping", 2);
     this.hintMove = m;
   }
@@ -493,10 +495,10 @@ export class TavernScene extends TableScene {
     }
     if (left > 0) {
       // How many are left, on a brass tag.
-      const t = String(left);
-      const tw = (textWidth(t, true) + 1) + 3;
+      const tag = String(left);
+      const tw = (textWidth(tag, true) + 1) + 3;
       g.panel(s.x + CW / 2 - tw / 2, this.deckY + CH - 3, tw, 9, "g", "a", "f");
-      g.text(t, s.x + CW / 2 + 1, this.deckY + CH - 1, "a", { align: "center", small: true });
+      g.text(tag, s.x + CW / 2 + 1, this.deckY + CH - 1, "a", { align: "center", small: true });
     }
     // Discard pile: the top card and the edges of the two before it.
     const hidden = this.flights.filter((f) => f.dest.kind === "pile").length;
@@ -527,7 +529,7 @@ export class TavernScene extends TableScene {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, "Tavern", "g");
+    this.rewards.drawTopBar(g, msg("Tavern"), "g");
   }
 
   private drawInfo(g: Gfx): void {
@@ -535,28 +537,28 @@ export class TavernScene extends TableScene {
     const { deal, board: b } = this.view();
     let text: string;
     let c: PaletteKey = "f";
-    if (this.party) text = this.party.t >= AT ? "Table cleared!" : "";
+    if (this.party) text = this.party.t >= AT ? t("Table cleared!") : "";
     else if (this.outShown) text = "";
     else if (this.note && this.noteT < 2.2) {
       text = this.note;
       c = "e";
     } else if (this.flights.some((f) => f.delay > 0)) text = "";
-    else if (this.tv.moves.length === 0 && this.tv.solved < 2) text = "Tap a card one up or down";
-    else if (playable(this.tv).length === 0 && b.drawn < deal.stock.length) text = "Nothing fits - turn the stock";
-    else text = `${deal.table.length - clearedCount(b)} cards left on the table`;
+    else if (this.tv.moves.length === 0 && this.tv.solved < 2) text = t("Tap a card one up or down");
+    else if (playable(this.tv).length === 0 && b.drawn < deal.stock.length) text = t("Nothing fits - turn the stock");
+    else text = tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
     if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });
     // Numbers beside the pile.
     const ix = PILE_X + CW + 12;
-    g.text(LAYOUTS[deal.layout]!.name, ix, this.deckY + 1, "e", { shadow: "0" });
-    g.text(`Deal ${this.tv.rounds + (this.party ? 0 : 1)}`, ix, this.deckY + 11, "p", { shadow: "0" });
+    g.text(t(LAYOUTS[deal.layout]!.name), ix, this.deckY + 1, "e", { shadow: "0" });
+    g.text(t("Deal {n}", { n: this.tv.rounds + (this.party ? 0 : 1) }), ix, this.deckY + 11, "p", { shadow: "0" });
     const run = this.party ? 0 : this.chain();
-    if (run >= 2) g.text(`Run ${run}`, ix, this.deckY + 21, run >= 6 ? "g" : "f", { shadow: "0" });
+    if (run >= 2) g.text(t("Run {n}", { n: run }), ix, this.deckY + 21, run >= 6 ? "g" : "f", { shadow: "0" });
   }
 
   private drawOut(g: Gfx): void {
     const b = board(this.tv);
     const cleared = clearedCount(b);
-    this.drawShort(g, this.outPanel(), "Out of cards", `Cleared ${cleared} of ${b.removed.length}`, partialReward(this.tv.deal, cleared).tincture ?? 0, "Undo or try again?");
+    this.drawShort(g, this.outPanel(), t("Out of cards"), t("Cleared {n} of {all}", { n: cleared, all: b.removed.length }), partialReward(this.tv.deal, cleared).tincture ?? 0, t("Undo or try again?"));
   }
 }
 

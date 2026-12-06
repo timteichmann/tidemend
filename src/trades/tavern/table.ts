@@ -7,6 +7,7 @@
  * Each table (Tideturn, Pyramid, Poker Squares) is its own scene on top of
  * this; switching tables swaps the scene.
  */
+import { t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import type { ResourceId } from "../../core/resources";
 import { tideSeed } from "../../core/tide";
@@ -30,8 +31,10 @@ import { RESOURCES } from "../../core/resources";
 
 const TOP_RESOURCES: ResourceId[] = ["tincture"];
 
-const SIGN_NAMES = TABLES.map((id) => TABLE_INFO[id].name);
-const SIGN_W = Math.max(...SIGN_NAMES.map((n) => textWidth(n))) + 6;
+/** The tables' names on their signs, in the current language. */
+const signNames = (): string[] => TABLES.map((id) => t(TABLE_INFO[id].name));
+/** Every sign as wide as the longest name. */
+const signW = (): number => Math.max(...signNames().map((n) => textWidth(n))) + 6;
 
 /** A card flying across the table to `dest`. */
 export interface Flight<D> {
@@ -101,7 +104,7 @@ export abstract class TableScene extends TradeScene<HouseState> {
 
   /** Draw the signs over the table, on the wall. */
   protected drawSigns(g: Gfx): void {
-    if (this.signs) this.room.drawSigns(g, SIGN_NAMES, TABLES.indexOf(this.table), SIGN_W, null);
+    if (this.signs) this.room.drawSigns(g, signNames(), TABLES.indexOf(this.table), signW(), null);
   }
 
   /** Called once the scene is on screen and laid out: deal the cards in. */
@@ -127,8 +130,8 @@ export abstract class TableScene extends TradeScene<HouseState> {
     this.room.feltTop = Math.min(this.deckY - 16 - this.tableHeight() - 8, WALL_TOP + 140);
     this.resetButtons();
     if (this.signs) {
-      signXs(this.game.display.w, TABLES.length, SIGN_W).forEach((x, k) => {
-        this.ui.add(new Button(x, SIGN_Y, SIGN_W, SIGN_H, "", () => this.switchTo(TABLES[k]!), { style: "bare" }));
+      signXs(this.game.display.w, TABLES.length, signW()).forEach((x, k) => {
+        this.ui.add(new Button(x, SIGN_Y, signW(), SIGN_H, "", () => this.switchTo(TABLES[k]!), { style: "bare" }));
       });
     }
   }
@@ -185,9 +188,9 @@ export abstract class TableScene extends TradeScene<HouseState> {
     g.text(title, p.x + p.w / 2, p.y + 6, "a", { align: "center" });
     g.text(line, p.x + p.w / 2, p.y + 17, "c", { align: "center" });
     if (pay > 0) {
-      const t = `Pays ${pay}`;
-      const tw = (textWidth(t) + 1) + 9;
-      g.text(t, p.x + p.w / 2 - tw / 2, p.y + 28, "c");
+      const pays = t("Pays {n}", { n: pay });
+      const tw = (textWidth(pays) + 1) + 9;
+      g.text(pays, p.x + p.w / 2 - tw / 2, p.y + 28, "c");
       g.sprite(RESOURCES.tincture.icon, p.x + p.w / 2 + tw / 2 - 7, p.y + 28);
     } else {
       g.text(none, p.x + p.w / 2, p.y + 28, "c", { align: "center" });

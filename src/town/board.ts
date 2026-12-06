@@ -107,7 +107,7 @@ export class BoardSheet {
       const need = stillNeeded(st.works, id);
       if (need === 0) return;
       const p = this.cellPos(i);
-      ui.add(new Button(this.ox() + p.x + CELL_W - 25, p.y + 2, 23, 13, t("Give"), () => {
+      ui.add(new Button(this.ox() + p.x + CELL_W - 25, p.y + 2, 23, 13, t("board::Give"), () => {
         if (contribute(st, id) > 0) this.paid();
       }, { enabled: st.resources[id] > 0 }));
     });

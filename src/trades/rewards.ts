@@ -12,6 +12,7 @@
  * Also the arcing `Flyer` and rising `Floater` labels that trades use for
  * their own effects.
  */
+import { t } from "../engine/i18n";
 import { entries } from "../core/economy";
 import type { Game } from "../core/game";
 import { RESOURCES, RESOURCE_IDS, type Bundle, type ResourceId, type Wallet } from "../core/resources";
@@ -263,7 +264,7 @@ export class Rewards {
     b.saved = savedFor(this.landed, nextUpgrade(st, this.building));
     const ready = b.saved >= 1;
     if (ready && this.ready === false) {
-      this.game.toasts.show("Ready to upgrade in town");
+      this.game.toasts.show(t("Ready to upgrade in town"));
       const at = topBar.pipPos(this.game.display.w, this.counters(), b.stage);
       this.sparks.burst(at.x, at.y, 10, 30, { life: 0.6, drag: 0.05, twinkle: true }, ["p", "q", "f", "6"]);
     }
@@ -286,6 +287,6 @@ export class Rewards {
   /** The bar with the trade's `title`, or "Tide puzzle" while today's is being played and not solved yet. */
   drawTopBar(g: Gfx, title: string, color: PaletteKey): void {
     const tide = this.game.tideTrade === this.tradeId && !this.game.state.daily.tide.solved;
-    topBar.draw(g, tide ? "Tide puzzle" : title, tide ? "5" : color, this.counters(), this.stage);
+    topBar.draw(g, tide ? t("Tide puzzle") : t(title), tide ? "5" : color, this.counters(), this.stage);
   }
 }
