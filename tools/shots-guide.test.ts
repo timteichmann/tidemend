@@ -85,7 +85,7 @@ describe.runIf(process.env.SHOTS)("guide screenshots", () => {
       const { TRADES } = await import("../src/trades/registry");
       const { getTrade } = await import("../src/trades/registry");
       for (const t of TRADES) {
-        const s = kit.stage({ dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene?.(g) ?? null });
+        const s = kit.stage({ dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene(g) ?? null });
         s.state.restored.push(...TRADES.map((d) => d.id));
         s.game.openTrade(t.id);
         const pages = t.intro?.length ?? 0;

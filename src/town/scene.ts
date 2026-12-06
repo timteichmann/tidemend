@@ -164,7 +164,7 @@ export class TownScene implements Scene {
     const out: OpenTrade[] = [];
     for (const b of BUILDINGS) {
       const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-      if (!trade?.createScene || !this.isRestored(b.id)) continue;
+      if (!trade || !this.isRestored(b.id)) continue;
       out.push({ building: b.id, produces: trade.produces, stage: stageOf(this.game.state, b.id) });
     }
     return out;
@@ -321,10 +321,7 @@ export class TownScene implements Scene {
     this.ui.add(new Button(w - 16, y + 4, 12, 11, "X", () => this.setModal({ kind: "none" }), { style: "plain" }));
     if (this.isRestored(b.id)) {
       const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-      if (trade) {
-        const playable = !!trade.createScene;
-        this.ui.add(new Button(w / 2 - 45, y + this.sheetH() - 23, 90, 15, playable ? `Open ${trade.name}` : "Coming soon", () => this.game.openTrade(trade.id), { style: "primary", enabled: playable }));
-      }
+      if (trade) this.ui.add(new Button(w / 2 - 45, y + this.sheetH() - 23, 90, 15, `Open ${trade.name}`, () => this.game.openTrade(trade.id), { style: "primary" }));
       const bands = this.bands(b.id);
       bands.forEach((band, i) => {
         const at = y + 54 + i * BAND_H;
@@ -357,7 +354,7 @@ export class TownScene implements Scene {
     audio.sfx("restore");
     this.game.toasts.show(`${b.name} restored!`);
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-    if (trade) this.game.toasts.show(trade.createScene ? `New trade: ${trade.name}` : `${trade.name}: coming in an update`);
+    if (trade) this.game.toasts.show(`New trade: ${trade.name}`);
     this.setModal({ kind: "building", id: b.id });
     if (this.lettersDue()) this.queued = { modal: { kind: "letter" }, t: 2 };
   }
@@ -549,7 +546,7 @@ export class TownScene implements Scene {
     if (!pl || pl.id !== this.downOn) return;
     const b = getBuilding(pl.id);
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-    if (this.isRestored(b.id) && trade?.createScene && !this.calls(b.id)) this.game.openTrade(trade.id);
+    if (this.isRestored(b.id) && trade && !this.calls(b.id)) this.game.openTrade(trade.id);
     else this.setModal({ kind: "building", id: b.id });
   }
 
@@ -772,7 +769,7 @@ export class TownScene implements Scene {
         g.rectA(bx - 2, y - 2 + bob, 8, 1, "0", 0.25);
         g.panel(bx - 4, y - 12 + bob, 9, 10, "g", "a", "f");
         g.text("!", bx - 1, y - 10 + bob, "a");
-      } else if (restored && b.unlocksTrade && getTrade(b.unlocksTrade)?.createScene) {
+      } else if (restored && b.unlocksTrade && getTrade(b.unlocksTrade)) {
         g.rectA(bx - 4, y - 2 + bob, 12, 1, "0", 0.25);
         g.panel(bx - 6, y - 14 + bob, 13, 12, "f", "a");
         g.sprite(getTrade(b.unlocksTrade)!.icon, bx, y - 8 + bob, { center: true, scale: 1 });

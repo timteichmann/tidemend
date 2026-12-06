@@ -38,6 +38,5 @@ export interface TradeDef {
    * on show (see Game.tradeTopic), with the same limits.
    */
   topics?: Readonly<Record<string, readonly string[]>>;
-  /** Absent while the trade is not built yet ("coming soon"). */
-  createScene?: (game: Game) => Scene;
+  createScene: (game: Game) => Scene;
 }

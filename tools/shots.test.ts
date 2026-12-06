@@ -25,7 +25,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
     const { pinDay } = await import("../src/core/days");
     pinDay("2026-06-15"); // in summer, the town as it always looked
 
-    const setup = (h = H) => kit.stage({ h, dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene?.(g) ?? null });
+    const setup = (h = H) => kit.stage({ h, dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene(g) ?? null });
 
     /** Render `n` frames `dt` apart side by side. */
     function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number, crop = { y: 0, h: s.canvas.height }) {

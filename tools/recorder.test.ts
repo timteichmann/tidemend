@@ -46,7 +46,7 @@ describe("frame recorder", async () => {
       state.works.seenLetter = true;
       if ("works" in sc) Object.assign(state.works, { done: 5, festivals: 3 });
       const game = new Game(state, { w: 180, h, onResize: () => () => {} } as never, manager, toasts, new SaveManager(new MemoryStore(), 0),
-        (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene?.(g) ?? null);
+        (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene(g) ?? null);
       if (sc.open === "town") game.goTown();
       else game.openTrade(sc.open);
       if ("logbook" in sc) {

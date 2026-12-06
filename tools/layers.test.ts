@@ -47,7 +47,7 @@ describe("cached layers", async () => {
         state.works.seenLetter = true;
         if ("works" in sc) Object.assign(state.works, { done: 5, festivals: 3 });
         const game = new Game(state, display as never, manager, new Toasts(), new SaveManager(new MemoryStore(), 0),
-          (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene?.(g) ?? null);
+          (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene(g) ?? null);
         if (sc.open === "town") game.goTown();
         else game.openTrade(sc.open);
         for (let n = 0; n < 60; n++) manager.update(0.05);

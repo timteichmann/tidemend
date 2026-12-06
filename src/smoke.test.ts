@@ -48,7 +48,7 @@ function setup(h = 320) {
   const scenes = new SceneManager();
   const toasts = new Toasts();
   const game = new Game(newGameState(), display, scenes, toasts, new SaveManager(new MemoryStore(), 0),
-    (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene?.(g) ?? null);
+    (g) => new TownScene(g), (g, id) => getTrade(id)?.createScene(g) ?? null);
   const g = new Gfx(stubCtx(), 180, h);
   const frame = (n = 1) => {
     for (let i = 0; i < n; i++) {
@@ -289,7 +289,7 @@ describe("smoke", () => {
     expect(game.guide.isOpen).toBe(false);
   });
 
-  for (const trade of TRADES.filter((t) => t.createScene)) {
+  for (const trade of TRADES) {
     for (const h of [320, 640]) {
       it(`opens, plays and leaves the ${trade.id} trade (h=${h})`, () => {
         const { game, scenes, frame, tap, drag, tapLabel, tapGuide } = setup(h);

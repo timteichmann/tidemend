@@ -145,7 +145,7 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     const { pinDay } = await import("../src/core/days");
     pinHour(12);
     pinDay("2026-06-15");
-    const s = kit.stage({ dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene?.(g) ?? null });
+    const s = kit.stage({ dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene(g) ?? null });
     const st = s.game.state;
     st.restored = BUILDINGS.map((b) => b.id);
     st.works.seenLetter = true;

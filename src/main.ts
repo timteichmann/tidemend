@@ -30,7 +30,7 @@ async function boot(): Promise<void> {
   const game = new Game(
     state, display, scenes, toasts, saves,
     (g) => new TownScene(g),
-    (g, id) => getTrade(id)?.createScene?.(g) ?? null,
+    (g, id) => getTrade(id)?.createScene(g) ?? null,
   );
 
   await game.stats.load(store);

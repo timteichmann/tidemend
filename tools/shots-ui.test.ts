@@ -15,7 +15,7 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
     const { getTrade } = await import("../src/trades/registry");
     const { pinHour } = await import("../src/town/daylight");
     pinHour(12);
-    const setup = () => kit.stage({ dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene?.(g) ?? null });
+    const setup = () => kit.stage({ dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene(g) ?? null });
     const menu = (s: ReturnType<typeof setup>) => s.game.menu as unknown as { show(p: string): void; draw(g: unknown): void };
 
     // The menu's pages over a trade, side by side.
