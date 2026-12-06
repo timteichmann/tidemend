@@ -21,10 +21,11 @@
  * of the stock. Harder deals are re-rolled while random play clears them
  * too often.
  */
-import { REWARD_SCALE, type Bundle, parseBundle } from "../../core/resources";
+import { REWARD_SCALE, type Bundle} from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
-import { DECK, ORDERS, PATRONS, RANKS, TRICKLE, cardOf, layout, rankOf, type Card, type Layout } from "./logic";
+import { DECK, ORDERS, PATRONS, RANKS, TRICKLE, cardOf, layout, rankOf, type Card, type Layout, parseCards, parseOrder } from "./logic";
+import { countOf } from "../saved";
 
 /** Move code for turning a stock card. */
 export const DRAW = -1;
@@ -491,13 +492,7 @@ export function collectRound(s: PyramidState): Bundle | null {
 
 // ---- validation of saved data ----
 
-const isCount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
-function parseCards(v: unknown, max: number): Card[] | null {
-  if (!Array.isArray(v) || v.length > max) return null;
-  for (const c of v) if (typeof c !== "number" || !Number.isInteger(c) || c < 0 || c >= DECK) return null;
-  return [...(v as Card[])];
-}
 
 function parseMoves(v: unknown): number[] | null {
   if (!Array.isArray(v) || v.length > 200) return null;
@@ -518,16 +513,10 @@ function parseDeal(v: unknown): PyramidDeal | null {
   const all = [...table, ...stock];
   if (new Set(all).size !== all.length) return null;
   const tier = typeof r.tier === "number" && Number.isInteger(r.tier) && TIERS[r.tier] ? r.tier : 0;
-  const { tincture, bonus } = tinctureFor(tier);
   const d: PyramidDeal = {
     layout: li, tier, table, stock, solution,
-    patron: typeof r.patron === "string" && r.patron.length <= 12 ? r.patron : PATRONS[0],
-    order: typeof r.order === "string" && r.order.length <= 30 ? r.order : ORDERS[0],
-    reward: parseBundle(r.reward),
-    bonus,
+    ...parseOrder(r, tinctureFor(tier)),
   };
-  if (!d.reward.tincture) d.reward.tincture = tincture;
-  d.bonus = Math.min(bonus, d.reward.tincture);
   const b = replay(d, solution);
   return b && isCleared(b) ? d : null;
 }
@@ -539,8 +528,8 @@ export function parsePyramid(raw: unknown, stage = 1): PyramidState | null {
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const s = {
     rngState: r.rngState | 0, stage,
-    solved: isCount(r.solved) ? Math.floor(r.solved) : 0,
-    rounds: isCount(r.rounds) ? Math.floor(r.rounds) : 0,
+    solved: countOf(r, "solved"),
+    rounds: countOf(r, "rounds"),
     moves: [],
   } as unknown as PyramidState;
   const deal = parseDeal(r.deal);

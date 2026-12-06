@@ -26,6 +26,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
+import { countOf } from "../saved";
 
 export const SUITS = 4;
 export const RANKS = 13;
@@ -569,9 +570,8 @@ export function collectRound(s: TavernState): Bundle | null {
 
 // ---- validation of saved data ----
 
-const isCount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
-function parseCards(v: unknown, max: number): Card[] | null {
+export function parseCards(v: unknown, max: number): Card[] | null {
   if (!Array.isArray(v) || v.length > max) return null;
   for (const c of v) if (typeof c !== "number" || !Number.isInteger(c) || c < 0 || c >= DECK) return null;
   return [...(v as Card[])];
@@ -581,6 +581,18 @@ function parseMoves(v: unknown): number[] | null {
   if (!Array.isArray(v) || v.length > 200) return null;
   for (const m of v) if (typeof m !== "number" || !Number.isInteger(m) || m < DRAW || m >= 32) return null;
   return [...(v as number[])];
+}
+
+/** The order on a saved deal of any table, with the tier's pay (`due`) where it is missing and the bonus no more than the pay. */
+export function parseOrder(r: Record<string, unknown>, due: { tincture: number; bonus: number }): Pick<Deal, "patron" | "order" | "reward" | "bonus"> {
+  const reward = parseBundle(r.reward);
+  if (!reward.tincture) reward.tincture = due.tincture;
+  return {
+    patron: typeof r.patron === "string" && r.patron.length <= 12 ? r.patron : PATRONS[0],
+    order: typeof r.order === "string" && r.order.length <= 30 ? r.order : ORDERS[0],
+    reward,
+    bonus: Math.min(due.bonus, reward.tincture),
+  };
 }
 
 /** A saved deal, or null if it is damaged or could not be cleared. */
@@ -598,7 +610,6 @@ function parseDeal(v: unknown): Deal | null {
   const all = [...table, ...stock, start[0]!];
   if (new Set(all).size !== all.length) return null;
   const tier = typeof r.tier === "number" && Number.isInteger(r.tier) && TIERS[r.tier] ? r.tier : 0;
-  const { tincture, bonus } = tinctureFor(tier);
   const d: Deal = {
     layout: li,
     tier,
@@ -606,13 +617,8 @@ function parseDeal(v: unknown): Deal | null {
     stock,
     start: start[0]!,
     solution,
-    patron: typeof r.patron === "string" && r.patron.length <= 12 ? r.patron : PATRONS[0],
-    order: typeof r.order === "string" && r.order.length <= 30 ? r.order : ORDERS[0],
-    reward: parseBundle(r.reward),
-    bonus,
+    ...parseOrder(r, tinctureFor(tier)),
   };
-  if (!d.reward.tincture) d.reward.tincture = tincture;
-  d.bonus = Math.min(bonus, d.reward.tincture);
   // The stored solution must really clear the table, or we cannot promise the deal is fair.
   const b = replay(d, solution);
   return b && isCleared(b) ? d : null;
@@ -629,8 +635,8 @@ export function parseTavern(raw: unknown, stage = 1): TavernState | null {
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const s = {
     rngState: r.rngState | 0, stage,
-    solved: isCount(r.solved) ? Math.floor(r.solved) : 0,
-    rounds: isCount(r.rounds) ? Math.floor(r.rounds) : 0,
+    solved: countOf(r, "solved"),
+    rounds: countOf(r, "rounds"),
     moves: [],
   } as unknown as TavernState;
   const deal = parseDeal(r.deal);

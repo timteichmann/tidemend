@@ -15,10 +15,11 @@
  * undo, as the next card is the whole game, but a few of the coming cards
  * show at the lower building stages, and the hint suggests a square.
  */
-import { REWARD_SCALE, type Bundle, parseBundle } from "../../core/resources";
+import { REWARD_SCALE, type Bundle} from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
-import { DECK, ORDERS, PATRONS, RANKS, TRICKLE, rankOf, suitOf, type Card } from "./logic";
+import { DECK, ORDERS, PATRONS, RANKS, TRICKLE, rankOf, suitOf, type Card, parseCards, parseOrder } from "./logic";
+import { countOf } from "../saved";
 
 export const SIZE = 5;
 export const CELLS = SIZE * SIZE;
@@ -310,27 +311,18 @@ export function finishGrid(s: SquaresState): { reward: Bundle; reached: boolean;
 
 // ---- validation of saved data ----
 
-const isCount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
 function parseDeal(v: unknown): SquaresDeal | null {
   if (typeof v !== "object" || v === null) return null;
   const r = v as Record<string, unknown>;
-  const deck = r.deck;
-  if (!Array.isArray(deck) || deck.length !== CELLS) return null;
-  for (const c of deck) if (typeof c !== "number" || !Number.isInteger(c) || c < 0 || c >= DECK) return null;
-  if (new Set(deck).size !== CELLS) return null;
+  const deck = parseCards(r.deck, CELLS);
+  if (!deck || deck.length !== CELLS || new Set(deck).size !== CELLS) return null;
   const tier = typeof r.tier === "number" && Number.isInteger(r.tier) && TIERS[r.tier] ? r.tier : 0;
   const t = TIERS[tier]!;
-  const { tincture, bonus } = tinctureFor(tier);
   const d: SquaresDeal = {
-    tier, deck: [...(deck as Card[])], target: t.target, preview: t.preview,
-    patron: typeof r.patron === "string" && r.patron.length <= 12 ? r.patron : PATRONS[0],
-    order: typeof r.order === "string" && r.order.length <= 30 ? r.order : ORDERS[0],
-    reward: parseBundle(r.reward),
-    bonus,
+    tier, deck, target: t.target, preview: t.preview,
+    ...parseOrder(r, tinctureFor(tier)),
   };
-  if (!d.reward.tincture) d.reward.tincture = tincture;
-  d.bonus = Math.min(bonus, d.reward.tincture);
   return d;
 }
 
@@ -341,10 +333,10 @@ export function parseSquares(raw: unknown, stage = 1): SquaresState | null {
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
   const s = {
     rngState: r.rngState | 0, stage,
-    solved: isCount(r.solved) ? Math.floor(r.solved) : 0,
-    rounds: isCount(r.rounds) ? Math.floor(r.rounds) : 0,
-    tries: isCount(r.tries) ? Math.min(99, Math.floor(r.tries)) : 0,
-    best: isCount(r.best) ? Math.min(1000, Math.floor(r.best)) : 0,
+    solved: countOf(r, "solved"),
+    rounds: countOf(r, "rounds"),
+    tries: Math.min(99, countOf(r, "tries")),
+    best: Math.min(1000, countOf(r, "best")),
     moves: [],
   } as unknown as SquaresState;
   const deal = parseDeal(r.deal);
