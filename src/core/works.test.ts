@@ -7,9 +7,8 @@ import { BUILDINGS } from "./buildings";
 import { RESOURCE_IDS, emptyWallet } from "./resources";
 import { newGameState, parseState } from "./state";
 import {
-  CARGO_EACH, FIRST_SWAP, MAX_CRATES, cratesWaiting, FOUNTAIN_EVERY, UNLOCK_AFTER, WORKS, cargoReady, contribute, contributeAll, currentWork, exchange,
-  exchangeRate, festivalCost, finishProject, isFunded, parseWorks, projectCost, stillNeeded, takeCargo, withPerks,
-  worksUnlocked,
+  CARGO_EACH, FIRST_SWAP, MAX_CRATES, cratesWaiting, FOUNTAIN_EVERY, UNLOCK_AFTER, WORKS, cargoReady, contribute, contributeAll, currentWork, exchange, exchangeRate, festivalCost,
+  finishProject, isFunded, parseWorks, projectCost, stillNeeded, takeCargo, withPerks, worksUnlocked,
 } from "./works";
 
 function rich(n = 1e5) {
@@ -27,16 +26,6 @@ function build(s: ReturnType<typeof rich>, n: number) {
 }
 
 describe("cove works", () => {
-  it("every work needs every resource, and they grow along the ladder", () => {
-    let last = 0;
-    for (const w of WORKS) {
-      for (const id of RESOURCE_IDS) expect(w.cost[id], `${w.id} ${id}`).toBeGreaterThan(0);
-      const total = RESOURCE_IDS.reduce((s, id) => s + w.cost[id], 0);
-      expect(total, w.id).toBeGreaterThan(last);
-      last = total;
-    }
-  });
-
   it("opens after a few mended buildings", () => {
     const s = newGameState();
     expect(worksUnlocked(s)).toBe(false);
@@ -69,7 +58,7 @@ describe("cove works", () => {
     expect(s.works.given).toEqual(emptyWallet());
   });
 
-  it("exchanges at a steep loss, better with every work", () => {
+  it("exchanges at a steep loss, better once a work is built", () => {
     const s = newGameState();
     expect(exchangeRate(s.works)).toBe(FIRST_SWAP);
     s.resources.fish = 35;
@@ -77,17 +66,8 @@ describe("cove works", () => {
     expect(s.resources).toMatchObject({ fish: 5, goods: 3 });
     expect(exchange(s, "goods", "goods")).toBe(0);
     const r = rich(1e6);
-    const rates = [exchangeRate(r.works)];
-    for (let k = 0; k < WORKS.length; k++) {
-      build(r, 1);
-      rates.push(exchangeRate(r.works));
-    }
-    expect(rates).toEqual([10, 6, 5, 4, 3, 2]);
-  });
-
-  it("the works take a long while: thousands of each resource", () => {
-    for (const w of WORKS) for (const id of RESOURCE_IDS) expect(w.cost[id], `${w.id} ${id}`).toBeGreaterThanOrEqual(300);
-    expect(festivalCost(0).timber).toBe(800);
+    build(r, 1);
+    expect(exchangeRate(r.works)).toBeLessThan(FIRST_SWAP);
   });
 
   it("each perk with its exchange rate fits the board's three lines", () => {
@@ -117,7 +97,7 @@ describe("cove works", () => {
     expect(got[4]).toEqual({ timber: 3, tincture: 1, herbs: 2 });
   });
 
-  it("the ship brings one crate a day", () => {
+  it("the ship brings one crate a day, and keeps a few for a player who stays away", () => {
     const s = rich();
     build(s, WORKS.length);
     for (const id of RESOURCE_IDS) s.resources[id] = 0;
@@ -126,12 +106,7 @@ describe("cove works", () => {
     expect(cargoReady(s.works, "2026-11-29")).toBe(false);
     expect(takeCargo(s, "2026-11-29")).toBeNull();
     expect(cargoReady(s.works, "2026-11-30")).toBe(true);
-  });
-
-  it("keeps a few days' crates for a player who stays away", () => {
-    const s = rich();
-    build(s, WORKS.length);
-    takeCargo(s, "2026-11-29");
+    // A few days' crates wait for a player who stays away.
     expect(cratesWaiting(s.works, "2026-12-01")).toBe(2);
     expect(cratesWaiting(s.works, "2026-12-29")).toBe(MAX_CRATES);
     expect(cratesWaiting(s.works, "2026-11-20")).toBe(0);

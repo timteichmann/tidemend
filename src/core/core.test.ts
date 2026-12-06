@@ -48,13 +48,10 @@ describe("state parsing", () => {
 });
 
 describe("save files", () => {
-  it("exports and imports", () => {
+  it("exports and imports, and rejects foreign files with a readable message", () => {
     const s = newGameState(5);
     s.resources.goods = 7;
     expect(importSave(exportSave(s)).resources.goods).toBe(7);
-  });
-
-  it("rejects foreign files with a readable message", () => {
     expect(() => importSave("not json")).toThrow(/save file/);
     expect(() => importSave('{"hello":1}')).toThrow(/Tidemend/);
   });

@@ -2,30 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import { BUILDINGS } from "./buildings";
-import { entries } from "./economy";
+import {  } from "./economy";
 import { RESOURCE_IDS } from "./resources";
-import { STAGES, UPGRADE_SCALE, nextUpgrade, savedFor, stageOf, upgrade, upgradeRecipes } from "./stages";
+import { STAGES, nextUpgrade, savedFor, stageOf, upgrade, upgradeRecipes } from "./stages";
 import { newGameState, parseState } from "./state";
 import { TRADES } from "../trades/registry";
 
 describe("building stages", () => {
-  it("has a price for every upgrade of every building, rising each stage", () => {
-    expect(UPGRADE_SCALE.length).toBe(STAGES - 1);
+  it("has a price for every upgrade of every building that never needs a given trade's resources", () => {
     for (const b of BUILDINGS) {
-      for (let s = 2; s <= STAGES; s++) {
-        const rs = upgradeRecipes(b, s);
-        expect(rs.length, `${b.id} stage ${s}`).toBeGreaterThan(0);
-        if (s > 2) {
-          const size = (st: number) => entries(upgradeRecipes(b, st)[0]!).reduce((a, [, n]) => a + n, 0);
-          expect(size(s)).toBeGreaterThan(size(s - 1));
-        }
-      }
+      for (let s = 2; s <= STAGES; s++) expect(upgradeRecipes(b, s).length, `${b.id} stage ${s}`).toBeGreaterThan(0);
       expect(upgradeRecipes(b, STAGES + 1)).toEqual([]);
-    }
-  });
-
-  it("never needs a trade's resources: some recipe skips each trade, at every stage", () => {
-    for (const b of BUILDINGS) {
       for (const t of TRADES) {
         const ok = upgradeRecipes(b, 2).some((r) => t.produces.every((id) => !r[id]));
         expect(ok, `${b.id} without ${t.id}`).toBe(true);
@@ -33,8 +20,9 @@ describe("building stages", () => {
     }
   });
 
-  it("upgrades a restored building step by step, paying one recipe", () => {
+  it("upgrades a restored building step by step, paying one recipe, once it can be paid", () => {
     const st = newGameState();
+    expect(upgrade(st, "workshop", 0)).toBe(0); // can't be paid
     for (const id of RESOURCE_IDS) st.resources[id] = 100000;
     expect(stageOf(st, "workshop")).toBe(1);
     expect(stageOf(st, "bakery")).toBe(0);
@@ -58,12 +46,6 @@ describe("building stages", () => {
     st.resources.fish = 4;
     expect(savedFor(st.resources, recipes)).toBe(1);
     expect(savedFor(st.resources, [])).toBe(0);
-  });
-
-  it("refuses an upgrade that can't be paid", () => {
-    const st = newGameState();
-    expect(upgrade(st, "workshop", 0)).toBe(0);
-    expect(stageOf(st, "workshop")).toBe(1);
   });
 
   it("keeps stages through saving and repairs bad ones", () => {

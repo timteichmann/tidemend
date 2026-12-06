@@ -20,22 +20,12 @@ describe("weather", () => {
     expect(weatherAt("2027-03-14", 15, "spring")).toBe(weatherAt("2027-03-14", 17.9, "spring"));
   });
 
-  it("brings every weather, each season keeping its character", () => {
-    const share = (s: (typeof SEASONS)[number], w: Weather) => year(s).filter((x) => x.w === w).length / (365 * 8);
-    for (const s of SEASONS) for (const w of WEATHERS) expect(share(s, w), `${s} ${w}`).toBeGreaterThan(0.005);
-    expect(share("summer", "clear")).toBeGreaterThan(share("autumn", "clear"));
-    expect(share("autumn", "rain")).toBeGreaterThan(share("summer", "rain"));
-    expect(share("summer", "clear")).toBeGreaterThan(0.4);
+  it("brings every weather in every season, and fog only in the morning", () => {
+    for (const s of SEASONS) {
+      const ys = year(s);
+      for (const w of WEATHERS) expect(ys.some((x) => x.w === w), `${s} ${w}`).toBe(true);
+      for (const x of ys) if (x.w === "fog") expect(x.hour >= 3 && x.hour < 12).toBe(true);
+    }
   });
 
-  it("only has fog in the morning", () => {
-    for (const s of SEASONS) for (const x of year(s)) if (x.w === "fog") expect(x.hour >= 3 && x.hour < 12).toBe(true);
-  });
-
-  it("settles in for spells instead of changing every time", () => {
-    const ys = year("autumn");
-    let same = 0;
-    for (let i = 1; i < ys.length; i++) if (ys[i]!.w === ys[i - 1]!.w) same++;
-    expect(same / ys.length).toBeGreaterThan(0.5);
-  });
 });

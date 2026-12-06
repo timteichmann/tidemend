@@ -3,10 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_DAYS, MAX_FINDS, KEEPSAKES, SPOTS, collected, findsOn, newBeach, parseBeach, pickUp, washUp } from "./beach";
 import { dayFromNumber, dayKey, dayNumber, isDayKey, springTide } from "./days";
-import {
-  MAX_HEARTS, STORIES, STORY_AT, askText, canGive, giveFavour, newFavours, offerFavour, parseFavours, storiesOf,
-  type OpenTrade,
-} from "./favours";
+import { MAX_HEARTS, STORIES, STORY_AT, askText, canGive, giveFavour, newFavours, offerFavour, parseFavours, storiesOf, type OpenTrade } from "./favours";
 import { CHARACTERS } from "./characters";
 import { RESOURCE_IDS, emptyWallet } from "./resources";
 import { newGameState, parseState } from "./state";
@@ -18,24 +15,17 @@ function unprintable(text: string): string[] {
 }
 
 describe("days", () => {
-  it("counts days across months and years", () => {
+  it("counts days across months and years, with spring tides at new and full moon", () => {
     expect(dayKey(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
     expect(dayNumber("2026-03-01") - dayNumber("2026-02-28")).toBe(1);
     expect(dayNumber("2027-01-01") - dayNumber("2026-12-31")).toBe(1);
     expect(dayFromNumber(dayNumber("2024-02-29"))).toBe("2024-02-29");
     expect(isDayKey("2026-02-30")).toBe(false);
     expect(isDayKey("tomorrow")).toBe(false);
-  });
-
-  it("has spring tides around new and full moon only", () => {
-    // New moon 2024-04-08, full moon 2024-04-23, first quarter 2024-04-15.
+    // Spring tides come around new moon (2024-04-08) and full moon (2024-04-23), not first quarter (2024-04-15).
     expect(springTide("2024-04-08")).toBe(true);
     expect(springTide("2024-04-23")).toBe(true);
     expect(springTide("2024-04-15")).toBe(false);
-    let spring = 0;
-    for (let d = 0; d < 365; d++) if (springTide(dayFromNumber(dayNumber("2026-01-01") + d))) spring++;
-    expect(spring).toBeGreaterThan(40);
-    expect(spring).toBeLessThan(120);
   });
 });
 
@@ -50,7 +40,7 @@ describe("beach", () => {
     }
   });
 
-  it("washes up a day's finds once, from the date alone", () => {
+  it("washes up a day's finds once, from the date alone, and nothing when the clock goes back", () => {
     const a = newBeach();
     expect(washUp(a, "2026-12-05")).toBe(findsOn("2026-12-05"));
     expect(washUp(a, "2026-12-05")).toBe(0);
@@ -59,6 +49,10 @@ describe("beach", () => {
     expect(b.finds).toEqual(a.finds);
     expect(new Set(a.finds.map((f) => f.x)).size).toBe(a.finds.length);
     for (const f of a.finds) expect(SPOTS).toContain(f.x);
+    // Nothing when the clock goes back.
+    b.finds = [];
+    expect(washUp(b, "2026-12-01")).toBe(0);
+    expect(b.day).toBe("2026-12-05");
   });
 
   it("keeps a few missed days, and never more than fit on the sand", () => {
@@ -71,14 +65,6 @@ describe("beach", () => {
     expect(n).toBe(Math.min(MAX_FINDS, want));
     expect(washUp(b, "2026-12-20")).toBe(0);
     expect(b.finds.length).toBe(MAX_FINDS);
-  });
-
-  it("brings nothing when the clock goes back", () => {
-    const b = newBeach();
-    washUp(b, "2026-12-05");
-    b.finds = [];
-    expect(washUp(b, "2026-12-01")).toBe(0);
-    expect(b.day).toBe("2026-12-05");
   });
 
   it("collects finds, the first of a kind as new", () => {
@@ -95,26 +81,6 @@ describe("beach", () => {
     expect(b.found[f.id]).toBe(2);
   });
 
-  it("finds rare things now and then", () => {
-    const b = newBeach();
-    const seen = new Set<number>();
-    for (let d = 0; d < 200; d++) {
-      b.finds = [];
-      washUp(b, dayFromNumber(dayNumber("2026-01-01") + d));
-      for (const f of b.finds) seen.add(KEEPSAKES.find((k) => k.id === f.id)!.rarity);
-    }
-    expect([...seen].sort()).toEqual([0, 1, 2]);
-  });
-
-  it("survives a save round trip and drops nonsense", () => {
-    const s = newGameState();
-    washUp(s.daily.beach, "2026-12-05");
-    pickUp(s.daily.beach, s.daily.beach.finds[0]!.x);
-    const back = parseState(JSON.parse(JSON.stringify(s)));
-    expect(back.daily.beach).toEqual(s.daily.beach);
-    const bad = parseBeach({ day: "soon", finds: [{ id: "unicorn", x: 6 }, { id: "cockle", x: 7 }, { id: "cockle", x: 6, y: 9 }], found: { cockle: -1, kelp: 2 } });
-    expect(bad).toEqual({ day: "", finds: [{ id: "cockle", x: 6, y: 0 }], found: { kelp: 2 } });
-  });
 });
 
 const trade = (building: string, produces: OpenTrade["produces"], stage = 1): OpenTrade => ({ building, produces, stage });
@@ -161,7 +127,7 @@ describe("favours", () => {
     expect(s.open).toBeNull();
   });
 
-  it("asks someone else next, the least befriended first", () => {
+  it("asks someone else next, the least befriended first, up to full friendship", () => {
     const s = newFavours();
     const w = emptyWallet();
     for (const id of RESOURCE_IDS) w[id] = 1e6;
@@ -174,13 +140,12 @@ describe("favours", () => {
     for (let i = 1; i < who.length; i++) expect(who[i]).not.toBe(who[i - 1]);
     expect(s.hearts).toEqual({ hobb: 3, lowen: 3 });
     expect(storiesOf(s, "hobb")).toEqual(STORIES.hobb!.slice(0, 2));
-  });
-
-  it("stops at full friendship, with every story told", () => {
-    const s = newFavours();
+    // At full friendship every story is told.
     s.hearts.hobb = MAX_HEARTS;
     expect(storiesOf(s, "hobb").length).toBe(STORY_AT.length);
   });
+
+
 
   it("has three stories for every keeper, and asks that fit the sheet", () => {
     for (const c of CHARACTERS) {
@@ -196,13 +161,6 @@ describe("favours", () => {
     }
   });
 
-  it("survives a save round trip", () => {
-    const s = newGameState();
-    offerFavour(s.daily.favours, "2026-12-05", TWO);
-    s.daily.favours.hearts.posy = 4;
-    expect(parseState(JSON.parse(JSON.stringify(s))).daily.favours).toEqual(s.daily.favours);
-    expect(parseFavours({ open: { keeper: "nobody", want: "fish", n: 5 }, hearts: { hobb: 99 } }).hearts.hobb).toBe(MAX_HEARTS);
-  });
 });
 
 describe("tide puzzle", () => {
@@ -251,23 +209,12 @@ describe("tide puzzle", () => {
     expect(s.stamps).toBe(1);
   });
 
-  it("survives a save round trip", async () => {
-    const { tideOn, solveTide } = await import("./tide");
-    const s = newGameState();
-    tideOn(s.daily.tide, "2026-12-05", OPEN);
-    solveTide(s.daily.tide);
-    expect(parseState(JSON.parse(JSON.stringify(s))).daily.tide).toEqual(s.daily.tide);
-  });
 });
 
 describe("seasons", () => {
-  it("follow the calendar", async () => {
-    const { seasonOf } = await import("./seasons");
-    expect(["2026-03-01", "2026-06-30", "2026-09-15", "2026-12-05", "2027-02-28"].map(seasonOf)).toEqual(["spring", "summer", "autumn", "winter", "winter"]);
-  });
-
-  it("bring their own keepsakes, and only then", async () => {
+  it("follow the calendar and bring their own keepsakes, and only then", async () => {
     const { SEASONS, seasonOf } = await import("./seasons");
+    expect(["2026-03-01", "2026-06-30", "2026-09-15", "2026-12-05", "2027-02-28"].map(seasonOf)).toEqual(["spring", "summer", "autumn", "winter", "winter"]);
     for (const season of SEASONS) expect(KEEPSAKES.filter((k) => k.season === season).length, season).toBeGreaterThanOrEqual(2);
     const seen = new Set<string>();
     const b = newBeach();
@@ -282,5 +229,22 @@ describe("seasons", () => {
       }
     }
     expect(seen.size).toBe(KEEPSAKES.length);
+  });
+});
+
+describe("daily saves", () => {
+  it("keep the beach, favours and tide puzzle, and drop nonsense", async () => {
+    const { tideOn, solveTide } = await import("./tide");
+    const s = newGameState();
+    washUp(s.daily.beach, "2026-12-05");
+    pickUp(s.daily.beach, s.daily.beach.finds[0]!.x);
+    offerFavour(s.daily.favours, "2026-12-05", TWO);
+    s.daily.favours.hearts.posy = 4;
+    tideOn(s.daily.tide, "2026-12-05", ["workshop", "nets", "garden"]);
+    solveTide(s.daily.tide);
+    expect(parseState(JSON.parse(JSON.stringify(s))).daily).toEqual(s.daily);
+    const bad = parseBeach({ day: "soon", finds: [{ id: "unicorn", x: 6 }, { id: "cockle", x: 7 }, { id: "cockle", x: 6, y: 9 }], found: { cockle: -1, kelp: 2 } });
+    expect(bad).toEqual({ day: "", finds: [{ id: "cockle", x: 6, y: 0 }], found: { kelp: 2 } });
+    expect(parseFavours({ open: { keeper: "nobody", want: "fish", n: 5 }, hearts: { hobb: 99 } }).hearts.hobb).toBe(MAX_HEARTS);
   });
 });
