@@ -27,7 +27,7 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { falloff, lightMap, type Wash } from "../backdrop";
 import { fishBasket, lobsterPots, netRack, ropeCoil } from "../props";
 import { hash2 } from "../../engine/rng";
@@ -556,6 +556,8 @@ export class HarborScene extends TradeScene<HarborState> {
   }
 
   private seaLayer = new Layer();
+  /** The far shore's sky and land (see drawShore). */
+  private shoreStamps = new Stamps(8);
 
   /**
    * The water under everything: long low swells, each a dark trough with a
@@ -601,11 +603,10 @@ export class HarborScene extends TradeScene<HarborState> {
 
   /** A far shore under the sky: drifting clouds, green hills, a beach, the lighthouse on its point. */
   private drawShore(g: Gfx, y: number): void {
-    // Sky deepening upwards in clean bands, with a pale haze over the hills.
-    g.rect(0, 18, g.w, y - 18, "5");
-    const band = Math.max(6, Math.floor((y - 18) / 6));
-    for (let k = 0; k < 3; k++) g.rectA(0, 18 + k * band, g.w, band, "4", 0.45 - k * 0.15);
-    g.rectA(0, y - 30, g.w, 12, "6", 0.18);
+    // The sky and the land only change with the screen: each painted once, with the drifting
+    // clouds between them and the lighthouse's lamp blinking over them.
+    const w = g.w;
+    this.shoreStamps.draw(g, `sky${w}:${y}`, 0, 18, w, y - 18, (g, l, t) => paintShoreSky(g, l, t - 18, w, y));
     for (let k = 0; k < 3; k++) {
       const cy = 64 + ((k * 37) % Math.max(1, y - 100));
       if (cy > y - 26) continue;
@@ -615,43 +616,9 @@ export class HarborScene extends TradeScene<HarborState> {
       g.ellipse(cx - 5, cy - 3, 7, 4, "6");
       g.ellipse(cx + 4, cy - 2, 6, 3, "6");
     }
-    // Hills: a far range hazed blue, then the green back row, then the
-    // front row lit on its crest, with hedgerows and a few trees.
-    const tall = Math.min(1.8, Math.max(1, (y - 18) / 120));
-    for (let x = 0; x < g.w; x++) {
-      const far = Math.round((14 + Math.sin(x * 0.03 + 2) * 6 + Math.sin(x * 0.09) * 2) * tall);
-      const back = Math.round((9 + Math.sin(x * 0.045 + 1) * 5 + Math.sin(x * 0.13) * 2) * tall);
-      const front = Math.round((5 + Math.sin(x * 0.07 + 3) * 3) * tall);
-      g.rect(x, y - far, 1, far, "4");
-      g.pixel(x, y - far, "5");
-      g.rect(x, y - back, 1, back, "n");
-      g.pixel(x, y - back, "o");
-      g.rect(x, y - front, 1, front, "o");
-      g.pixel(x, y - front, "p");
-      // Hedgerows dividing the fields on the back hills.
-      if (x % 37 === 11) g.rect(x, y - back + 2, 1, back - front - 2, "n");
-    }
-    for (const tx of [44, 70, 118]) {
-      const front = Math.round((5 + Math.sin(tx * 0.07 + 3) * 3) * tall);
-      g.rect(tx, y - front - 3, 1, 3, "b");
-      g.ellipse(tx, y - front - 5, 3, 3, "n");
-      g.ellipse(tx - 1, y - front - 6, 2, 2, "o");
-    }
-    g.rect(0, y, g.w, 2, "e");
-    g.rect(0, y + 2, g.w, 1, "6");
-    // The lighthouse, its lamp blinking slowly.
-    const lx = 150;
-    g.rect(lx, y - 16, 5, 14, "0");
-    g.rect(lx + 1, y - 15, 3, 12, "6");
-    g.rect(lx + 1, y - 11, 3, 2, "i");
-    g.rect(lx + 1, y - 6, 3, 2, "i");
-    g.rect(lx - 1, y - 18, 7, 3, "0");
-    g.rect(lx, y - 17, 5, 1, Math.sin(this.time * 0.9) > 0 ? "g" : "f");
-    // A cottage on the shore.
-    g.rect(28, y - 6, 8, 6, "0");
-    g.rect(29, y - 5, 6, 5, "6");
-    g.rect(27, y - 9, 10, 3, "i");
-    g.pixel(31, y - 3, "4");
+    this.shoreStamps.draw(g, `land${w}:${y}`, 0, y - SHORE_RISE, w, SHORE_RISE + 3, (g, l, t) => paintShoreLand(g, l, t - (y - SHORE_RISE), w, y));
+    // The lighthouse's lamp, blinking slowly.
+    g.rect(150, y - 17, 5, 1, Math.sin(this.time * 0.9) > 0 ? "g" : "f");
   }
 
   /** The timber ship waiting just outside the mouth, rocking at anchor. */
@@ -1077,3 +1044,62 @@ export class HarborScene extends TradeScene<HarborState> {
 const OPEN_WATER: readonly Wash[] = [["0", 0.18], ["0", 0.08], ["0", 0], ["4", 0.14], ["5", 0.16]];
 /** Sun on the quay's paving: shade along its edges, warm in the open. */
 const YARD_LIGHT: readonly Wash[] = [["0", 0.24], ["0", 0.12], ["0", 0], ["f", 0.14]];
+
+/** How far above the shoreline the far shore's land reaches, at most (hills, trees, lighthouse). */
+const SHORE_RISE = 48;
+
+/**
+ * The sky over the far shore, from y = 18 down to the shoreline `y`: bands
+ * deepening upwards and a haze over the hills. Drawn shifted by (dx, dy).
+ */
+function paintShoreSky(g: Gfx, dx: number, dy: number, w: number, y: number): void {
+  g.rect(dx, 18 + dy, w, y - 18, "5");
+  const band = Math.max(6, Math.floor((y - 18) / 6));
+  for (let k = 0; k < 3; k++) g.rectA(dx, 18 + k * band + dy, w, band, "4", 0.45 - k * 0.15);
+  g.rectA(dx, y - 30 + dy, w, 12, "6", 0.18);
+}
+
+/**
+ * The far shore's land along the shoreline `y`: a far range hazed blue, the
+ * green back row, the front row lit on its crest with hedgerows and a few
+ * trees, the beach, the lighthouse (its lamp is drawn live) and a cottage.
+ * Drawn shifted by (dx, dy).
+ */
+function paintShoreLand(g: Gfx, dx: number, dy: number, w: number, y0: number): void {
+  const y = y0 + dy;
+  const tall = Math.min(1.8, Math.max(1, (y0 - 18) / 120));
+  for (let x = 0; x < w; x++) {
+    const far = Math.round((14 + Math.sin(x * 0.03 + 2) * 6 + Math.sin(x * 0.09) * 2) * tall);
+    const back = Math.round((9 + Math.sin(x * 0.045 + 1) * 5 + Math.sin(x * 0.13) * 2) * tall);
+    const front = Math.round((5 + Math.sin(x * 0.07 + 3) * 3) * tall);
+    const px = x + dx;
+    g.rect(px, y - far, 1, far, "4");
+    g.pixel(px, y - far, "5");
+    g.rect(px, y - back, 1, back, "n");
+    g.pixel(px, y - back, "o");
+    g.rect(px, y - front, 1, front, "o");
+    g.pixel(px, y - front, "p");
+    // Hedgerows dividing the fields on the back hills.
+    if (x % 37 === 11) g.rect(px, y - back + 2, 1, back - front - 2, "n");
+  }
+  for (const tx of [44, 70, 118]) {
+    const front = Math.round((5 + Math.sin(tx * 0.07 + 3) * 3) * tall);
+    g.rect(tx + dx, y - front - 3, 1, 3, "b");
+    g.ellipse(tx + dx, y - front - 5, 3, 3, "n");
+    g.ellipse(tx - 1 + dx, y - front - 6, 2, 2, "o");
+  }
+  g.rect(dx, y, w, 2, "e");
+  g.rect(dx, y + 2, w, 1, "6");
+  // The lighthouse.
+  const lx = 150 + dx;
+  g.rect(lx, y - 16, 5, 14, "0");
+  g.rect(lx + 1, y - 15, 3, 12, "6");
+  g.rect(lx + 1, y - 11, 3, 2, "i");
+  g.rect(lx + 1, y - 6, 3, 2, "i");
+  g.rect(lx - 1, y - 18, 7, 3, "0");
+  // A cottage on the shore.
+  g.rect(28 + dx, y - 6, 8, 6, "0");
+  g.rect(29 + dx, y - 5, 6, 5, "6");
+  g.rect(27 + dx, y - 9, 10, 3, "i");
+  g.pixel(31 + dx, y - 3, "4");
+}
