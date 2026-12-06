@@ -21,6 +21,7 @@ import { CAP_H, textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { Button, undoIcon } from "../../engine/ui";
@@ -648,6 +649,24 @@ export class GardenScene extends TradeScene<GardenState> {
       g.pixel(x, y + 1, c);
       g.pixel(x, y, "g");
     }
+    // Sun and shade on the lawn: bright patches, a cloud's shadow passing,
+    // shade under the fence and darker grass round the edges.
+    const fenceY = CARD_Y + CARD_H + 14;
+    const sun = Array.from({ length: Math.round((g.w * patio) / 2600) }, (_, n) => {
+      const hsh = hash2(n, 173);
+      return { x: hsh % g.w, y: 20 + ((hsh >>> 8) % Math.max(1, patio - 20)), r: 12 + ((hsh >>> 4) % 16) };
+    });
+    const cloud = Array.from({ length: 1 + Math.floor(patio / 220) }, (_, n) => {
+      const hsh = hash2(n, 313);
+      return { x: hsh % g.w, y: 60 + ((hsh >>> 8) % Math.max(1, patio - 80)), r: 34 + ((hsh >>> 4) % 20) };
+    });
+    lightMap(g, 0, 18, g.w, patio - 18, LAWN_LIGHT, (x, y) => {
+      let l = 1.7 + 0.5 * (1 - Math.abs(x - g.w / 2) / (g.w / 2));
+      for (const p of sun) l += 1.6 * falloff(x, y, p.x, p.y, p.r, 0.6);
+      for (const c of cloud) l -= 1.5 * falloff(x, y, c.x, c.y, c.r, 0.5);
+      if (y < fenceY + 10) l -= 1.2 * (1 - Math.max(0, y - fenceY) / 10);
+      return l;
+    });
     // A gravel path from the plot down to the paving.
     const pathX = Math.round(g.w / 2) - 12;
     const pathTop = geo.py + geo.ph;
@@ -661,6 +680,23 @@ export class GardenScene extends TradeScene<GardenState> {
       const hsh = hash2(y, 3);
       g.pixel(pathX + 2 + (hsh % 20), y, "d");
       g.pixel(pathX + 2 + ((hsh >>> 5) % 20), y + 1, "f");
+    }
+    // Tall screens: rows of cabbages and beans on canes up by the border.
+    const border = CARD_Y + CARD_H + 2 + 30;
+    const shedTop = geo.py - 6 - Math.min(44, geo.py - 6 - (CARD_Y + CARD_H + 16));
+    if (shedTop - border >= 50) {
+      vegRow(g, border + 8, "cabbage");
+      vegRow(g, border + 30, "beans");
+    }
+    // A wheelbarrow and a gooseberry bush on the lawn below the plot.
+    if (patio - pathTop >= 80) {
+      wheelbarrow(g, pathX - 52, pathTop + Math.round((patio - pathTop) * 0.45));
+      bush(g, pathX + 50, pathTop + Math.round((patio - pathTop) * 0.35));
+    }
+    // Beside the path, where the plot leaves room: a watering can and a stack of pots.
+    if (patio - pathTop >= 18) {
+      wateringCan(g, pathX - 30, patio - 3);
+      flowerPots(g, pathX + 36, patio - 3);
     }
     this.paintPatio(g, patio);
     this.paintFence(g, geo);
@@ -693,7 +729,8 @@ export class GardenScene extends TradeScene<GardenState> {
   private paintFence(g: Gfx, geo: Geo): void {
     const y = CARD_Y + CARD_H + 2;
     if (geo.py - y < 16) return;
-    g.rectA(2, y + 12, g.w, 3, "0", 0.25);
+    g.rectA(2, y + 12, g.w, 3, "0", 0.3);
+    g.rectA(3, y + 15, g.w, 2, "0", 0.14);
     // Rails behind the pickets.
     for (const ry of [y + 3, y + 8]) {
       g.rect(0, ry, g.w, 2, "c");
@@ -774,6 +811,8 @@ export class GardenScene extends TradeScene<GardenState> {
     g.rect(bx + 1, by + 10, 10, 1, "t");
     g.rect(bx + 1, by + 1, 10, 1, "3");
     for (let k = 0; k < 14; k++) g.pixel(x + w - 3 - Math.floor(k / 4), y + h - 2 - k * 2, "d");
+    // A bird bath on the far side of the lawn, a sparrow on its rim.
+    if (g.w - (bx + 14) >= 36) birdBath(g, g.w - 26, y + h);
   }
 
   /** Butterflies fluttering around the garden, on the calm clock. */
@@ -857,7 +896,7 @@ export class GardenScene extends TradeScene<GardenState> {
       g.ctx.translate(off, 0);
     }
     // The plot's shadow on the grass, down and to the right.
-    g.rectA(geo.px + 3, geo.py + 3, geo.pw, geo.ph, "0", 0.3);
+    boardShadow(g, geo.px, geo.py, geo.pw, geo.ph, 3, 0.32);
     this.plotLayer.draw(g, `${this.viewPuzzle().givens.join("")}|${geo.px},${geo.py},${geo.cell}`, (lg) => this.paintPlot(lg, geo));
     this.drawPatches(g, geo);
     if (off !== 0) g.ctx.restore();
@@ -1102,5 +1141,142 @@ export class GardenScene extends TradeScene<GardenState> {
     // Keep it on screen on the narrowest phones.
     while (textWidth(text) > g.w - 4 && text.includes(" ")) text = text.slice(0, text.lastIndexOf(" "));
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+  }
+}
+
+/** Sun and shade on the lawn. */
+const LAWN_LIGHT: readonly Wash[] = [["0", 0.28], ["0", 0.14], ["0", 0], ["p", 0.16], ["q", 0.18]];
+
+/** A galvanised watering can with its rose, standing on the grass. */
+function wateringCan(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 7, base, 9, 0.3);
+  g.rect(x + 2, base - 9, 10, 9, "0");
+  g.rect(x + 3, base - 8, 8, 8, "u");
+  g.rect(x + 3, base - 8, 2, 8, "v");
+  g.rect(x + 9, base - 8, 2, 8, "t");
+  g.rect(x + 3, base - 5, 8, 1, "t");
+  // Handle over the top, spout out to the left with its rose.
+  for (let k = 0; k < 8; k++) g.pixel(x + 3 + k, base - 11 - (k > 1 && k < 6 ? 1 : 0), "0");
+  for (let k = 0; k < 5; k++) g.pixel(x + 2 - k, base - 4 - k, "0");
+  g.rect(x - 4, base - 10, 3, 3, "0");
+  g.pixel(x - 3, base - 9, "u");
+}
+
+/** Terracotta pots, two stacked and one standing with a seedling in it. */
+function flowerPots(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 9, base, 11, 0.3);
+  const pot = (px: number, py: number) => {
+    g.rect(px, py - 7, 9, 7, "0");
+    g.rect(px + 1, py - 6, 7, 2, "h");
+    g.rect(px + 2, py - 4, 5, 3, "i");
+    g.pixel(px + 2, py - 4, "h");
+    g.rect(px + 1, py - 1, 7, 1, "0");
+  };
+  pot(x, base);
+  pot(x + 1, base - 5);
+  pot(x + 10, base);
+  g.rect(x + 14, base - 11, 1, 4, "o");
+  g.pixel(x + 13, base - 11, "p");
+  g.pixel(x + 15, base - 12, "p");
+}
+
+/** A stone bird bath with water in its bowl and a sparrow on the rim. */
+function birdBath(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 8, base, 9, 0.3);
+  g.rect(x + 5, base - 12, 6, 12, "0");
+  g.rect(x + 6, base - 11, 4, 11, "8");
+  g.rect(x + 6, base - 11, 1, 11, "7");
+  g.rect(x + 3, base - 2, 10, 2, "0");
+  g.rect(x + 4, base - 2, 8, 1, "8");
+  g.rect(x, base - 16, 16, 5, "0");
+  g.rect(x + 1, base - 15, 14, 3, "8");
+  g.rect(x + 1, base - 15, 14, 1, "7");
+  g.rect(x + 3, base - 15, 10, 1, "4");
+  g.pixel(x + 5, base - 15, "5");
+  // The sparrow.
+  g.rect(x + 11, base - 20, 4, 3, "0");
+  g.rect(x + 12, base - 19, 2, 2, "c");
+  g.pixel(x + 11, base - 21, "0");
+  g.pixel(x + 10, base - 20, "h");
+  g.pixel(x + 15, base - 19, "b");
+}
+
+/** A row of vegetables across the lawn at `y`: a strip of tilled soil, cabbages or beans climbing canes. */
+function vegRow(g: Gfx, y: number, kind: "cabbage" | "beans"): void {
+  const w = g.w;
+  g.rectA(10, y + 3, w - 16, 3, "0", 0.25);
+  g.rect(8, y - 2, w - 16, 5, "a");
+  g.rect(8, y - 2, w - 16, 1, "b");
+  for (let x = 10; x < w - 10; x += 3) g.pixel(x, y + (x % 2), "b");
+  for (let x = 16, k = 0; x < w - 16; x += kind === "cabbage" ? 16 : 12, k++) {
+    const hsh = hash2(k, kind === "cabbage" ? 5 : 9);
+    if (kind === "cabbage") {
+      // Some cabbages fat, some still small, the odd gap where one was cut.
+      if (hsh % 7 === 0) continue;
+      const r = 4 + (hsh % 3);
+      const cx = x + ((hsh >>> 4) % 3) - 1;
+      g.ellipse(cx + 2, y + 2, r, 2, "0", 0.25);
+      g.ellipse(cx, y - 1, r + 1, r - 1, "0");
+      g.ellipse(cx, y - 1, r, r - 2, "o");
+      g.ellipse(cx - 1, y - 2, r - 2, Math.max(1, r - 3), "p");
+      g.pixel(cx - 2, y - 3, "q");
+      g.pixel(cx + 2, y, "n");
+      g.pixel(cx + r - 1, y - 2, "n");
+    } else {
+      const tall = 14 + (hsh % 6);
+      // A wigwam of canes with runner beans twining up, red flowers.
+      g.rectA(x + 2, y - tall + 2, 1, tall, "0", 0.2);
+      for (let t = 0; t < tall; t++) {
+        g.pixel(x - 2 + Math.round(t * 0.12), y - t, "d");
+        g.pixel(x + 2 - Math.round(t * 0.12), y - t, "d");
+        if (t > 1 && t % 2 === 0) {
+          // Leaves twining up both canes, lit on the left.
+          const side = (t >> 1) % 2 ? -3 : 1;
+          g.rect(x + side, y - t + 1, 3, 1, "n");
+          g.rect(x + side, y - t, 3, 1, "p");
+          g.pixel(x + side, y - t, "q");
+        }
+      }
+      g.pixel(x - 1, y - 9, "i");
+      g.pixel(x + 1, y - tall + 4, "i");
+      g.pixel(x + (k % 2), y - 5, "i");
+    }
+  }
+}
+
+/** A wooden wheelbarrow with a load of dark soil and a fork stuck in it. */
+function wheelbarrow(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 13, base, 14, 0.3);
+  // Handles and legs.
+  g.rect(x + 18, base - 7, 10, 2, "0");
+  g.rect(x + 19, base - 7, 9, 1, "d");
+  g.rect(x + 18, base - 5, 2, 5, "0");
+  // The tray.
+  g.rect(x + 2, base - 12, 18, 8, "0");
+  g.rect(x + 3, base - 11, 16, 6, "c");
+  g.rect(x + 3, base - 11, 16, 1, "d");
+  g.rect(x + 3, base - 6, 16, 1, "b");
+  g.rect(x + 4, base - 13, 14, 2, "a");
+  g.pixel(x + 7, base - 14, "b");
+  g.pixel(x + 12, base - 14, "b");
+  // The wheel.
+  g.ellipse(x + 4, base - 3, 3, 3, "0");
+  g.ellipse(x + 4, base - 3, 2, 2, "b");
+  g.pixel(x + 4, base - 3, "t");
+  // A fork in the soil.
+  g.rect(x + 13, base - 24, 1, 11, "d");
+  g.rect(x + 12, base - 25, 3, 1, "a");
+}
+
+/** A round gooseberry bush with a few pale berries. */
+function bush(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 9, base, 11, 0.3);
+  g.ellipse(x, base - 7, 10, 8, "0");
+  g.ellipse(x, base - 7, 9, 7, "n");
+  g.ellipse(x - 2, base - 9, 6, 4, "o");
+  g.ellipse(x - 3, base - 10, 3, 2, "p");
+  for (const [bx, by] of [[3, -5], [-4, -4], [5, -10], [0, -3], [-6, -8]] as const) {
+    g.pixel(x + bx, base + by, "q");
+    g.pixel(x + bx, base + by + 1, "o");
   }
 }
