@@ -12,10 +12,9 @@
  * kept as a snapshot for the reveal until the player moves on. Resource
  * counters lag behind until the reward icons arrive.
  */
-import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import { type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { capitalize, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
@@ -34,6 +33,7 @@ import { SPOOLS } from "./sprites";
 import { loadTrade } from "../stage";
 import { CALM } from "../rewards";
 import { TradeScene } from "../tradeScene";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 /** Card at the top: position and height. */
@@ -771,18 +771,16 @@ export class SailloftScene extends TradeScene<SailloftState> {
         thanks = true;
         const k = p.t - p.done;
         // A small happy hop, then up and away when moving on.
-        y -= k < 0.3 ? Math.round(Math.sin((k / 0.3) * Math.PI) * 3) : 0;
-        if (p.leaving !== null) y -= Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * 70);
+        y -= cardHop(k);
+        if (p.leaving !== null) y -= cardAway(p.t - p.leaving, SLIDE_OUT);
       }
-    } else if (this.cardT < 0.5) {
-      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
+    } else {
+      y -= cardDrop(this.cardT);
     }
-    g.shadow(x, y, w, h);
-    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+    cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      g.text(`${puzzle.patron}:`, x + 8, y + 4, "n");
-      g.text("Just what I wanted!", x + 8, y + 16, "n");
-      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
+      cardThanks(g, x, y + 4, puzzle.patron, "Just what I wanted!");
+      cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
     // The sailor's order on the left, the payment on the right.
@@ -793,13 +791,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     g.text(`${n}x${n}`, x + w - 38, y + 3, "d", { align: "right" });
     g.text("A sail for", tx, y + 12, "c");
     g.text(puzzle.boat, tx, y + 21, "c");
-    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
-    const items = entries(puzzle.reward);
-    items.forEach(([id, amount], k) => {
-      const ry = y + (items.length === 1 ? 11 : 6 + k * 10);
-      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(amount), x + w - 18, ry, "a");
-    });
+    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 11 : 6 + k * 10));
   }
 
   /** Horizontal offset of the board for sliding in and out. */

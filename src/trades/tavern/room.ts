@@ -7,14 +7,14 @@
  * patron's order card across the top. The tables (Tideturn, Pyramid, Poker
  * Squares) draw their cards on top.
  */
-import { entries } from "../../core/economy";
-import { RESOURCES, type Bundle } from "../../core/resources";
+import type { Bundle } from "../../core/resources";
 import { LINE_H, wrapText } from "../../engine/font";
-import { CalmClock, chance, clamp01, easeInQuad, easeOutBack, rand } from "../../engine/fx";
+import { CalmClock, chance, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 /** Where the back wall starts, under the order card. */
 export const WALL_TOP = 58;
@@ -296,17 +296,14 @@ export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: n
   const thanks = thanksT !== null;
   if (thanksT !== null) {
     const k = thanksT;
-    y -= k < 0.3 ? Math.round(Math.sin((k / 0.3) * Math.PI) * 3) : 0;
-    if (k > THANKS) y -= Math.round(easeInQuad(clamp01((k - THANKS) / SLIDE_OUT)) * 70);
-  } else if (cardT < 0.5) {
-    y -= Math.round((1 - easeOutBack(clamp01(cardT / 0.5))) * 60);
+    y -= cardHop(k) + cardAway(k - THANKS, SLIDE_OUT);
+  } else {
+    y -= cardDrop(cardT);
   }
-  g.shadow(x, y, w, h);
-  g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+  cardPanel(g, x, y, w, h, thanks);
   if (thanks) {
-    g.text(`${order.patron}:`, x + 8, y + 6, "n");
-    g.text("Cheers, that hits the spot!", x + 8, y + 18, "n");
-    g.sprite("ui_heart", x + w - 12, y + 22 + Math.round(Math.sin(time * 4)), { center: true });
+    cardThanks(g, x, y + 6, order.patron, "Cheers, that hits the spot!");
+    cardHeart(g, x + w - 12, y + 22, time);
     return;
   }
   g.sprite("tv_sign", x + 3, y + 8);
@@ -314,13 +311,7 @@ export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: n
   g.text(order.patron, tx, y + 4, "a");
   const lines = wrapText(`would like ${order.order}`, w - 22 - 34);
   lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
-  g.rect(x + w - 34, y + 4, 1, h - 8, "e");
-  const items = entries(order.reward);
-  items.forEach(([id, n], k) => {
-    const ry = y + (items.length === 1 ? 12 : 6 + k * 11);
-    g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-    g.text(String(n), x + w - 18, ry, "a");
-  });
+  cardPay(g, x + w, y, h, order.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
 }
 
 /** A small arrow pointing down at (x, y), for hints. */

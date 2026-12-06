@@ -16,13 +16,12 @@
  * reward icons arrive.
  */
 import { Critters, isTap } from "../../art/critters";
-import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
-import { RESOURCES, type ResourceId } from "../../core/resources";
+import type { ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
 import { wrapText, textWidth } from "../../engine/font";
-import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand } from "../../engine/fx";
+import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
@@ -35,6 +34,7 @@ import {
 import { BELL_H, BELL_INK, BELL_W, DOT } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 const SLIDE_OUT = 0.35;
@@ -489,18 +489,15 @@ export class BellTowerScene extends TradeScene<BellState> {
       if (this.party) {
         thanks = true;
         const k = this.party.t;
-        y -= k < 0.3 ? Math.round(Math.sin((k / 0.3) * Math.PI) * 3) : 0;
-        if (k > THANKS) y -= Math.round(easeInQuad(clamp01((k - THANKS) / SLIDE_OUT)) * 70);
+        y -= cardHop(k) + cardAway(k - THANKS, SLIDE_OUT);
       }
-    } else if (this.cardT < 0.5) {
-      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
+    } else {
+      y -= cardDrop(this.cardT);
     }
-    g.shadow(x, y, w, h);
-    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+    cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      g.text(`${p!.who}:`, x + 8, y + 5, "n");
-      g.text("The old peal! Thank you!", x + 8, y + 17, "n");
-      g.sprite("ui_heart", x + w - 14, y + 15 + Math.round(Math.sin(this.time * 4)), { center: true });
+      cardThanks(g, x, y + 5, p!.who, "The old peal! Thank you!");
+      cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
     g.sprite("bt_sign", x + 3, y + 8);
@@ -508,13 +505,7 @@ export class BellTowerScene extends TradeScene<BellState> {
     g.text(puzzle.who, tx, y + 3, "a");
     const lines = wrapText(puzzle.ask, w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
-    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
-    const items = entries(puzzle.reward);
-    items.forEach(([id, n], k) => {
-      const ry = y + (items.length === 1 ? 13 : 8 + k * 11);
-      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry, "a");
-    });
+    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
 
   /** The peal board: a dark wooden panel ruled like a ledger, one line per try, newest at the bottom. */

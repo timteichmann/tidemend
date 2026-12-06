@@ -13,9 +13,8 @@
  * and replaced in the rules, so the scene keeps the old one for its last
  * stitches and the celebration.
  */
-import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
-import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import { type Bundle, type ResourceId } from "../../core/resources";
 import { Critters, isTap } from "../../art/critters";
 import { audio } from "../../engine/audio";
 import { bake, type Baked } from "../../engine/bake";
@@ -37,6 +36,7 @@ import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM } from "../rewards";
 import { TradeScene } from "../tradeScene";
+import { cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 const CARD_Y = 22;
@@ -841,16 +841,14 @@ export class CroftScene extends TradeScene<CroftState> {
     const pz = this.view.puzzle;
     const thanks = !!p && p.t >= 0;
     if (p && thanks) {
-      y -= p.t < 0.3 ? Math.round(Math.sin((p.t / 0.3) * Math.PI) * 3) : 0;
-      if (p.leaving !== null) y -= Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * 70);
-    } else if (this.cardT < 0.5) {
-      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
+      y -= cardHop(p.t);
+      if (p.leaving !== null) y -= cardAway(p.t - p.leaving, SLIDE_OUT);
+    } else {
+      y -= cardDrop(this.cardT);
     }
-    g.shadow(x, y, w, h);
-    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+    cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      g.text(`${pz.patron}:`, x + 8, y + 4, "n");
-      g.text("Good as new yarn, thank you!", x + 8, y + 16, "n");
+      cardThanks(g, x, y + 4, pz.patron, "Good as new yarn, thank you!");
       return;
     }
     g.sprite("cr_sign", x + 3, y + 7);
@@ -858,13 +856,7 @@ export class CroftScene extends TradeScene<CroftState> {
     g.text(`${pz.patron}'s old`, tx, y + 3, "a");
     g.text(pz.garment, tx, y + 12, "c");
     g.text(`with ${pz.name}`, tx, y + 21, "c");
-    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
-    const items = entries(pz.reward);
-    items.forEach(([id, amount], k) => {
-      const ry = y + (items.length === 1 ? 11 : 6 + k * 10);
-      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(amount), x + w - 18, ry, "a");
-    });
+    cardPay(g, x + w, y, h, pz.reward, (n, k) => (n === 1 ? 11 : 6 + k * 10));
   }
 
   private drawPicture(g: Gfx): void {

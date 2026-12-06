@@ -37,6 +37,7 @@ import { GOOD_COLORS, goodSprite } from "./sprites";
 import { loadTrade } from "../stage";
 import { CALM, flyerPos, stepFlyers, type Arc } from "../rewards";
 import { TradeScene } from "../tradeScene";
+import { cardHeart } from "../card";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
 const FW = 21;
@@ -1057,7 +1058,7 @@ export class MarketScene extends TradeScene<MarketState> {
     if (thanks) {
       g.text("Thank you!", r.x + 6, y + 12, "n");
       g.text("Just in time.", r.x + 6, y + 21, "n");
-      g.sprite("ui_heart", r.x + r.w - 16, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
+      cardHeart(g, r.x + r.w - 16, y + 13, this.time);
       return;
     }
     g.text("Stock my stall for", r.x + 6, y + 12, "8");

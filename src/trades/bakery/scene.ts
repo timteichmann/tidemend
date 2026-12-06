@@ -11,10 +11,9 @@
  * and when a tray is filled the finished batch is kept as a snapshot until it
  * has slid away. Resource counters lag behind until the reward icons arrive.
  */
-import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import { type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { LINE_H, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
@@ -32,6 +31,7 @@ import {
 import { pastrySprite } from "./pastry";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 /** Tin rim around the tray cells. */
@@ -962,18 +962,15 @@ export class BakeryScene extends TradeScene<BakeryState> {
       if (p.t >= p.at) {
         thanks = true;
         const k = p.t - p.at;
-        y -= k < 0.3 ? Math.round(Math.sin((k / 0.3) * Math.PI) * 3) : 0;
-        if (k > THANKS) y -= Math.round(easeInQuad(clamp01((k - THANKS) / SLIDE_OUT)) * 70);
+        y -= cardHop(k) + cardAway(k - THANKS, SLIDE_OUT);
       }
-    } else if (this.cardT < 0.5) {
-      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
+    } else {
+      y -= cardDrop(this.cardT);
     }
-    g.shadow(x, y, w, h);
-    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+    cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      g.text(`${batch.patron}:`, x + 8, y + 6, "n");
-      g.text("Smells wonderful!", x + 8, y + 18, "n");
-      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
+      cardThanks(g, x, y + 6, batch.patron, "Smells wonderful!");
+      cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
     // The patron's order on the left, the payment on the right.
@@ -982,13 +979,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     g.text(batch.patron, tx, y + 4, "a");
     const lines = wrapText(`a tray for ${batch.order}`, w - 22 - 38);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
-    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
-    const items = entries(batch.reward);
-    items.forEach(([id, n], k) => {
-      const ry = y + (items.length === 1 ? Math.floor(h / 2) - 3 : Math.floor(h / 2) - 9 + k * 12);
-      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry, "a");
-    });
+    cardPay(g, x + w, y, h, batch.reward, (n, k) => (n === 1 ? Math.floor(h / 2) - 3 : Math.floor(h / 2) - 9 + k * 12));
   }
 
   private drawInfo(g: Gfx): void {

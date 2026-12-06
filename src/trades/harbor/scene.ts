@@ -16,7 +16,6 @@
  * frame (logic.planCharter), so finishing never stalls on generating a hard
  * basin.
  */
-import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
@@ -36,6 +35,7 @@ import {
 import { BOAT_W, CELL, ROCK_SPRITES, boatLen, boatSprite } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
 const BOARD = SIZE * CELL;
@@ -899,18 +899,15 @@ export class HarborScene extends TradeScene<HarborState> {
         thanks = true;
         const k = p.t - SAIL;
         // A small happy hop, then up and away.
-        y -= k < 0.3 ? Math.round(Math.sin((k / 0.3) * Math.PI) * 3) : 0;
-        if (k > THANKS) y -= Math.round(easeInQuad(clamp01((k - THANKS) / FADE_OUT)) * 70);
+        y -= cardHop(k) + cardAway(k - THANKS, FADE_OUT);
       }
-    } else if (this.cardT < 0.5) {
-      y -= Math.round((1 - easeOutBack(clamp01(this.cardT / 0.5))) * 60);
+    } else {
+      y -= cardDrop(this.cardT);
     }
-    g.shadow(x, y, w, h);
-    g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
+    cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      g.text(`${c.skipper}:`, x + 8, y + 6, "n");
-      g.text(p?.best ? "Finest seamanship!" : "Fair winds, thank you!", x + 8, y + 18, "n");
-      g.sprite("ui_heart", x + w - 14, y + 13 + Math.round(Math.sin(this.time * 4)), { center: true });
+      cardThanks(g, x, y + 6, c.skipper, p?.best ? "Finest seamanship!" : "Fair winds, thank you!");
+      cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
     // The skipper's request on the left, the payment on the right.
@@ -919,13 +916,7 @@ export class HarborScene extends TradeScene<HarborState> {
     g.text(c.skipper, tx, y + 4, "a");
     const lines = wrapText(`My barge must reach ${c.ship}`, w - 22 - 40);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
-    g.rect(x + w - 34, y + 4, 1, h - 8, "e");
-    const items = entries(c.reward);
-    items.forEach(([id, n], k) => {
-      const ry = y + (items.length === 1 ? 14 : items.length === 2 ? 8 + k * 12 : 4 + k * 10);
-      g.sprite(RESOURCES[id].icon, x + w - 28, ry);
-      g.text(String(n), x + w - 18, ry, "a");
-    });
+    cardPay(g, x + w, y, h, c.reward, (n, k) => (n === 1 ? 14 : n === 2 ? 8 + k * 12 : 4 + k * 10));
   }
 
   private drawInfo(g: Gfx): void {
