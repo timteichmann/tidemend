@@ -27,7 +27,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Layer } from "../../engine/layer";
 import { falloff, lightMap, type Wash } from "../backdrop";
-import { fishBasket, lobsterPots, ropeCoil } from "../props";
+import { fishBasket, lobsterPots, netRack, ropeCoil } from "../props";
 import { hash2 } from "../../engine/rng";
 import { undoIcon } from "../../engine/ui";
 import {
@@ -991,22 +991,3 @@ export class HarborScene extends TradeScene<HarborState> {
 const OPEN_WATER: readonly Wash[] = [["0", 0.18], ["0", 0.08], ["0", 0], ["4", 0.14], ["5", 0.16]];
 /** Sun on the quay's paving: shade along its edges, warm in the open. */
 const YARD_LIGHT: readonly Wash[] = [["0", 0.24], ["0", 0.12], ["0", 0], ["f", 0.14]];
-
-/** A net hung to dry over a pole rack. */
-function netRack(g: Gfx, x: number, base: number): void {
-  g.ellipse(x + 17, base, 18, 2, "0", 0.3);
-  for (const px of [x, x + 32]) {
-    g.rect(px, base - 22, 2, 22, "0");
-    g.pixel(px, base - 21, "d");
-  }
-  g.rect(x, base - 22, 34, 2, "0");
-  g.rect(x + 1, base - 22, 32, 1, "d");
-  // The net sagging between the poles, in a loose diamond mesh with floats.
-  for (let t = 0; t < 30; t++) {
-    const sag = Math.round(Math.sin((t / 29) * Math.PI) * 4);
-    for (let yy = base - 20; yy < base - 6 + sag; yy++) {
-      if ((t + yy) % 4 === 0 || (t - yy + 100) % 4 === 0) g.pixel(x + 2 + t, yy, "3");
-    }
-    if (t % 7 === 3) g.rect(x + 2 + t, base - 7 + sag, 2, 2, "h");
-  }
-}

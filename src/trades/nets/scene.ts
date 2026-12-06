@@ -22,6 +22,8 @@ import { bake, type Baked } from "../../engine/bake";
 import type { Gfx } from "../../engine/gfx";
 import { PALETTE, type PaletteKey } from "../../engine/palette";
 import { Layer } from "../../engine/layer";
+import { edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
+import { lobsterPots, netRack } from "../props";
 import { undoIcon } from "../../engine/ui";
 import {
   applyStroke, beginStroke, commitStroke, covered, extendStroke, finishNet, isJoined, isSolved, newNets, parseNets,
@@ -427,7 +429,8 @@ export class NetsScene extends TradeScene<NetsState> {
   private backLayer = new Layer();
 
   private drawBackdrop(g: Gfx): void {
-    this.backLayer.draw(g, "", (lg) => this.paintPlanks(lg));
+    const geo = this.geo(this.viewNet().size);
+    this.backLayer.draw(g, `${geo.y},${geo.n * geo.cell}`, (lg) => this.paintPlanks(lg, geo));
     this.drawProps(g);
   }
 
@@ -436,7 +439,7 @@ export class NetsScene extends TradeScene<NetsState> {
    * staggered joints with nail heads and dark gaps between them;
    * tarred timbers along the foot.
    */
-  private paintPlanks(g: Gfx): void {
+  private paintPlanks(g: Gfx, geo: Geo): void {
     g.clear("c");
     const PL = 9;
     const foot = g.h - FOOT;
@@ -448,6 +451,11 @@ export class NetsScene extends TradeScene<NetsState> {
       g.rect(0, y, g.w, 1, "d");
       g.rect(0, y + PL - 2, g.w, 1, "b");
       g.rect(0, y + PL - 1, g.w, 1, "0");
+      // The sea glinting up through the gap here and there.
+      for (let k = 0; k < 4; k++) {
+        const gx = Math.floor(hash(row, k + 20) * g.w);
+        g.rect(gx, y + PL - 1, 2 + (k % 3), 1, k % 2 ? "2" : "3");
+      }
       // Grain: a few darker streaks that differ per plank, each with a lighter one beside it.
       for (let k = 0; k < 4; k++) {
         const gx = Math.floor(hash(row, k) * g.w);
@@ -465,6 +473,34 @@ export class NetsScene extends TradeScene<NetsState> {
         g.pixel(jx - 3, y + 2, "8");
         g.pixel(jx + 3, y + 2, "8");
       }
+    }
+    // Gear about the boardwalk below the net, where there is room: lobster
+    // pots, a stack of fish boxes and a cleat with its rope.
+    const bottom = geo.y + geo.n * geo.cell + FRAME + 2;
+    const free = foot - 4 - bottom;
+    if (free >= 30) {
+      lobsterPots(g, 36, foot - 6);
+      fishBoxes(g, g.w - 62, foot - 5);
+    }
+    if (free >= 110) {
+      netRack(g, 14, bottom + Math.round(free * 0.55));
+      floatPost(g, g.w - 30, bottom + Math.round(free * 0.6));
+    }
+    // Sun on the boards: the net loft off to the left throws its long
+    // shadow across them, and the corners sink into shade.
+    // Each plank takes the light of its middle row, so the steps run along the boards.
+    lightMap(g, 0, 18, g.w, foot - 18, BOARDWALK_LIGHT, (x, py) => {
+      const y = 18 + Math.floor((py - 18) / PL) * PL + 4;
+      const loft = x < 26 + (y - 18) * 0.18 ? 1.3 : 0;
+      return 2.6 - loft - 1.2 * Math.max(0, 1 - (g.w - x) / 24) - 0.8 * Math.max(0, 1 - (foot - y) / 30) + 0.5 * falloff(x, y, g.w * 0.6, (18 + foot) / 2, foot, 0.8);
+    }, 0.15);
+    edgeShade(g, 18, foot - 18);
+    // Where the net leaves room above it, the cove: the water's colour and
+    // light are painted here, its moving swell in drawSea.
+    const edge = geo.y - FRAME - 14;
+    if (edge >= 76) {
+      g.rect(0, 18, g.w, edge - 18, "3");
+      lightMap(g, 0, 18, g.w, edge - 18, COVE_LIGHT, (x, y) => 1.2 + 2 * falloff(x, y, g.w * 0.7, 30, Math.max(60, edge - 18), 0.6) + 0.6 * ((y - 18) / (edge - 18)));
     }
     // Tarred timbers along the foot, dark enough for the status line to read on.
     g.rectA(0, foot - 3, g.w, 3, "0", 0.3);
@@ -506,7 +542,6 @@ export class NetsScene extends TradeScene<NetsState> {
 
   /** Sea from under the card down to the boardwalk's edge at `edge`, with a dinghy tied to a bollard. */
   private drawSea(g: Gfx, edge: number): void {
-    g.rect(0, 18, g.w, edge - 18, "3");
     // Swell: rows of short wave dashes drifting with the wind, foam on the crests now and then.
     for (let y = 60, row = 0; y < edge - 4; y += 7, row++) {
       for (let k = 0; k < 5; k++) {
@@ -851,4 +886,45 @@ function twineStrip(look: number, half: number, horiz: boolean): Baked {
   });
   strips.set(key, c);
   return c;
+}
+
+/** Sun on the cove: deeper water at the top, sun glitter off to the right. */
+const COVE_LIGHT: readonly Wash[] = [["0", 0.18], ["0", 0.08], ["0", 0], ["4", 0.14], ["5", 0.14]];
+
+/** Sun on the boardwalk: the loft's shadow, plain boards, warm sun in the open. */
+const BOARDWALK_LIGHT: readonly Wash[] = [["0", 0.36], ["0", 0.24], ["0", 0.12], ["0", 0], ["f", 0.1]];
+
+/** Fish boxes stacked two high, slatted, a tail poking out of the top one. */
+function fishBoxes(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 11, base, 13, 0.3);
+  const box = (bx: number, by: number) => {
+    g.rect(bx, by - 8, 20, 8, "0");
+    g.rect(bx + 1, by - 7, 18, 6, "d");
+    g.rect(bx + 1, by - 7, 18, 1, "e");
+    g.rect(bx + 1, by - 4, 18, 1, "c");
+    g.rect(bx + 1, by - 2, 18, 1, "b");
+    g.rect(bx + 4, by - 6, 4, 1, "b");
+    g.rectA(bx + 20, by - 7, 2, 7, "0", 0.25);
+  };
+  box(x, base);
+  box(x + 2, base - 8);
+  g.rect(x + 14, base - 19, 4, 3, "0");
+  g.rect(x + 15, base - 18, 2, 2, "v");
+  g.pixel(x + 18, base - 20, "0");
+}
+
+/** A mooring post hung with spare floats on a loop of line. */
+function floatPost(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 3, base, 6, 0.3);
+  g.rect(x, base - 20, 6, 20, "0");
+  g.rect(x + 1, base - 19, 4, 19, "c");
+  g.rect(x + 1, base - 19, 1, 19, "d");
+  g.rect(x, base - 21, 6, 2, "a");
+  g.rect(x - 4, base - 15, 14, 1, "e");
+  for (const [fx, c, d] of [[-6, "i", "j"], [-2, "g", "h"], [6, "4", "3"], [10, "6", "7"]] as const) {
+    g.ellipse(x + fx + 2, base - 11, 3, 3, "0");
+    g.ellipse(x + fx + 2, base - 11, 2, 2, c);
+    g.pixel(x + fx + 3, base - 10, d);
+    g.pixel(x + fx + 1, base - 12, "6");
+  }
 }

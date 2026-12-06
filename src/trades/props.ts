@@ -219,3 +219,22 @@ export function fishBasket(g: Gfx, x: number, base: number): void {
     g.pixel(x + fx + (flip ? 1 : 4), base + fy, "0");
   }
 }
+
+/** A net hung to dry over a pole rack. */
+export function netRack(g: Gfx, x: number, base: number): void {
+  g.ellipse(x + 17, base, 18, 2, "0", 0.3);
+  for (const px of [x, x + 32]) {
+    g.rect(px, base - 22, 2, 22, "0");
+    g.pixel(px, base - 21, "d");
+  }
+  g.rect(x, base - 22, 34, 2, "0");
+  g.rect(x + 1, base - 22, 32, 1, "d");
+  // The net sagging between the poles, in a loose diamond mesh with floats.
+  for (let t = 0; t < 30; t++) {
+    const sag = Math.round(Math.sin((t / 29) * Math.PI) * 4);
+    for (let yy = base - 20; yy < base - 6 + sag; yy++) {
+      if ((t + yy) % 4 === 0 || (t - yy + 100) % 4 === 0) g.pixel(x + 2 + t, yy, "3");
+    }
+    if (t % 7 === 3) g.rect(x + 2 + t, base - 7 + sag, 2, 2, "h");
+  }
+}
