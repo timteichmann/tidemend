@@ -38,6 +38,13 @@
  *    continues in triples. When the tray is too full for any deal to work
  *    (e.g. six different singles), shuffling is refused.
  *
+ * A tidy stall: from the second stage on, some orders ask for a tidy stall.
+ * Fill it without the tray ever holding more than three tiles (crates don't
+ * count) and the patron tips half the order's goods again. Those heaps are
+ * dealt one set at a time along the generator's solution, so a tidy way
+ * through always exists. Four tiles at once loses the tip for the order,
+ * undo or not; "try again" gives it another go.
+ *
  * Coordinates are in half tiles: a tile at (x, y) covers the cells x..x+1 and
  * y..y+1, so tiles in upper layers can sit across two tiles below them.
  */
@@ -120,6 +127,10 @@ export interface MarketState extends RngState {
   lost: boolean;
   undosLeft: number;
   shufflesLeft: number;
+  /** This order asks for a tidy stall (see above). */
+  tidy?: true;
+  /** The tray has held more than TIDY tiles in this go at the order. */
+  messy?: true;
 }
 
 export interface Spot {
@@ -233,6 +244,21 @@ function kindCount(stocked: number): number {
 
 /** Twice the base pay of the other trades: the market is the hardest stall to stock. */
 const PAY = 2;
+
+/** Building stage from which orders may ask for a tidy stall. */
+export const TIDY_STAGE = 2;
+/** Chance that an order does. */
+export const TIDY_CHANCE = 0.4;
+/** Most tiles a tidy tray holds at once. */
+export const TIDY = 3;
+
+/** The tip for a tidy stall of `n` tiles: half the order's goods. */
+export function tidyPay(n: number): Bundle {
+  return { goods: Math.round(goodsFor(n) / (2 * REWARD_SCALE)) * REWARD_SCALE };
+}
+
+/** Can this go at the order still be a tidy stall? */
+export const tidyPossible = (s: MarketState): boolean => !!s.tidy && !s.messy;
 
 /** Goods paid for a heap of `n` tiles: 30 for the smallest, 80 for the biggest. */
 export function goodsFor(n: number): number {
@@ -522,6 +548,7 @@ function planHeap(s: RngState, n: number, crates: number, lidsUpTo: number): { s
  */
 export function startRound(s: MarketState): number[] {
   const at = rampAt(STAGE_AT, s.stage);
+  const tidy = (s.stage ?? 1) >= TIDY_STAGE && nextRandom(s) < TIDY_CHANCE;
   const n = roundSize(at, s);
   const { spots, lids, plan } = planHeap(s, n, crateCount(at), maxHits(at));
   // Tiles come first in the state, crates after; renumber the plan to match.
@@ -530,7 +557,8 @@ export function startRound(s: MarketState): number[] {
   let c = 0;
   spots.forEach((_, i) => (ids[i] = lids[i] ? ~c++ : t++));
   const order = plan.order.map((i) => ids[i]!);
-  const seq = dealAlong(s, tripleKinds(s, n / 3, kindCount(at)), plan.entries.filter((e) => e > 0), plan.squeezed);
+  // A tidy stall is dealt one set at a time, so its solution never holds more than three tiles.
+  const seq = dealAlong(s, tripleKinds(s, n / 3, kindCount(at)), plan.entries.filter((e) => e > 0), tidy ? plan.order.map(() => true) : plan.squeezed);
   const kinds = new Array<number>(n).fill(0);
   order.filter((i) => i >= 0).forEach((i, k) => (kinds[i] = seq[k]!));
   s.tiles = spots.flatMap((p, i) => (lids[i] ? [] : [{ x: p.x, y: p.y, z: p.z, kind: kinds[ids[i]!]!, at: "heap" as Place }]));
@@ -541,6 +569,9 @@ export function startRound(s: MarketState): number[] {
   s.lost = false;
   s.undosLeft = UNDOS;
   s.shufflesLeft = SHUFFLES;
+  delete s.messy;
+  if (tidy) s.tidy = true;
+  else delete s.tidy;
   s.roundId++;
   const last = s.patron;
   const others = PATRONS.filter((p) => p !== last);
@@ -572,6 +603,8 @@ interface TakeResult {
   opened: number[];
   /** Reward for a finished order; the state already holds the next round. */
   won: Bundle | null;
+  /** The patron's tip for a tidy stall, with `won`. */
+  tidy: Bundle | null;
   lost: boolean;
 }
 
@@ -595,13 +628,14 @@ export function take(s: MarketState, i: number): TakeResult | null {
     s.crates[~i]!.at = "tray";
     s.undo.push(i);
     s.lost = isLost(s);
-    return { tile: i, slot: s.tray.length, cleared: null, lidded: [], opened: [], won: null, lost: s.lost };
+    return { tile: i, slot: s.tray.length, cleared: null, lidded: [], opened: [], won: null, tidy: null, lost: s.lost };
   }
   if (!isFree(s, i)) return null;
   const t = s.tiles[i]!;
   const slot = insertIndex(s, t.kind);
   s.tray.splice(slot, 0, i);
   t.at = "tray";
+  if (s.tray.length > TIDY) s.messy = true;
   s.undo.push(i);
   let cleared: number[] | null = null;
   const lidded: number[] = [];
@@ -622,12 +656,13 @@ export function take(s: MarketState, i: number): TakeResult | null {
   }
   if (s.tiles.every((x) => x.at === "gone")) {
     const won = s.reward;
+    const tidy = s.tidy && !s.messy ? tidyPay(s.tiles.length) : null;
     s.stocked++;
     startRound(s);
-    return { tile: i, slot, cleared, lidded, opened, won, lost: false };
+    return { tile: i, slot, cleared, lidded, opened, won, tidy, lost: false };
   }
   s.lost = isLost(s);
-  return { tile: i, slot, cleared, lidded, opened, won: null, lost: s.lost };
+  return { tile: i, slot, cleared, lidded, opened, won: null, tidy: null, lost: s.lost };
 }
 
 /**
@@ -663,6 +698,7 @@ export function restart(s: MarketState): void {
   s.lost = false;
   s.undosLeft = UNDOS;
   s.shufflesLeft = SHUFFLES;
+  delete s.messy;
 }
 
 /**
@@ -809,6 +845,8 @@ export function parseMarket(raw: unknown, stage = 1): MarketState | null {
     const placed = (id: number) => (id < 0 ? s.crates[~id]!.at === "tray" : s.tray.includes(id));
     s.undo = (r.undo as number[]).filter((id, k, a) => placed(id) && a.indexOf(id) === k);
     s.lost = isLost(s);
+    if (r.tidy === true) s.tidy = true;
+    if (r.messy === true) s.messy = true;
   }
   if (!ok || !roundOk(s) || !s.reward.goods) startRound(s);
   return s;

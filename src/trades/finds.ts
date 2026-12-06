@@ -18,6 +18,7 @@ export const FINDS = [
   { id: "clean", trade: "belltower", label: msg("Clean peals rung: {n}") },
   { id: "tart", trade: "bakery", label: msg("Cherry tarts baked golden: {n}") },
   { id: "buoy", trade: "lighthouse", label: msg("Bell buoys lit: {n}") },
+  { id: "tidy", trade: "market", label: msg("Tidy stalls: {n}") },
 ] as const;
 
 export type FindId = (typeof FINDS)[number]["id"];

@@ -91,6 +91,8 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
     "Aufs Tablett passen fünf. Ist es voll ohne einen Dreier, ist die Runde verloren, aber du kannst denselben Haufen noch einmal versuchen. Nichts passiert.",
   "Clear the whole heap to fill the order. You get a few UNDOs and SHUFFLEs per order, so look ahead. Orders pay in goods.":
     "Räum den ganzen Haufen ab, um die Bestellung zu erfüllen. Pro Bestellung gibt es ein paar ZURÜCK und MISCHEN, also plane voraus. Bestellungen zahlen mit Waren.",
+  "Later on, some ask for a tidy stall: never more than three tiles in the tray at once. Manage it and they tip half the order again.":
+    "Später wünschen sich manche einen ordentlichen Stand: nie mehr als drei Plättchen zugleich auf dem Tablett. Schaffst du das, geben sie die Hälfte des Auftrags als Trinkgeld.",
   "market day": "den Markttag",
   "the tide fair": "das Gezeitenfest",
   "a rainy week": "eine Regenwoche",
@@ -112,6 +114,8 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   "Thank you!": "Danke!",
   "Just in time.": "Gerade rechtzeitig.",
   "Stock my stall for": "Füll meinen Stand für",
+  "Stock a tidy stall for": "Füll ordentlich meinen Stand für",
+  "A tidy stall! A tip": "Ordentlich! Ein Trinkgeld",
   "The tray is full": "Das Tablett ist voll",
   "No harm done -": "Nichts passiert -",
   "Same heap, fresh start": "Gleicher Haufen, neuer Anfang",

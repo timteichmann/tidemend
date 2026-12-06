@@ -181,5 +181,23 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       gi.sprite("mk_icon_shuffle", 42, 8);
       save("market_icons", icons, 6);
     }
+
+    // A tidy stall: asked for on the card, the tray's first three slots underlined, then sold tidily for a tip.
+    {
+      let order: number[] = [];
+      const s = setup(H, 7, (ms) => {
+        ms.stage = 2;
+        do order = L.startRound(ms); while (!ms.tidy);
+      });
+      s.step(1.5);
+      s.render();
+      save("market_tidy", s.canvas);
+      for (const i of order.slice(0, -1)) {
+        s.tap(i);
+        s.step(0.4);
+      }
+      s.tap(order[order.length - 1]!);
+      strip("market_tidy_tip", s, 8, 0.2);
+    }
   });
 });

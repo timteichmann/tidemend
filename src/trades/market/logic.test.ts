@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  GH, GOODS, GW, MAX_CRATES, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, crateCount, freeCrates, freeTiles, goodsFor, heapCount, insertIndex, isFree, makeLayout,
+  GH, GOODS, GW, TIDY, TIDY_STAGE, tidyPay, tidyPossible, MAX_CRATES, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, crateCount, freeCrates, freeTiles, goodsFor, heapCount, insertIndex, isFree, makeLayout,
   maxHits, newMarket, STAGE_AT, overlaps, parseMarket, restart, shuffle, startRound, take, trayCount, undo, type MarketState, type Tile,
 } from "./logic";
 import { goodSprite } from "./sprites";
@@ -465,5 +465,73 @@ describe("market", () => {
       expect(d.w).toBe(16);
       expect(d.h).toBe(16);
     }
+  });
+});
+
+describe("market tidy stall", () => {
+  it("comes from the second stage on, and its own solution keeps the tray to three tiles and earns the tip", () => {
+    expect(newMarket(5, 1).tidy).toBeUndefined();
+    let seen = 0;
+    for (let seed = 1; seed < 60; seed++) {
+      const s = newMarket(seed, TIDY_STAGE + (seed % 4));
+      // startRound hands back the solution the new heap was dealt along.
+      const order = startRound(s);
+      if (!s.tidy) continue;
+      seen++;
+      const n = s.tiles.length;
+      let tip = null;
+      for (const i of order) {
+        const r = take(s, i)!;
+        expect(r).not.toBeNull();
+        if (r.won) {
+          tip = r.tidy;
+          break;
+        }
+        expect(s.tray.length).toBeLessThanOrEqual(TIDY);
+      }
+      expect(tip).toEqual(tidyPay(n));
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+
+  it("is lost once the tray holds a fourth tile, until the order is tried again", () => {
+    // Four different goods, three of each, side by side on one layer.
+    const tiles: [number, number, number, number][] = [];
+    // Spaced apart, so every one is free.
+    for (let k = 0; k < 12; k++) tiles.push([(k % 4) * 4, Math.floor(k / 4) * 4, 0, k % 4]);
+    const s = handmade(tiles);
+    s.tidy = true;
+    // One of each of four goods: four tiles in the tray.
+    for (const i of [0, 1, 2, 3]) take(s, i);
+    expect(s.messy).toBe(true);
+    expect(tidyPossible(s)).toBe(false);
+    restart(s);
+    expect(tidyPossible(s)).toBe(true);
+  });
+
+  it("pays the tip with the order when kept tidy", () => {
+    const tiles: [number, number, number, number][] = [];
+    for (let k = 0; k < 6; k++) tiles.push([(k % 4) * 4, Math.floor(k / 4) * 4, 0, k < 3 ? 0 : 1]);
+    const s = handmade(tiles);
+    s.tidy = true;
+    let last = null;
+    for (const i of [0, 1, 2, 3, 4, 5]) last = take(s, i);
+    expect(last!.won).not.toBeNull();
+    expect(last!.tidy).toEqual(tidyPay(6));
+    const m = handmade(tiles);
+    m.tidy = true;
+    let r = null;
+    for (const i of [0, 3, 1, 4, 2, 5]) r = take(m, i);
+    expect(r!.won).not.toBeNull();
+    expect(r!.tidy).toBeNull();
+  });
+
+  it("saves whether it is asked for and still possible", () => {
+    const s = newMarket(3, 3);
+    s.tidy = true;
+    s.messy = true;
+    const back = parseMarket(clone(s), 3)!;
+    expect(back.tidy).toBe(true);
+    expect(back.messy).toBe(true);
   });
 });

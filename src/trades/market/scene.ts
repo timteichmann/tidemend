@@ -33,13 +33,15 @@ import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { Button, ButtonGroup } from "../../engine/ui";
 import {
-  GOODS, GW, MAX_Z, TRAY_SLOTS, freeCrates, freeTiles, newMarket, parseMarket, restart, shuffle, take, undo, type MarketState,
+  GOODS, GW, MAX_Z, TIDY, TRAY_SLOTS, freeCrates, tidyPossible, freeTiles, newMarket, parseMarket, restart, shuffle, take, undo, type MarketState,
   type Spot,
 } from "./logic";
 import { GOOD_COLORS, goodSprite } from "./sprites";
 import { loadTrade } from "../stage";
 import { CALM, flyerPos, stepFlyers, type Arc } from "../rewards";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 import { cardHeart } from "../card";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
@@ -221,6 +223,7 @@ export class MarketScene extends TradeScene<MarketState> {
   /** Heap tiles still flying back from the tray. */
   private inFlight = new Map<number, number>();
   private card: CardAnim | null = null;
+  private findLabel = new FindLabel();
   private progress = 0;
   private lostT = 0;
   private glintT = 2;
@@ -461,6 +464,7 @@ export class MarketScene extends TradeScene<MarketState> {
           // Crates still waiting open with the last sale.
           for (const c of this.crateTray) if (c.round === round && c.open === undefined) c.open = 0;
           this.celebrate(r.won);
+          if (r.tidy) this.tip(r.tidy);
         }
         if (r.lost) this.lostT = 0.0001;
       },
@@ -637,6 +641,14 @@ export class MarketScene extends TradeScene<MarketState> {
     this.rewards.pay(reward, this.game.display.w / 2, this.cardY + 40, 0.5);
   }
 
+  /** A tidy stall: the patron tips, counted in the logbook. */
+  private tip(tip: Bundle): void {
+    recordFind(this.game, "tidy");
+    const x = this.game.display.w / 2;
+    this.rewards.pay(tip, x, this.trayY - 4, 0.9, false);
+    this.findLabel.say(t("A tidy stall! A tip"), x, this.trayY - 16, 0.5);
+  }
+
   private puff(x: number, y: number, colors: PaletteKey[], n: number): void {
     for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-6, 6), y: y + rand(-2, 1), vx: rand(-18, 18), vy: rand(-18, -4), drag: 0.05, life: rand(0.25, 0.45), color: pickOne(colors) });
   }
@@ -653,6 +665,7 @@ export class MarketScene extends TradeScene<MarketState> {
       if (this.card.t > 1.7) this.card = null;
     }
     if (this.s.lost && this.lostT > 0) this.lostT += dt;
+    this.findLabel.update(dt);
     this.rewards.update(dt);
 
     // Heap tiles: drops, flips, shines, darkness.
@@ -774,6 +787,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.drawCard(g);
     this.drawTopBar(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
     if (this.s.lost && this.lostT > 0.25) this.lostUi.draw(g);
   }
@@ -893,6 +907,16 @@ export class MarketScene extends TradeScene<MarketState> {
       g.rect(sx, this.slotY(), FW, 2, "a");
       g.rect(sx, this.slotY(), 1, FH + 2, "a");
       g.rect(sx + 1, this.slotY() + FH + 1, FW - 1, 1, "d");
+    }
+    if (tidyPossible(this.s)) {
+      // A tidy stall: the first three slots underlined in gold, the rest marked off.
+      const by = this.slotY() + FH + 4;
+      g.rect(this.slotX(0), by, this.slotX(TIDY) - this.slotX(0) - 2, 2, "g");
+      g.rect(this.slotX(0), by, this.slotX(TIDY) - this.slotX(0) - 2, 1, "f");
+      for (let k = TIDY; k < TRAY_SLOTS; k++) {
+        const sx = this.slotX(k);
+        g.rect(sx + 3, by, FW - 6, 1, "a");
+      }
     }
     for (const e of this.tray) {
       if (e.arriving) continue;
@@ -1064,7 +1088,9 @@ export class MarketScene extends TradeScene<MarketState> {
       cardHeart(g, r.x + r.w - 16, y + 13, this.time);
       return;
     }
-    g.text(t("Stock my stall for"), r.x + 6, y + 12, "8");
+    // A tidy stall asked for, while it still can be one.
+    const tidy = !c && tidyPossible(this.s);
+    g.text(tidy ? t("Stock a tidy stall for") : t("Stock my stall for"), r.x + 6, y + 12, tidy ? "n" : "8");
     g.text(t(info.occasion), r.x + 6, y + 21, "b");
     // Reward, right-aligned.
     const items = entries(info.reward);
