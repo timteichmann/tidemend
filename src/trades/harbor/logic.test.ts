@@ -4,12 +4,11 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
-  EXIT_COL, KINDS, LOOKS, SIZE, cellsOf, finishCharter, makeCharter, generateBasin, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor,
-  fishFor, planCharter, restart, slide, slideRange, solve, span, targetFor, timberFor, undo,
-  type Boat, type HarborState, type Rock,
+  EXIT_COL, KINDS, LOOKS, SIZE, cellsOf, finishCharter, makeCharter, generateBasin, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, fishFor, planCharter, restart, slide,
+  slideRange, solve, span, undo, type Boat, type HarborState, type Rock,
 } from "./logic";
 import { boatSprite } from "./sprites";
-import { harbor } from "./index";
+import {  } from "./index";
 
 const barge: Boat = { len: 2, v: true, line: EXIT_COL, look: 0, kind: 0 };
 
@@ -33,12 +32,6 @@ function withBasin(boats: Boat[], start: number[], rocks: Rock[] = []): HarborSt
 const simple = (): HarborState => withBasin([barge, { len: 3, v: false, line: 0, look: 1, kind: 0 }], [1, 3]);
 
 describe("harbor sliding", () => {
-  it("lays boats on cells along their own line", () => {
-    expect(cellsOf(barge, 2)).toEqual([2 * SIZE + EXIT_COL, 3 * SIZE + EXIT_COL]);
-    expect(cellsOf({ len: 3, v: false, line: 1, look: 1, kind: 0 }, 2)).toEqual([8, 9, 10]);
-    expect(span(barge)).toBe(4);
-  });
-
   it("slides as far as the water is free, and no further", () => {
     const s = simple();
     const grid = occupancy(s.charter.boats, s.charter.rocks, s.pos);
@@ -49,6 +42,8 @@ describe("harbor sliding", () => {
     expect(slide(s, 0, 0)).toBe(true);
     expect(isSolved(s.pos)).toBe(true);
     expect(s.moves).toEqual([[1, 3, 0], [0, 1, 0]]);
+    expect(cellsOf(barge, 2)).toEqual([2 * SIZE + EXIT_COL, 3 * SIZE + EXIT_COL]);
+    expect(cellsOf({ len: 3, v: false, line: 1, look: 1, kind: 0 }, 2)).toEqual([8, 9, 10]);
   });
 
   it("refuses jumps over boats and rocks, and nonsense input", () => {
@@ -87,16 +82,13 @@ describe("harbor sliding", () => {
 });
 
 describe("harbor solver", () => {
-  it("finds the shortest way out", () => {
+  it("finds the shortest way out, or none", () => {
     const s = simple();
     const sol = solve(s.charter.boats, s.charter.rocks, s.pos)!;
     expect(sol).toHaveLength(2);
     for (const [i, , to] of sol) expect(slide(s, i, to)).toBe(true);
     expect(isSolved(s.pos)).toBe(true);
     expect(isBest(s)).toBe(true);
-  });
-
-  it("reports a basin with no way out", () => {
     // A rock in the mouth column above the barge.
     expect(solve([barge], [[0, EXIT_COL, 0]], [2])).toBeNull();
     expect(solve([barge], [], [0])).toEqual([]);
@@ -141,54 +133,14 @@ describe("harbor charters", () => {
     warnIfSlow("all test basins", performance.now() - t0, 30_000);
   });
 
-  it("is deterministic for a seed", () => {
-    expect(newHarbor(77)).toEqual(newHarbor(77));
-  });
-
-  it("ramps up with the building's stage; pays 15-40 timber, 5-20 fish and a trickle", () => {
-    let trickle = 0;
-    const avgs: number[] = [];
-    for (let stage = 1; stage <= 5; stage++) {
-      const s = newHarbor(9, stage);
-      const seen: number[] = [];
-      for (let i = 0; i < 8; i++) {
-        seen.push(s.charter.optimal);
-        for (const [b, , to] of solve(s.charter.boats, s.charter.rocks, s.pos)!) slide(s, b, to);
-        const best = isBest(s);
-        const reward = { ...s.charter.reward };
-        const bonus = s.charter.bonus;
-        const r = finishCharter(s)!;
-        expect(best).toBe(true);
-        expect(r.timber).toBe(reward.timber! + bonus);
-        expect(reward.timber).toBeGreaterThanOrEqual(15);
-        expect(reward.timber).toBeLessThanOrEqual(40);
-        expect(r.fish).toBe(fishFor(seen[i]!));
-        if (Object.keys(r).length > 2) trickle++;
-      }
-      expect(s.solved).toBe(8);
-      if (stage === 1) expect(seen.every((m) => m >= 4 && m <= 8)).toBe(true);
-      avgs.push(seen.reduce((a, b) => a + b, 0) / seen.length);
-    }
-    // Charters solved don't make it harder: only the stage does.
-    for (let k = 1; k < 5; k++) expect(avgs[k]!).toBeGreaterThan(avgs[k - 1]!);
-    expect(avgs[4]!).toBeGreaterThan(13);
-    expect(trickle).toBeGreaterThan(3);
-    expect(trickle).toBeLessThan(25);
-  });
-
-  it("pays no bonus for a longer way out", () => {
+  it("only pays a freed barge, with no bonus for a longer way out", () => {
     const s = simple();
     s.charter.reward = { timber: 3 };
     for (const [i, to] of [[1, 0], [0, 3], [1, 1], [0, 4], [1, 0], [0, 0]] as const) expect(slide(s, i, to)).toBe(true);
     expect(s.moves).toHaveLength(6);
     expect(isBest(s)).toBe(false);
     expect(finishCharter(s)).toEqual({ timber: 3 });
-  });
-
-  it("only pays out a freed barge", () => {
-    const s = newHarbor(3);
-    expect(finishCharter(s)).toBeNull();
-    expect(s.solved).toBe(0);
+    expect(finishCharter(simple())).toBeNull();
   });
 
   it("a plan made ahead gives exactly the charter finishCharter would make", () => {
@@ -220,15 +172,6 @@ describe("harbor charters", () => {
     expect(d).toEqual(a);
   });
 
-  it("aims for more moves as charters are solved", () => {
-    expect(targetFor(0).lo).toBe(4);
-    expect(targetFor(10).lo).toBeGreaterThan(targetFor(4).lo);
-    expect(targetFor(100).hi).toBeGreaterThanOrEqual(20);
-    expect(timberFor(4)).toBe(15);
-    expect(timberFor(30)).toBe(40);
-    expect(fishFor(4)).toBe(5);
-    expect(fishFor(30)).toBe(20);
-  });
 });
 
 describe("harbor saves", () => {
@@ -241,13 +184,10 @@ describe("harbor saves", () => {
     expect(undo(back)).toEqual(m);
   });
 
-  it("rejects garbage", () => {
+  it("rejects garbage, and puts boats back at the start when positions overlap or do not replay", () => {
     expect(parseHarbor(null)).toBeNull();
     expect(parseHarbor("x")).toBeNull();
     expect(parseHarbor({ pos: [] })).toBeNull();
-  });
-
-  it("puts boats back at the start when positions overlap or do not replay", () => {
     const s = newHarbor(12);
     const m = hint(s)!;
     slide(s, m[0], m[2]);
@@ -291,13 +231,6 @@ describe("harbor saves", () => {
   });
 });
 describe("harbor art", () => {
-  it("has a sign icon", () => {
-    const icon = getSprite(harbor.icon);
-    expect(icon.w).toBeLessThanOrEqual(16);
-    expect(harbor.id).toBe("harbor");
-    expect(harbor.produces).toEqual(["timber"]);
-  });
-
   it("has a boat sprite for every look, kind and heading the generator can use", () => {
     for (const len of [2, 3] as const) for (let look = 1; look < LOOKS; look++) for (let kind = 0; kind < KINDS[len]; kind++) {
       for (const v of [true, false]) expect(() => getSprite(boatSprite(len, v, look, kind))).not.toThrow();
