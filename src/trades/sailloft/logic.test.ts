@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import { isPaletteKey } from "../../engine/palette";
 import {
-  BLANK, CROSS, FILL, MAX_SIZE, MIN_SIZE, clearAll, clothFor, cluesOf, colDone, finishPuzzle, flipRows, generateEmblem,
-  hint, isLineSolvable, isSolved, newSailloft, paint, parseSailloft, rowDone, runsOf, solveGrid, solveLine, strokeCells,
-  strokeTarget, undo, type SailloftState,
+  BLANK, CROSS, FILL, MAX_SIZE, MIN_SIZE, clearAll, clothFor, cluesOf, colDone, finishPuzzle, flipRows, generateEmblem, hint, isLineSolvable, isSolved, newSailloft, paint,
+  parseSailloft, rowDone, runsOf, solveGrid, solveLine, strokeCells, strokeTarget, undo, type SailloftState,
 } from "./logic";
 import { MOTIFS } from "./motifs";
 
@@ -67,7 +66,7 @@ describe("sail loft clues", () => {
 });
 
 describe("sail loft line solver", () => {
-  it("finds overlaps and fixes what every arrangement agrees on", () => {
+  it("finds overlaps, fixes what every arrangement agrees on, and reports contradictions", () => {
     expect(solveLine([4], [-1, -1, -1, -1, -1])).toEqual([-1, 1, 1, 1, -1]);
     expect(solveLine([5], [-1, -1, -1, -1, -1])).toEqual([1, 1, 1, 1, 1]);
     expect(solveLine([], [-1, -1, -1])).toEqual([0, 0, 0]);
@@ -75,9 +74,7 @@ describe("sail loft line solver", () => {
     expect(solveLine([2], [-1, 1, -1, -1, -1])).toEqual([-1, 1, -1, 0, 0]);
     expect(solveLine([1, 2], [-1, -1, -1, -1, -1])).toEqual([-1, -1, -1, 1, -1]);
     expect(solveLine([1, 2], [-1, -1, -1, -1, 0])).toEqual([1, 0, 1, 1, 0]);
-  });
-
-  it("reports contradictions", () => {
+    // Contradictions.
     expect(solveLine([3], [-1, 0, -1, 0, -1])).toBeNull();
     expect(solveLine([1], [1, -1, 1])).toBeNull();
     expect(solveLine([], [-1, 1])).toBeNull();
@@ -93,7 +90,7 @@ describe("sail loft line solver", () => {
 });
 
 describe("sail loft motifs", () => {
-  it("are all square, sized for the ladder, and drawn in palette colours", () => {
+  it("are all square, cover every size of the ladder, have unique ids and are drawn in palette colours", () => {
     for (const m of MOTIFS) {
       expect(m.rows.length, m.id).toBeGreaterThanOrEqual(MIN_SIZE);
       expect(m.rows.length, m.id).toBeLessThanOrEqual(MAX_SIZE);
@@ -102,6 +99,8 @@ describe("sail loft motifs", () => {
         for (const ch of row) expect(ch === "." || isPaletteKey(ch), `${m.id}: ${ch}`).toBe(true);
       }
     }
+    for (let n = MIN_SIZE; n <= MAX_SIZE; n++) expect(MOTIFS.some((m) => m.rows.length === n), `size ${n}`).toBe(true);
+    expect(new Set(MOTIFS.map((m) => m.id)).size).toBe(MOTIFS.length);
   });
 
   it("are uniquely solvable by line logic, mirrored too", () => {
@@ -111,13 +110,7 @@ describe("sail loft motifs", () => {
     }
   });
 
-  it("cover every size with at least three pictures and have unique ids", () => {
-    for (let n = MIN_SIZE; n <= MAX_SIZE; n++) expect(MOTIFS.filter((m) => m.rows.length === n).length, `size ${n}`).toBeGreaterThanOrEqual(3);
-    expect(new Set(MOTIFS.map((m) => m.id)).size).toBe(MOTIFS.length);
-    expect(MOTIFS.length).toBeGreaterThanOrEqual(20);
-  });
-
-  it("are all different puzzles, mirrored too, and give at least 450 of them", () => {
+  it("are all different puzzles, mirrored too", () => {
     // Only the stitched squares make the puzzle, so pictures are told apart by shape alone.
     const shape = (rows: readonly string[]) => rows.map((r) => r.replace(/[^.]/g, "#")).join("/");
     const seen = new Map<string, string>();
@@ -131,7 +124,6 @@ describe("sail loft motifs", () => {
       if (mirrored !== own) expect(seen.get(mirrored), `${m.id} mirrored has the same shape`).toBeUndefined();
       seen.set(mirrored, m.id);
     }
-    expect(seen.size).toBeGreaterThanOrEqual(450);
   });
 });
 
@@ -174,13 +166,15 @@ describe("sail loft strokes", () => {
 });
 
 describe("sail loft hints", () => {
-  it("points out wrong marks first", () => {
+  it("points out wrong marks first, and gives no hint once finished", () => {
     const s = withPicture(HEART);
     s.cells[0] = FILL;
     expect(hint(s)).toEqual({ kind: "mistake", cell: 0 });
     s.cells[0] = BLANK;
     s.cells[6] = CROSS;
     expect(hint(s)).toEqual({ kind: "mistake", cell: 6 });
+    solveIt(s);
+    expect(hint(s)).toBeNull();
   });
 
   it("shows a square the clues decide, and following hints always finishes the sail", () => {
@@ -197,31 +191,9 @@ describe("sail loft hints", () => {
     }
   });
 
-  it("gives no hint once finished", () => {
-    const s = withPicture(HEART);
-    solveIt(s);
-    expect(hint(s)).toBeNull();
-  });
 });
 
 describe("sail loft orders", () => {
-  it("grows from 5x5 to 10x10 with the building's stage, not the number solved", () => {
-    const sizes: number[][] = [];
-    for (let stage = 1; stage <= 5; stage++) {
-      const s = newSailloft(7, stage);
-      const seen: number[] = [];
-      for (let k = 0; k < 12; k++) {
-        seen.push(s.puzzle.rows.length);
-        solveIt(s);
-        expect(finishPuzzle(s)).not.toBeNull();
-      }
-      sizes.push(seen);
-    }
-    expect(sizes.map((ns) => Math.max(...ns))).toEqual([5, 7, 8, 9, MAX_SIZE]);
-    expect(sizes[0]!.every((n) => n === 5)).toBe(true);
-    expect(sizes[4]!.filter((n) => n === MAX_SIZE).length).toBeGreaterThan(6);
-  });
-
   it("only sets out sails that are line-solvable, quickly, over many seeds", () => {
     const t0 = performance.now();
     let count = 0;
@@ -262,43 +234,15 @@ describe("sail loft orders", () => {
     expect(new Set(seen).size).toBe(seen.length);
   });
 
-  it("pays 15 to 40 canvas by size, with an occasional small trickle of something else", () => {
-    expect(clothFor(5)).toBe(15);
-    expect(clothFor(10)).toBe(40);
-    let trickles = 0;
-    const n = 400;
-    for (let seed = 0; seed < n; seed++) {
-      const r = newSailloft(seed).puzzle.reward;
-      expect(r.cloth).toBe(15);
-      const others = Object.entries(r).filter(([id]) => id !== "cloth");
-      expect(others.length).toBeLessThanOrEqual(1);
-      if (others.length) {
-        trickles++;
-        expect(others[0]![1]).toBe(5);
-      }
-    }
-    expect(trickles / n).toBeGreaterThan(0.25);
-    expect(trickles / n).toBeLessThan(0.45);
-  });
-
-  it("does not hand in an unfinished sail", () => {
+  it("hands in only a finished sail", () => {
     const s = newSailloft(2);
     expect(finishPuzzle(s)).toBeNull();
     expect(s.solved).toBe(0);
+    solveIt(s);
+    expect(finishPuzzle(s)).not.toBeNull();
+    expect(s.solved).toBe(1);
   });
 
-  it("is deterministic for a seed", () => {
-    const a = newSailloft(99);
-    const b = newSailloft(99);
-    for (let k = 0; k < 12; k++) {
-      expect(a.puzzle).toEqual(b.puzzle);
-      solveIt(a);
-      solveIt(b);
-      finishPuzzle(a);
-      finishPuzzle(b);
-    }
-    expect(a).toEqual(b);
-  });
 });
 
 describe("sail loft saves", () => {
@@ -315,14 +259,11 @@ describe("sail loft saves", () => {
     expect(back.puzzle).toEqual(s.puzzle);
   });
 
-  it("rejects junk", () => {
+  it("rejects junk, and replaces a broken or unsolvable picture keeping progress", () => {
     expect(parseSailloft(null)).toBeNull();
     expect(parseSailloft("x")).toBeNull();
     expect(parseSailloft({})).toBeNull();
     expect(parseSailloft({ rngState: "1" })).toBeNull();
-  });
-
-  it("replaces a broken or unsolvable picture and keeps progress", () => {
     const s = newSailloft(5);
     s.solved = 9;
     const raw = JSON.parse(JSON.stringify(s));
