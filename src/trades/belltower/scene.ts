@@ -33,6 +33,8 @@ import {
 import { BELL_H, BELL_INK, BELL_W, DOT } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { ceilingShade, edgeShade, falloff, floorShade, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
+import { timber } from "../props";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
@@ -47,6 +49,10 @@ const PEG = 0.14;
 const SWING = 0.7;
 const ROW_H = 12;
 const SOCKET = 22;
+/** Tries the board shows at most; rows under the newest scroll the oldest off. */
+const MAX_ROWS = 16;
+/** The board's frame, margins and key round its rows. */
+const BOARD_PAD = 26;
 /** Floorboards along the foot, under the status line and the buttons. */
 const FOOT = 38;
 
@@ -122,8 +128,9 @@ export class BellTowerScene extends TradeScene<BellState> {
     const { h } = this.game.display;
     this.beamY = h - 72;
     this.draftY = this.beamY - 34;
-    this.boardTop = CARD_Y + CARD_H + 6;
     this.boardBottom = this.draftY - 8;
+    // The board holds MAX_ROWS tries; taller screens get the louvred window above it.
+    this.boardTop = Math.max(CARD_Y + CARD_H + 6, this.boardBottom - (BOARD_PAD + MAX_ROWS * ROW_H));
     this.resetButtons();
     this.addFootButtons([
       ["Clear", () => this.doClear()],
@@ -233,7 +240,7 @@ export class BellTowerScene extends TradeScene<BellState> {
     const { h } = this.game.display;
     if (p.y < CARD_Y + CARD_H + 2 || p.y > h - 22) return;
     if (p.y > h - FOOT) return this.critters.play("mouse", p.x, h - 23);
-    if (p.x > 8 && p.x < this.game.display.w - 8 && p.y < this.boardBottom + 4) return;
+    if (p.x > 8 && p.x < this.game.display.w - 8 && p.y > this.boardTop - 4 && p.y < this.boardBottom + 4) return;
     this.critters.play("spider", p.x, p.y);
   }
 
@@ -395,7 +402,7 @@ export class BellTowerScene extends TradeScene<BellState> {
   }
 
   draw(g: Gfx): void {
-    this.wallLayer.draw(g, `${this.beamY}`, (lg) => this.paintWall(lg));
+    this.wallLayer.draw(g, `${this.beamY},${this.boardTop},${this.view().puzzle.slots}`, (lg) => this.paintWall(lg));
     this.critters.draw(g);
     const off = this.boardOff();
     if (off) {
@@ -416,15 +423,18 @@ export class BellTowerScene extends TradeScene<BellState> {
   }
 
   /**
-   * Inside the tower: dressed stone courses lit from the louvres high up,
-   * the bell beam on its brackets, and floorboards along the foot. Painted once.
+   * Inside the tower: dressed stone courses lit from the louvres high up, a
+   * louvred lancet window where tall screens leave room above the board,
+   * bell ropes with striped sallies down both sides, the bell beam on its
+   * brackets, and floorboards along the foot. Painted once per layout.
    */
   private paintWall(g: Gfx): void {
     const { w, h } = g;
     g.clear("1");
     const floor = h - FOOT;
+    const top = 18;
     // Each stone bevelled: lit along its top and left, in shade along its foot and right, a chip or two.
-    for (let row = 0, y = 18; y < floor; row++, y += 9) {
+    for (let row = 0, y = top; y < floor; row++, y += 9) {
       const shift = row % 2 ? 0 : 11;
       for (let x = -shift, k = 0; x < w; x += 22, k++) {
         const hsh = hash2(k + row * 17, 5);
@@ -436,26 +446,47 @@ export class BellTowerScene extends TradeScene<BellState> {
         g.rect(x + 20, y + 2, 1, 5, tone === "2" ? "1" : "2");
         if (hsh % 3 === 0) g.pixel(x + 4 + ((hsh >>> 4) % 14), y + 3 + ((hsh >>> 8) % 3), "2");
         if (hsh % 5 === 0) g.rect(x + 5 + ((hsh >>> 6) % 10), y + 4, 2, 1, tone === "8" ? "9" : "1");
+        // Moss in the joints low down, where the damp gets in.
+        if (y > floor - 40 && hsh % 7 === 2) g.rect(x + 2 + ((hsh >>> 5) % 12), y + 7, 3, 1, "n");
+        // Pigeon droppings streaking down from the louvres.
+        if (y < top + 60 && hsh % 11 === 3) g.rect(x + 6 + ((hsh >>> 7) % 8), y + 2, 1, 2 + ((hsh >>> 9) % 3), "7");
       }
     }
-    // Daylight from the louvres, falling in slanting shafts from the top left.
-    for (let y = 18; y < 70; y += 2) g.rectA(0, y, w, 2, "5", 0.09 * (1 - (y - 18) / 52));
-    for (const sx of [-30, w * 0.45]) {
-      for (let y = 18; y < floor; y += 2) {
-        const k = (y - 18) / (floor - 18);
-        g.rectA(Math.round(sx + (y - 18) * 0.5), y, 26, 2, "5", 0.06 * (1 - k));
-      }
+    // A lancet window with louvres, on tall screens, and the ledge under it.
+    const above = this.boardTop - (CARD_Y + CARD_H + 6);
+    const win = above >= 70 ? this.windowRect(w, above) : null;
+    if (win) this.paintLancet(g, win);
+    // Beside the sockets, where they leave room: a lantern on a bracket and
+    // a peal board recording a famous ringing.
+    const xs = this.socketXs();
+    const leftRoom = xs[0]! - 2;
+    const rightRoom = w - (xs[xs.length - 1]! + SOCKET + 2);
+    const lamp = leftRoom >= 18 ? { x: Math.round(leftRoom / 2) - 3, y: this.draftY + 2 } : null;
+    if (lamp) wallLantern(g, lamp.x, lamp.y);
+    if (rightRoom >= 30) pealBoard(g, w - rightRoom + 5, this.draftY - 1, rightRoom - 10);
+    // The light: daylight through the louvres (or from high up off the top
+    // left), fading into the dark at the foot of the tower.
+    const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h / 2 } : { x: w * 0.25, y: top - 20 };
+    lightMap(g, 0, top, w, floor - top, TOWER_LIGHT, (x, y) =>
+      0.3 + 3.4 * falloff(x, y, sun.x, sun.y, Math.hypot(w, floor - top) * (win ? 0.75 : 0.9), 1.3));
+    if (lamp) lightPool(g, lamp.x + 3, lamp.y + 6, 26, "g", 0.08);
+    // Shafts of daylight slanting down to the right.
+    if (win) {
+      for (let k = 0; k < 3; k++) sunbeam(g, win.x + 4 + k * Math.round((win.w - 8) / 3), win.y + 16, 5, Math.min(floor - win.y - 16, 220), 0.45, "5", 0.09);
+    } else {
+      for (const sx of [-30, Math.round(w * 0.45)]) sunbeam(g, sx, top, 26, floor - top, 0.5, "5", 0.07);
     }
-    // Shade gathering low on the walls.
-    for (let y = floor - 50; y < floor; y += 2) g.rectA(0, y, w, 2, "0", 0.2 * ((y - floor + 50) / 50));
+    ceilingShade(g, top, 6);
+    floorShade(g, floor, 8);
+    edgeShade(g, top, floor - top);
+    // Bell ropes down both sides, each with a striped woollen sally.
+    for (const [rx, sally] of [[3, floor - 92], [w - 5, floor - 104]] as const) bellRope(g, rx, top, sally);
     // The beam the bells hang from: grain along it, iron straps, and its shadow on the stone.
     const by = this.beamY - 4;
-    g.rectA(2, by + 6, w, 3, "0", 0.35);
+    g.rectA(2, by + 6, w, 3, "0", 0.4);
+    g.rectA(4, by + 9, w, 2, "0", 0.18);
     g.rect(0, by - 1, w, 7, "0");
-    g.rect(0, by, w, 5, "c");
-    g.rect(0, by, w, 1, "d");
-    g.rect(0, by + 4, w, 1, "b");
-    for (let x = 0; x < w; x += 13) g.rect(x + (x % 3), by + 2, 6 + (x % 4), 1, "b");
+    timber(g, 0, by, w, 5, 7, false);
     for (let x = 18; x < w; x += 48) {
       g.rect(x, by - 1, 4, 7, "0");
       g.rect(x + 1, by, 2, 5, "t");
@@ -472,6 +503,67 @@ export class BellTowerScene extends TradeScene<BellState> {
       for (let x = (row * 17) % 31; x < w; x += 31) g.rect(x, y, 1, 6, "0");
       for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 3, 1, "b");
     }
+    g.rectA(0, floor + 2, w, 3, "0", 0.3);
+  }
+
+  /** The lancet window's box: centred in the room above the board. */
+  private windowRect(w: number, above: number): { x: number; y: number; w: number; h: number } {
+    const wh = Math.min(150, above - 26);
+    const ww = Math.min(64, Math.round(wh * 0.5) + 10);
+    return { x: Math.round((w - ww) / 2), y: CARD_Y + CARD_H + 6 + Math.round((above - wh) / 2) - 2, w: ww, h: wh };
+  }
+
+  /**
+   * A tall pointed window with wooden louvres: sky between the slats, a
+   * deep stone reveal, and a ledge under it where two pigeons sit.
+   */
+  private paintLancet(g: Gfx, r: { x: number; y: number; w: number; h: number }): void {
+    const { x, y, w: ww, h: wh } = r;
+    const arch = Math.round(ww / 2);
+    /** Half the opening's width at row `t` from the top: a pointed arch, then straight sides. */
+    const half = (t: number, inset: number) => {
+      const hw = ww / 2 - inset;
+      if (t >= arch) return hw;
+      // Two arcs meeting in a point: steep at the tip, easing into the sides.
+      const k = 1 - t / arch;
+      return Math.max(0, Math.round(hw * (1 - k * k) ** 0.8 * (1 - 0.15 * k)));
+    };
+    const cx = x + ww / 2;
+    // The reveal's dressed stones, its shadow on the wall.
+    for (let t = 0; t < wh; t++) {
+      const o = half(t, -4);
+      g.rectA(Math.round(cx + o), y + t + 2, 3, 1, "0", 0.3);
+      g.rect(Math.round(cx - o), y + t, o * 2, 1, "0");
+      if (o > 1) g.rect(Math.round(cx - o) + 1, y + t, o * 2 - 2, 1, t % 9 === 0 ? "9" : "8");
+    }
+    for (let t = 0; t < wh; t++) {
+      const o = half(t, 0);
+      if (o < 1) continue;
+      g.rect(Math.round(cx - o), y + t, o * 2, 1, "0");
+      // Sky behind the louvres, paler near the horizon.
+      const sky: PaletteKey = t < wh * 0.6 ? "4" : "5";
+      if (o > 1) g.rect(Math.round(cx - o) + 1, y + t, o * 2 - 2, 1, sky);
+    }
+    // The reveal's inner shade on the top and left.
+    for (let t = 2; t < wh; t++) {
+      const o = half(t, 1);
+      if (o > 2) g.rectA(Math.round(cx - o), y + t, 2, 1, "0", 0.35);
+    }
+    // Louvres: slanted boards, lit on top, a dark gap of sky-shadow under each.
+    for (let t = arch - 2; t < wh - 4; t += 7) {
+      const o = half(t, 1);
+      g.rect(Math.round(cx - o), y + t, o * 2, 3, "b");
+      g.rect(Math.round(cx - o), y + t, o * 2, 1, "d");
+      g.rect(Math.round(cx - o), y + t + 3, o * 2, 1, "a");
+    }
+    // The ledge, its shadow, and two pigeons on it.
+    const ly = y + wh;
+    g.rect(x - 8, ly, ww + 16, 4, "0");
+    g.rect(x - 7, ly, ww + 14, 1, "7");
+    g.rect(x - 7, ly + 1, ww + 14, 2, "8");
+    g.rectA(x - 5, ly + 4, ww + 14, 3, "0", 0.3);
+    pigeon(g, x - 4, ly, false);
+    pigeon(g, x + ww - 4, ly, true);
   }
 
   private drawCard(g: Gfx): void {
@@ -676,5 +768,83 @@ export class BellTowerScene extends TradeScene<BellState> {
     else if (s.tries.length === 0 && s.solved < 3) text = "Find the old peal";
     else text = `Peal ${s.solved + 1}   Rings ${s.tries.length}`;
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
+  }
+}
+
+/** Light in the tower: deep shade low down, the louvres' cool daylight up high. */
+const TOWER_LIGHT: readonly Wash[] = [["0", 0.42], ["0", 0.28], ["0", 0.14], ["0", 0], ["5", 0.08]];
+
+/** A bell rope hanging from the top at `x`, with a striped sally at `sally` and a tail looped below. */
+function bellRope(g: Gfx, x: number, top: number, sally: number): void {
+  g.rectA(x + 2, top, 1, sally + 22 - top, "0", 0.3);
+  g.rect(x, top, 2, sally - top, "d");
+  g.rect(x + 1, top, 1, sally - top, "c");
+  for (let y = top + 2; y < sally; y += 4) g.pixel(x, y, "c");
+  // The sally: a fat woollen grip in red, white and blue bands.
+  g.rect(x - 1, sally, 4, 16, "0");
+  const bands: PaletteKey[] = ["i", "6", "3", "6"];
+  for (let k = 0; k < 15; k++) g.rect(x, sally + k, 2, 1, bands[Math.floor(k / 2) % 4]!);
+  g.pixel(x, sally + 1, "k");
+  // The tail below, looped up onto a hook.
+  g.rect(x, sally + 16, 2, 6, "d");
+  g.rect(x + 1, sally + 16, 1, 6, "c");
+}
+
+/** A grey pigeon perched on a ledge at `base`, facing left or right. */
+function pigeon(g: Gfx, x: number, base: number, flip: boolean): void {
+  const at = (dx: number, dy: number, w: number, h: number, c: PaletteKey) => g.rect(flip ? x + 10 - dx - w : x + dx, base + dy, w, h, c);
+  // Body and tail, a lit back, the wing bars and an iridescent neck.
+  at(2, -7, 8, 6, "0");
+  at(9, -5, 2, 3, "0");
+  at(3, -6, 6, 4, "7");
+  at(3, -6, 4, 1, "6");
+  at(5, -4, 3, 1, "8");
+  at(9, -4, 1, 1, "9");
+  at(3, -3, 6, 1, "8");
+  // Head with its green-and-plum neck, an eye and a beak.
+  at(0, -10, 4, 5, "0");
+  at(1, -9, 2, 2, "8");
+  at(1, -7, 2, 1, "o");
+  at(3, -7, 1, 1, "l");
+  at(1, -9, 1, 1, "0");
+  at(-1, -8, 1, 1, "h");
+  // Feet, and its shadow on the ledge.
+  at(4, -1, 1, 1, "h");
+  at(7, -1, 1, 1, "h");
+  g.rectA(flip ? x - 1 : x + 3, base, 9, 1, "0", 0.3);
+}
+
+/** A lantern on an iron bracket fixed to the stone. */
+function wallLantern(g: Gfx, x: number, y: number): void {
+  g.rect(x - 3, y - 2, 7, 1, "0");
+  g.rect(x - 3, y - 2, 1, 4, "0");
+  g.rect(x + 3, y - 4, 1, 3, "0");
+  g.rect(x + 1, y - 1, 5, 1, "0");
+  g.rect(x, y, 7, 2, "0");
+  g.rect(x + 1, y + 2, 5, 7, "0");
+  g.rect(x + 2, y + 3, 3, 5, "g");
+  g.pixel(x + 2, y + 3, "6");
+  g.rect(x + 3, y + 4, 1, 3, "f");
+  g.rect(x, y + 9, 7, 2, "0");
+  g.rectA(x + 7, y + 3, 2, 9, "0", 0.3);
+}
+
+/** A painted peal board: a dark panel in a gilt frame, lines of gold lettering, its shadow on the wall. */
+function pealBoard(g: Gfx, x: number, y: number, w: number): void {
+  const h = 22;
+  g.rectA(x + 3, y + 3, w, h, "0", 0.35);
+  g.rect(x, y, w, h, "0");
+  g.rect(x + 1, y + 1, w - 2, h - 2, "h");
+  g.rect(x + 1, y + 1, w - 2, 1, "g");
+  g.rect(x + 2, y + 2, w - 4, h - 4, "j");
+  g.rect(x + 2, y + 2, w - 4, 1, "a");
+  // A title, then lines of names and changes, in gold dashes.
+  g.rect(x + Math.round(w / 2) - 5, y + 4, 10, 1, "g");
+  for (let row = 0; row < 4; row++) {
+    for (let k = x + 4, n = 0; k < x + w - 5; n++) {
+      const len = 2 + (hash2(row * 7 + n, x) % 4);
+      g.rect(k, y + 7 + row * 3, Math.min(len, x + w - 5 - k), 1, row === 3 ? "e" : "f");
+      k += len + 1;
+    }
   }
 }
