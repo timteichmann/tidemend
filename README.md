@@ -60,6 +60,8 @@ Some trades hold something extra for those who go out of their way for it:
   russets with no bed, and a hatch in the floor. Push the russets down the
   hatch for extra fruit, before the last crate goes onto its bed; the order
   can be finished without them too.
+- **Clam Flats:** from stage 2, a pearl on the order means one of the clams
+  holds one. Finish the flat without a clam getting away to find it.
 
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and

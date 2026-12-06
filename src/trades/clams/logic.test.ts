@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { REWARD_SCALE } from "../../core/resources";
 import { warnIfSlow } from "../../slow";
 import {
-  MAX_TIER, TIERS, around, clamsLeft, counts, deduce, dig, digAround, finishPuzzle, fishFor, hint, isSolved, makeFlat,
+  MAX_TIER, PEARL_STAGE, TIERS, around, pearlPay, pearlWaiting, takePearl, clamsLeft, counts, deduce, dig, digAround, finishPuzzle, fishFor, hint, isSolved, makeFlat,
   newClams, open, parseClams, payFor, solvable, toggleMark, type ClamState,
 } from "./logic";
 import { clams } from "./index";
@@ -20,6 +20,7 @@ function flat(rows: string[]): ClamState {
     if (ch === "s") start = r * cols + c;
   }));
   s.puzzle = { ...s.puzzle, cols, rows: rows.length, clams: cl, start, reward: { fish: 20 } };
+  delete s.puzzle.pearl;
   s.dug = new Array<number>(cols * rows.length).fill(0);
   open(s.puzzle, s.dug, start);
   s.marks = [];
@@ -211,6 +212,57 @@ describe("clam flats generation", () => {
   it("pays more for harder flats", () => {
     expect(fishFor(0)).toBe(15);
     expect(fishFor(MAX_TIER)).toBe(40);
+  });
+});
+
+describe("clam flats pearl", () => {
+  const rows = ["s....", ".....", "...c.", "....."];
+
+  it("is found on a finished flat where no clam got away, once", () => {
+    const s = flat(rows);
+    s.puzzle.pearl = s.puzzle.clams[0];
+    expect(pearlWaiting(s)).toBe(true);
+    expect(takePearl(s)).toBeNull();
+    playByHints(s);
+    expect(takePearl(s)).toEqual(pearlPay(s.puzzle.tier));
+    expect(s.pearls).toBe(1);
+    expect(takePearl(s)).toBeNull();
+    expect(finishPuzzle(s)).not.toBeNull();
+  });
+
+  it("is lost once a clam gets away", () => {
+    const s = flat(rows);
+    s.puzzle.pearl = s.puzzle.clams[0];
+    expect(dig(s, s.puzzle.clams[0]!).kind).toBe("escaped");
+    expect(pearlWaiting(s)).toBe(false);
+    playByHints(s);
+    expect(takePearl(s)).toBeNull();
+    expect(s.pearls).toBeUndefined();
+  });
+
+  it("is in some flats from the second stage on, in one of their clams, and pays more later", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 30; seed++) {
+      expect(newClams(seed, 1).puzzle.pearl).toBeUndefined();
+      const s = newClams(seed, PEARL_STAGE + (seed % 4));
+      if (s.puzzle.pearl === undefined) continue;
+      seen++;
+      expect(s.puzzle.clams).toContain(s.puzzle.pearl);
+    }
+    expect(seen).toBeGreaterThan(5);
+    expect(pearlPay(MAX_TIER).fish!).toBeGreaterThan(pearlPay(2).fish!);
+  });
+
+  it("saves, and drops a pearl that is not in a clam", () => {
+    const s = flat(rows);
+    s.puzzle.pearl = s.puzzle.clams[0];
+    s.pearls = 2;
+    const back = parseClams(JSON.parse(JSON.stringify(s)))!;
+    expect(back.puzzle.pearl).toBe(s.puzzle.clams[0]);
+    expect(back.pearls).toBe(2);
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.puzzle.pearl = 0;
+    expect(parseClams(raw)!.puzzle.pearl).toBeUndefined();
   });
 });
 

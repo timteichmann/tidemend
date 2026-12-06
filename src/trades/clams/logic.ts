@@ -14,6 +14,10 @@
  * doesn't end anything: the clam gets away, the square shows where it was,
  * and the order pays a little less (see `payFor`). Hints only ever tell what
  * the open squares already prove.
+ *
+ * From the second stage on, some flats have a pearl in one of their clams.
+ * The order card shows it. Finish the flat without a clam getting away and
+ * the pearl is found, for extra fish; once one gets away, the pearl is lost.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -34,6 +38,8 @@ export interface Puzzle {
   ask: string;
   /** The full pay, before any clams got away. */
   reward: Bundle;
+  /** The clam (one of `clams`) with a pearl in it, if this flat has one. */
+  pearl?: number;
 }
 
 export interface ClamState extends RngState {
@@ -48,6 +54,8 @@ export interface ClamState extends RngState {
   solved: number;
   /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
   stage?: number;
+  /** Pearls found so far. */
+  pearls?: number;
 }
 
 export const ASKS = [
@@ -345,6 +353,32 @@ export function payFor(p: Pick<Puzzle, "reward">, escaped: number): Bundle {
   return out;
 }
 
+// ---- the pearl ----
+
+/** Building stage from which flats may hold a pearl. */
+export const PEARL_STAGE = 2;
+/** Chance that a flat holds a pearl. */
+export const PEARL_CHANCE = 0.5;
+
+/** What a found pearl pays: half an order's fish or so, more on harder flats. */
+export function pearlPay(tier: number): Bundle {
+  return { fish: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+}
+
+/** Is there a pearl on this flat still to be found (no clam got away yet)? */
+export const pearlWaiting = (s: ClamState): boolean => s.puzzle.pearl !== undefined && s.escaped.length === 0;
+
+/**
+ * Take the pearl from a finished flat where no clam got away: returns what it
+ * pays (once), or null if there is none to take. Call before `finishPuzzle`.
+ */
+export function takePearl(s: ClamState): Bundle | null {
+  if (!isSolved(s) || !pearlWaiting(s)) return null;
+  delete s.puzzle.pearl;
+  s.pearls = (s.pearls ?? 0) + 1;
+  return pearlPay(s.puzzle.tier);
+}
+
 // ---- generation ----
 
 /**
@@ -388,6 +422,7 @@ export function makePuzzle(s: ClamState): void {
   const ask = pick(s, ASKS);
   const { clams, start } = makeFlat(s, t);
   s.puzzle = { cols: t.cols, rows: t.rows, clams, start, tier, who, ask, reward };
+  if ((s.stage ?? 1) >= PEARL_STAGE && nextRandom(s) < PEARL_CHANCE) s.puzzle.pearl = pick(s, clams);
   s.dug = new Array<number>(t.cols * t.rows).fill(0);
   open(s.puzzle, s.dug, start);
   s.marks = [];
@@ -447,6 +482,8 @@ export function parseClams(raw: unknown, stage = 1): ClamState | null {
     reward: parseBundle(p.reward),
   };
   if (!s.puzzle.reward.fish) s.puzzle.reward.fish = fishFor(tier);
+  if (typeof p.pearl === "number" && clams.includes(p.pearl)) s.puzzle.pearl = p.pearl;
+  if (countOf(r, "pearls") > 0) s.pearls = countOf(r, "pearls");
   // Dug squares must be empty ones; otherwise start again from the dry patch.
   const dug = r.dug;
   if (Array.isArray(dug) && dug.length === n && dug.every((v, i) => (v === 0 || v === 1) && !(v === 1 && clams.includes(i)))) {

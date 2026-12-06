@@ -7,5 +7,5 @@ export const INTRO = [
   msg("Tap sand to dig it. A dug hole shows how many clams hide in the eight squares around it."),
   msg("Mark a clam with the flag, or hold a square. Tap a number whose clams are all marked to dig round it."),
   msg("Dig every empty square to fill the order. Dig into a clam and it gets away, so the order pays a bit less."),
-  msg("You never need to guess: Hint shows a square the numbers already prove. Clams pay in fish."),
+  msg("You never need to guess: Hint shows a square the numbers already prove. Clams pay in fish. A pearl on the order? Let no clam get away and it's yours."),
 ];

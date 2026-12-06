@@ -124,5 +124,30 @@ describe.runIf(process.env.SHOTS)("clam flats screenshots", () => {
       s.tap(logic.hint(s.state())!.cell);
       strip("clams_solve", s, 12, 0.25);
     }
+
+    // A flat with a pearl: shown on the card, then found when the last square is dug.
+    {
+      const cf = at(2, 7);
+      cf.puzzle.pearl = cf.puzzle.clams[Math.floor(cf.puzzle.clams.length / 2)];
+      const s0 = setup(JSON.parse(JSON.stringify(cf)) as State);
+      s0.step(1);
+      s0.render();
+      save("clams_pearl", s0.canvas);
+      for (;;) {
+        const h = logic.hint(cf)!;
+        if (h.kind !== "dig") {
+          logic.toggleMark(cf, h.cell);
+          continue;
+        }
+        const copy = JSON.parse(JSON.stringify(cf)) as State;
+        logic.dig(copy, h.cell);
+        if (logic.isSolved(copy)) break;
+        logic.dig(cf, h.cell);
+      }
+      const s = setup(cf);
+      s.step(1);
+      s.tap(logic.hint(s.state())!.cell);
+      strip("clams_pearl_found", s, 8, 0.2);
+    }
   });
 });

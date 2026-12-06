@@ -44,6 +44,17 @@ defineSprite("cf_clam", [
   "...........",
 ]);
 
+// ---- A pearl, lustrous, with a rosy sheen ----
+defineSprite("cf_pearl", [
+  "..000..",
+  ".0v660.",
+  "0vv66k0",
+  "0v66650",
+  "0666k50",
+  ".0k570.",
+  "..000..",
+]);
+
 // ---- An empty shell left where a clam got away ----
 defineSprite("cf_shell", [
   "...........",

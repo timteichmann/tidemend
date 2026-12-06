@@ -18,7 +18,7 @@
 import { msg, t } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
-import type { ResourceId } from "../../core/resources";
+import type { Bundle, ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
 import { textWidth, wrapText } from "../../engine/font";
@@ -30,19 +30,22 @@ import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { Button } from "../../engine/ui";
 import {
-  clamsLeft, counts, dig, digAround, finishPuzzle, hint, isSolved, newClams, parseClams, payFor, toggleMark,
+  clamsLeft, counts, dig, digAround, finishPuzzle, hint, isSolved, newClams, parseClams, payFor, pearlWaiting, takePearl, toggleMark,
   type ClamState, type DigResult, type Hint, type Puzzle,
 } from "./logic";
 import { NUMBER_INK, STAKE_H, STAKE_POLE, STAKE_S_H } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { FindLabel } from "../rewards";
 
 const TOP_RESOURCES: ResourceId[] = ["fish"];
 const CARD_Y = 22;
 const CARD_H = 32;
 /** Clams popping out of the sand and the thank-you on the card. */
 const THANKS = 1.7;
+/** Seconds into the thanks when the pearl comes out of its clam. */
+const PEARL_AT = 0.6;
 /** The tide washing in over a finished flat, then drawing back from the next. */
 const TIDE_IN = 0.7;
 const TIDE_OUT = 0.8;
@@ -73,6 +76,8 @@ interface Celebration {
   burst: boolean;
   /** The tide has turned: the next flat shows under the water. */
   turned: boolean;
+  /** The pearl found on this flat: its clam, what it paid (granted already), and whether it has come out yet. */
+  pearl?: { cell: number; got: Bundle; out: boolean };
 }
 
 interface Geo {
@@ -110,6 +115,7 @@ export class ClamsScene extends TradeScene<ClamState> {
   private ebbT = 10;
   private cardT = 10;
   private note: { text: string; t: number; warn: boolean } | null = null;
+  private findLabel = new FindLabel();
   private shownHint: Hint | null = null;
   private sandLayer = new Layer();
 
@@ -123,6 +129,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     super.enter();
     this.ebbT = 0;
     this.cardT = 0;
+    if (this.s.marks.length === 0) this.pearlNote();
   }
 
   protected layout(): void {
@@ -277,7 +284,13 @@ export class ClamsScene extends TradeScene<ClamState> {
     for (let k = 0; k < 7; k++) {
       this.fx.add({ x, y: y - 2, vx: rand(-12, 12), vy: rand(-70, -40), g: 160, life: rand(0.5, 0.8), color: pickOne<PaletteKey>(["5", "6", "4"]) });
     }
-    this.note = { text: t("A clam got away!"), t: 0, warn: true };
+    const lost = this.s.puzzle.pearl !== undefined && this.s.escaped.length === 1;
+    this.note = { text: lost ? t("A clam got away, and the pearl with it") : t("A clam got away!"), t: 0, warn: true };
+  }
+
+  /** Say so when a flat with a pearl still to find comes up. */
+  private pearlNote(): void {
+    if (pearlWaiting(this.s)) this.note = { text: t("A pearl! Let no clam get away"), t: -0.6, warn: false };
   }
 
   /** Bare sand gets a crab, the sea a fish. */
@@ -310,8 +323,16 @@ export class ClamsScene extends TradeScene<ClamState> {
     const s = this.s;
     const view: View = { puzzle: s.puzzle, dug: [...s.dug], marks: [...s.marks], escaped: [...s.escaped] };
     const who = s.puzzle.who;
+    const pearlCell = s.puzzle.pearl;
+    const pearl = takePearl(s);
     const reward = finishPuzzle(s)!;
     this.pendingParty = { t: 0, view, who, burst: false, turned: false };
+    if (pearl && pearlCell !== undefined) {
+      // Granted now, so it is kept even if the flats are left; it flies in when the pearl comes out.
+      const got = this.game.grant(pearl, false);
+      this.rewards.hold(got);
+      this.pendingParty.pearl = { cell: pearlCell, got, out: false };
+    }
     this.shownHint = null;
     // Pay now; the counters wait for the icons.
     const wait = Math.max(0, ...[...this.reveals.values()].map((t) => -t)) + 0.5;
@@ -366,6 +387,16 @@ export class ClamsScene extends TradeScene<ClamState> {
         p.burst = true;
         this.celebrate(p);
       }
+      if (p.pearl && !p.pearl.out && p.t >= PEARL_AT) {
+        // The clam with the pearl opens: it rises out with a gleam.
+        p.pearl.out = true;
+        const { x, y } = this.cellCentre(p.pearl.cell, this.geo(p.view));
+        audio.sfx("ping", 5);
+        this.fx.burst(x, y - 6, 12, 35, { life: 0.7, twinkle: true, drag: 0.06 }, ["6", "v", "k"]);
+        this.findLabel.say(t("A pearl!"), x, y - 18, 0.1);
+        this.rewards.fly(p.pearl.got, x, y - 8, 0.3);
+        audio.sfx("reward");
+      }
       if (!p.turned && p.t >= THANKS + TIDE_IN) {
         // The tide turns over the next flat.
         p.turned = true;
@@ -374,10 +405,12 @@ export class ClamsScene extends TradeScene<ClamState> {
         this.reveals.clear();
         this.pops.clear();
         this.layout();
+        this.pearlNote();
       }
       if (p.t >= THANKS + TIDE_IN + 0.05) this.party = null;
     }
 
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -412,6 +445,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     this.drawCard(g);
     this.rewards.drawTopBar(g, msg("Clam Flats"), "e");
     this.drawInfo(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
   }
@@ -575,6 +609,14 @@ export class ClamsScene extends TradeScene<ClamState> {
         if (up > 0) {
           g.rect(x + 2, y + 3, cs - 5, cs - 6, "c");
           g.sprite("cf_clam", x + Math.floor(cs / 2), y + Math.floor(cs / 2) + 1 - Math.round(up * 3), { center: true });
+        }
+        const pl = party.pearl;
+        if (pl && pl.cell === i && party.t >= PEARL_AT) {
+          // The pearl rises out of its clam and hangs there, gleaming.
+          const k = easeOutBack(clamp01((party.t - PEARL_AT) / 0.4));
+          const py = y + Math.floor(cs / 2) - 3 - Math.round(k * 6);
+          g.rectA(x + Math.floor(cs / 2) - 5, py - 5, 11, 11, "6", 0.25 + Math.sin(this.time * 6) * 0.1);
+          g.sprite("cf_pearl", x + Math.floor(cs / 2), py, { center: true });
         }
         continue;
       }
@@ -757,6 +799,11 @@ export class ClamsScene extends TradeScene<ClamState> {
     g.sprite("cf_sign", x + 3, y + 8);
     const tx = x + 22;
     g.text(t(puzzle.who), tx, y + 3, "a");
+    // A pearl on the card while it can still be found.
+    if (puzzle.pearl !== undefined && escaped === 0) {
+      g.rectA(x + w - 46, y + 2, 11, 11, "6", 0.2 + Math.sin(this.time * 3) * 0.08);
+      g.sprite("cf_pearl", x + w - 41, y + 7, { center: true });
+    }
     const lines = wrapText(t(puzzle.ask), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, payFor(puzzle, escaped), (n, k) => (n === 1 ? 13 : 8 + k * 11), (id) => (id === "fish" && escaped > 0 ? "i" : "a"));

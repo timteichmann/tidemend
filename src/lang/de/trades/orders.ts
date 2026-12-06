@@ -112,8 +112,8 @@ export const ORDER_TRADES: Record<string, string> = {
     "Markiere eine Muschel mit der Fahne oder halte ein Feld gedrückt. Tippe eine Zahl an, deren Muscheln alle markiert sind, um rundherum zu graben.",
   "Dig every empty square to fill the order. Dig into a clam and it gets away, so the order pays a bit less.":
     "Grab jedes leere Feld auf, um den Auftrag zu erfüllen. Gräbst du eine Muschel an, entwischt sie, und der Auftrag zahlt etwas weniger.",
-  "You never need to guess: Hint shows a square the numbers already prove. Clams pay in fish.":
-    "Raten musst du nie: Tipp zeigt ein Feld, das die Zahlen schon beweisen. Muscheln zahlen mit Fisch.",
+  "You never need to guess: Hint shows a square the numbers already prove. Clams pay in fish. A pearl on the order? Let no clam get away and it's yours.":
+    "Raten musst du nie: Tipp zeigt ein Feld, das die Zahlen schon beweisen. Muscheln zahlen mit Fisch. Eine Perle auf dem Auftrag? Lass keine Muschel entwischen, dann gehört sie dir.",
   "wants clams for a chowder": "möchte Muscheln für eine Suppe",
   "asks for a bucket of cockles": "bittet um einen Eimer Herzmuscheln",
   "wants bait for the long lines": "möchte Köder für die Langleinen",
@@ -129,6 +129,9 @@ export const ORDER_TRADES: Record<string, string> = {
   "Tap sand to mark a clam": "Tippe Sand an, um eine Muschel zu markieren",
   "Take the mark off first": "Nimm erst die Markierung weg",
   "A clam got away!": "Eine Muschel ist entwischt!",
+  "A clam got away, and the pearl with it": "Eine Muschel ist entwischt, mit ihr die Perle",
+  "A pearl! Let no clam get away": "Eine Perle! Lass keine Muschel entwischen",
+  "A pearl!": "Eine Perle!",
   "That mark is on empty sand": "Diese Markierung liegt auf leerem Sand",
   "Proved: a clam under there": "Bewiesen: Da liegt eine Muschel",
   "Proved: empty sand there": "Bewiesen: Dort ist leerer Sand",
