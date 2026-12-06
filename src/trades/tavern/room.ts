@@ -53,7 +53,8 @@ export class Room {
   feltTop = 0;
   private calm = new CalmClock();
   private flame = 0;
-  private wallLayer = new Layer();
+  /** The wall with the lanterns' light on it, one for each flicker of the light (see drawWall). */
+  private wallLayers = [new Layer(), new Layer()];
   private tableLayer = new Layer();
 
   /** Step the calm clock; returns its step, for `flicker`. */
@@ -75,13 +76,20 @@ export class Room {
   drawWall(g: Gfx, chalk: Chalk, signs = false): void {
     const top = WALL_TOP + (signs ? SIGNS_ROOM : 0);
     const room = this.feltTop - 10 - top;
-    this.wallLayer.draw(g, `${this.feltTop}|${top}`, (lg) => this.paintWall(lg, top, room));
+    // The lanterns' light pools on the bare wall, clear of everything on it, so it is painted into
+    // the wall: one layer for each way it flickers.
+    const lanterns = [14, g.w - 15];
+    const flick = this.flame % 2;
+    this.wallLayers[flick]!.draw(g, `${this.feltTop}|${top}`, (lg) => {
+      this.paintWall(lg, top, room);
+      lanterns.forEach((x, k) => this.drawGlow(lg, x, WALL_TOP - 4, (flick + k) % 2));
+    });
     // The house rules on a chalkboard, a window on the harbour if there is room, and a shelf of stock.
     if (room >= (signs ? 58 : 70)) this.drawChalkboard(g, Math.round(g.w / 2) - 38, top + 3, chalk);
     if (room >= 125) this.drawWindow(g, Math.round(g.w / 2) - 30, top + 40);
     this.drawShelf(g, this.feltTop - 8, 0);
     // Lanterns hang on either side; their light pools on the wall.
-    for (const [k, x] of [14, g.w - 15].entries()) this.drawLantern(g, x, WALL_TOP - 4, k);
+    for (const [k, x] of lanterns.entries()) this.drawLantern(g, x, WALL_TOP - 4, k);
   }
 
   /** The signs that switch tables, hanging on cords: the one on show lit up, a pressed one sunk a pixel. */
@@ -208,9 +216,12 @@ export class Room {
     g.rect(x - 1, y + h - 1, w + 2, 1, "c");
   }
 
-  private drawLantern(g: Gfx, x: number, y: number, k: number): void {
-    const flick = (this.flame + k) % 2;
+  /** A lantern's light on the wall round it; `flick` 0 or 1 swells it a pixel. */
+  private drawGlow(g: Gfx, x: number, y: number, flick: number): void {
     for (const [r, al] of [[24, 0.05], [13, 0.06]] as const) g.ellipse(x, y + 14, r + flick, r * 0.8 + flick, "g", al);
+  }
+
+  private drawLantern(g: Gfx, x: number, y: number, k: number): void {
     g.rect(x, y, 1, 6, "t");
     g.sprite("tv_lantern", x - 3, y + 6);
     const fl = (this.flame + k * 2) % 4;
