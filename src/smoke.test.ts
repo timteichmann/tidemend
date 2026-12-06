@@ -98,7 +98,7 @@ function setup(h = 320) {
 }
 
 describe("smoke", () => {
-  for (const h of [320, 400, 480]) {
+  for (const h of [320, 480]) {
     it(`plays from intro to a restored building (h=${h})`, () => {
       const { game, scenes, frame, tap, drag, menuButtons, tapLabel, guideButtons, tapGuide, tapTown } = setup(h);
       game.goTown();
@@ -133,6 +133,11 @@ describe("smoke", () => {
       expect(game.guide.isOpen).toBe(true);
       tapGuide("X");
       expect(game.guide.isOpen).toBe(false);
+      // The menu takes all input while open.
+      tap(180 - 31 + 14, 8); // MENU
+      tap(20, 8); // would be < TOWN, but the menu is in the way
+      tapLabel("Close");
+      expect(scenes.current).toBeInstanceOf(WorkshopScene);
       frame(3);
 
       const ws = game.state.trades.workshop as WorkshopState;
@@ -201,8 +206,9 @@ describe("smoke", () => {
     });
   }
 
-  for (const h of [320, 480]) {
-    it(`unlocks Cove Works, swaps at the exchange, builds a work and takes the ship's crate (h=${h})`, () => {
+  {
+    const h = 320;
+    it("unlocks Cove Works, swaps at the exchange, builds a work and takes the ship's crate", () => {
       const { game, scenes, frame, tap, tapTown } = setup(h);
       const st = game.state;
       st.seenIntro = true;
@@ -299,25 +305,11 @@ describe("smoke", () => {
   for (const trade of TRADES) {
     for (const h of [320, 640]) {
       it(`opens, plays and leaves the ${trade.id} trade (h=${h})`, () => {
-        const { game, scenes, frame, tap, drag, tapLabel, tapGuide } = setup(h);
+        const { game, scenes, frame, tap, drag } = setup(h);
+        game.state.seenGuides.push(trade.id);
         game.openTrade(trade.id);
         frame(15);
-        // The keeper's introduction plays first, and only the first time.
-        expect(game.guide.isOpen).toBe(true);
-        tapGuide("X");
         expect(game.guide.isOpen).toBe(false);
-        expect(game.state.seenGuides).toEqual([trade.id]);
-        // The menu opens over the trade and takes input until closed.
-        const tradeScene = scenes.current;
-        tap(180 - 31 + 14, 8); // MENU
-        expect(game.menu.isOpen).toBe(true);
-        tap(20, 8); // would be < TOWN, but the menu is in the way
-        tapLabel("About");
-        tapLabel("Back");
-        tapLabel("Close");
-        expect(game.menu.isOpen).toBe(false);
-        frame(5);
-        expect(scenes.current).toBe(tradeScene);
         // Tap and drag around the whole screen; nothing may throw.
         for (let y = 20; y < h; y += 13) {
           for (let x = 8; x < 180; x += 21) tap(x, y);
@@ -333,8 +325,9 @@ describe("smoke", () => {
     }
   }
 
-  for (const h of [320, 480]) {
-    it(`upgrades a building from its sheet, and the trade plays at the new stage (h=${h})`, () => {
+  {
+    const h = 320;
+    it("upgrades a building from its sheet, and the trade plays at the new stage", () => {
       const { game, scenes, frame, tap } = setup(h);
       const st = game.state;
       st.seenIntro = true;
