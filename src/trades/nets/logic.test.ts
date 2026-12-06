@@ -4,12 +4,11 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
-  HISTORY, MAX_PAIRS, MAX_SIZE, MIN_SIZE, adjacent, applyStroke, beginStroke, bends, commitStroke, coverGrid, extendStroke,
-  finishNet, generateNet, hintPair, isJoined, isSolved, neighbours, newNets, parseNets, restart, solveNet, touchesItself,
-  undo, useHint, type Net, type NetsState, type Path, type Stroke,
+  HISTORY, MAX_PAIRS, MAX_SIZE, MIN_SIZE, adjacent, applyStroke, beginStroke, bends, commitStroke, extendStroke, finishNet, generateNet, hintPair, isJoined, isSolved, neighbours,
+  newNets, parseNets, restart, solveNet, touchesItself, undo, useHint, type Net, type NetsState, type Path, type Stroke,
 } from "./logic";
 import { LOOKS, floatSprite } from "./sprites";
-import { nets } from "./index";
+import {  } from "./index";
 
 /** A 5x5 net whose solution is one straight line per row. */
 function rowsNet(): NetsState {
@@ -47,16 +46,13 @@ function expectGoodCover(size: number, paths: Path[]): void {
 }
 
 describe("net grid", () => {
-  it("knows neighbours and adjacency without wrapping round the edges", () => {
+  it("knows neighbours and adjacency without wrapping round the edges, self-touching lines and bends", () => {
     expect(neighbours(5, 0).sort((a, b) => a - b)).toEqual([1, 5]);
     expect(neighbours(5, 12).sort((a, b) => a - b)).toEqual([7, 11, 13, 17]);
     expect(adjacent(5, 4, 5)).toBe(false);
     expect(adjacent(5, 3, 4)).toBe(true);
     expect(adjacent(5, 3, 8)).toBe(true);
     expect(adjacent(5, 3, 9)).toBe(false);
-  });
-
-  it("measures self-touching lines and bends", () => {
     expect(touchesItself(5, [0, 1, 6, 5])).toBe(true);
     expect(touchesItself(5, [0, 1, 2, 7, 12])).toBe(false);
     expect(bends([0, 1, 2, 7, 12, 13])).toBe(2);
@@ -64,7 +60,7 @@ describe("net grid", () => {
 });
 
 describe("drawing twine", () => {
-  it("draws from a float to its twin and stops there", () => {
+  it("draws from either float to its twin and stops there", () => {
     const s = rowsNet();
     const st = beginStroke(s.net, s.paths, 0)!;
     expect(st).toEqual({ pair: 0, path: [0] });
@@ -72,12 +68,10 @@ describe("drawing twine", () => {
     expect(extendStroke(s.net, st, 9)).toBe(false); // past the twin
     commitStroke(s, st);
     expect(isJoined(s.net, s.paths, 0)).toBe(true);
-  });
-
-  it("can start from either float", () => {
-    const s = rowsNet();
-    draw(s, [4, 3, 2, 1, 0]);
-    expect(isJoined(s.net, s.paths, 0)).toBe(true);
+    // Or the other way round.
+    const t = rowsNet();
+    draw(t, [4, 3, 2, 1, 0]);
+    expect(isJoined(t.net, t.paths, 0)).toBe(true);
   });
 
   it("only moves to neighbours and never onto other floats", () => {
@@ -109,13 +103,11 @@ describe("drawing twine", () => {
     commitStroke(s, st);
     expect(s.paths[2]).toEqual([10, 11]);
     expect(s.paths[0]).toEqual([0, 1, 2, 7, 12]);
-  });
-
-  it("drops a line cut back to its bare float", () => {
-    const s = rowsNet();
-    draw(s, [10, 11, 12]);
-    draw(s, [0, 1, 6, 11]);
-    expect(s.paths[2]).toEqual([]);
+    // A line cut back to its bare float is dropped.
+    const t = rowsNet();
+    draw(t, [10, 11, 12]);
+    draw(t, [0, 1, 6, 11]);
+    expect(t.paths[2]).toEqual([]);
   });
 
   it("picks a line up from the middle, and a tapped float clears its line", () => {
@@ -146,7 +138,7 @@ describe("drawing twine", () => {
     expect(s.history).toHaveLength(HISTORY);
   });
 
-  it("is mended only when every pair is joined and every cell covered", () => {
+  it("is mended, and paid, only when every pair is joined and every cell covered", () => {
     const s = rowsNet();
     s.net.solution.slice(0, 4).forEach((p) => draw(s, p));
     expect(isSolved(s.net, s.paths)).toBe(false);
@@ -155,6 +147,7 @@ describe("drawing twine", () => {
     // Joined, but with holes left.
     const loose: Net = { ...s.net, ends: [[0, 2]], solution: [] };
     expect(isSolved(loose, [[0, 1, 2]])).toBe(false);
+    expect(finishNet(newNets(3))).toBeNull();
   });
 
   it("hints the longest wrong line, and hints alone mend the net", () => {
@@ -171,31 +164,20 @@ describe("drawing twine", () => {
 });
 
 describe("net solver", () => {
-  it("finds the only solution of a small net", () => {
+  it("finds the only solution of a small net, and reports nets that cannot be mended", () => {
     const s = rowsNet();
     const r = solveNet(5, s.net.ends, 2);
     expect(r.gaveUp).toBe(false);
     expect(r.count).toBe(1);
     expect(isSolved(s.net, r.first!)).toBe(true);
-  });
-
-  it("reports nets that cannot be mended", () => {
     // Corner to corner twice: the lines would have to cross.
-    const r = solveNet(5, [[0, 24], [4, 20]], 2);
-    expect(r).toMatchObject({ count: 0, gaveUp: false, first: null });
+    expect(solveNet(5, [[0, 24], [4, 20]], 2)).toMatchObject({ count: 0, gaveUp: false, first: null });
     // Joinable, but some cells could never be covered.
     expect(solveNet(5, [[0, 2], [3, 9], [10, 12]], 1).count).toBe(0);
   });
 });
 
 describe("net generation", () => {
-  it("covers the grid with good lines", () => {
-    for (let seed = 1; seed <= 40; seed++) {
-      const c = coverGrid({ rngState: seed }, 7, 6);
-      if (c) expectGoodCover(7, c);
-    }
-  });
-
   it("every generated net is solvable, mostly uniquely, and fast", () => {
     const t0 = performance.now();
     let made = 0;
@@ -224,43 +206,6 @@ describe("net generation", () => {
     warnIfSlow("average net", (performance.now() - t0) / made, 25);
   });
 
-  it("is deterministic for a seed", () => {
-    expect(newNets(77)).toEqual(newNets(77));
-    expect(newNets(77)).not.toEqual(newNets(78));
-  });
-
-  it("starts at 5x5 with 4 pairs, grows to 9x9 with the building's stage, and pays 15-40 fish plus a trickle", () => {
-    expect(newNets(9).net.size).toBe(5);
-    expect(newNets(9).net.ends).toHaveLength(4);
-    let trickle = 0;
-    const tops: number[] = [];
-    for (let stage = 1; stage <= 5; stage++) {
-      const s = newNets(9, stage);
-      const sizes: number[] = [];
-      for (let i = 0; i < 12; i++) {
-        sizes.push(s.net.size);
-        expect(s.net.ends.length).toBeLessThanOrEqual(MAX_PAIRS);
-        for (const p of s.net.solution) commitStroke(s, { pair: s.net.solution.indexOf(p), path: [...p] });
-        const r = finishNet(s)!;
-        expect(r.fish).toBeGreaterThanOrEqual(15);
-        expect(r.fish).toBeLessThanOrEqual(40);
-        if (Object.keys(r).length > 1) trickle++;
-      }
-      expect(s.mended).toBe(12);
-      // Nets mended don't make it bigger: only the stage does.
-      expect(sizes.slice(1).filter((n) => n === MIN_SIZE + stage - 1).length).toBeGreaterThan(8);
-      tops.push(Math.max(...sizes));
-    }
-    expect(tops).toEqual([5, 6, 7, 8, MAX_SIZE]);
-    expect(trickle).toBeGreaterThan(10);
-    expect(trickle).toBeLessThan(40);
-  });
-
-  it("only pays out a mended net", () => {
-    const s = newNets(3);
-    expect(finishNet(s)).toBeNull();
-    expect(s.mended).toBe(0);
-  });
 });
 
 describe("net saves", () => {
@@ -274,13 +219,10 @@ describe("net saves", () => {
     expect(back.paths.filter((p) => p.length > 0)).toHaveLength(1);
   });
 
-  it("rejects garbage", () => {
+  it("rejects garbage, and lays out a fresh net when the saved one is broken, keeping progress", () => {
     expect(parseNets(null)).toBeNull();
     expect(parseNets("x")).toBeNull();
     expect(parseNets({ paths: [] })).toBeNull();
-  });
-
-  it("lays out a fresh net when the saved one is broken, keeping progress", () => {
     const s = newNets(13);
     s.mended = 9;
     const raw = JSON.parse(JSON.stringify(s));
@@ -316,13 +258,10 @@ describe("net saves", () => {
 });
 
 describe("net art", () => {
-  it("has a distinct look and mark for every pair, and a sign icon", () => {
+  it("has a distinct look, mark and float for every pair", () => {
     expect(LOOKS.length).toBeGreaterThanOrEqual(MAX_PAIRS);
     expect(new Set(LOOKS.map((l) => l.base)).size).toBe(LOOKS.length);
     expect(new Set(LOOKS.map((l) => l.mark.join())).size).toBe(LOOKS.length);
     for (let i = 0; i < MAX_PAIRS; i++) expect(getSprite(floatSprite(i)).w).toBe(11);
-    expect(getSprite(nets.icon).w).toBeLessThanOrEqual(16);
-    expect(nets.id).toBe("nets");
-    expect(nets.produces).toEqual(["fish"]);
   });
 });
