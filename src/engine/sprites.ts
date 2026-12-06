@@ -122,12 +122,21 @@ export function spriteImage(name: string, variant: Variant = "normal"): Baked {
   if (img) return img;
   const def = getSprite(name);
   img = bake(def.w, def.h, (ctx) => {
+    // Opaque pixels side by side in one colour are filled as one run.
     for (let y = 0; y < def.h; y++) {
-      for (let x = 0; x < def.w; x++) {
-        const k = def.px[y * def.w + x];
-        if (!k) continue;
-        ctx.fillStyle = variantColor(k, variant);
-        ctx.fillRect(x, y, 1, 1);
+      const row = y * def.w;
+      for (let x = 0; x < def.w; ) {
+        const k = def.px[row + x];
+        if (!k) {
+          x++;
+          continue;
+        }
+        const c = variantColor(k, variant);
+        let n = 1;
+        while (x + n < def.w && def.px[row + x + n] && variantColor(def.px[row + x + n]!, variant) === c) n++;
+        ctx.fillStyle = c;
+        ctx.fillRect(x, y, n, 1);
+        x += n;
       }
     }
   });
