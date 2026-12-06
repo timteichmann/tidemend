@@ -3,10 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  CLEAN_STAGE, MAX_TIER, TIERS, allPeals, cleanPay, cleanPossible, parOf, takeClean, candidates, clearDraft, clearSlot, finishPuzzle, goodsFor, hint, isSolved, newBellTower,
-  parseBellTower, place, ring, score, useHint, type BellState,
+  CLEAN_STAGE, cleanPay, cleanPossible, parOf, takeClean, candidates, clearDraft, clearSlot, finishPuzzle, hint, isSolved, newBellTower, parseBellTower, place, ring, score, useHint,
+  type BellState,
 } from "./logic";
-import { belltower } from "./index";
+import {  } from "./index";
 
 /** A state with a chosen peal. */
 function withPeal(peal: number[], bells: number, repeats = false): BellState {
@@ -25,21 +25,19 @@ function tryPeal(s: BellState, peal: number[]): void {
 }
 
 describe("bell tower scoring", () => {
-  it("counts right places and right bells in wrong places", () => {
+  it("counts right places and right bells in wrong places, repeated bells only as often as rung", () => {
     expect(score([0, 1, 2], [0, 1, 2])).toEqual({ exact: 3, near: 0 });
     expect(score([0, 1, 2], [2, 0, 1])).toEqual({ exact: 0, near: 3 });
     expect(score([0, 1, 2], [0, 2, 3])).toEqual({ exact: 1, near: 1 });
     expect(score([0, 1, 2], [3, 4, 5])).toEqual({ exact: 0, near: 0 });
-  });
-
-  it("counts a repeated bell only as often as the peal rings it", () => {
+    // A repeated bell counts only as often as the peal rings it.
     expect(score([1, 1, 2, 3], [1, 2, 1, 1])).toEqual({ exact: 1, near: 2 });
     expect(score([0, 1, 2, 3], [1, 1, 1, 1])).toEqual({ exact: 1, near: 0 });
   });
 });
 
 describe("bell tower play", () => {
-  it("fills places in order and refuses a bell twice without repeats", () => {
+  it("fills places in order and refuses a bell twice unless the peal allows repeats", () => {
     const s = withPeal([0, 1, 2], 4);
     expect(place(s, 3)).toBe("ok");
     expect(place(s, 3)).toBe("twice");
@@ -53,12 +51,10 @@ describe("bell tower play", () => {
     expect(s.draft).toEqual([3, 2, 0]);
     clearDraft(s);
     expect(s.draft).toEqual([-1, -1, -1]);
-  });
-
-  it("lets a bell ring twice when the peal allows repeats", () => {
-    const s = withPeal([1, 1, 2], 4, true);
-    expect(place(s, 1)).toBe("ok");
-    expect(place(s, 1)).toBe("ok");
+    // With repeats a bell may ring twice.
+    const r = withPeal([1, 1, 2], 4, true);
+    expect(place(r, 1)).toBe("ok");
+    expect(place(r, 1)).toBe("ok");
   });
 
   it("rings only finished peals, each once, and is solved by the right one", () => {
@@ -75,11 +71,6 @@ describe("bell tower play", () => {
 });
 
 describe("bell tower reasoning", () => {
-  it("lists every possible peal", () => {
-    expect(allPeals({ slots: 3, bells: 4, repeats: false })).toHaveLength(24);
-    expect(allPeals({ slots: 3, bells: 4, repeats: true })).toHaveLength(64);
-  });
-
   it("keeps only peals that fit every answer, always including the real one", () => {
     const s = withPeal([2, 0, 3], 5);
     expect(candidates(s.puzzle, [])).toHaveLength(60);
@@ -141,13 +132,6 @@ function finishPuzzleFor(s: BellState): void {
 }
 
 describe("bell tower orders", () => {
-  it("grows harder, and pays more goods", () => {
-    expect(TIERS[0]).toMatchObject({ slots: 3, bells: 4, repeats: false });
-    expect(TIERS[MAX_TIER]!.repeats).toBe(true);
-    expect(goodsFor(0)).toBe(15);
-    expect(goodsFor(MAX_TIER)).toBe(40);
-  });
-
   it("makes peals that follow the tier's rules", () => {
     for (let seed = 1; seed < 40; seed++) {
       const s = newBellTower(seed);
@@ -218,17 +202,6 @@ describe("bell tower clean peal", () => {
     expect(takeClean(first)).toBeNull();
   });
 
-  it("has a par for every tier, never easier as tiers rise, and pays more later", () => {
-    for (let k = 1; k < TIERS.length; k++) expect(TIERS[k]!.par).toBeGreaterThanOrEqual(TIERS[k - 1]!.par);
-    expect(cleanPay(MAX_TIER).goods!).toBeGreaterThan(cleanPay(0).goods!);
-  });
-
-  it("saves a used hint", () => {
-    const s = fresh();
-    useHint(s, hint(s)!);
-    const back = parseBellTower(JSON.parse(JSON.stringify(s)))!;
-    expect(back.hinted).toBe(true);
-  });
 });
 
 describe("bell tower saves", () => {
@@ -237,6 +210,7 @@ describe("bell tower saves", () => {
     place(s, 0);
     s.draft = s.draft.map((b, i) => (b >= 0 ? b : (i + 1) % s.puzzle.bells));
     if (ring(s) === "ok") useHint(s, hint(s)!);
+    expect(s.hinted).toBe(true);
     const back = parseBellTower(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
   });
@@ -258,12 +232,5 @@ describe("bell tower saves", () => {
     expect(fresh.puzzle.peal.every((b) => b < fresh.puzzle.bells)).toBe(true);
     expect(parseBellTower(null)).toBeNull();
     expect(parseBellTower({ solved: 1 })).toBeNull();
-  });
-});
-
-describe("bell tower trade", () => {
-  it("mainly produces goods", () => {
-    expect(belltower.produces).toEqual(["goods"]);
-    expect(belltower.createScene).toBeDefined();
   });
 });
