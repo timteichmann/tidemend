@@ -22,7 +22,7 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { undoIcon, drawHintArrow } from "../../engine/ui";
@@ -557,14 +557,18 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
       const { x, base } = this.islet;
       // A hump of dark rock with a lit crown, and a scrap of turf on top.
       g.ellipse(x + 4, base + 3, 34, 5, "0", 0.35);
-      g.ellipse(x, base, 30, 9, "0");
-      g.ellipse(x, base - 1, 29, 8, "9");
-      g.ellipse(x - 3, base - 3, 22, 5, "8");
-      g.ellipse(x - 6, base - 5, 12, 3, "7");
-      g.rect(x - 26, base, 52, 2, "2");
-      g.ellipse(x + 2, base - 6, 14, 3, "n");
-      g.ellipse(x, base - 7, 10, 2, "o");
-      for (const [dx, dy] of [[-18, -2], [-8, -4], [12, -3], [20, -1]] as const) g.pixel(x + dx, base + dy, "7");
+      rockStamps.draw(g, "islet", x - 30, base - 9, 60, 18, (g, l, t) => {
+        const x = l + 30;
+        const base = t + 9;
+        g.ellipse(x, base, 30, 9, "0");
+        g.ellipse(x, base - 1, 29, 8, "9");
+        g.ellipse(x - 3, base - 3, 22, 5, "8");
+        g.ellipse(x - 6, base - 5, 12, 3, "7");
+        g.rect(x - 26, base, 52, 2, "2");
+        g.ellipse(x + 2, base - 6, 14, 3, "n");
+        g.ellipse(x, base - 7, 10, 2, "o");
+        for (const [dx, dy] of [[-18, -2], [-8, -4], [12, -3], [20, -1]] as const) g.pixel(x + dx, base + dy, "7");
+      });
     }
   }
 
@@ -605,15 +609,18 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     const bob = Math.round(sway(this.time * 0.7, b.x, 1));
     const y = b.y + bob;
     g.ellipse(b.x + 5, b.y + 8, 7, 1, "0", 0.35);
-    g.rect(b.x, y + 2, 9, 6, "0");
-    g.rect(b.x + 1, y + 3, 7, 4, "i");
-    g.rect(b.x + 1, y + 3, 2, 4, "k");
-    g.rect(b.x + 1, y + 5, 7, 1, "6");
-    g.rect(b.x + 3, y - 4, 3, 6, "0");
-    g.rect(b.x + 4, y - 3, 1, 5, "t");
-    g.rect(b.x + 2, y - 6, 5, 2, "0");
     const on = (this.time % 3) < 0.5;
-    g.rect(b.x + 3, y - 6, 3, 1, on ? "i" : "j");
+    rockStamps.draw(g, `buoy${on}`, b.x, y - 6, 9, 14, (g, x, y) => {
+      y += 6;
+      g.rect(x, y + 2, 9, 6, "0");
+      g.rect(x + 1, y + 3, 7, 4, "i");
+      g.rect(x + 1, y + 3, 2, 4, "k");
+      g.rect(x + 1, y + 5, 7, 1, "6");
+      g.rect(x + 3, y - 4, 3, 6, "0");
+      g.rect(x + 4, y - 3, 1, 5, "t");
+      g.rect(x + 2, y - 6, 5, 2, "0");
+      g.rect(x + 3, y - 6, 3, 1, on ? "i" : "j");
+    });
     if (on) g.ellipse(b.x + 4, y - 6, 6, 5, "i", 0.25);
     g.rect(b.x - 1, y + 8, 11, 1, "5");
   }
@@ -622,19 +629,25 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   private drawJetty(g: Gfx, x: number, top: number): void {
     const bottom = g.h - SHORE + 4;
     g.rectA(x + 2, top + 2, 12, bottom - top, "0", 0.3);
-    g.rect(x - 1, top - 1, 14, bottom - top + 1, "0");
-    for (let y = top; y < bottom; y += 4) {
-      g.rect(x, y, 12, 3, "d");
-      g.rect(x, y, 12, 1, "e");
-      g.rect(x + 11, y, 1, 3, "c");
-      g.rect(x, y + 3, 12, 1, "b");
-    }
-    for (const py of [top, Math.floor((top + bottom) / 2)]) {
-      for (const px of [x - 2, x + 11]) {
-        g.rect(px, py, 3, 3, "0");
-        g.pixel(px + 1, py + 1, "c");
+    const len = bottom - top;
+    rockStamps.draw(g, `jetty${len}`, x - 2, top - 1, 16, len + 5, (g, l, t) => {
+      const x = l + 2;
+      const top = t + 1;
+      const bottom = top + len;
+      g.rect(x - 1, top - 1, 14, bottom - top + 1, "0");
+      for (let y = top; y < bottom; y += 4) {
+        g.rect(x, y, 12, 3, "d");
+        g.rect(x, y, 12, 1, "e");
+        g.rect(x + 11, y, 1, 3, "c");
+        g.rect(x, y + 3, 12, 1, "b");
       }
-    }
+      for (const py of [top, Math.floor((top + bottom) / 2)]) {
+        for (const px of [x - 2, x + 11]) {
+          g.rect(px, py, 3, 3, "0");
+          g.pixel(px + 1, py + 1, "c");
+        }
+      }
+    });
     const by = top + 6 + sway(this.time * 0.7, x, 1);
     g.rect(x + 12, by + 4, 6, 1, "s");
     g.sprite(`lh_boat_${this.hullFor(3)}`, x + 16, by);
@@ -658,12 +671,18 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.sandLayer.draw(g, "", (lg) => this.paintSand(lg));
     // Foam rides up the sand and slides back.
     const lap = Math.round(Math.sin(this.time * 0.6) * 1.5);
-    for (let x = 0; x < g.w; x++) {
+    const step = Math.floor(this.time * 2);
+    // Columns don't overlap, so neighbours at the same height and in the same light merge into one run.
+    for (let x = 0; x < g.w; ) {
       const foam = this.beachEdge(x, g.h) + lap;
-      if ((x + Math.floor(this.time * 2)) % 9 < 6) {
-        g.pixel(x, foam, "6");
-        g.pixel(x, foam + 1, "5");
-      } else g.rect(x, foam, 1, 2, "5");
+      const lit = (x + step) % 9 < 6;
+      let n = 1;
+      while (x + n < g.w && this.beachEdge(x + n, g.h) + lap === foam && ((x + n + step) % 9 < 6) === lit) n++;
+      if (lit) {
+        g.rect(x, foam, n, 1, "6");
+        g.rect(x, foam + 1, n, 1, "5");
+      } else g.rect(x, foam, n, 2, "5");
+      x += n;
     }
   }
 
@@ -757,29 +776,8 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     const bh = rows * cs;
     // Quay stones around the bay, casting their shadow down and to the right on the open water.
     g.rectA(x0 - 1, y0 - 1, bw + 8, bh + 8, "0", 0.35);
-    g.rect(x0 - 5, y0 - 5, bw + 10, bh + 10, "0");
-    const stone = (sx: number, sy: number, w: number, h: number, k: number) => {
-      const hsh = hash2(k, 37);
-      g.rect(sx, sy, w, h, hsh % 4 === 0 ? "9" : "8");
-      g.rect(sx, sy, w, 1, "7");
-      g.rect(sx, sy, 1, h, "7");
-      g.rect(sx + 1, sy + h - 1, w - 1, 1, "9");
-      g.rect(sx + w - 1, sy + 1, 1, h - 1, "9");
-      if (hsh % 3 === 0 && w > 4) g.pixel(sx + 2 + (hsh >>> 4) % (w - 3), sy + 1 + ((hsh >>> 8) % 2), "o");
-    };
-    let k = 0;
-    for (let sx = x0 - 4; sx < x0 + bw + 4; sx += 9) {
-      const w = Math.min(8, x0 + bw + 4 - sx);
-      stone(sx, y0 - 4, w, 4, k++);
-      stone(sx, y0 + bh, w, 4, k++);
-    }
-    for (let sy = y0; sy < y0 + bh; sy += 9) {
-      const h = Math.min(8, y0 + bh - sy);
-      stone(x0 - 4, sy, 4, h, k++);
-      stone(x0 + bw, sy, 4, h, k++);
-    }
-    g.rect(x0 - 1, y0 - 1, bw + 2, bh + 2, "0");
-    g.rect(x0, y0, bw, bh, "2");
+    // The quay and the water inside it are opaque and only change with the bay's size: painted once.
+    rockStamps.draw(g, `quay${bw}x${bh}`, x0 - 5, y0 - 5, bw + 10, bh + 10, (g, l, t) => paintQuay(g, l + 5, t + 5, bw, bh));
     // The stones' shadow on the sheltered water along the top and left.
     g.rectA(x0, y0, bw, 3, "0", 0.3);
     g.rectA(x0, y0 + 3, 3, bh - 3, "0", 0.3);
@@ -1052,11 +1050,47 @@ function seaRocks(g: Gfx, x: number, y: number, n: number): void {
     const rx = x + k * 9 + (hsh % 3);
     const r = 4 + ((hsh >>> 4) % 3) - (k === n - 1 ? 1 : 0);
     g.ellipse(rx + 2, y + 3, r + 2, 1.5, "0", 0.35);
-    g.ellipse(rx, y, r + 1, r, "0");
-    g.ellipse(rx, y, r, r - 1, "9");
-    g.ellipse(rx - 1, y - 1, r - 2, r - 2, "8");
-    g.pixel(rx - 2, y - r + 1, "7");
-    g.rect(rx - r, y + 1, r * 2, 1, "n");
-    g.rect(rx - r, y + 2, r * 2 + 1, 2, "2");
+    // The opaque rock, painted once per size; the shadow stays live, as the next rock's falls over this one.
+    const left = rx - r - 1;
+    const top = y - r + 1;
+    rockStamps.draw(g, `${r}`, left, top, 2 * r + 3, 2 * r + 3, (g, x, y) => {
+      const cx = x + r + 1;
+      const cy = y + r - 1;
+      g.ellipse(cx, cy, r + 1, r, "0");
+      g.ellipse(cx, cy, r, r - 1, "9");
+      g.ellipse(cx - 1, cy - 1, r - 2, r - 2, "8");
+      g.pixel(cx - 2, cy - r + 1, "7");
+      g.rect(cx - r, cy + 1, r * 2, 1, "n");
+      g.rect(cx - r, cy + 2, r * 2 + 1, 2, "2");
+    });
   }
+}
+
+const rockStamps = new Stamps();
+
+/** The quay stones round a bay of bw x bh at (x0, y0), and the water inside. */
+function paintQuay(g: Gfx, x0: number, y0: number, bw: number, bh: number): void {
+  g.rect(x0 - 5, y0 - 5, bw + 10, bh + 10, "0");
+  const stone = (sx: number, sy: number, w: number, h: number, k: number) => {
+    const hsh = hash2(k, 37);
+    g.rect(sx, sy, w, h, hsh % 4 === 0 ? "9" : "8");
+    g.rect(sx, sy, w, 1, "7");
+    g.rect(sx, sy, 1, h, "7");
+    g.rect(sx + 1, sy + h - 1, w - 1, 1, "9");
+    g.rect(sx + w - 1, sy + 1, 1, h - 1, "9");
+    if (hsh % 3 === 0 && w > 4) g.pixel(sx + 2 + (hsh >>> 4) % (w - 3), sy + 1 + ((hsh >>> 8) % 2), "o");
+  };
+  let k = 0;
+  for (let sx = x0 - 4; sx < x0 + bw + 4; sx += 9) {
+    const w = Math.min(8, x0 + bw + 4 - sx);
+    stone(sx, y0 - 4, w, 4, k++);
+    stone(sx, y0 + bh, w, 4, k++);
+  }
+  for (let sy = y0; sy < y0 + bh; sy += 9) {
+    const h = Math.min(8, y0 + bh - sy);
+    stone(x0 - 4, sy, 4, h, k++);
+    stone(x0 + bw, sy, 4, h, k++);
+  }
+  g.rect(x0 - 1, y0 - 1, bw + 2, bh + 2, "0");
+  g.rect(x0, y0, bw, bh, "2");
 }
