@@ -12,7 +12,7 @@
  */
 import { CalmClock, Particles, chance, pickOne, rand, sway, wind } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
-import { Layer } from "../engine/layer";
+import { Layer, Stamps } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
 import { hash2 as hash } from "../engine/rng";
 import { defineSprite, getSprite } from "../engine/sprites";
@@ -237,6 +237,8 @@ export class Scenery {
   private landLayer = new Layer();
   /** Snow, blossom or fallen leaves over the land, painted once a season (none in summer). */
   private seasonLayer = new Layer();
+  /** Tufts and trees in each of their sways, painted once. */
+  private stamps = new Stamps();
   /** The season shown (look.ts): the calendar's, or the player's pick. Summer is the town as it always was. */
   season: Season = "summer";
   private seasonT = 0;
@@ -386,11 +388,15 @@ export class Scenery {
       const s = sway(t, b.x, 1);
       const y = ty(b.y);
       const k: PaletteKey = dry ? (b.x % 3 ? "d" : "c") : this.season === "winter" ? (b.k === "p" ? "6" : "7") : this.season === "autumn" && b.k === "p" ? "q" : b.k;
-      g.pixel(b.x, y, k);
-      g.pixel(b.x + s, y - 1, k);
-      g.pixel(b.x + 2, y, k);
-      g.pixel(b.x + 2 + s, y - 1, k);
-      if (dry) g.pixel(b.x + 1 + s, y - 2, k);
+      this.stamps.draw(g, `t${k}${s}${dry}`, b.x - 1, y - 2, 5, 3, (g, x, y) => {
+        x += 1;
+        y += 2;
+        g.pixel(x, y, k);
+        g.pixel(x + s, y - 1, k);
+        g.pixel(x + 2, y, k);
+        g.pixel(x + 2 + s, y - 1, k);
+        if (dry) g.pixel(x + 1 + s, y - 2, k);
+      });
     }
     // No flowers under the snow; in spring every one is out.
     if (stage >= 1 && this.season !== "winter") {
@@ -804,10 +810,15 @@ export class Scenery {
     const { left, right } = g;
     // Foam that washes in and out.
     const wash = Math.round(Math.sin(t * 0.8) * 1.5);
-    for (let x = left; x < right; x++) {
-      const y = shore + wash + Math.round(Math.sin(x / 7 + t) * 0.8);
-      g.pixel(x, y, "6");
-      if ((x + Math.floor(t * 2)) % 5 === 0) g.pixel(x, y + 1, "5");
+    const foam = (x: number) => shore + wash + Math.round(Math.sin(x / 7 + t) * 0.8);
+    for (let x = left; x < right; ) {
+      const y = foam(x);
+      // One pixel a column: neighbours at the same height merge into one run.
+      let n = 1;
+      while (x + n < right && foam(x + n) === y) n++;
+      g.rect(x, y, n, 1, "6");
+      for (let k = 0; k < n; k++) if ((x + k + Math.floor(t * 2)) % 5 === 0) g.pixel(x + k, y + 1, "5");
+      x += n;
     }
     // Wave crests drifting with the wind.
     for (let n = 0; n < 28 + Math.round((right - left - 180) / 7); n++) {
@@ -828,22 +839,29 @@ export class Scenery {
     const y = this.f.y(tr.y);
     // The shadow falls back to the right, like the buildings'.
     g.ellipse(x + tr.r, y + tr.r + 4, tr.r + 3, 2, "0", 0.24);
-    g.rect(x - 1, y + 1, 3, tr.r + 4, "b");
-    g.rect(x - 1, y + 1, 1, tr.r + 4, "c");
-    g.rect(x + 1, y + 1, 1, tr.r + 4, "a");
     // The crown leans a pixel with the wind; its top a little more.
     const s1 = sway(this.time, x, 1);
     const s2 = sway(this.time - 0.15, x, 2);
-    // Dark rim and shade on the lower right, lit body, a bright cap at the top left.
-    g.ellipse(x + s1, y, tr.r + 1, tr.r + 1, "0");
-    g.ellipse(x + s1, y, tr.r, tr.r, "n");
-    g.ellipse(x + s1 - 1, y - 1, tr.r - 1, tr.r - 1, "o");
-    g.ellipse(x + s2 - 1, y - Math.ceil(tr.r / 3), Math.ceil(tr.r / 2) + 1, Math.ceil(tr.r / 2), "p");
-    g.pixel(x + s2 - 2, y - Math.ceil(tr.r / 3) - 1, "q");
-    if (stage >= 2 && tr.r >= 5) {
-      g.pixel(x + s1 - 2, y + 1, "k");
-      g.pixel(x + s1 + 2, y - 2, "6");
-    }
+    const r = tr.r;
+    const fruit = stage >= 2 && r >= 5;
+    // Trunk and crown are opaque: each size and lean painted once.
+    this.stamps.draw(g, `tree${r}:${s1}:${s2}:${fruit}`, x - r - 4, y - r - 2, 2 * r + 9, 2 * r + 8, (g, l, t) => {
+      const x = l + r + 4;
+      const y = t + r + 2;
+      g.rect(x - 1, y + 1, 3, r + 4, "b");
+      g.rect(x - 1, y + 1, 1, r + 4, "c");
+      g.rect(x + 1, y + 1, 1, r + 4, "a");
+      // Dark rim and shade on the lower right, lit body, a bright cap at the top left.
+      g.ellipse(x + s1, y, r + 1, r + 1, "0");
+      g.ellipse(x + s1, y, r, r, "n");
+      g.ellipse(x + s1 - 1, y - 1, r - 1, r - 1, "o");
+      g.ellipse(x + s2 - 1, y - Math.ceil(r / 3), Math.ceil(r / 2) + 1, Math.ceil(r / 2), "p");
+      g.pixel(x + s2 - 2, y - Math.ceil(r / 3) - 1, "q");
+      if (fruit) {
+        g.pixel(x + s1 - 2, y + 1, "k");
+        g.pixel(x + s1 + 2, y - 2, "6");
+      }
+    });
   }
 
   /** Smoke, leaves and fireworks: drawn over the buildings. (The lighthouse beam is in drawLights.) */

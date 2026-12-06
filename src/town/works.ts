@@ -9,6 +9,7 @@
 import { hasWork, type WorksState } from "../core/works";
 import { sway, wind } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
+import { Stamps } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
 import { hash2 as hash } from "../engine/rng";
 import { defineSprite, defineSpriteFromGrid } from "../engine/sprites";
@@ -126,6 +127,8 @@ function registerWorksArt(): void {
 
 export class WorksArt {
   private mill = 0;
+  /** Lamps, flags and the mill's tower, painted once. */
+  private stamps = new Stamps();
 
   constructor() {
     registerWorksArt();
@@ -215,15 +218,19 @@ export class WorksArt {
     for (const [x, ly] of LAMPS) {
       const y = f.y(ly);
       g.rectA(x + 1, y - 1, 3, 1, "0", 0.25);
-      g.rect(x - 1, y - 1, 3, 1, "0");
-      g.rect(x, y - 9, 1, 9, "t");
-      g.rect(x - 1, y - 9, 1, 8, "0");
-      g.rect(x + 1, y - 9, 1, 8, "0");
-      // The lantern: an iron cap over a glass box.
-      g.rect(x - 2, y - 13, 5, 5, "0");
-      g.rect(x - 1, y - 12, 3, 3, "g");
-      g.pixel(x - 1, y - 12, "f");
-      g.rect(x - 1, y - 14, 3, 1, "0");
+      this.stamps.draw(g, "lamp", x - 2, y - 14, 5, 14, (g, l, t) => {
+        const x = l + 2;
+        const y = t + 14;
+        g.rect(x - 1, y - 1, 3, 1, "0");
+        g.rect(x, y - 9, 1, 9, "t");
+        g.rect(x - 1, y - 9, 1, 8, "0");
+        g.rect(x + 1, y - 9, 1, 8, "0");
+        // The lantern: an iron cap over a glass box.
+        g.rect(x - 2, y - 13, 5, 5, "0");
+        g.rect(x - 1, y - 12, 3, 3, "g");
+        g.pixel(x - 1, y - 12, "f");
+        g.rect(x - 1, y - 14, 3, 1, "0");
+      });
     }
     LAMPS.forEach(([x, y], i) => {
       const flick = (Math.floor(t * 4) + i) % 5 === 0 ? 0.08 : 0.14;
@@ -268,15 +275,25 @@ export class WorksArt {
       const u = (x - x0) / (x1 - x0);
       return Math.round(ya + (yb - ya) * u + sag * 4 * u * (1 - u));
     };
-    for (let x = x0; x <= x1; x++) g.pixel(x, yAt(x), "a");
+    // The string, in runs where it is level.
+    for (let x = x0; x <= x1; ) {
+      const y = yAt(x);
+      let n = 1;
+      while (x + n <= x1 && yAt(x + n) === y) n++;
+      g.rect(x, y, n, 1, "a");
+      x += n;
+    }
     let n = 0;
     for (let x = x0 + 3; x < x1 - 2; x += 5, n++) {
       const k = colors[n % colors.length]!;
       const y = yAt(x) + 1;
       const s = sway(t, x, 1);
-      g.rect(x - 1, y, 3, 1, k);
-      g.rect(x - 1 + Math.max(0, s), y + 1, 2, 1, k);
-      g.pixel(x + s, y + 2, k);
+      this.stamps.draw(g, `flag${k}${s}`, x - 2, y, 5, 3, (g, l, y) => {
+        const x = l + 2;
+        g.rect(x - 1, y, 3, 1, k);
+        g.rect(x - 1 + Math.max(0, s), y + 1, 2, 1, k);
+        g.pixel(x + s, y + 2, k);
+      });
     }
   }
 
@@ -289,21 +306,25 @@ export class WorksArt {
   private drawMill(g: Gfx, f: TownFrame): void {
     const { x } = MILL;
     const y = f.y(MILL.y);
-    // Tower: white-washed, tapering, shaded on the right.
-    for (let j = 0; j < 13; j++) {
-      const half = 3 + Math.floor(j / 5);
-      const yy = y - 13 + j;
-      g.rect(x - half - 1, yy, half * 2 + 3, 1, "0");
-      g.rect(x - half, yy, half * 2 + 1, 1, "6");
-      g.rect(x + half - 1, yy, 2, 1, "7");
-    }
-    g.rect(x - 1, y - 4, 3, 4, "a");
-    g.pixel(x, y - 9, "a");
-    // Cap.
-    g.rect(x - 4, y - 16, 9, 3, "0");
-    g.rect(x - 3, y - 16, 7, 2, "i");
-    g.rect(x - 3, y - 16, 3, 1, "k");
-    g.rect(x - 2, y - 17, 5, 1, "0");
+    this.stamps.draw(g, "mill", x - 6, y - 17, 13, 17, (g, l, t) => {
+      const x = l + 6;
+      const y = t + 17;
+      // Tower: white-washed, tapering, shaded on the right.
+      for (let j = 0; j < 13; j++) {
+        const half = 3 + Math.floor(j / 5);
+        const yy = y - 13 + j;
+        g.rect(x - half - 1, yy, half * 2 + 3, 1, "0");
+        g.rect(x - half, yy, half * 2 + 1, 1, "6");
+        g.rect(x + half - 1, yy, 2, 1, "7");
+      }
+      g.rect(x - 1, y - 4, 3, 4, "a");
+      g.pixel(x, y - 9, "a");
+      // Cap.
+      g.rect(x - 4, y - 16, 9, 3, "0");
+      g.rect(x - 3, y - 16, 7, 2, "i");
+      g.rect(x - 3, y - 16, 3, 1, "k");
+      g.rect(x - 2, y - 17, 5, 1, "0");
+    });
     // Sails, turned by the wind.
     const cx = x;
     const cy = y - 14;
