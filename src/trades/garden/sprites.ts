@@ -284,3 +284,17 @@ export function flowerNumber(v: number, blossom = true, scale = 2): FlowerNumber
   flowerNumbers.set(key, out);
   return out;
 }
+
+/** A straw bee skep on its stand: bands of coiled straw, lit from the top left, and the bees' door. */
+defineSprite("gd_skep", [
+  "....000....",
+  "..00fef00..",
+  ".0eeeeedd0.",
+  ".0ccccccb0.",
+  "0feeeeeedd0",
+  "0ccccccccb0",
+  "0eeee00ddd0",
+  "0cccc00ccb0",
+  "00000000000",
+  ".0b.....b0.",
+]);

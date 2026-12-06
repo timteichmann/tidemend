@@ -27,12 +27,13 @@ import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { Button, undoIcon } from "../../engine/ui";
 import {
-  bitOf, conflicts, countPlanted, finishPuzzle, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
+  bitOf, conflicts, countPlanted, finishPuzzle, beeUnit, honeyed, takeHoney, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
 } from "./logic";
 import { HERBS, flowerNumber, type Herb } from "./sprites";
 import { loadTrade } from "../stage";
-import { CALM } from "../rewards";
+import { CALM, FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
@@ -100,6 +101,8 @@ interface Celebration {
   burst: boolean;
   /** Set when the player moves on: time the slide-out started. */
   leaving: number | null;
+  /** The skep's bed was finished first. */
+  won: boolean;
 }
 
 interface Butterfly {
@@ -128,6 +131,7 @@ export class GardenScene extends TradeScene<GardenState> {
   /** Rows, columns and beds that were just completed (unit index), with time since. */
   private glints = new Map<number, number>();
   private party: Celebration | null = null;
+  private findLabel = new FindLabel();
   private enterT = 10;
   private cardT = 10;
   private shownHint: Hint | null = null;
@@ -138,7 +142,12 @@ export class GardenScene extends TradeScene<GardenState> {
   constructor(game: Game) {
     super(game, "garden", loadTrade(game, "garden", parseGarden, newGarden), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     // A plot saved in its finished state is handed in right away.
-    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
+    if (isSolved(this.s)) {
+      // Finished but not handed in (saved just then): pay it, and the honey, without the show.
+      const { reward, honey } = this.collect();
+      if (honey) this.game.grant(honey, false);
+      this.handIn(reward);
+    }
   }
 
   enter(): void {
@@ -395,7 +404,9 @@ export class GardenScene extends TradeScene<GardenState> {
       this.persist();
       return;
     }
+    const first = this.s.first;
     if (!plant(this.s, i, v)) return;
+    this.raced(first);
     this.shownHint = null;
     this.pops.set(i, 0);
     const c = this.cellCenter(i);
@@ -432,18 +443,89 @@ export class GardenScene extends TradeScene<GardenState> {
     if (fresh > 0 && !isSolved(this.s)) audio.sfx("match", Math.min(6, Math.floor((now.size / shape.units.length) * 6)));
   }
 
+  /** After a step: say so when it finished the first unit on a plot with a bee skep. */
+  private raced(before: number | undefined): void {
+    const s = this.s;
+    if (s.puzzle.bee === undefined || before !== undefined || s.first === undefined || isSolved(s)) return;
+    if (honeyed(s)) {
+      audio.sfx("flutter", 3);
+      this.game.toasts.show(t("The bees are humming!"));
+    } else this.game.toasts.show(t("Another line was finished first"));
+  }
+
+  /**
+   * Hand in the finished plot and set out the next: its pay, and the honey
+   * (counted, not granted yet) if the skep's bed was finished first. Both
+   * ways of handing in go through here, so neither forgets the honey.
+   */
+  private collect(): { reward: Bundle; honey: Bundle | null } {
+    const honey = takeHoney(this.s);
+    if (honey) recordFind(this.game, "honey");
+    return { reward: finishPuzzle(this.s)!, honey };
+  }
+
   private solved(): void {
     const puzzle = this.s.puzzle;
     const cells = [...this.s.cells];
-    const reward = finishPuzzle(this.s)!;
+    const won = honeyed(this.s);
+    const { reward, honey } = this.collect();
     const done = 0.3 + (2 * puzzle.size - 2) * WAVE + 0.2;
-    this.party = { t: 0, puzzle, cells, reward, done, burst: false, leaving: null };
+    this.party = { t: 0, puzzle, cells, reward, done, burst: false, leaving: null, won };
     this.shownHint = null;
     this.selected = null;
     this.marking = false;
     this.layout();
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 12, done + 0.2);
+    const skep = this.skepAt(puzzle);
+    if (honey && skep) {
+      this.rewards.pay(honey, skep.x, skep.y, done + 0.4, false);
+      this.findLabel.say(t("Honey from the bees!"), skep.x, skep.y - 10, done);
+    }
+  }
+
+  /** Where the skep stands: on the top right corner of its bed's planks. Null if the plot has none. */
+  private skepAt(p: Puzzle, geo = this.geo()): Point | null {
+    const u = beeUnit(p);
+    if (u === undefined) return null;
+    const cells = shapeOf(p.size).units[u]!;
+    const first = cells[0]!;
+    const right = cells[shapeOf(p.size).boxW - 1]!;
+    return { x: geo.xs[right % geo.n]! + geo.cell + 1, y: geo.ys[Math.floor(first / geo.n)]! };
+  }
+
+  /** The skep on its bed's corner, and bees about the bed: busy until another line is finished first, dancing once theirs is. */
+  private drawSkep(g: Gfx, geo: Geo): void {
+    const p = this.viewPuzzle();
+    const at = this.skepAt(p, geo);
+    if (!at) return;
+    g.ellipse(at.x + 1, at.y + 6, 6, 2, "0", 0.25);
+    const party = this.party;
+    const won = party ? party.won : honeyed(this.s);
+    const lost = !party && this.s.first !== undefined && !won;
+    const cells = shapeOf(p.size).units[beeUnit(p)!]!;
+    const a = this.cellPos(cells[0]!, geo);
+    const b = this.cellPos(cells[cells.length - 1]!, geo);
+    // A dashed straw border round the skep's bed, so it is plain which bed is theirs.
+    const [x0, y0, x1, y1] = [a.x - 2, a.y - 2, b.x + geo.cell + 1, b.y + geo.cell + 1];
+    for (let x = x0; x <= x1; x++) if (Math.floor((x - x0) / 2) % 2 === 0) { g.pixel(x, y0, "g"); g.pixel(x, y1, "g"); }
+    for (let y = y0; y <= y1; y++) if (Math.floor((y - y0) / 2) % 2 === 0) { g.pixel(x0, y, "g"); g.pixel(x1, y, "g"); }
+    g.sprite("gd_skep", at.x - 5, at.y - 5);
+    const cx = (a.x + b.x + geo.cell) / 2;
+    const cy = (a.y + b.y + geo.cell) / 2;
+    const rx = (b.x - a.x + geo.cell) / 2;
+    const ry = (b.y - a.y + geo.cell) / 2;
+    const n = lost ? 1 : won ? 4 : 3;
+    for (let k = 0; k < n; k++) {
+      const sp = won ? 2.4 : 1.1;
+      const ph = this.time * sp + k * 2.1;
+      const x = Math.round(lost ? at.x + Math.cos(ph) * 4 : cx + Math.cos(ph) * rx * 0.8);
+      const y = Math.round(lost ? at.y - 6 + Math.sin(ph * 2) * 2 : cy + Math.sin(ph * 1.7) * ry * 0.8);
+      const flap = Math.floor(this.time * 12 + k) % 2;
+      g.pixel(x, y - 1 - flap, "6");
+      g.rect(x, y, 2, 1, "g");
+      g.pixel(x + 1, y, "0");
+    }
   }
 
   /** Move on from a finished plot: it slides away and the next one comes in. */
@@ -544,6 +626,7 @@ export class GardenScene extends TradeScene<GardenState> {
       }
     }
 
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -585,6 +668,7 @@ export class GardenScene extends TradeScene<GardenState> {
     this.critters.draw(g);
     this.drawCard(g);
     this.drawBoard(g);
+    if (!this.boardOffset()) this.drawSkep(g, this.geo());
     this.drawButterflies(g);
     this.fx.draw(g);
     this.rewards.drawIcons(g);
@@ -592,6 +676,7 @@ export class GardenScene extends TradeScene<GardenState> {
     this.drawTopBar(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -1138,6 +1223,7 @@ export class GardenScene extends TradeScene<GardenState> {
     } else if (sel !== null && conflicts(shape, this.s.cells).has(sel)) text = t("Same herb twice in a line or bed");
     else if (this.marking) text = t("Seed markers: note what could grow");
     else if (this.s.solved < 2 && this.s.history.length === 0) text = sel === null ? t("One of each in every row, column, bed") : t("Now pick a seed below");
+    else if (this.s.puzzle.bee !== undefined && this.s.first === undefined && sel === null) text = t("A bee skep! Finish its bed first");
     else if (sel !== null && this.s.cells[sel]) text = t(HERBS[this.s.cells[sel]! - 1]!.name);
     else if (sel === null) text = t("Tap a patch, then a seed");
     else text = t("Plot {n}", { n: this.s.solved + 1 });

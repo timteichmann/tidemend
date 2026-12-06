@@ -75,6 +75,12 @@ export const ORDER_TRADES: Record<string, string> = {
   "The grindstone turns first!": "Der Schleifstein dreht sich zuerst!",
   "Another wheel beat the grindstone": "Ein anderes Rad war schneller",
   "Sharp saws!": "Scharfe Sägen!",
+  "A bee skep! Finish its bed first": "Ein Bienenkorb! Sein Beet zuerst fertig",
+  "The bees are humming!": "Die Bienen summen!",
+  "Another line was finished first": "Eine andere Reihe war zuerst fertig",
+  "Honey from the bees!": "Honig von den Bienen!",
+  "Later on, a bee skep may stand by one bed. Finish that bed before any row, column or other bed and the bees bring honey: that pays extra. Undo takes it back.":
+    "Später steht manchmal ein Bienenkorb an einem Beet. Mach dieses Beet vor jeder Reihe, Spalte und jedem anderen Beet fertig, dann bringen die Bienen Honig: Das zahlt extra. Zurück nimmt es zurück.",
   "Later on, one wheel may carry a grindstone. Get the water to that wheel before any other and the saws are sharpened: that pays extra. Undo or Restart to try again. The mill runs without it too.":
     "Später trägt manchmal ein Rad einen Schleifstein. Bring das Wasser zu diesem Rad vor allen anderen, dann werden die Sägen geschärft: Das zahlt extra. Mit Zurück oder Neustart noch einmal versuchen. Die Mühle läuft auch ohne.",
   "Later on, a plate may have a brass rivet on a square washer. Make the very last link you lay one on it, and the chain is sealed in brass: that pays extra. The plate is done without it too.":

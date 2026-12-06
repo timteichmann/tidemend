@@ -83,6 +83,9 @@ Some trades hold something extra for those who go out of their way for it:
 - **Tide Mill:** from stage 2, one wheel now and then carries a grindstone.
   Get the water to that wheel before any other for sharp saws and extra
   timber; Undo or Restart takes the race back.
+- **Kitchen Garden:** from stage 2, a bee skep now and then stands by one
+  bed of a bigger plot. Finish that bed before any row, column or other bed
+  and the bees bring honey, for extra herbs.
 - **Net Mender:** from stage 2, a mended net now and then brings up
   something for the catch log, from a mackerel to a blue lobster; rarer
   catches pay more fish.

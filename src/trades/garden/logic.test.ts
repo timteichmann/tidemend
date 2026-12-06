@@ -4,7 +4,7 @@ import {  } from "../stage";
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  SIZES, TARGET_GIVENS, bitOf, candidates, clearPatch, conflicts, countSolutions, finishPuzzle, generate, hint, isSolved, isValidSolution, makePuzzle, newGarden, parseGarden, plant,
+  BEE_STAGE, beeUnit, honeyPay, honeyed, takeHoney, SIZES, TARGET_GIVENS, bitOf, candidates, clearPatch, conflicts, countSolutions, finishPuzzle, generate, hint, isSolved, isValidSolution, makePuzzle, newGarden, parseGarden, plant,
   shapeOf, solveLogic, toggleNote, undo, type GardenState, type Size,
 } from "./logic";
 
@@ -219,6 +219,58 @@ describe("garden hint", () => {
       expect(isSolved(s)).toBe(true);
       expect(steps).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("garden bee skep", () => {
+  /** The first plot with a skep at the second stage on. */
+  const skepped = (): GardenState => {
+    for (let seed = 1; ; seed++) {
+      const s = newGarden(seed, BEE_STAGE + (seed % 3));
+      if (s.puzzle.bee !== undefined) return s;
+    }
+  };
+  const fill = (s: GardenState, cells: readonly number[]) => { for (const i of cells) if (!s.cells[i]) plant(s, i, s.puzzle.solution[i]!); };
+
+  it("brings honey when the skep's bed is finished first, and undo takes it back", () => {
+    const s = skepped();
+    const shape = shapeOf(s.puzzle.size);
+    const bed = shape.units[beeUnit(s.puzzle)!]!;
+    fill(s, bed);
+    expect(honeyed(s)).toBe(true);
+    undo(s);
+    expect(s.first).toBeUndefined();
+    fill(s, bed);
+    fill(s, s.puzzle.solution.map((_, i) => i));
+    expect(takeHoney(s)).toEqual(honeyPay(s.puzzle.size));
+  });
+
+  it("brings none when a row away from the bed is finished first", () => {
+    const s = skepped();
+    const shape = shapeOf(s.puzzle.size);
+    const bed = new Set(shape.units[beeUnit(s.puzzle)!]!);
+    const row = shape.units.slice(0, s.puzzle.size).find((u) => u.every((i) => !bed.has(i)))!;
+    fill(s, row);
+    expect(s.first).toBeDefined();
+    fill(s, s.puzzle.solution.map((_, i) => i));
+    expect(isSolved(s)).toBe(true);
+    expect(takeHoney(s)).toBeNull();
+  });
+
+  it("stands by a bed of a bigger plot from the second stage on, one that can be finished first, and is kept in saves", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 30; seed++) {
+      expect(newGarden(seed, 1).puzzle.bee).toBeUndefined();
+      const s = newGarden(seed, BEE_STAGE + (seed % 4));
+      if (s.puzzle.bee === undefined) continue;
+      seen++;
+      expect(s.puzzle.size).toBeGreaterThanOrEqual(6);
+      const back = parseGarden(JSON.parse(JSON.stringify(s)))!;
+      expect(back.puzzle.bee).toBe(s.puzzle.bee);
+      fill(back, shapeOf(s.puzzle.size).units[beeUnit(s.puzzle)!]!);
+      expect(honeyed(back)).toBe(true);
+    }
+    expect(seen).toBeGreaterThan(2);
   });
 });
 

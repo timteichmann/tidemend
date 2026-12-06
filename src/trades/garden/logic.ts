@@ -14,6 +14,12 @@
  * pairs), so a careful player never has to guess, the solution is unique,
  * and the hint can always point at the next patch that can be worked out.
  * There are no timers or mistakes counted; undo is free.
+ *
+ * From the second stage on, some 6x6 and 9x9 plots have a bee skep by one
+ * bed. Finish that bed before any row, column or other bed and the bees bring
+ * honey, for extra herbs; the plot is done without it too. The answer is the
+ * same either way, so this is about the order: working out that bed first.
+ * Undo takes it back with the step that finished the first unit.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -51,6 +57,8 @@ export interface Puzzle {
   patron: string;
   dish: string;
   reward: Bundle;
+  /** The bed (0-based, among the beds) with the bee skep, on some plots from the second stage on. */
+  bee?: number;
 }
 
 export interface GardenState extends RngState {
@@ -67,6 +75,13 @@ export interface GardenState extends RngState {
   stage?: number;
   /** Show numbers on the plants, for players who prefer digits. */
   numbers: boolean;
+  /**
+   * The unit (row, column or bed, as in Shape.units) finished first on this
+   * plot, or FIRST_TIE if one step finished several at once; unset until then.
+   */
+  first?: number;
+  /** How long `history` was when `first` was set: undoing below it takes `first` back. */
+  firstAt?: number;
 }
 
 // ---- shape ----
@@ -205,6 +220,12 @@ export interface Placement {
  * with only one herb left. Null if there is none, or the plot contradicts itself.
  */
 function findSingle(shape: Shape, grid: readonly number[], cand: readonly number[]): Placement | null {
+  return allSingles(shape, grid, cand, true)[0] ?? null;
+}
+
+/** Every patch that can be planted right away, in findSingle's order (only the first with `one`). */
+function allSingles(shape: Shape, grid: readonly number[], cand: readonly number[], one = false): Placement[] {
+  const out: Placement[] = [];
   const n = shape.size;
   // Beds first, then rows, then columns.
   const order = [...Array.from({ length: n }, (_, k) => 2 * n + k), ...Array.from({ length: 2 * n }, (_, k) => k)];
@@ -223,13 +244,19 @@ function findSingle(shape: Shape, grid: readonly number[], cand: readonly number
           count++;
         }
       }
-      if (count === 1) return { cell: at, herb: v, why: unitKind(shape, u).kind };
+      if (count === 1) {
+        out.push({ cell: at, herb: v, why: unitKind(shape, u).kind });
+        if (one) return out;
+      }
     }
   }
   for (let i = 0; i < grid.length; i++) {
-    if (!grid[i] && popcount(cand[i]!) === 1) return { cell: i, herb: herbOf(cand[i]!), why: "cell" };
+    if (!grid[i] && popcount(cand[i]!) === 1) {
+      out.push({ cell: i, herb: herbOf(cand[i]!), why: "cell" });
+      if (one) return out;
+    }
   }
-  return null;
+  return out;
 }
 
 /** Plant `v` at `i` and strike it from the peers' candidates. */
@@ -503,6 +530,12 @@ export function makePuzzle(s: GardenState): void {
   s.cells = [...givens];
   s.notes = new Array<number>(size * size).fill(0);
   s.history = [];
+  delete s.first;
+  delete s.firstAt;
+  if (size >= 6 && (s.stage ?? 1) >= BEE_STAGE && nextRandom(s) < BEE_CHANCE) {
+    const bee = pickBee(s, s.puzzle);
+    if (bee !== null) s.puzzle.bee = bee;
+  }
 }
 
 export function newGarden(seed: number, stage = 1): GardenState {
@@ -535,7 +568,12 @@ function commit(s: GardenState, changes: [cell: number, herb: number, notes: num
   }
   if (rec.length === 0) return false;
   s.history.push(rec);
-  if (s.history.length > HISTORY_LIMIT) s.history.shift();
+  if (s.history.length > HISTORY_LIMIT) {
+    s.history.shift();
+    // The step that finished the first unit may have gone from the history: then it stays.
+    if (s.firstAt !== undefined) s.firstAt = Math.max(0, s.firstAt - 1);
+  }
+  track(s);
   return true;
 }
 
@@ -576,7 +614,75 @@ export function undo(s: GardenState): number[] | null {
     s.notes[rec[k]!] = rec[k + 2]!;
     out.push(rec[k]!);
   }
+  if (s.firstAt !== undefined && s.history.length < s.firstAt) {
+    delete s.first;
+    delete s.firstAt;
+  }
   return out;
+}
+
+// ---- the bee skep ----
+
+/** Building stage from which plots may have a bee skep. */
+export const BEE_STAGE = 2;
+/** Chance that a 6x6 or 9x9 plot has one. */
+export const BEE_CHANCE = 0.4;
+/** `first` when one step finished several units at once. */
+export const FIRST_TIE = -1;
+
+/** What the honey pays: herbs, more on a big plot. */
+export function honeyPay(size: Size): Bundle {
+  return { herbs: (size === 9 ? 3 : 2) * REWARD_SCALE };
+}
+
+/** The unit index of the skep's bed, if the plot has one. */
+export function beeUnit(p: Pick<Puzzle, "size" | "bee">): number | undefined {
+  return p.bee === undefined ? undefined : 2 * p.size + p.bee;
+}
+
+/** Units of the plot that hold every herb once. */
+function doneUnits(size: Size, grid: readonly number[]): number[] {
+  const shape = shapeOf(size);
+  return shape.units.flatMap((_, u) => (unitDone(shape, grid, u) ? [u] : []));
+}
+
+/** After a step: note the first unit finished, if none has been yet. */
+function track(s: GardenState): void {
+  if (s.first !== undefined) return;
+  const done = doneUnits(s.puzzle.size, s.cells);
+  if (!done.length) return;
+  s.first = done.length === 1 ? done[0]! : FIRST_TIE;
+  s.firstAt = s.history.length;
+}
+
+/** Whether the skep's bed was finished first, alone. */
+export function honeyed(s: GardenState): boolean {
+  return s.first !== undefined && s.first === beeUnit(s.puzzle);
+}
+
+/** Take the honey from a finished plot whose skep's bed was finished first, or null. Call once, before `finishPuzzle`. */
+export function takeHoney(s: GardenState): Bundle | null {
+  return isSolved(s) && honeyed(s) ? honeyPay(s.puzzle.size) : null;
+}
+
+/**
+ * A bed for the skep: one with at least three bare patches, on a plot with
+ * nothing finished yet, where planting the whole bed leaves every row and
+ * column through it unfinished (so it can be finished first, alone). Null if
+ * there is none.
+ */
+function pickBee(rng: RngState, p: Puzzle): number | null {
+  const shape = shapeOf(p.size);
+  if (doneUnits(p.size, p.givens).length) return null;
+  const ok: number[] = [];
+  for (let b = 0; b < p.size; b++) {
+    const bed = shape.units[2 * p.size + b]!;
+    if (bed.filter((i) => !p.givens[i]).length < 3) continue;
+    const grid = [...p.givens];
+    for (const i of bed) grid[i] = p.solution[i]!;
+    if (doneUnits(p.size, grid).every((u) => u === 2 * p.size + b)) ok.push(b);
+  }
+  return ok.length ? pick(rng, ok) : null;
 }
 
 /** How many of herb `v` are planted (to grey out herbs that are all placed). */
@@ -606,8 +712,18 @@ export function hint(s: GardenState): Hint | null {
   const shape = shapeOf(size);
   const cand = candidates(shape, s.cells);
   let deep = false;
+  // While nothing is finished, a skep's bed comes first: a step there, else one that finishes nothing.
+  const bee = s.first === undefined ? beeUnit(s.puzzle) : undefined;
+  const finishes = (p: Placement) => {
+    const grid = [...s.cells];
+    grid[p.cell] = p.herb;
+    return shape.unitsOf[p.cell]!.filter((u) => unitDone(shape, grid, u));
+  };
+  const pickStep = (all: Placement[]): Placement | undefined =>
+    bee === undefined ? all[0] : all.find((p) => shape.unitsOf[p.cell]![2] === bee && finishes(p).every((u) => u === bee))
+      ?? all.find((p) => !finishes(p).length) ?? all[0];
   for (let round = 0; round < 50; round++) {
-    const p = findSingle(shape, s.cells, cand);
+    const p = pickStep(bee === undefined ? [findSingle(shape, s.cells, cand)].filter((x) => x !== null) : allSingles(shape, s.cells, cand));
     if (p) {
       const [r, c, b] = shape.unitsOf[p.cell]!;
       const unit = p.why === "row" ? r : p.why === "col" ? c : b;
@@ -674,11 +790,19 @@ export function parseGarden(raw: unknown, stage = 1): GardenState | null {
     reward: parseBundle(p.reward),
   };
   if (!s.puzzle.reward.herbs) s.puzzle.reward.herbs = herbsFor(size, tier);
+  if (size >= 6 && Number.isInteger(p.bee) && (p.bee as number) >= 0 && (p.bee as number) < size) s.puzzle.bee = p.bee as number;
   const n = size * size;
   if (intArray(r.cells, n, size) && r.cells.every((v, i) => !givens[i] || v === givens[i]) && intArray(r.notes, n, allBits(size))) {
     s.cells = [...r.cells];
     s.notes = r.notes.map((m, i) => (s.cells[i] ? 0 : m));
     s.history = parseHistory(r.history, size, givens);
+    // The first unit finished, if it still holds every herb once; with none saved, whatever is finished now.
+    const done = doneUnits(size, s.cells);
+    const first = r.first;
+    const firstAt = Number.isInteger(r.firstAt) && (r.firstAt as number) >= 0 && (r.firstAt as number) <= s.history.length ? (r.firstAt as number) : 0;
+    if (first === FIRST_TIE && done.length) [s.first, s.firstAt] = [FIRST_TIE, firstAt];
+    else if (Number.isInteger(first) && done.includes(first as number)) [s.first, s.firstAt] = [first as number, firstAt];
+    else track(s);
   } else {
     s.cells = [...givens];
     s.notes = new Array<number>(n).fill(0);

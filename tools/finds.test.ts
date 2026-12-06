@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { shotKit } from "./shotkit";
 
 describe("finds handed in from a saved, finished puzzle", () => {
-  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, landed logs, brass, sharp saws, a catch and heirlooms", async () => {
+  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, landed logs, brass, sharp saws, honey, a catch and heirlooms", async () => {
     const kit = await shotKit();
     const clams = await import("../src/trades/clams/logic");
     const bells = await import("../src/trades/belltower/logic");
@@ -110,6 +110,18 @@ describe("finds handed in from a saved, finished puzzle", () => {
     game = open("tidemill", "tidemill", tm, TideMillScene as never, 2);
     expect(game.state.finds.stone).toBe(1);
     expect(game.state.resources.timber).toBe(sawn);
+
+    // A plot whose skep's bed was finished first.
+    const garden = await import("../src/trades/garden/logic");
+    const { GardenScene } = await import("../src/trades/garden/scene");
+    let gd = garden.newGarden(1, 3);
+    for (let seed = 2; gd.puzzle.bee === undefined; seed++) gd = garden.newGarden(seed, 3);
+    for (const i of garden.shapeOf(gd.puzzle.size).units[garden.beeUnit(gd.puzzle)!]!) if (!gd.cells[i]) garden.plant(gd, i, gd.puzzle.solution[i]!);
+    gd.cells = [...gd.puzzle.solution];
+    const herbs = gd.puzzle.reward.herbs! + garden.honeyPay(gd.puzzle.size).herbs!;
+    game = open("garden", "garden", gd, GardenScene as never, 3);
+    expect(game.state.finds.honey).toBe(1);
+    expect(game.state.resources.herbs).toBe(herbs);
 
     // A mended net with a catch in it.
     const nets = await import("../src/trades/nets/logic");

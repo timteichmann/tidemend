@@ -151,6 +151,27 @@ describe.runIf(process.env.SHOTS)("kitchen garden screenshots", () => {
       strip("garden_solve", s, 12, 0.12);
     }
 
+    // A bee skep: its bed finished first, then the last patch of the plot and the honey.
+    {
+      let seed = 1;
+      while (logic.newGarden(seed, 3).puzzle.bee === undefined) seed++;
+      const gd = logic.newGarden(seed, 3);
+      const s = setup(gd);
+      s.step(1.5);
+      s.render();
+      save("garden_skep", s.canvas);
+      const bed = logic.shapeOf(gd.puzzle.size).units[logic.beeUnit(gd.puzzle)!]!.filter((i) => !gd.cells[i]);
+      for (const i of bed) { s.tap(i); s.seed(gd.puzzle.solution[i]!); s.step(0.1); }
+      s.step(0.5);
+      s.render();
+      save("garden_skep_first", s.canvas);
+      const rest = gd.puzzle.solution.map((_, i) => i).filter((i) => !s.live().cells[i]);
+      for (const i of rest.slice(0, -1)) logic.plant(s.live(), i, gd.puzzle.solution[i]!);
+      s.tap(rest[rest.length - 1]!);
+      s.seed(gd.puzzle.solution[rest[rest.length - 1]!]!);
+      strip("garden_skep_honey", s, 12, 0.15);
+    }
+
     // Finishing a plot with numbers shown: the numbers turn into plants in the wave.
     {
       const gd = plotAt(3);
