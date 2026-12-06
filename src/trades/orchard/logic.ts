@@ -114,8 +114,6 @@ export interface OrchardState extends RngState {
   focus: number;
   /** A golden apple has been shaken loose and drops in with the next produce. */
   goldenDue?: true;
-  /** Golden apples picked so far. */
-  golden?: number;
 }
 
 /** What a special did when it went off. */
@@ -523,7 +521,6 @@ function resolve(s: OrchardState, seeds: number[], fired: Set<number>, prefer: n
     const picked = down.map((i) => ({ i, tile: tiles[i]! }));
     for (const p of picked) {
       tiles[p.i] = null;
-      s.golden = (s.golden ?? 0) + 1;
       addBundle((golden ??= {}), goldenPay(s));
     }
     const cleared = [...removed].map(([i, tile]) => ({ i, tile, basket: tile.special === "sun" ? -1 : collect(s, tile.kind) }));
@@ -795,7 +792,6 @@ export function parseOrchard(raw: unknown, stage = 1): OrchardState | null {
     rngState: typeof r.rngState === "number" ? r.rngState | 0 : 1,
   };
   if (r.goldenDue === true) s.goldenDue = true;
-  if (countOf(r, "golden") > 0) s.golden = countOf(r, "golden");
   // Only one golden apple at a time (an edited save might hold more).
   let seen = false;
   s.tiles = s.tiles.map((t) => (t.golden ? (seen ? { kind: t.kind } : ((seen = true), t)) : t));

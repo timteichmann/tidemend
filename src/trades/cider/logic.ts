@@ -81,8 +81,6 @@ export interface CiderState extends RngState, Pose {
   stage?: number;
   /** This cellar's russets have gone down the hatch (and been paid), even if undone since. */
   russetGot?: true;
-  /** Crates of russets sent down so far. */
-  russets?: number;
 }
 
 export const ASKS = [
@@ -198,10 +196,7 @@ export function move(s: CiderState, d: Dir): MoveResult {
   if (k === p.russet && beyond === p.hatch) {
     s.crates[k] = -1;
     const paid = !s.russetGot;
-    if (paid) {
-      s.russetGot = true;
-      s.russets = (s.russets ?? 0) + 1;
-    }
+    if (paid) s.russetGot = true;
     return { kind: "push", crate: k, from: to, to: beyond, hatch: { paid } };
   }
   return { kind: "push", crate: k, from: to, to: beyond };
@@ -655,7 +650,6 @@ export function parseCider(raw: unknown, stage = 1): CiderState | null {
   };
   if (russet !== undefined) Object.assign(s.puzzle, { russet, hatch: p.hatch as number });
   if (r.russetGot === true && russet !== undefined) s.russetGot = true;
-  if (countOf(r, "russets") > 0) s.russets = countOf(r, "russets");
   if (!s.puzzle.reward.fruit) s.puzzle.reward.fruit = fruitFor(tier);
   if (validPose(room, n, r.worker, r.crates, russet)) {
     s.worker = r.worker as number;

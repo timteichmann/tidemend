@@ -9,7 +9,7 @@
  * dragging or with the mouse wheel.
  */
 import { SEASON_NAMES, type Season } from "../core/seasons";
-import { lower, msg, t, tn } from "../engine/i18n";
+import { lower, t, tn } from "../engine/i18n";
 import "../art/keepsakes";
 import { keepsakeSprite } from "../art/keepsakes";
 import { KEEPSAKES, RARITY_NAMES, collected } from "../core/beach";
@@ -24,6 +24,7 @@ import { drawPortrait } from "../art/portraits";
 import { springTide, todayKey } from "../core/days";
 import { TRADES } from "../trades/registry";
 import { HEIRLOOMS } from "../trades/heirlooms";
+import { FINDS, findCount } from "../trades/finds";
 import { buildingOf } from "../trades/stage";
 
 type LogTab = "keepsakes" | "friends" | "tides" | "finds";
@@ -32,14 +33,6 @@ type LogTab = "keepsakes" | "friends" | "tides" | "finds";
 const H_COLS = 4;
 const H_CELL = 38;
 
-/** What the trades count of their rare finds (see each trade's logic), as [trade, counter in its state, label]. */
-const TRADE_FINDS: readonly [string, string, string][] = [
-  ["orchard", "golden", msg("Golden apples picked: {n}")],
-  ["apothecary", "moons", msg("Drops of moonwater bottled: {n}")],
-  ["cider", "russets", msg("Crates of russets sent down: {n}")],
-  ["clams", "pearls", msg("Pearls found: {n}")],
-  ["belltower", "cleans", msg("Clean peals rung: {n}")],
-];
 
 const COLS = 8;
 const CELL = 18;
@@ -304,20 +297,20 @@ export class Logbook {
       say(tn(found[h.id]!, "Found once", "Found {n} times"), "8");
     }
     // What the trades have counted, for the trades that are open.
-    const open = TRADE_FINDS.filter(([id]) => this.game.state.restored.includes(buildingOf(id)));
+    const open = FINDS.filter((f) => this.game.state.restored.includes(buildingOf(f.trade)));
     if (!open.length) return y;
     y += 8;
     g.text(t("From the trades"), r.x + 8, y, "3");
-    y += LINE_H + 3;
-    for (const [id, key, label] of open) {
-      const raw = (this.game.state.trades[id] ?? {}) as Record<string, unknown>;
-      const n = typeof raw[key] === "number" && Number.isFinite(raw[key]) ? Math.max(0, Math.floor(raw[key] as number)) : 0;
-      const def = TRADES.find((d) => d.id === id);
-      if (def) g.sprite(def.icon, r.x + 8, y - 1);
-      g.text(t(label, { n }), r.x + 20, y, n ? "a" : "8");
-      y += 12;
+    y += LINE_H + 8;
+    for (const f of open) {
+      const n = findCount(this.game, f.id);
+      const def = TRADES.find((d) => d.id === f.trade);
+      // The trade's sign beside its line.
+      if (def) g.sprite(def.icon, r.x + 8, y - 5);
+      g.text(t(f.label, { n }), r.x + 28, y, n ? "a" : "8");
+      y += 18;
     }
-    return y - 3;
+    return y - 6;
   }
 
   /** The list of friends; returns how far down it reaches. */

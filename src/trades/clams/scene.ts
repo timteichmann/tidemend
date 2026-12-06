@@ -38,6 +38,7 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 
 const TOP_RESOURCES: ResourceId[] = ["fish"];
 const CARD_Y = 22;
@@ -122,7 +123,12 @@ export class ClamsScene extends TradeScene<ClamState> {
   constructor(game: Game) {
     super(game, "clams", loadTrade(game, "clams", parseClams, newClams), TOP_RESOURCES);
     // A flat saved in its finished state is handed in right away.
-    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
+    if (isSolved(this.s)) {
+      // Finished but not handed in (saved just then): pay it, and the pearl, without the show.
+      const { reward, pearl } = this.collect();
+      if (pearl) this.game.grant(pearl.pay, false);
+      this.handIn(reward);
+    }
   }
 
   enter(): void {
@@ -319,19 +325,30 @@ export class ClamsScene extends TradeScene<ClamState> {
     this.note = { text, t: 0, warn: false };
   }
 
+  /**
+   * Hand in the finished flat and set out the next: the order's pay, and the
+   * pearl (its clam and pay) if one was found, counted but not granted yet.
+   * Both ways of handing in go through here, so neither forgets the pearl.
+   */
+  private collect(): { reward: Bundle; pearl: { cell: number; pay: Bundle } | null } {
+    const cell = this.s.puzzle.pearl;
+    const pay = takePearl(this.s);
+    if (pay) recordFind(this.game, "pearl");
+    const reward = finishPuzzle(this.s)!;
+    return { reward, pearl: pay && cell !== undefined ? { cell, pay } : null };
+  }
+
   private finish(): void {
     const s = this.s;
     const view: View = { puzzle: s.puzzle, dug: [...s.dug], marks: [...s.marks], escaped: [...s.escaped] };
     const who = s.puzzle.who;
-    const pearlCell = s.puzzle.pearl;
-    const pearl = takePearl(s);
-    const reward = finishPuzzle(s)!;
+    const { reward, pearl } = this.collect();
     this.pendingParty = { t: 0, view, who, burst: false, turned: false };
-    if (pearl && pearlCell !== undefined) {
+    if (pearl) {
       // Granted now, so it is kept even if the flats are left; it flies in when the pearl comes out.
-      const got = this.game.grant(pearl, false);
+      const got = this.game.grant(pearl.pay, false);
       this.rewards.hold(got);
-      this.pendingParty.pearl = { cell: pearlCell, got, out: false };
+      this.pendingParty.pearl = { cell: pearl.cell, got, out: false };
     }
     this.shownHint = null;
     // Pay now; the counters wait for the icons.

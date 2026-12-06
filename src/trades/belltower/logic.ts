@@ -63,8 +63,6 @@ export interface BellState extends RngState {
   stage?: number;
   /** A hint was used on this peal: it can't be a clean peal any more. */
   hinted?: true;
-  /** Clean peals rung so far. */
-  cleans?: number;
 }
 
 export const ASKS = [
@@ -282,7 +280,6 @@ export function cleanPossible(s: BellState): boolean {
 export function takeClean(s: BellState): Bundle | null {
   if (!isSolved(s) || s.hinted || (s.stage ?? 1) < CLEAN_STAGE || s.tries.length > parOf(s.puzzle)) return null;
   s.hinted = true;
-  s.cleans = (s.cleans ?? 0) + 1;
   return cleanPay(s.puzzle.tier);
 }
 
@@ -367,7 +364,6 @@ export function parseBellTower(raw: unknown, stage = 1): BellState | null {
   // Hints must still agree with the peal.
   s.known = row(r.known, true) && r.known.every((b, i) => b < 0 || b === peal[i]) ? [...r.known] : new Array<number>(slots).fill(-1);
   if (r.hinted === true) s.hinted = true;
-  if (countOf(r, "cleans") > 0) s.cleans = countOf(r, "cleans");
   s.ruled = Array.isArray(r.ruled) ? [...new Set((r.ruled as unknown[]).filter((b): b is number => bell(b) && !(peal as number[]).includes(b)))].sort((a, b) => a - b) : [];
   return s;
 }

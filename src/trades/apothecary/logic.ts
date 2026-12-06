@@ -71,8 +71,6 @@ export interface ApothecaryState extends RngState {
   stage?: number;
   /** This brew's moonwater has been bottled. */
   moonGot?: true;
-  /** Drops of moonwater bottled so far. */
-  moons?: number;
 }
 
 // ---- bottle helpers ----
@@ -119,7 +117,6 @@ export function pour(s: ApothecaryState, from: number, to: number): number {
   s.moves.push([from, to, n]);
   if (s.brew.moon === from && s.bottles[from]!.length === 0 && !s.moonGot) {
     s.moonGot = true;
-    s.moons = (s.moons ?? 0) + 1;
   }
   return n;
 }
@@ -479,7 +476,6 @@ export function parseApothecary(raw: unknown, stage = 1): ApothecaryState | null
   };
   if (typeof b.moon === "number" && Number.isInteger(b.moon) && start[b.moon] !== undefined && start[b.moon]!.length > 0) s.brew.moon = b.moon;
   if (r.moonGot === true && s.brew.moon !== undefined) s.moonGot = true;
-  if (countOf(r, "moons") > 0) s.moons = countOf(r, "moons");
   if (!s.brew.reward.tincture) s.brew.reward.tincture = tinctureFor(s.brew.colors);
   const played = replay(start, r.moves);
   const saved = parseShelf(r.bottles, s.brew.colors);

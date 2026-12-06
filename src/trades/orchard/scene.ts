@@ -33,6 +33,7 @@ import {
 } from "./logic";
 import "./sprites";
 import { loadTrade } from "../stage";
+import { recordFind } from "../finds";
 import { FindLabel, LIVELY, flyerPos, stepFlyers, type Flyer } from "../rewards";
 import { TradeScene } from "../tradeScene";
 
@@ -347,6 +348,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
       this.rewards.hold(got);
     }
     // A golden apple picked: paid now too (not a finished puzzle), flown in when it pops.
+    if (res.golden) recordFind(this.game, "golden", res.steps.reduce((n, st) => n + st.picked.length, 0));
     const golden = res.golden ? this.game.grant(res.golden, false) : null;
     if (golden) this.rewards.hold(golden);
     // Every collected tile is "in flight" until it lands, so cards don't fill up early.

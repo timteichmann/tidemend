@@ -449,7 +449,6 @@ describe("orchard golden apple", () => {
     expect(picked).toHaveLength(1);
     expect(picked[0]!.i).toBe(idx(1, 7));
     expect(r.golden).toEqual(goldenPay(s));
-    expect(s.golden).toBe(1);
     expect(s.tiles.some((t) => t.golden)).toBe(false);
     // The produce cleared is not counted as golden, and the basket doesn't get it.
     expect(r.steps[0]!.cleared.every((c) => !c.tile.golden)).toBe(true);
@@ -509,12 +508,10 @@ describe("orchard golden apple", () => {
   it("saves and keeps only one", () => {
     const s = setup({ "3,2": "g", "5,5": "g" });
     s.goldenDue = true;
-    s.golden = 4;
     const back = parseOrchard(JSON.parse(JSON.stringify(s)))!;
     expect(back.tiles.filter((t) => t.golden)).toHaveLength(1);
     expect(back.tiles[idx(3, 2)]!.golden).toBe(true);
     expect(back.goldenDue).toBe(true);
-    expect(back.golden).toBe(4);
   });
 });
 

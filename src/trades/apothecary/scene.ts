@@ -34,6 +34,7 @@ import { LIQUIDS } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 // ---- bottle geometry ----
@@ -488,6 +489,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   /** The drop of moonwater in bottle `i` is free: it rises out once the pour is done (`wait`), and pays. */
   private freeMoon(i: number, wait: number): void {
+    recordFind(this.game, "moonwater");
     this.moonRise = { i, t: -wait };
     const h = this.home(i);
     this.rewards.pay(moonPay(this.s), h.x + BW / 2, h.y - 6, wait + 0.5, false);

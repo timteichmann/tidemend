@@ -225,7 +225,6 @@ describe("clam flats pearl", () => {
     expect(takePearl(s)).toBeNull();
     playByHints(s);
     expect(takePearl(s)).toEqual(pearlPay(s.puzzle.tier));
-    expect(s.pearls).toBe(1);
     expect(takePearl(s)).toBeNull();
     expect(finishPuzzle(s)).not.toBeNull();
   });
@@ -237,7 +236,6 @@ describe("clam flats pearl", () => {
     expect(pearlWaiting(s)).toBe(false);
     playByHints(s);
     expect(takePearl(s)).toBeNull();
-    expect(s.pearls).toBeUndefined();
   });
 
   it("is in some flats from the second stage on, in one of their clams, and pays more later", () => {
@@ -256,10 +254,8 @@ describe("clam flats pearl", () => {
   it("saves, and drops a pearl that is not in a clam", () => {
     const s = flat(rows);
     s.puzzle.pearl = s.puzzle.clams[0];
-    s.pearls = 2;
     const back = parseClams(JSON.parse(JSON.stringify(s)))!;
     expect(back.puzzle.pearl).toBe(s.puzzle.clams[0]);
-    expect(back.pearls).toBe(2);
     const raw = JSON.parse(JSON.stringify(s));
     raw.puzzle.pearl = 0;
     expect(parseClams(raw)!.puzzle.pearl).toBeUndefined();

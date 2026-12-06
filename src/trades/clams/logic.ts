@@ -54,8 +54,6 @@ export interface ClamState extends RngState {
   solved: number;
   /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
   stage?: number;
-  /** Pearls found so far. */
-  pearls?: number;
 }
 
 export const ASKS = [
@@ -375,7 +373,6 @@ export const pearlWaiting = (s: ClamState): boolean => s.puzzle.pearl !== undefi
 export function takePearl(s: ClamState): Bundle | null {
   if (!isSolved(s) || !pearlWaiting(s)) return null;
   delete s.puzzle.pearl;
-  s.pearls = (s.pearls ?? 0) + 1;
   return pearlPay(s.puzzle.tier);
 }
 
@@ -483,7 +480,6 @@ export function parseClams(raw: unknown, stage = 1): ClamState | null {
   };
   if (!s.puzzle.reward.fish) s.puzzle.reward.fish = fishFor(tier);
   if (typeof p.pearl === "number" && clams.includes(p.pearl)) s.puzzle.pearl = p.pearl;
-  if (countOf(r, "pearls") > 0) s.pearls = countOf(r, "pearls");
   // Dug squares must be empty ones; otherwise start again from the dry patch.
   const dug = r.dug;
   if (Array.isArray(dug) && dug.length === n && dug.every((v, i) => (v === 0 || v === 1) && !(v === 1 && clams.includes(i)))) {

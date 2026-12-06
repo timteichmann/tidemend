@@ -19,7 +19,7 @@ import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
-import type { ResourceId } from "../../core/resources";
+import type { Bundle, ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
 import { wrapText, textWidth } from "../../engine/font";
@@ -39,6 +39,7 @@ import { ceilingShade, edgeShade, falloff, floorShade, lightMap, lightPool, sunb
 import { timber } from "../props";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 const SLIDE_OUT = 0.35;
@@ -120,7 +121,12 @@ export class BellTowerScene extends TradeScene<BellState> {
   constructor(game: Game) {
     super(game, "belltower", loadTrade(game, "belltower", parseBellTower, newBellTower), TOP_RESOURCES);
     // A board saved in its finished state is handed in right away.
-    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
+    if (isSolved(this.s)) {
+      // Finished but not handed in (saved just then): pay it, and a clean peal, without the show.
+      const { reward, clean } = this.collect();
+      if (clean) this.game.grant(clean, false);
+      this.handIn(reward);
+    }
   }
 
   enter(): void {
@@ -302,8 +308,7 @@ export class BellTowerScene extends TradeScene<BellState> {
         known: [...this.s.known], ruled: [...this.s.ruled],
       };
       const who = this.s.puzzle.who;
-      const clean = takeClean(this.s);
-      const reward = finishPuzzle(this.s)!;
+      const { reward, clean } = this.collect();
       this.pendingParty = { t: 0, view, who, burst: false };
       // Pay now; the counters wait for the icons.
       const end = this.ringLength(this.ringing);
@@ -316,6 +321,17 @@ export class BellTowerScene extends TradeScene<BellState> {
       }
     }
     this.persist();
+  }
+
+  /**
+   * Hand in the found peal and set out the next: the order's pay, and the
+   * clean peal's if it was one, counted but not granted yet. Both ways of
+   * handing in go through here, so neither forgets the clean peal.
+   */
+  private collect(): { reward: Bundle; clean: Bundle | null } {
+    const clean = takeClean(this.s);
+    if (clean) recordFind(this.game, "clean");
+    return { reward: finishPuzzle(this.s)!, clean };
   }
 
   /** From the press to the last marker of the answer. */

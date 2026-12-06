@@ -192,7 +192,6 @@ describe("bell tower clean peal", () => {
     expect(takeClean(s)).toBeNull();
     tryPeal(s, [0, 1, 2]);
     expect(takeClean(s)).toEqual(cleanPay(0));
-    expect(s.cleans).toBe(1);
     expect(takeClean(s)).toBeNull();
     // The next peal starts clean again.
     finishPuzzle(s);
@@ -227,10 +226,8 @@ describe("bell tower clean peal", () => {
   it("saves a used hint", () => {
     const s = fresh();
     useHint(s, hint(s)!);
-    s.cleans = 2;
     const back = parseBellTower(JSON.parse(JSON.stringify(s)))!;
     expect(back.hinted).toBe(true);
-    expect(back.cleans).toBe(2);
   });
 });
 

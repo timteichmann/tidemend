@@ -35,6 +35,7 @@ import { CELLS, HOG_H, HOG_W, type CellSize, type HogPose } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 import { bucket, broom, cobweb, herbs, limewash, timber } from "../props";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
@@ -292,6 +293,7 @@ export class CiderScene extends TradeScene<CiderState> {
     this.sinking = { from, to, t: 0 };
     const { x, y } = this.centre(to);
     if (!paid) return;
+    recordFind(this.game, "russets");
     this.rewards.pay(russetPay(this.s.puzzle.tier), x, y - 6, SLIDE + SINK, false);
     this.findLabel.say(t("Russets for the cellar!"), x, y - 16, SLIDE + SINK * 0.6);
   }

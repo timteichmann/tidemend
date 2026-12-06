@@ -29,6 +29,8 @@ export interface GameState {
   daily: DailyState;
   /** Heirlooms finished in the Sail Loft and Wool Croft, by id: how often (see trades/heirlooms.ts). */
   heirlooms: Record<string, number>;
+  /** The trades' rare finds, by kind: how many (see trades/finds.ts). */
+  finds: Record<string, number>;
 }
 
 export function newGameState(now = Date.now()): GameState {
@@ -45,6 +47,7 @@ export function newGameState(now = Date.now()): GameState {
     works: newWorksState(),
     daily: newDaily(),
     heirlooms: {},
+    finds: {},
   };
 }
 
@@ -100,6 +103,7 @@ export function parseState(raw: unknown): GameState {
     works: parseWorks(raw.works),
     daily: parseDaily(raw.daily),
     heirlooms: parseCounts(raw.heirlooms),
+    finds: parseCounts(raw.finds),
   };
 }
 

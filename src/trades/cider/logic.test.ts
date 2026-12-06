@@ -221,7 +221,6 @@ describe("cider press russets", () => {
     expect(s.crates[1]).toBe(-1);
     expect(russetWaiting(s)).toBe(false);
     expect(s.russetGot).toBe(true);
-    expect(s.russets).toBe(1);
     // The hedgehog walks over the hatch.
     expect(move(s, 1).kind).toBe("walk");
     expect(s.worker).toBe(11);
@@ -230,7 +229,6 @@ describe("cider press russets", () => {
     undo(s);
     expect(s.crates[1]).toBe(10);
     expect(move(s, 1)).toMatchObject({ hatch: { paid: false } });
-    expect(s.russets).toBe(1);
   });
 
   it("are left out of the order: it is done with them anywhere", () => {

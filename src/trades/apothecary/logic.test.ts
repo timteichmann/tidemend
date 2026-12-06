@@ -204,14 +204,12 @@ describe("apothecary moonwater", () => {
     play(s, [[0, 1]]);
     expect(s.bottles[0]).toEqual([]);
     expect(s.moonGot).toBe(true);
-    expect(s.moons).toBe(1);
     expect(moonWaiting(s)).toBe(false);
     // Undo and restart don't take it back, nor pay it twice.
     undo(s);
     play(s, [[0, 1]]);
     restart(s);
     expect(s.moonGot).toBe(true);
-    expect(s.moons).toBe(1);
 
     // A brew finished with the drop still in its bottle.
     const t = withShelf([[0, 0, 0, 1], [1, 1, 1, 0], []], 2);
@@ -254,11 +252,9 @@ describe("apothecary moonwater", () => {
     const s = withShelf([[0, 1, 2, 0], [1, 2, 0, 1], [2, 0, 1, 2], [], []], 3);
     s.brew.moon = 1;
     s.moonGot = true;
-    s.moons = 3;
     const back = parseApothecary(JSON.parse(JSON.stringify(s)))!;
     expect(back.brew.moon).toBe(1);
     expect(back.moonGot).toBe(true);
-    expect(back.moons).toBe(3);
     // A drop in an empty spare bottle makes no sense.
     const bad = JSON.parse(JSON.stringify(s));
     bad.brew.moon = 3;
