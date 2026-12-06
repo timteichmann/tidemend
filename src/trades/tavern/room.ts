@@ -12,6 +12,7 @@ import { LINE_H, wrapText } from "../../engine/font";
 import { CalmClock, chance, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { edgeShade, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
@@ -71,9 +72,9 @@ export class Room {
    * shelves of the tavern's stock. `signs`: leave room for the table signs.
    */
   drawWall(g: Gfx, chalk: Chalk, signs = false): void {
-    this.wallLayer.draw(g, `${this.feltTop}`, (lg) => this.paintWall(lg));
     const top = WALL_TOP + (signs ? SIGNS_ROOM : 0);
     const room = this.feltTop - 10 - top;
+    this.wallLayer.draw(g, `${this.feltTop}|${top}`, (lg) => this.paintWall(lg, top, room));
     // The house rules on a chalkboard, a window on the harbour if there is room, and a shelf of stock.
     if (room >= (signs ? 58 : 70)) this.drawChalkboard(g, Math.round(g.w / 2) - 38, top + 3, chalk);
     if (room >= 125) this.drawWindow(g, Math.round(g.w / 2) - 30, top + 40);
@@ -99,8 +100,13 @@ export class Room {
     });
   }
 
-  /** Panelling: boards in slightly different tones with grain, knots and nails, darker up under the beams. Painted once. */
-  private paintWall(g: Gfx): void {
+  /**
+   * Panelling: boards in slightly different tones with grain, knots and
+   * nails, a dartboard and a ship's wheel on the
+   * wall where there is room, lit by the two lanterns and smoke-darkened up
+   * under the beams. Painted once per layout.
+   */
+  private paintWall(g: Gfx, top: number, room: number): void {
     g.clear("b");
     const bottom = this.feltTop;
     for (let k = 0, x = 0; x < g.w; k++, x += 15) {
@@ -129,8 +135,23 @@ export class Room {
       g.pixel(x + 11, 24, "0");
       g.pixel(x + 11, 23, "8");
     }
+    // Either side of the chalkboard, where there is room: a dartboard and
+    // a ship's wheel from a wreck.
+    if (room >= 70) {
+      dartboard(g, 26, top + 34 + Math.min(20, Math.round((room - 70) * 0.3)));
+      shipsWheel(g, g.w - 26, top + 38 + Math.min(20, Math.round((room - 70) * 0.3)));
+    }
+    // The lanterns' warmth either side, the middle of the wall and the
+    // corners by the table in shade.
+    const lamps = [{ x: 14, y: WALL_TOP + 10 }, { x: g.w - 15, y: WALL_TOP + 10 }];
+    lightMap(g, 0, 18, g.w, bottom - 18, TAVERN_LIGHT, (x, y) => {
+      let l = 0.9;
+      for (const lp of lamps) l += 2.6 * falloff(x, y, lp.x, lp.y, 70, 0.9);
+      return l + 0.6 * falloff(x, y, g.w / 2, bottom, 90, 0.5);
+    });
     // Smoke-darkened up under the beams.
     for (let y = 18; y < 60; y += 2) g.rectA(0, y, g.w, 2, "0", 0.3 * (1 - (y - 18) / 42));
+    edgeShade(g, 18, bottom - 18);
   }
 
   /** A night view of the cove: moon, stars, the lighthouse blinking across moving water. */
@@ -260,10 +281,11 @@ export class Room {
     g.rect(4, top + 5, g.w - 8, bottom - top - 6, "n");
     g.rect(4, top + 5, g.w - 8, 1, "o");
     g.rect(4, top + 5, 1, bottom - top - 6, "o");
-    // A soft weave in the baize.
-    for (let y = top + 9; y < bottom - 2; y += 4) for (let x = 8 + ((y >> 2) % 2) * 4; x < g.w - 6; x += 8) g.pixel(x, y, "o");
-    // Lamplight falls on the cloth; its edges, under the rim, lie in shade.
-    g.ellipse(g.w / 2, top + 30, 80, 26, "g", 0.04);
+    // A soft weave in the baize, barely there.
+    for (let y = top + 9; y < bottom - 2; y += 4) for (let x = 8 + ((y >> 2) % 2) * 4; x < g.w - 6; x += 8) g.rectA(x, y, 2, 1, "o", 0.35);
+    // Lamplight pooled on the cloth, its far reaches falling into shade.
+    lightMap(g, 4, top + 5, g.w - 8, bottom - top - 6, FELT_LIGHT, (x, y) =>
+      1 + 2.2 * falloff(x, y, g.w / 2, top + Math.min(60, (bottom - top) * 0.3), Math.max(90, (bottom - top) * 0.7), 0.7));
     g.rectA(4, top + 5, g.w - 8, 4, "0", 0.25);
     g.rectA(4, top + 9, 4, bottom - top - 10, "0", 0.2);
     g.rectA(g.w - 8, top + 9, 4, bottom - top - 10, "0", 0.12);
@@ -311,4 +333,58 @@ export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: n
   const lines = wrapText(`would like ${order.order}`, w - 22 - 34);
   lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
   cardPay(g, x + w, y, h, order.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
+}
+
+/** Lantern light on the panelling: shade between and below the lamps, warm close by. */
+const TAVERN_LIGHT: readonly Wash[] = [["0", 0.34], ["0", 0.2], ["0", 0.08], ["0", 0], ["g", 0.08]];
+/** Lamplight on the baize: shaded towards the rims, a warm pool in the middle. */
+const FELT_LIGHT: readonly Wash[] = [["0", 0.2], ["0", 0.1], ["0", 0], ["g", 0.04]];
+
+/** A dartboard on the wall, three darts in it, with its shadow. */
+function dartboard(g: Gfx, cx: number, cy: number): void {
+  g.ellipse(cx + 3, cy + 3, 11, 11, "0", 0.3);
+  g.ellipse(cx, cy, 11, 11, "0");
+  g.ellipse(cx, cy, 10, 10, "a");
+  // Alternating segments, then the rings and the bull.
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    for (let r = 3; r < 9; r++) g.pixel(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), k % 2 ? "f" : "0");
+  }
+  for (let k = 0; k < 40; k++) {
+    const a = (k / 40) * Math.PI * 2;
+    g.pixel(Math.round(cx + Math.cos(a) * 8), Math.round(cy + Math.sin(a) * 8), k % 2 ? "i" : "o");
+    g.pixel(Math.round(cx + Math.cos(a) * 5), Math.round(cy + Math.sin(a) * 5), k % 2 ? "o" : "i");
+  }
+  g.rect(cx - 1, cy - 1, 2, 2, "i");
+  // Darts.
+  for (const [dx, dy] of [[-3, -4], [2, 1], [4, -6]] as const) {
+    g.pixel(cx + dx, cy + dy, "u");
+    g.pixel(cx + dx + 1, cy + dy - 1, "t");
+    g.pixel(cx + dx + 2, cy + dy - 2, dx > 0 ? "k" : "4");
+  }
+}
+
+/** A ship's wheel from a wreck, hung on the wall: rim, spokes with handles, a brass hub. */
+function shipsWheel(g: Gfx, cx: number, cy: number): void {
+  const r = 9;
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+    for (let t = 2; t <= r + 3; t++) {
+      const px = Math.round(cx + Math.cos(a) * t);
+      const py = Math.round(cy + Math.sin(a) * t);
+      g.rectA(px + 2, py + 2, 1, 1, "0", 0.25);
+      g.rect(px, py, 1, 1, "0");
+      g.pixel(px, py, t > r ? "e" : "d");
+    }
+    g.pixel(Math.round(cx + Math.cos(a) * (r + 3)), Math.round(cy + Math.sin(a) * (r + 3)), "f");
+  }
+  for (let k = 0; k < 48; k++) {
+    const a = (k / 48) * Math.PI * 2;
+    g.pixel(Math.round(cx + Math.cos(a) * (r + 1)), Math.round(cy + Math.sin(a) * (r + 1)), "0");
+    g.pixel(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), a > Math.PI * 1.1 && a < Math.PI * 1.9 ? "e" : "d");
+    g.pixel(Math.round(cx + Math.cos(a) * (r - 1)), Math.round(cy + Math.sin(a) * (r - 1)), "c");
+  }
+  g.ellipse(cx, cy, 3, 3, "0");
+  g.ellipse(cx, cy, 2, 2, "g");
+  g.pixel(cx - 1, cy - 1, "f");
 }
