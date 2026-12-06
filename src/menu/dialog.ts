@@ -47,8 +47,19 @@ function boxWidth(w: number): number {
 
 /** `text` broken into the lines of a box on a screen `w` wide. */
 export function dialogLines(text: string, w: number): string[] {
-  return wrapText(text, boxWidth(w) - 2 * PAD);
+  // Open dialogs ask for this every frame (and for every page, to size the box): wrapped once.
+  const key = `${w}|${text}`;
+  let lines = wrapped.get(key);
+  if (!lines) {
+    if (wrapped.size >= 64) wrapped.clear();
+    lines = Object.freeze(wrapText(text, boxWidth(w) - 2 * PAD)) as string[];
+    wrapped.set(key, lines);
+  }
+  return lines;
 }
+
+/** Wrapped dialog text by screen width and text (see dialogLines). */
+const wrapped = new Map<string, string[]>();
 
 /** The box on a `w` x `h` screen, tall enough for `lines` lines of text. */
 export function dialogBox(w: number, h: number, lines: number): DialogBox {
