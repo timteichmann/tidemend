@@ -338,10 +338,6 @@ export class Critters {
     }
   }
 
-  get active(): boolean {
-    return this.list.length > 0 || this.fx.list.length > 0;
-  }
-
   update(dt: number): void {
     for (const c of this.list) {
       c.t += dt;
