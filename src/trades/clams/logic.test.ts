@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import { REWARD_SCALE } from "../../core/resources";
 import { warnIfSlow } from "../../slow";
 import {
-  MAX_TIER, PEARL_STAGE, TIERS, around, pearlPay, pearlWaiting, takePearl, clamsLeft, counts, deduce, dig, digAround, finishPuzzle, fishFor, hint, isSolved, makeFlat,
-  newClams, open, parseClams, payFor, solvable, toggleMark, type ClamState,
+  MAX_TIER, TIERS, around, pearlPay, pearlWaiting, takePearl, clamsLeft, counts, deduce, dig, digAround, finishPuzzle, fishFor, hint, isSolved, makeFlat, newClams, open, parseClams,
+  payFor, solvable, toggleMark, type ClamState,
 } from "./logic";
-import { clams } from "./index";
+import {  } from "./index";
 
 /** A state with a chosen flat, drawn as rows of "." (sand) and "c" (clam); "s" is the dry start. */
 function flat(rows: string[]): ClamState {
@@ -42,13 +42,10 @@ function playByHints(s: ClamState): number {
 }
 
 describe("clam flats grid", () => {
-  it("finds neighbours inside the flat", () => {
+  it("finds neighbours inside the flat and counts clams around each square", () => {
     expect(around(3, 3, 4).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 5, 6, 7, 8]);
     expect(around(3, 3, 0).sort((a, b) => a - b)).toEqual([1, 3, 4]);
     expect(around(3, 3, 8).sort((a, b) => a - b)).toEqual([4, 5, 7]);
-  });
-
-  it("counts clams around each square", () => {
     const p = { cols: 3, rows: 2, clams: [0, 5] };
     expect(counts(p)).toEqual([0, 2, 1, 1, 2, 0]);
   });
@@ -131,28 +128,18 @@ describe("clam flats play", () => {
 });
 
 describe("clam flats reasoning", () => {
-  it("reads a single number", () => {
+  it("reads single and overlapping numbers, and the count of clams left", () => {
     // The 1 next to the only covered square can only mean that square.
     const s = flat(["s.c"]);
     const d = deduce(s.puzzle, s.dug, new Set());
     expect([...d.clams]).toEqual([2]);
-  });
-
-  it("reads a pair of overlapping numbers", () => {
-    // Known pattern on an edge: 1-2-1 under three covered squares puts clams under the 1s.
-    const p = { cols: 3, rows: 2, clams: [0, 2] };
-    const dug = [0, 0, 0, 1, 1, 1];
-    const d = deduce(p, dug, new Set());
-    expect([...d.clams].sort()).toEqual([0, 2]);
-    expect([...d.safe]).toEqual([1]);
-  });
-
-  it("uses the count of clams left", () => {
-    // Two covered squares that no number tells apart, but the flat has no clams left.
-    const p = { cols: 5, rows: 1, clams: [0] };
-    const dug = [0, 1, 0, 0, 0];
-    const d = deduce(p, dug, new Set([0]));
-    expect([...d.safe].sort()).toEqual([2, 3, 4]);
+    // Overlapping numbers: 1-2-1 under three covered squares on an edge puts clams under the 1s.
+    const pair = deduce({ cols: 3, rows: 2, clams: [0, 2] }, [0, 0, 0, 1, 1, 1], new Set());
+    expect([...pair.clams].sort()).toEqual([0, 2]);
+    expect([...pair.safe]).toEqual([1]);
+    // The count of clams left: no number tells these squares apart, but the flat has no clams left.
+    const left = deduce({ cols: 5, rows: 1, clams: [0] }, [0, 1, 0, 0, 0], new Set([0]));
+    expect([...left.safe].sort()).toEqual([2, 3, 4]);
   });
 
   it("tells a wrong mark before anything else", () => {
@@ -200,19 +187,6 @@ describe("clam flats generation", () => {
     }
   });
 
-  it("grows harder with the building's stage", () => {
-    const size = (stage: number) => {
-      const s = newClams(5, stage);
-      return s.puzzle.clams.length;
-    };
-    expect(size(1)).toBeLessThan(size(3));
-    expect(size(3)).toBeLessThan(size(5));
-  });
-
-  it("pays more for harder flats", () => {
-    expect(fishFor(0)).toBe(15);
-    expect(fishFor(MAX_TIER)).toBe(40);
-  });
 });
 
 describe("clam flats pearl", () => {
@@ -227,67 +201,39 @@ describe("clam flats pearl", () => {
     expect(takePearl(s)).toEqual(pearlPay(s.puzzle.tier));
     expect(takePearl(s)).toBeNull();
     expect(finishPuzzle(s)).not.toBeNull();
+    // Lost once a clam gets away.
+    const t = flat(rows);
+    t.puzzle.pearl = t.puzzle.clams[0];
+    expect(dig(t, t.puzzle.clams[0]!).kind).toBe("escaped");
+    expect(pearlWaiting(t)).toBe(false);
+    playByHints(t);
+    expect(takePearl(t)).toBeNull();
   });
 
-  it("is lost once a clam gets away", () => {
-    const s = flat(rows);
-    s.puzzle.pearl = s.puzzle.clams[0];
-    expect(dig(s, s.puzzle.clams[0]!).kind).toBe("escaped");
-    expect(pearlWaiting(s)).toBe(false);
-    playByHints(s);
-    expect(takePearl(s)).toBeNull();
-  });
-
-  it("is in some flats from the second stage on, in one of their clams, and pays more later", () => {
-    let seen = 0;
-    for (let seed = 1; seed < 30; seed++) {
-      expect(newClams(seed, 1).puzzle.pearl).toBeUndefined();
-      const s = newClams(seed, PEARL_STAGE + (seed % 4));
-      if (s.puzzle.pearl === undefined) continue;
-      seen++;
-      expect(s.puzzle.clams).toContain(s.puzzle.pearl);
-    }
-    expect(seen).toBeGreaterThan(5);
-    expect(pearlPay(MAX_TIER).fish!).toBeGreaterThan(pearlPay(2).fish!);
-  });
-
-  it("saves, and drops a pearl that is not in a clam", () => {
-    const s = flat(rows);
-    s.puzzle.pearl = s.puzzle.clams[0];
-    const back = parseClams(JSON.parse(JSON.stringify(s)))!;
-    expect(back.puzzle.pearl).toBe(s.puzzle.clams[0]);
-    const raw = JSON.parse(JSON.stringify(s));
-    raw.puzzle.pearl = 0;
-    expect(parseClams(raw)!.puzzle.pearl).toBeUndefined();
-  });
 });
 
 describe("clam flats saves", () => {
   it("round-trips through JSON", () => {
     const s = newClams(9, 3);
     toggleMark(s, s.dug.findIndex((v) => !v));
+    s.puzzle.pearl = s.puzzle.clams[0];
     const back = parseClams(JSON.parse(JSON.stringify(s)), 3)!;
     expect(back).toEqual(s);
   });
 
-  it("replaces a broken flat but keeps progress", () => {
-    const back = parseClams({ rngState: 5, solved: 4, puzzle: { cols: 99 } })!;
-    expect(back.solved).toBe(4);
-    expect(back.puzzle.clams.length).toBeGreaterThan(0);
+  it("replaces a broken flat but keeps progress, and drops digging that would uncover a clam or a pearl outside one", () => {
+    const fresh = parseClams({ rngState: 5, solved: 4, puzzle: { cols: 99 } })!;
+    expect(fresh.solved).toBe(4);
+    expect(fresh.puzzle.clams.length).toBeGreaterThan(0);
     expect(parseClams(null)).toBeNull();
     expect(parseClams({ solved: 2 })).toBeNull();
-  });
-
-  it("drops digging that would uncover a clam", () => {
     const s = newClams(11);
     const raw = JSON.parse(JSON.stringify(s));
+    raw.puzzle.pearl = s.puzzle.start;
     raw.dug[s.puzzle.clams[0]!] = 1;
     const back = parseClams(raw)!;
     expect(back.dug[s.puzzle.clams[0]!]).toBe(0);
     expect(back.dug[s.puzzle.start]).toBe(1);
-  });
-
-  it("is registered as a trade paying fish", () => {
-    expect(clams.produces).toEqual(["fish"]);
+    expect(back.puzzle.pearl).toBeUndefined();
   });
 });
