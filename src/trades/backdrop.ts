@@ -97,8 +97,10 @@ export type Wash = readonly [PaletteKey, number];
  * walls, beams and props together, so they all fall into shade as one.
  * The edges between steps break into short horizontal dashes (`dash` sets
  * how ragged), never dithered. On blocks, stones or bricks, pass `dash` 0
- * and have `level` answer per block, so the steps follow the joints. Runs are merged, so a whole wall costs a few hundred rects;
- * paint it into a Layer.
+ * and have `level` answer per block, so the steps follow the joints.
+ * Runs are merged, so a whole wall costs a few hundred rects. Paint it into
+ * a Layer, over an opaque base: translucent pixels left bare in a Layer
+ * round differently from drawing them straight (tools/layers.test.ts).
  */
 export function lightMap(
   g: Gfx, x0: number, y0: number, w: number, h: number,

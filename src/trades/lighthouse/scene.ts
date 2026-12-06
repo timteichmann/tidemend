@@ -113,7 +113,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   private islet: { x: number; base: number } | null = null;
   private buoy: { x: number; y: number } | null = null;
   private rocks: { x: number; y: number; n: number }[] = [];
-  /** Moonlight on the water, the islet and the rocks: painted once per layout. */
+  /** The water lit by the moon: painted once, the swell drawn over it. */
   private seaLayer = new Layer();
 
   constructor(game: Game) {
@@ -470,7 +470,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
 
   /** Open water at dusk around the bay, with starlight glinting on the swell. */
   private drawBackdrop(g: Gfx): void {
-    g.clear("1");
+    this.seaLayer.draw(g, "", (lg) => this.paintSea(lg));
     for (let y = CARD_Y + CARD_H + 4; y < g.h - 22; y += 9) {
       // Long low swells, drifting with the wind. Every row is the same pattern (a swell every 23 px), shifted.
       const row = Math.floor(y / 9);
@@ -491,8 +491,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
       g.rect(x, y, len, 1, k % 3 === 0 ? "4" : "3");
       if (Math.sin(this.time * 1.3 + k * 2.7) > 0.9) g.pixel(x + Math.floor(len / 2), y, "5");
     }
-    const key = `${this.islet?.base ?? -1}|${this.rocks.map((r) => `${r.x},${r.y}`).join()}`;
-    this.seaLayer.draw(g, key, (lg) => this.paintSea(lg));
+    this.drawRocks(g);
     for (const r of this.rocks) this.drawFoam(g, r);
     if (this.islet) this.drawLighthouse(g, this.islet);
     if (this.buoy) this.drawBuoy(g, this.buoy);
@@ -507,15 +506,21 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
 
   /**
    * Light over the open water: the moon's glow on the right, the far water
-   * darker under the card, and the rocks and the lighthouse's islet.
+   * darker under the card. The swell, glints and rocks are drawn over it
+   * every frame.
    */
   private paintSea(g: Gfx): void {
     const { w, h } = g;
     const top = CARD_Y + CARD_H + 4;
     const bottom = h - SHORE;
+    g.clear("1");
     lightMap(g, 0, top, w, bottom - top, SEA_LIGHT, (x, y) =>
       1 + 1.6 * falloff(x, y, w - 34, top + (bottom - top) * 0.35, (bottom - top) * 0.6, 2.4) + 0.8 * ((y - top) / (bottom - top)));
     ceilingShade(g, top, 6, 0, w, [0.25, 0.15, 0.08]);
+  }
+
+  /** The rocks and the lighthouse's islet, standing out of the swell. */
+  private drawRocks(g: Gfx): void {
     for (const r of this.rocks) seaRocks(g, r.x, r.y, r.n);
     if (this.islet) {
       const { x, base } = this.islet;
