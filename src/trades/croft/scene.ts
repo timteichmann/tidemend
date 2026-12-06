@@ -932,19 +932,25 @@ export class CroftScene extends TradeScene<CroftState> {
     const { x, y, w, h } = r;
     // Deep stone reveal and a wooden frame.
     g.rectA(x + w + 4, y - 1, 3, h + 8, "0", 0.25);
-    g.rect(x - 4, y - 4, w + 8, h + 8, "7");
-    g.rect(x - 4, y - 4, w + 8, 1, "6");
-    g.rect(x - 1, y - 1, w + 2, h + 2, "0");
-    // Sky, a far sea line and the grassy headland.
+    // The frame and the view out are opaque and only change with the window's size: painted once.
+    spoolStamps.draw(g, `window${w}x${h}`, x - 4, y - 4, w + 8, h + 8, (g, l, t) => {
+      const x = l + 4;
+      const y = t + 4;
+      g.rect(x - 4, y - 4, w + 8, h + 8, "7");
+      g.rect(x - 4, y - 4, w + 8, 1, "6");
+      g.rect(x - 1, y - 1, w + 2, h + 2, "0");
+      // Sky, a far sea line and the grassy headland.
+      const ground = y + Math.round(h * 0.55);
+      g.rect(x, y, w, ground - y, "5");
+      g.rect(x, y, w, Math.round(h * 0.2), "4");
+      g.rect(x, ground - 5, w, 3, "3");
+      for (let i = 0; i < w; i++) {
+        const hill = ground - 2 + Math.round(Math.sin((i + 7) / 13) * 2);
+        g.rect(x + i, hill, 1, y + h - hill, "o");
+        if ((i * 7) % 11 === 0) g.pixel(x + i, hill, "p");
+      }
+    });
     const ground = y + Math.round(h * 0.55);
-    g.rect(x, y, w, ground - y, "5");
-    g.rect(x, y, w, Math.round(h * 0.2), "4");
-    g.rect(x, ground - 5, w, 3, "3");
-    for (let i = 0; i < w; i++) {
-      const hill = ground - 2 + Math.round(Math.sin((i + 7) / 13) * 2);
-      g.rect(x + i, hill, 1, y + h - hill, "o");
-      if ((i * 7) % 11 === 0) g.pixel(x + i, hill, "p");
-    }
     // Sheep grazing, wandering slowly.
     for (const s of this.sheep) {
       const span = w - 10;
@@ -965,12 +971,15 @@ export class CroftScene extends TradeScene<CroftState> {
       const r = Math.min(x + w, cx + ox + cw);
       if (r > l) g.rect(l, y + 5 + oy, r - l, 3 - (oy > 0 ? 1 : 0), "6");
     }
-    // Mullion, transom and the sill.
-    g.rect(x + Math.floor(w / 2), y, 2, h, "b");
-    g.rect(x, y + Math.floor(h / 2) - 6, w, 2, "b");
-    g.rect(x - 6, y + h + 3, w + 12, 3, "0");
-    g.rect(x - 5, y + h + 3, w + 10, 1, "e");
-    g.rect(x - 5, y + h + 4, w + 10, 1, "d");
+    // Mullion, transom and the sill, over the view.
+    spoolStamps.draw(g, `mullion${w}x${h}`, x - 6, y, w + 12, h + 6, (g, l, y) => {
+      const x = l + 6;
+      g.rect(x + Math.floor(w / 2), y, 2, h, "b");
+      g.rect(x, y + Math.floor(h / 2) - 6, w, 2, "b");
+      g.rect(x - 6, y + h + 3, w + 12, 3, "0");
+      g.rect(x - 5, y + h + 3, w + 10, 1, "e");
+      g.rect(x - 5, y + h + 4, w + 10, 1, "d");
+    });
   }
 
   /** A stool beside the basket, where the screen is wide enough but too narrow for the hearth. */
