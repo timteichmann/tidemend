@@ -298,11 +298,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.hintCell = null;
     const before = [...this.s.orient];
     const c = undo(this.s);
-    if (c === null) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (c === null) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     this.turned(c, before[c]!);
     this.persist();

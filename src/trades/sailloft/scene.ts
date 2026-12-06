@@ -447,11 +447,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     this.shownHint = null;
     const before = this.doneLines();
     const cells = undo(this.s);
-    if (!cells) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (!cells) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     this.popCells(cells, -1);
     this.glintNew(before);

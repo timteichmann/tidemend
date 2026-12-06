@@ -522,17 +522,9 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private doUndo(): void {
-    if (this.s.undosLeft <= 0) {
-      this.game.toasts.show("No undos left this order");
-      audio.sfx("invalid");
-      return;
-    }
+    if (this.s.undosLeft <= 0) return this.refuse("No undos left this order");
     const i = undo(this.s);
-    if (i === null) {
-      this.game.toasts.show(this.s.tray.length ? "Can't undo past a cleared set" : "Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (i === null) return this.refuse(this.s.tray.length ? "Can't undo past a cleared set" : "Nothing to undo");
     audio.sfx("undo");
     if (i < 0) return this.undoCrate(~i);
     const k = this.tray.findIndex((e) => e.tile === i && e.round === this.s.roundId && e.clear === undefined);
@@ -581,17 +573,9 @@ export class MarketScene extends TradeScene<MarketState> {
 
   private doShuffle(): void {
     if (this.s.lost) return;
-    if (this.s.shufflesLeft <= 0) {
-      this.game.toasts.show("No shuffles left this order");
-      audio.sfx("invalid");
-      return;
-    }
+    if (this.s.shufflesLeft <= 0) return this.refuse("No shuffles left this order");
     const old = this.s.tiles.map((t) => t.kind);
-    if (!shuffle(this.s)) {
-      this.game.toasts.show(this.s.undosLeft > 0 ? "Tray too full - try undo" : "Tray too full to shuffle");
-      audio.sfx("invalid");
-      return;
-    }
+    if (!shuffle(this.s)) return this.refuse(this.s.undosLeft > 0 ? "Tray too full - try undo" : "Tray too full to shuffle");
     audio.sfx("slide");
     this.s.tiles.forEach((t, i) => {
       if (t.at !== "heap") return;

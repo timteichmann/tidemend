@@ -274,8 +274,7 @@ export class NetsScene extends TradeScene<NetsState> {
     const net = this.s.net;
     if (this.gapToast || !net.ends.every((_, i) => isJoined(net, this.s.paths, i))) return;
     this.gapToast = true;
-    this.game.toasts.show("Every hole needs twine");
-    audio.sfx("invalid");
+    this.refuse("Every hole needs twine");
   }
 
   private solved(): void {
@@ -290,11 +289,7 @@ export class NetsScene extends TradeScene<NetsState> {
   private doUndo(): void {
     if (this.busy()) return;
     this.finishHint();
-    if (!undo(this.s)) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (!undo(this.s)) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     this.syncJoined();
     this.persist();

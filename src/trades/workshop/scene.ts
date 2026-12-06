@@ -219,8 +219,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     else if (!this.dragging && this.downAt) {
       const i = this.cellAt(p);
       if (i !== null && this.s.dust[i] && i === this.cellAt(this.downAt)) {
-        this.game.toasts.show("Merge next to a dust sheet");
-        audio.sfx("invalid");
+        this.refuse("Merge next to a dust sheet");
         this.squash(i, 0.3, 0.05);
       } else if (isTap(this.downAt, p) && this.onBench(p)) {
         this.critters.play("mouse", p.x, p.y);
@@ -435,11 +434,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     if (c.kind === "gen") {
       const at = spawnFrom(this.s, i);
       this.squash(i, 0.3, 0.12);
-      if (at === null) {
-        this.game.toasts.show("Board full - merge or pack items");
-        audio.sfx("invalid");
-        return;
-      }
+      if (at === null) return this.refuse("Board full - merge or pack items");
       const g = this.cellCenter(i);
       const rare = this.s.cells[at]?.kind === "item" && (this.s.cells[at] as { chain: ChainId }).chain === RARE;
       audio.sfx("pick");
@@ -485,11 +480,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     const order = this.s.orders[slot];
     if (!order || this.cards.has(slot)) return;
     const cells = findOrderItems(this.s, order);
-    if (!cells) {
-      this.game.toasts.show(`${order.patron} is still waiting`);
-      audio.sfx("invalid");
-      return;
-    }
+    if (!cells) return this.refuse(`${order.patron} is still waiting`);
     // Capture the items before the rules remove them.
     const leaving = cells.map((i) => ({ sprite: spriteFor(this.s.cells[i]!), from: this.cellCenter(i) }));
     const reward = deliver(this.s, slot)!;

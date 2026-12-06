@@ -381,11 +381,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     this.picked = null;
     const before = held(this.s.puzzle, this.spans, this.s.links);
     const span = undo(this.s);
-    if (span === null) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (span === null) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     if (this.s.links[span]! > 0) this.heat.set(span, HEAT * 0.5);
     this.changed(before);

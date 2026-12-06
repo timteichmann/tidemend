@@ -283,11 +283,7 @@ export class HarborScene extends TradeScene<HarborState> {
     if (this.busy()) return;
     this.hintMove = null;
     const m = undo(this.s);
-    if (!m) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (!m) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     this.persist();
   }

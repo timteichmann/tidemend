@@ -222,7 +222,7 @@ export class PyramidScene extends TableScene {
     this.down = null;
   }
 
-  private refuse(at: number, text: string): void {
+  private refuseCard(at: number, text: string): void {
     this.shakes.set(at, 0);
     audio.sfx("invalid");
     this.say(text);
@@ -233,7 +233,7 @@ export class PyramidScene extends TableScene {
     this.hintMove = null;
     const before = board(this.ps);
     const card = openCard(this.ps.deal, before, at);
-    if (card === null) return this.refuse(at, "Clear the cards on top first");
+    if (card === null) return this.refuseCard(at, "Clear the cards on top first");
     if (rankOf(card) === SUM) {
       take(this.ps, at);
       this.selected = null;
@@ -251,7 +251,7 @@ export class PyramidScene extends TableScene {
       const sum = rankOf(other) + rankOf(card);
       this.shakes.set(sel, 0);
       this.selected = at;
-      return this.refuse(at, `${label(other)} and ${label(card)} make ${sum}, not 13`);
+      return this.refuseCard(at, `${label(other)} and ${label(card)} make ${sum}, not 13`);
     }
     this.selected = null;
     this.took([sel, at], [other, card]);
@@ -327,11 +327,7 @@ export class PyramidScene extends TableScene {
     this.selected = null;
     const before = board(this.ps);
     const m = undo(this.ps);
-    if (m === null) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (m === null) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     const after = board(this.ps);
     if (m === DRAW) {
@@ -370,11 +366,7 @@ export class PyramidScene extends TableScene {
     if (this.busy() || this.outShown) return;
     this.landAll();
     const m = hint(this.ps);
-    if (m === null) {
-      this.game.toasts.show("No clear from here - try undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (m === null) return this.refuse("No clear from here - try undo");
     audio.sfx("ping", 2);
     this.selected = null;
     this.hintMove = m;

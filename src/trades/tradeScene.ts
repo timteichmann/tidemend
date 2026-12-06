@@ -7,6 +7,7 @@
  */
 import type { Game } from "../core/game";
 import type { Bundle, ResourceId } from "../core/resources";
+import { audio } from "../engine/audio";
 import type { Gfx } from "../engine/gfx";
 import type { Scene } from "../engine/scene";
 import { Button, ButtonGroup, type ButtonOpts } from "../engine/ui";
@@ -51,6 +52,12 @@ export abstract class TradeScene<S> implements Scene {
     const bw = 52;
     const gap = Math.floor((w - buttons.length * bw) / (buttons.length + 1));
     buttons.forEach(([label, act, opts], k) => this.ui.add(new Button(gap * (k + 1) + bw * k, h - 19, bw, 14, label, act, opts)));
+  }
+
+  /** Tell the player why that can't be done. */
+  protected refuse(why: string): void {
+    this.game.toasts.show(why);
+    audio.sfx("invalid");
   }
 
   protected persist(): void {

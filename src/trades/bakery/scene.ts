@@ -427,11 +427,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     this.hintShown = null;
     const before = this.s.spots.map((s) => [...s] as Spot);
     const i = undo(this.s);
-    if (i === null) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (i === null) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     const was = this.home(i, before[i]!);
     this.glideHome(i, was, was.s, onTray(this.s.spots[i]!), 0.2);

@@ -481,11 +481,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.hintMove = null;
     this.selected = null;
     const m = undo(this.s);
-    if (!m) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (!m) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     const [from, to, n] = m;
     const b = this.s.bottles[from]!;
@@ -516,11 +512,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.skipPour();
     this.selected = null;
     const m = hint(this.s);
-    if (!m) {
-      this.game.toasts.show("No way on from here - try undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (!m) return this.refuse("No way on from here - try undo");
     this.hintMove = m;
   }
 

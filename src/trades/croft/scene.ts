@@ -524,17 +524,9 @@ export class CroftScene extends TradeScene<CroftState> {
 
   private doUndo(): void {
     if (this.party) return;
-    if (this.s.moves.length === 0) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (this.s.moves.length === 0) return this.refuse("Nothing to undo");
     const play = undo(this.s);
-    if (!play) {
-      this.game.toasts.show(`No undos left - start again?`);
-      audio.sfx("invalid");
-      return;
-    }
+    if (!play) return this.refuse(`No undos left - start again?`);
     this.play = play;
     audio.sfx("undo");
     this.snap();

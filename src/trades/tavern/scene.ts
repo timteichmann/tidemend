@@ -294,11 +294,7 @@ export class TavernScene extends TableScene {
     this.hintMove = null;
     const before = board(this.tv);
     const m = undo(this.tv);
-    if (m === null) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (m === null) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     const card = topOf(before);
     const after = board(this.tv);
@@ -330,11 +326,7 @@ export class TavernScene extends TableScene {
     if (this.busy() || this.outShown) return;
     this.landAll();
     const m = hint(this.tv);
-    if (m === null) {
-      this.game.toasts.show("No clear from here - try undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (m === null) return this.refuse("No clear from here - try undo");
     audio.sfx("ping", 2);
     this.hintMove = m;
   }

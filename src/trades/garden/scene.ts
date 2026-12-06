@@ -381,16 +381,8 @@ export class GardenScene extends TradeScene<GardenState> {
   private onSeed(v: number): void {
     if (this.party) return;
     const i = this.selected;
-    if (i === null) {
-      this.game.toasts.show("Tap a patch first");
-      audio.sfx("invalid");
-      return;
-    }
-    if (isGiven(this.s, i)) {
-      this.game.toasts.show("This one is already growing");
-      audio.sfx("invalid");
-      return;
-    }
+    if (i === null) return this.refuse("Tap a patch first");
+    if (isGiven(this.s, i)) return this.refuse("This one is already growing");
     const before = this.doneUnits();
     const had = this.s.cells[i]!;
     if (this.marking && !had) {
@@ -465,11 +457,7 @@ export class GardenScene extends TradeScene<GardenState> {
     this.shownHint = null;
     const before = this.doneUnits();
     const cells = undo(this.s);
-    if (!cells) {
-      this.game.toasts.show("Nothing to undo");
-      audio.sfx("invalid");
-      return;
-    }
+    if (!cells) return this.refuse("Nothing to undo");
     audio.sfx("undo");
     // Show where the step was undone: its first patch is the one that was planted or marked.
     this.selected = cells[cells.length - 1]!;
