@@ -19,6 +19,7 @@ import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClic
 import type { Gfx } from "../engine/gfx";
 import type { PointerHandler } from "../engine/input";
 import { canVibrate, hapticsOn, setHaptics } from "../engine/haptics";
+import { colourBlindOn, setColourBlind } from "../engine/colourblind";
 import { LANGUAGE_NAMES, language, nextLanguage, setLanguage, t } from "../engine/i18n";
 import { MOTION_NAMES, getMotion, nextMotion, setMotion } from "../engine/motion";
 import { Button, ButtonGroup, drawPaper, drawRule } from "../engine/ui";
@@ -114,6 +115,8 @@ export class Menu implements PointerHandler {
       setting(t("Music: {v}", { v: t(VOLUME_STEPS[audio.settings.music]!) }), () => audio.setMusic(nextVolume(audio.settings.music)));
       setting(t("Sounds: {v}", { v: t(VOLUME_STEPS[audio.settings.sounds]!) }), () => audio.setSounds(nextVolume(audio.settings.sounds)));
       if (canVibrate()) setting(hapticsOn() ? t("Haptics: on") : t("Haptics: off"), () => setHaptics(!hapticsOn()));
+      // Symbols on pieces that differ only by colour (the croft's wools).
+      setting(colourBlindOn() ? t("Colour-blind: on") : t("Colour-blind: off"), () => setColourBlind(!colourBlindOn()));
       // Idle animation can make some players motion sick: Normal > Reduced > Off.
       setting(t("Motion: {v}", { v: t(MOTION_NAMES[getMotion()]) }), () => setMotion(nextMotion(getMotion())));
       // The town's look: follow the clock and calendar, or keep a time of day and a season.

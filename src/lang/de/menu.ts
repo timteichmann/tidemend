@@ -36,6 +36,8 @@ export const MENU: Record<string, string> = {
   "Full": "Voll",
   "Haptics: on": "Vibration: an",
   "Haptics: off": "Vibration: aus",
+  "Colour-blind: on": "Farbenblind: an",
+  "Colour-blind: off": "Farbenblind: aus",
   "Motion: {v}": "Bewegung: {v}",
   "normal": "normal",
   "reduced": "wenig",
