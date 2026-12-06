@@ -9,7 +9,7 @@
  */
 import { bake, type Baked } from "../../engine/bake";
 import { glyph } from "../../engine/font";
-import { defineSprite, getSprite, spriteImage } from "../../engine/sprites";
+import { defineSprite } from "../../engine/sprites";
 import { PALETTE, type PaletteKey } from "../../engine/palette";
 
 export interface Herb {
@@ -282,81 +282,4 @@ export function flowerNumber(v: number, blossom = true, scale = 2): FlowerNumber
   const out = { img, ...rest };
   flowerNumbers.set(key, out);
   return out;
-}
-
-/** A herb drawn soft behind its number, so the number reads first. */
-export interface BlurredHerb {
-  img: Baked;
-  /** Blank margin around the scaled sprite, for the blur to spread into. */
-  pad: number;
-}
-
-const blurred = new Map<string, BlurredHerb>();
-
-/**
- * The plant sprite at `scale`, blurred once and cached. The blur is done by
- * hand on the pixels (three box passes, about a Gaussian), not with
- * ctx.filter, which older Safari lacks and which would cost every frame.
- */
-export function blurredHerb(sprite: string, scale: number): BlurredHerb {
-  const key = `${sprite}|${scale}`;
-  const hit = blurred.get(key);
-  if (hit) return hit;
-  const def = getSprite(sprite);
-  const r = scale;
-  const pad = 3 * r;
-  const w = def.w * scale + 2 * pad;
-  const h = def.h * scale + 2 * pad;
-  const img = bake(w, h, (ctx) => {
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(spriteImage(sprite), pad, pad, def.w * scale, def.h * scale);
-    const data = ctx.getImageData(0, 0, w, h);
-    boxBlur(data.data, w, h, r);
-    ctx.putImageData(data, 0, 0);
-  });
-  const out = { img, pad };
-  blurred.set(key, out);
-  return out;
-}
-
-/** Blur RGBA pixels in place: three horizontal and vertical box passes of radius r, on premultiplied colour. */
-export function boxBlur(px: Uint8ClampedArray, w: number, h: number, r: number): void {
-  const n = w * h;
-  const ch = [new Float32Array(n), new Float32Array(n), new Float32Array(n), new Float32Array(n)];
-  for (let i = 0; i < n; i++) {
-    const a = px[i * 4 + 3]! / 255;
-    ch[0]![i] = px[i * 4]! * a;
-    ch[1]![i] = px[i * 4 + 1]! * a;
-    ch[2]![i] = px[i * 4 + 2]! * a;
-    ch[3]![i] = px[i * 4 + 3]!;
-  }
-  const tmp = new Float32Array(Math.max(w, h));
-  const pass = (c: Float32Array, len: number, lines: number, step: number, stride: number) => {
-    for (let l = 0; l < lines; l++) {
-      const o = l * stride;
-      for (let k = 0; k < len; k++) {
-        let sum = 0;
-        for (let d = -r; d <= r; d++) {
-          const j = k + d;
-          if (j >= 0 && j < len) sum += c[o + j * step]!;
-        }
-        tmp[k] = sum / (2 * r + 1);
-      }
-      for (let k = 0; k < len; k++) c[o + k * step] = tmp[k]!;
-    }
-  };
-  for (const c of ch) {
-    for (let it = 0; it < 3; it++) {
-      pass(c, w, h, 1, w);
-      pass(c, h, w, w, 1);
-    }
-  }
-  for (let i = 0; i < n; i++) {
-    const a = ch[3]![i]!;
-    const k = a > 0 ? 255 / a : 0;
-    px[i * 4] = ch[0]![i]! * k;
-    px[i * 4 + 1] = ch[1]![i]! * k;
-    px[i * 4 + 2] = ch[2]![i]! * k;
-    px[i * 4 + 3] = a;
-  }
 }

@@ -151,6 +151,20 @@ describe.runIf(process.env.SHOTS)("kitchen garden screenshots", () => {
       strip("garden_solve", s, 12, 0.12);
     }
 
+    // Finishing a plot with numbers shown: the numbers turn into plants in the wave.
+    {
+      const gd = plotAt(3);
+      gd.numbers = true;
+      const last = gd.puzzle.solution.findIndex((_, i) => !gd.cells[i]);
+      gd.puzzle.solution.forEach((v, i) => { if (i !== last) gd.cells[i] = v; });
+      const s = setup(gd);
+      s.step(1);
+      s.tap(last);
+      s.seed(gd.puzzle.solution[last]!);
+      const g = s.scene.geo();
+      strip("garden_solve_numbers", s, 16, 0.07, { y: g.py - 4, h: g.ph + 8 });
+    }
+
     // A wide screen.
     {
       const gd = plotAt(7);

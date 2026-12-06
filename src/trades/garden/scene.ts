@@ -30,7 +30,7 @@ import {
   bitOf, conflicts, countPlanted, finishPuzzle, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
 } from "./logic";
-import { HERBS, blurredHerb, flowerNumber, type Herb } from "./sprites";
+import { HERBS, flowerNumber, type Herb } from "./sprites";
 import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards } from "../rewards";
@@ -50,8 +50,6 @@ const GAP = 3;
 const FURROW = 1;
 const MIN_CELL = 13;
 const MAX_CELL = 40;
-/** How strongly the blurred plant shows behind its number: stronger when small, where the blur eats more of it. */
-const blurAlpha = (scale: number) => (scale === 1 ? 0.9 : 0.6);
 /** Size of the numbers in the patches: as large as a patch comfortably holds. */
 export function numberScale(cell: number): number {
   return Math.max(2, Math.floor(cell / 9));
@@ -63,6 +61,8 @@ const SLIDE_OUT = 0.35;
 const SLIDE_IN = 0.5;
 /** Seconds per diagonal of the harvest wave. */
 const WAVE = 0.05;
+/** In the wave, with numbers shown: seconds for a number to sink away before its plant springs up. */
+const MORPH = 0.1;
 
 /** Soil: bare patches, patches that were growing from the start, the furrows and the plank edges. */
 const SOIL = { bare: "c", set: "b", furrow: "a", plank: "d", plankDark: "c", path: "e" } as const;
@@ -554,6 +554,11 @@ export class GardenScene implements Scene {
       const d0 = Math.floor((before - 0.3) / WAVE);
       const d1 = Math.floor((p.t - 0.3) / WAVE);
       if (d1 > d0 && d1 >= 0 && d1 <= 2 * p.puzzle.size - 2) this.waveFx(p, d1);
+      if (this.gd.numbers) {
+        const m0 = Math.floor((before - 0.3 - MORPH) / WAVE);
+        const m1 = Math.floor((p.t - 0.3 - MORPH) / WAVE);
+        for (let d = Math.max(0, m0 + 1); d <= Math.min(m1, 2 * p.puzzle.size - 2); d++) this.morphFx(p, d);
+      }
       if (!p.burst && p.t >= p.done) {
         p.burst = true;
         this.celebrate(p);
@@ -583,6 +588,19 @@ export class GardenScene implements Scene {
       if (c < 0 || c >= n || Math.random() > 0.35) continue;
       const pos = this.cellCenter(r * n + c);
       this.fx.add({ x: pos.x, y: pos.y - 3, vx: rand(-10, 10), vy: rand(-20, -8), life: 0.3, twinkle: true, color: pickOne(["6", "g"]) });
+    }
+  }
+
+  /** A puff of petals in each herb's colours where diagonal `d`'s numbers turn into plants. */
+  private morphFx(p: Celebration, d: number): void {
+    const n = p.puzzle.size;
+    for (let r = 0; r < n; r++) {
+      const c = d - r;
+      if (c < 0 || c >= n) continue;
+      const herb = HERBS[p.cells[r * n + c]! - 1];
+      if (!herb) continue;
+      const pos = this.cellCenter(r * n + c);
+      this.fx.burst(pos.x, pos.y + 2, 4, 22, { g: 30, life: 0.35, drag: 0.15 }, [herb.color, herb.light]);
     }
   }
 
@@ -1004,41 +1022,51 @@ export class GardenScene implements Scene {
     let lift = 0;
     const pop = this.pops.get(i);
     if (pop !== undefined && !isGiven(this.gd, i)) [sx, sy] = wobble(pop / 0.35, 0.3);
-    if (p) {
-      const k = p.t - 0.3 - (Math.floor(i / n) + (i % n)) * WAVE;
-      if (k > 0 && k < 0.3) {
-        lift = Math.round(Math.sin((k / 0.3) * Math.PI) * 3);
-        [sx, sy] = wobble(k / 0.3, 0.25);
+    const k = p ? p.t - 0.3 - (Math.floor(i / n) + (i % n)) * WAVE : -1;
+    if (this.gd.numbers && k < 0.3) {
+      if (k <= 0) {
+        this.drawNumber(g, geo, v, pos, { sx, sy });
+        return;
       }
-    }
-    if (this.gd.numbers) {
-      // The plant stays, soft and faint, behind a big number in the middle.
-      this.drawBlurredHerb(g, herb.sprite, scale, cx, base - lift, sx, sy, blurAlpha(scale));
-      this.drawNumber(g, geo, v, pos, lift);
-      return;
+      if (k < MORPH) {
+        // The number sinks into the soil...
+        const u = easeInQuad(k / MORPH);
+        this.drawNumber(g, geo, v, pos, { sx: 1 + 0.3 * u, sy: 1 - u });
+        return;
+      }
+      // ...and the plant springs up in its place.
+      const u = (k - MORPH) / (0.3 - MORPH);
+      sy = easeOutBack(u);
+      sx = 1 + 0.25 * (1 - u) * Math.sin(u * Math.PI);
+    } else if (k > 0 && k < 0.3) {
+      lift = Math.round(Math.sin((k / 0.3) * Math.PI) * 3);
+      [sx, sy] = wobble(k / 0.3, 0.25);
     }
     g.ellipse(cx + 1, base, Math.max(3, size / 3), 1, "0", 0.25);
     g.sprite(herb.sprite, cx, base - size / 2 - lift, { center: true, scale, sx, sy });
   }
 
-  /** The blurred plant, standing on `base` and centred on `cx`, squashed by sx / sy like the sharp one. */
-  private drawBlurredHerb(g: Gfx, sprite: string, scale: number, cx: number, base: number, sx: number, sy: number, alpha: number): void {
-    const { img, pad } = blurredHerb(sprite, scale);
-    const w = Math.round(img.width * sx);
-    const h = Math.round(img.height * sy);
-    const ctx = g.ctx;
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(img, Math.round(cx - w / 2), Math.round(base + pad * sy - h), w, h);
-    ctx.globalAlpha = 1;
-  }
-
-  /** A patch's flower number, as large as fits, in the middle of the patch. */
-  private drawNumber(g: Gfx, geo: Geo, v: number, pos: Point, lift = 0): void {
+  /**
+   * A patch's flower number, as large as fits, in the middle of the patch.
+   * Squashed by sx / sy, it stays standing on the numeral's foot.
+   */
+  private drawNumber(g: Gfx, geo: Geo, v: number, pos: Point, o: { sx?: number; sy?: number; alpha?: number } = {}): void {
     const s = numberScale(geo.cell);
     const f = flowerNumber(v, true, s);
     const x = pos.x + Math.round((geo.cell - textWidth(String(v)) * s) / 2) - 1;
-    const y = pos.y + Math.round((geo.cell - CAP_H * s) / 2) - lift - 1 - f.top;
-    g.ctx.drawImage(f.img, x, y);
+    const y = pos.y + Math.round((geo.cell - CAP_H * s) / 2) - 1 - f.top;
+    const sx = o.sx ?? 1;
+    const sy = o.sy ?? 1;
+    const ctx = g.ctx;
+    if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
+    if (sx === 1 && sy === 1) ctx.drawImage(f.img, x, y);
+    else {
+      const w = Math.round(f.img.width * sx);
+      const h = Math.round(f.img.height * sy);
+      const foot = f.top + CAP_H * s + 2;
+      if (w > 0 && h > 0) ctx.drawImage(f.img, Math.round(x + (f.w / 2) * (1 - sx)), Math.round(y + foot * (1 - sy)), w, h);
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** Seed markers: a small dot (or number) per herb, each in its own place in the patch. */
@@ -1085,10 +1113,8 @@ export class GardenScene implements Scene {
       const herb = HERBS[h.herb - 1]!;
       const size = 12 * geo.scale;
       const base = pos.y + cs - 1 - Math.max(0, Math.floor((cs - size - 2) / 3));
-      if (this.gd.numbers) {
-        this.drawBlurredHerb(g, herb.sprite, geo.scale, pos.x + Math.floor(cs / 2), base, 1, 1, blurAlpha(geo.scale) * 0.55);
-        this.drawNumber(g, geo, h.herb, pos);
-      } else g.sprite(herb.sprite, pos.x + Math.floor(cs / 2), base - size / 2, { center: true, scale: geo.scale, alpha: 0.55 });
+      if (this.gd.numbers) this.drawNumber(g, geo, h.herb, pos, { alpha: 0.55 });
+      else g.sprite(herb.sprite, pos.x + Math.floor(cs / 2), base - size / 2, { center: true, scale: geo.scale, alpha: 0.55 });
     }
     g.frame(pos.x - 3, pos.y - 3, cs + 6, cs + 6, "0");
     g.frame(pos.x - 2, pos.y - 2, cs + 4, cs + 4, on ? "g" : "h");
