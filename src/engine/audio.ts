@@ -78,6 +78,19 @@ function mtof(m: number): number {
   return 440 * Math.pow(2, (m - 69) / 12);
 }
 
+/**
+ * How long after its gain is set to 0 (setTargetAtTime, time constant up to
+ * 1.5 s) a sound has died away below hearing (-80 dB), so its nodes can stop.
+ */
+const SILENT_AFTER = 1.5 * 9.5;
+
+/** Rain and wind under the town's music: their gains, and the loops and LFOs feeding them. */
+interface WeatherBed {
+  rain: GainNode;
+  wind: GainNode;
+  sources: AudioScheduledSourceNode[];
+}
+
 /** One playing theme: its composer, gain (for crossfades) and ambience nodes. */
 interface Track {
   theme: Theme;
@@ -109,8 +122,17 @@ export class AudioEngine {
   private noiseBuf!: AudioBuffer;
   private brownBuf!: AudioBuffer;
   /** Rain and wind under the town's music (setWeather), made the first time there is weather. */
-  private weatherBed: { rain: GainNode; wind: GainNode } | null = null;
+  private weatherBed: WeatherBed | null = null;
   private weatherWant = { rain: 0, wind: 0 };
+  /**
+   * Context time after which a fade to silence is over: the weather's (both
+   * at 0), the music's (turned off) or everything's (music and sounds off).
+   * Then the silent nodes are stopped, or the whole context suspended, so the
+   * audio thread doesn't keep computing silence. See stopSilent.
+   */
+  private weatherQuietAt = Infinity;
+  private musicQuietAt = Infinity;
+  private allQuietAt = Infinity;
   private track: Track | null = null;
   private themeId = "town";
   private lastSfx = new Map<string, number>();
@@ -130,13 +152,13 @@ export class AudioEngine {
     document.addEventListener("visibilitychange", () => {
       if (!this.ctx) return;
       if (document.visibilityState === "hidden") void this.ctx.suspend();
-      else void this.ctx.resume();
+      else if (this.audible()) void this.ctx.resume();
     });
   }
 
   private unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === "suspended" && document.visibilityState !== "hidden") void this.ctx.resume();
+      if (this.ctx.state === "suspended" && document.visibilityState !== "hidden" && this.audible()) void this.ctx.resume();
       return;
     }
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -152,6 +174,7 @@ export class AudioEngine {
     this.ctx = ctx;
     this.build(ctx);
     void ctx.resume();
+    this.noteQuiet();
     this.startTrack(false);
     this.setWeather(this.weatherWant.rain, this.weatherWant.wind);
     setInterval(() => this.tick(), 100);
@@ -224,6 +247,12 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     this.musicBus.gain.setTargetAtTime(MUSIC_LEVEL * VOLUME_GAINS[v]!, t, 0.3);
     this.ambienceBus.gain.setTargetAtTime(AMBIENCE_LEVEL * VOLUME_GAINS[v]!, t, 0.3);
+    this.noteQuiet();
+    if (!v) return;
+    // Back from off: bring back what stopSilent stopped.
+    const tr = this.track;
+    if (tr && !tr.ambience && !tr.ended) tr.ambience = this.startAmbience(tr.theme.ambience, tr.theme.ambienceLevel, false);
+    this.setWeather(this.weatherWant.rain, this.weatherWant.wind);
   }
 
   setSounds(v: Volume): void {
@@ -231,6 +260,50 @@ export class AudioEngine {
     saveSettings(this.settings);
     if (!this.ctx) return;
     for (const bus of [this.sfxBus, this.sfxWetBus]) bus.gain.setTargetAtTime(SFX_LEVEL * VOLUME_GAINS[v]!, this.ctx.currentTime, 0.05);
+    this.noteQuiet();
+  }
+
+  /** Whether anything may be heard: otherwise the context is suspended (see stopSilent). */
+  private audible(): boolean {
+    return this.settings.music > 0 || this.settings.sounds > 0;
+  }
+
+  /** Note when the music, or everything, has faded out after a settings change, and wake a suspended context. */
+  private noteQuiet(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.musicQuietAt = this.settings.music ? Infinity : t + SILENT_AFTER;
+    this.allQuietAt = this.audible() ? Infinity : t + SILENT_AFTER;
+    if (this.audible() && ctx.state === "suspended" && document.visibilityState !== "hidden") void ctx.resume();
+  }
+
+  /**
+   * Stop whatever has faded to silence: the weather bed once rain and wind
+   * are both gone, the ambience and weather while music is off, and the whole
+   * context while music and sounds are both off. They are made again when
+   * wanted; nothing that could be heard changes.
+   */
+  private stopSilent(ctx: AudioContext): void {
+    const t = ctx.currentTime;
+    const bed = this.weatherBed;
+    if (bed && (t > this.weatherQuietAt || t > this.musicQuietAt)) {
+      for (const s of bed.sources) s.stop();
+      bed.rain.disconnect();
+      bed.wind.disconnect();
+      this.weatherBed = null;
+      this.weatherQuietAt = Infinity;
+    }
+    const amb = this.track?.ambience;
+    if (amb && t > this.musicQuietAt) {
+      for (const s of amb.sources) s.stop();
+      amb.gain.disconnect();
+      this.track!.ambience = null;
+    }
+    if (t > this.allQuietAt) {
+      this.allQuietAt = Infinity;
+      void ctx.suspend();
+    }
   }
 
   // ------------------------------------------------------------------- music
@@ -289,7 +362,9 @@ export class AudioEngine {
   private tick(): void {
     const ctx = this.ctx;
     const tr = this.track;
-    if (!ctx || !tr || ctx.state !== "running") return;
+    if (!ctx || ctx.state !== "running") return;
+    this.stopSilent(ctx);
+    if (!tr) return;
     if (this.reverbWorker) {
       this.renderAhead(tr);
       return;
@@ -297,6 +372,8 @@ export class AudioEngine {
     const now = ctx.currentTime;
     // After a suspend the clock may have jumped: don't try to catch up.
     if (tr.nextBar < now) tr.nextBar = now + 0.1;
+    // Music off: nothing to schedule, and it carries on from now when it's back.
+    if (!this.settings.music) return;
     while (tr.nextBar < now + LOOKAHEAD) {
       const spb = 60 / tr.theme.bpm;
       for (const n of tr.composer.nextBar()) this.note(n, tr.nextBar + n.beat * spb, spb, tr.gain);
@@ -420,7 +497,8 @@ export class AudioEngine {
   // ---------------------------------------------------------------- ambience
 
   private startAmbience(kind: Ambience, level: number, fade: boolean): Track["ambience"] {
-    if (kind === "none" || level <= 0) return null;
+    // With music off it starts when music comes back (setMusic).
+    if (kind === "none" || level <= 0 || !this.settings.music) return null;
     const ctx = this.ctx!;
     const t = ctx.currentTime;
     const out = ctx.createGain();
@@ -493,22 +571,26 @@ export class AudioEngine {
     this.weatherWant = { rain, wind };
     const ctx = this.ctx;
     if (!ctx) return;
+    const quiet = rain <= 0 && wind <= 0;
+    const t = ctx.currentTime;
     if (!this.weatherBed) {
-      if (rain <= 0 && wind <= 0) return;
+      if (quiet || !this.settings.music) return;
       this.weatherBed = this.startWeatherBed(ctx);
     }
-    const t = ctx.currentTime;
+    this.weatherQuietAt = quiet ? Math.min(this.weatherQuietAt, t + SILENT_AFTER) : Infinity;
     this.weatherBed.rain.gain.setTargetAtTime(rain * RAIN_LEVEL, t, 1.5);
     this.weatherBed.wind.gain.setTargetAtTime(wind * WIND_LEVEL, t, 1.5);
   }
 
-  private startWeatherBed(ctx: AudioContext): { rain: GainNode; wind: GainNode } {
+  private startWeatherBed(ctx: AudioContext): WeatherBed {
     const t = ctx.currentTime;
+    const sources: AudioScheduledSourceNode[] = [];
     const loop = (buf: AudioBuffer) => {
       const s = ctx.createBufferSource();
       s.buffer = buf;
       s.loop = true;
       s.start(t, Math.random() * buf.duration);
+      sources.push(s);
       return s;
     };
     const filter = (type: BiquadFilterType, freq: number, q = 0.7) => {
@@ -544,8 +626,9 @@ export class AudioEngine {
       g.gain.value = depth;
       o.connect(g).connect(target);
       o.start(t);
+      sources.push(o);
     }
-    return { rain, wind };
+    return { rain, wind, sources };
   }
 
   /** A roll of thunder: `near` 0 is a far grumble, 1 a crack overhead and a long rumble. */
