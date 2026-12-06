@@ -45,6 +45,14 @@ lanterns, and at last climbing roses and gold trim. A green arrow on a
 building's sign means you can afford its next upgrade; tap it, or press and
 hold any restored building, to see its stage and what the next one costs.
 
+Some trades hold something extra for those who go out of their way for it:
+
+- **Workshop:** broken crates leave salvage, a chain of its own that orders
+  now and then pay well for.
+- **Orchard:** from stage 2, a full basket now and then shakes a golden apple
+  loose. It never matches; bring it down to the bottom of the board to pick
+  it for a good handful of fruit.
+
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and
 finally the cove's old ship) that each need thousands of every resource: the

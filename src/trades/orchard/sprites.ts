@@ -120,6 +120,26 @@ defineSprite("or_lavender", [
   "......0000......",
 ]);
 
+// ---- The golden apple: the apple in gold leaf, with glints ----
+defineSprite("or_golden", [
+  "..0.............",
+  ".060...0..000...",
+  "06660.0b00ppo0..",
+  ".060..0b0poon0..",
+  "..00000b00000.0.",
+  "..0ff6f0gggg060.",
+  ".0f666ffgggg000.",
+  ".0f66ffggggggh0.",
+  ".0f6fgggggggghh0",
+  ".0ffggggggggghh0",
+  ".0fggggggggghhh0",
+  ".0gggggggggghh0.",
+  "..0gggggggghhh0.",
+  "..0hggggghhhh0..",
+  "...00hhhhhh00...",
+  ".....000000.....",
+]);
+
 // ---- Sunbeam (two frames: rays pulse) ----
 defineSprite("or_sun", [
   ".......00.......",

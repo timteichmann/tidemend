@@ -54,11 +54,11 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
     // Tile sheet: every kind and special on board tiles, zoomed.
     {
       const c = new FakeCanvas();
-      c.width = 11 * 24 + 2;
+      c.width = 12 * 24 + 2;
       c.height = 2 * 24 + 2;
       const g = new Gfx(c.getContext() as never, c.width, c.height);
       g.clear("b");
-      const tiles = [...KINDS.map((k) => `or_${k}`), "or_sun", "or_sun_2", "or_stone", "or_stone_cracked", "or_mint"];
+      const tiles = [...KINDS.map((k) => `or_${k}`), "or_sun", "or_sun_2", "or_stone", "or_stone_cracked", "or_golden", "or_mint"];
       tiles.forEach((name, k) => {
         for (let r = 0; r < 2; r++) {
           const x = 1 + k * 24, y = 1 + r * 24;
@@ -173,6 +173,33 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       swipe(s, mv[0], mv[1]);
       strip("orchard_deliver", s, 6, 0.15, { y: 0, h: 140 });
       strip("orchard_deliver2", s, 6, 0.15, { y: 0, h: 140 });
+    }
+
+    // The golden apple: on the board, tapped for its info, then a match below drops it to the bottom and it is picked.
+    {
+      const s = setup();
+      const st = newOrchard(5, 2);
+      s.game.state.restored.push("orchard");
+      s.game.state.stages.orchard = 2;
+      // The tests' pattern: no lines, no moves, but the one set up here.
+      st.tiles = st.tiles.map((_, i) => ({ kind: KINDS[((i % COLS) + 2 * Math.floor(i / COLS)) % 6]! }));
+      for (const at of [idx(0, 7), idx(1, 7), idx(2, 6)]) st.tiles[at] = { kind: "apple" };
+      st.tiles[idx(1, 6)] = { kind: "apple", golden: true };
+      s.game.state.trades.orchard = st;
+      s.open();
+      s.step(1.2);
+      s.scenes.pointerDown(s.center(idx(1, 6)));
+      s.scenes.pointerUp(s.center(idx(1, 6)));
+      s.step(0.2);
+      s.render();
+      save("orchard_golden", s.canvas);
+      s.scenes.pointerDown(s.center(idx(1, 6)));
+      s.scenes.pointerUp(s.center(idx(1, 6)));
+      swipe(s, idx(2, 6), idx(2, 7));
+      strip("orchard_golden_pick", s, 8, 0.12, { y: 170, h: 150 });
+      s.step(0.1);
+      s.render();
+      save("orchard_golden_picked", s.canvas);
     }
   });
 });

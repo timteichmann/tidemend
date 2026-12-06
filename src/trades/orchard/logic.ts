@@ -19,6 +19,12 @@
  * matches next to it or a bee flying over. Falling produce slips past both.
  * Later baskets may also ask for a task instead of some produce: bees or
  * sunbeams set off, brambles cut or stones broken.
+ *
+ * From the second stage on, a delivered basket now and then shakes a golden
+ * apple loose from the treetops. It drops in with the next produce, never
+ * matches, and bees and sunbeams pass over it; it falls and swaps like any
+ * other tile. Once nothing but brambles or stones lies below it, it is picked
+ * and pays well. Only one hangs on the board at a time.
  */
 import { msg } from "../../engine/i18n";
 import { addBundle } from "../../core/economy";
@@ -54,6 +60,8 @@ export interface Tile {
   bramble?: true;
   /** A stone instead of produce, with this many hits left (2 whole, 1 cracked). */
   stone?: number;
+  /** The golden apple instead of produce (the kind means nothing): picked at the bottom. */
+  golden?: true;
 }
 
 export const PATRONS = ["Hazel", "Fern", "Basil", "Juniper", "Rowan", "Ivy", "Clem", "Otto", "Maple", "Sorrel"] as const;
@@ -104,6 +112,10 @@ export interface OrchardState extends RngState {
   stage?: number;
   /** The basket slot the player picked: cleared produce fills it first. */
   focus: number;
+  /** A golden apple has been shaken loose and drops in with the next produce. */
+  goldenDue?: true;
+  /** Golden apples picked so far. */
+  golden?: number;
 }
 
 /** What a special did when it went off. */
@@ -124,6 +136,8 @@ export interface Step {
   chipped: { i: number; tile: Tile | null }[];
   /** Tasks done (bees and sunbeams set off, brambles cut, stones broken), and the basket slot each counts toward (-1 for none). */
   tasks: { i: number; task: Task; basket: number }[];
+  /** Golden apples picked at the bottom of the board (taken off before the fall). */
+  picked: { i: number; tile: Tile }[];
   /** Tiles that moved down or dropped in; `from` is the source row (negative = above the board). */
   falls: { i: number; from: number; tile: Tile }[];
 }
@@ -141,6 +155,8 @@ export interface MoveResult {
   sprouted: number[];
   /** Set if the board had to be reshuffled: `shuffle[newIndex] = oldIndex`. */
   shuffle: number[] | null;
+  /** What the golden apples picked in this move pay, or null if none was. */
+  golden: Bundle | null;
 }
 
 export const idx = (x: number, y: number) => y * COLS + x;
@@ -148,6 +164,7 @@ export const xy = (i: number) => ({ x: i % COLS, y: Math.floor(i / COLS) });
 
 export function spriteFor(t: Tile): string {
   if (t.stone) return t.stone > 1 ? "or_stone" : "or_stone_cracked";
+  if (t.golden) return "or_golden";
   return t.special === "sun" ? "or_sun" : `or_${t.kind}`;
 }
 
@@ -160,7 +177,30 @@ export function adjacent(a: number, b: number): boolean {
   return Math.abs(p.x - q.x) + Math.abs(p.y - q.y) === 1;
 }
 
-const matchable = (t: Tile | null | undefined): t is Tile => !!t && t.special !== "sun" && !t.stone;
+const matchable = (t: Tile | null | undefined): t is Tile => !!t && t.special !== "sun" && !t.stone && !t.golden;
+
+// ---- The golden apple ----
+
+/** Ramp point (baskets delivered on the old ramp) from which golden apples come: the second stage. */
+export const GOLDEN_AT = 3;
+/** Chance that a delivered basket shakes a golden apple loose (when none is on the board or due). */
+export const GOLDEN_CHANCE = 0.35;
+
+/** What a picked golden apple pays: a good basket's worth of fruit, more at later stages. */
+export function goldenPay(s: OrchardState): Bundle {
+  return { fruit: Math.round(6 + rampOf(s) / 2) * REWARD_SCALE };
+}
+
+/** A sunbeam can't be swapped with the golden apple: there is no kind to clear. */
+const sunOnGolden = (a: Tile, b: Tile): boolean => (a.special === "sun" && !!b.golden) || (b.special === "sun" && !!a.golden);
+
+/** Is the golden apple at `i` down? Only brambles and stones (or nothing) lie below it. */
+export function goldenDown(tiles: readonly (Tile | null)[], i: number): boolean {
+  if (!tiles[i]?.golden) return false;
+  const { x, y } = xy(i);
+  for (let k = y + 1; k < ROWS; k++) if (!fixed(tiles[idx(x, k)])) return false;
+  return true;
+}
 
 // ---- Matching ----
 
@@ -304,9 +344,9 @@ export function findMove(tiles: readonly Tile[]): [number, number] | null {
   for (let i = 0; i < t.length; i++) {
     const { x, y } = xy(i);
     for (const j of [x < COLS - 1 ? i + 1 : -1, y < ROWS - 1 ? i + COLS : -1]) {
-      if (j < 0 || fixed(t[i]) || fixed(t[j])) continue;
+      if (j < 0 || fixed(t[i]) || fixed(t[j]) || sunOnGolden(t[i]!, t[j]!)) continue;
       if (t[i]!.special === "sun" || t[j]!.special === "sun") return [i, j];
-      if (t[i]!.kind === t[j]!.kind) continue;
+      if (t[i]!.kind === t[j]!.kind && matchable(t[i]) && matchable(t[j])) continue;
       [t[i], t[j]] = [t[j]!, t[i]!];
       const ok = linesAt(t, i) || linesAt(t, j);
       [t[i], t[j]] = [t[j]!, t[i]!];
@@ -362,6 +402,8 @@ function blast(tiles: (Tile | null)[], seeds: number[], fired: Set<number>, effe
       chip.add(i);
       continue;
     }
+    // Bees and sunbeams pass over the golden apple.
+    if (t.golden) continue;
     cleared.set(i, t);
     if (fired.has(i) || !t.special) continue;
     fired.add(i);
@@ -402,7 +444,10 @@ function gravity(s: OrchardState, tiles: (Tile | null)[]): Step["falls"] {
         tiles[idx(x, y)] = m.t;
         falls.push({ i: idx(x, y), from: m.y, tile: m.t });
       } else {
-        const t: Tile = { kind: randomKind(s) };
+        // A golden apple that is due drops in with the first new produce (never straight to the bottom).
+        const golden = s.goldenDue && k > 0;
+        if (golden) delete s.goldenDue;
+        const t: Tile = golden ? { kind: "apple", golden: true } : { kind: randomKind(s) };
         tiles[idx(x, y)] = t;
         falls.push({ i: idx(x, y), from: -(k - movers.length + 1), tile: t });
       }
@@ -444,9 +489,11 @@ function basketFull(b: Basket): boolean {
 function resolve(s: OrchardState, seeds: number[], fired: Set<number>, prefer: number[], firstEffects: Effect[] = []): MoveResult {
   const steps: Step[] = [];
   const tiles: (Tile | null)[] = s.tiles;
+  let golden: Bundle | null = null;
   for (let round = 0; round < 100; round++) {
     const groups = findGroups(tiles);
-    if (!groups.length && !seeds.length) break;
+    const down = tiles.flatMap((_, i) => (goldenDown(tiles, i) ? [i] : []));
+    if (!groups.length && !seeds.length && !down.length) break;
     const created: Step["created"] = [];
     const all = [...seeds];
     const cutSet = new Set<number>();
@@ -473,6 +520,12 @@ function resolve(s: OrchardState, seeds: number[], fired: Set<number>, prefer: n
       return { i, tile };
     });
     for (const c of created) tiles[c.i] = c.tile;
+    const picked = down.map((i) => ({ i, tile: tiles[i]! }));
+    for (const p of picked) {
+      tiles[p.i] = null;
+      s.golden = (s.golden ?? 0) + 1;
+      addBundle((golden ??= {}), goldenPay(s));
+    }
     const cleared = [...removed].map(([i, tile]) => ({ i, tile, basket: tile.special === "sun" ? -1 : collect(s, tile.kind) }));
     const done: { i: number; task: Task }[] = [
       ...effects.map((e) => ({ i: e.at, task: e.type === "sun" ? ("sun" as const) : ("bee" as const) })),
@@ -480,7 +533,7 @@ function resolve(s: OrchardState, seeds: number[], fired: Set<number>, prefer: n
       ...chipped.filter((c) => !c.tile).map((c) => ({ i: c.i, task: "stone" as const })),
     ];
     const tasks = done.map((d) => ({ ...d, basket: collect(s, d.task) }));
-    steps.push({ cleared, effects, created, cut, chipped, tasks, falls: gravity(s, tiles) });
+    steps.push({ cleared, effects, created, cut, chipped, tasks, picked, falls: gravity(s, tiles) });
     seeds = [];
     prefer = [];
     fired = new Set();
@@ -493,12 +546,14 @@ function resolve(s: OrchardState, seeds: number[], fired: Set<number>, prefer: n
     deliveries.push({ slot, basket: b, reward: b.reward });
     s.baskets[slot] = makeBasket(s);
   });
+  // A delivery may shake a golden apple loose from the treetops.
+  if (deliveries.length && rampOf(s) >= GOLDEN_AT && !s.goldenDue && !s.tiles.some((t) => t.golden) && nextRandom(s) < GOLDEN_CHANCE) s.goldenDue = true;
   // Obstacles grow back after a delivery, and while a basket still asks for them.
   const wanted = s.baskets.some((b) => b.wants.some((w) => (w.kind === "bramble" || w.kind === "stone") && w.have < w.n));
   // Unstick first: sprouting never takes away the last move, so it needs one to keep.
   const shuffle = findMove(s.tiles) ? null : reshuffle(s);
   const sprouted = deliveries.length || wanted ? sprout(s) : [];
-  return { steps, deliveries, sprouted, shuffle };
+  return { steps, deliveries, sprouted, shuffle, golden };
 }
 
 /**
@@ -510,7 +565,7 @@ export function trySwap(s: OrchardState, a: number, b: number): MoveResult | nul
   const t = s.tiles;
   const ta = t[a]!;
   const tb = t[b]!;
-  if (fixed(ta) || fixed(tb)) return null;
+  if (fixed(ta) || fixed(tb) || sunOnGolden(ta, tb)) return null;
   [t[a], t[b]] = [tb, ta];
   if (ta.special === "sun" || tb.special === "sun") {
     // Sunbeam: clears every tile of the other tile's kind (or everything, for two suns).
@@ -518,7 +573,7 @@ export function trySwap(s: OrchardState, a: number, b: number): MoveResult | nul
     const other = ta.special === "sun" ? tb : ta;
     const both = other.special === "sun";
     const target: Kind | "all" = both ? "all" : other.kind;
-    const cells = t.flatMap((u, j) => (j !== sunAt && (both || (matchable(u) && u.kind === target)) ? [j] : []));
+    const cells = t.flatMap((u, j) => (j !== sunAt && (both ? !u.golden : matchable(u) && u.kind === target) ? [j] : []));
     const fired = new Set([sunAt]);
     if (both) fired.add(sunAt === a ? b : a);
     return resolve(s, [sunAt, ...cells], fired, [], [{ type: "sun", at: sunAt, target, cells }]);
@@ -531,12 +586,12 @@ export function trySwap(s: OrchardState, a: number, b: number): MoveResult | nul
 }
 
 /**
- * Shuffle until the board has no lines but a move. Brambled tiles and stones
- * stay where they are. Returns `perm[newIndex] = oldIndex`.
+ * Shuffle until the board has no lines but a move. Brambled tiles, stones and
+ * the golden apple stay where they are. Returns `perm[newIndex] = oldIndex`.
  */
 export function reshuffle(s: OrchardState): number[] {
   const old = [...s.tiles];
-  const free = old.flatMap((t, i) => (fixed(t) ? [] : [i]));
+  const free = old.flatMap((t, i) => (fixed(t) || t.golden ? [] : [i]));
   for (let attempt = 0; attempt < 200; attempt++) {
     const perm = old.map((_, i) => i);
     const mixed = [...free];
@@ -553,7 +608,7 @@ export function reshuffle(s: OrchardState): number[] {
   }
   // Hopeless mix (very unlikely): fresh produce around the same obstacles, or without them if even that is stuck.
   const fresh = newBoard(s);
-  const kept = fresh.map((t, i) => (old[i]!.stone ? old[i]! : old[i]!.bramble ? { ...t, bramble: true as const } : t));
+  const kept = fresh.map((t, i) => (old[i]!.stone || old[i]!.golden ? old[i]! : old[i]!.bramble ? { ...t, bramble: true as const } : t));
   s.tiles = findMove(kept) ? kept : fresh;
   return old.map((_, i) => i);
 }
@@ -570,9 +625,17 @@ export function obstaclesFor(delivered: number): { brambles: number; stones: num
   return { brambles: 6, stones: 4 };
 }
 
+/** Is `i` below the golden apple in its column? */
+function belowGolden(tiles: readonly Tile[], i: number): boolean {
+  const { x, y } = xy(i);
+  for (let k = 0; k < y; k++) if (tiles[idx(x, k)]!.golden) return true;
+  return false;
+}
+
 /**
  * Grow brambles over plain produce and set stones in place of it until the
- * board has as many as `obstaclesFor` asks, never taking away the last move.
+ * board has as many as `obstaclesFor` asks, never taking away the last move
+ * and never below the golden apple.
  * Returns the cells that changed.
  */
 export function sprout(s: OrchardState): number[] {
@@ -583,7 +646,9 @@ export function sprout(s: OrchardState): number[] {
   for (let tries = 0; tries < 60 && (brambles > 0 || stones > 0); tries++) {
     const i = randInt(s, 0, s.tiles.length - 1);
     const t = s.tiles[i]!;
-    if (t.special || fixed(t)) continue;
+    if (t.special || t.golden || fixed(t)) continue;
+    // Nothing grows under the golden apple: it would be picked without a move.
+    if (belowGolden(s.tiles, i)) continue;
     const stone = stones > 0 && (brambles <= 0 || nextRandom(s) < 0.5);
     s.tiles[i] = stone ? { kind: t.kind, stone: 2 } : { kind: t.kind, bramble: true };
     if (!findMove(s.tiles)) {
@@ -688,6 +753,7 @@ function parseTile(v: unknown): Tile | null {
   const t = v as Record<string, unknown>;
   if (!isKind(t.kind)) return null;
   if (t.stone === 1 || t.stone === 2) return { kind: t.kind, stone: t.stone };
+  if (t.golden === true) return { kind: t.kind, golden: true };
   if (t.special === "row" || t.special === "col" || t.special === "sun") return { kind: t.kind, special: t.special };
   return t.bramble === true ? { kind: t.kind, bramble: true } : { kind: t.kind };
 }
@@ -728,6 +794,11 @@ export function parseOrchard(raw: unknown, stage = 1): OrchardState | null {
     focus: typeof r.focus === "number" && r.focus >= 0 && r.focus < BASKET_SLOTS ? Math.floor(r.focus) : 0,
     rngState: typeof r.rngState === "number" ? r.rngState | 0 : 1,
   };
+  if (r.goldenDue === true) s.goldenDue = true;
+  if (countOf(r, "golden") > 0) s.golden = countOf(r, "golden");
+  // Only one golden apple at a time (an edited save might hold more).
+  let seen = false;
+  s.tiles = s.tiles.map((t) => (t.golden ? (seen ? { kind: t.kind } : ((seen = true), t)) : t));
   for (const b of r.baskets.slice(0, BASKET_SLOTS)) {
     const basket = parseBasket(b);
     if (basket && !basketFull(basket)) s.baskets.push(basket);

@@ -12,6 +12,11 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
     "Vier in einer Reihe ergeben eine Biene: Sie räumt ihre ganze Zeile oder Spalte ab. Fünf in einer Reihe, ein L oder ein T ergeben einen Sonnenstrahl. Tausch ihn, um eine ganze Sorte abzuräumen!",
   "The baskets up top fill with what you clear. Tap one to fill it first. Full baskets pay in fruit and herbs. No moves left? I'll shuffle.":
     "Die Körbe oben füllen sich mit dem, was du abräumst. Tippe einen an, um ihn zuerst zu füllen. Volle Körbe zahlen mit Obst und Kräutern. Kein Zug mehr? Dann mische ich.",
+  "Once the orchard is mended up a stage, a full basket now and then shakes a golden apple loose. It never matches, but bring it down to the bottom to pick it. It pays well!":
+    "Ist der Obstgarten eine Stufe weiter, schüttelt ein voller Korb ab und zu einen goldenen Apfel los. Er passt zu nichts, aber bring ihn ganz nach unten, dann pflückst du ihn. Er zahlt gut!",
+  "Golden apple": "Goldener Apfel",
+  "Golden apple!": "Goldener Apfel!",
+  "Bring it down to the bottom to pick it. It pays well.": "Bring ihn ganz nach unten, um ihn zu pflücken. Er zahlt gut.",
   "Apple": "Apfel",
   "Pear": "Birne",
   "Plum": "Pflaume",

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  BASKET_SLOTS, COLS, KINDS, KIND_DEFS, ROWS, TRICKLE, TASK_DEFS, fillOrder, findGroups, findMove, findRuns, fixed, idx, isTask, kindsInPlay, makeBasket, newBoard,
+  BASKET_SLOTS, COLS, GOLDEN_AT, KINDS, KIND_DEFS, ROWS, TRICKLE, TASK_DEFS, fillOrder, findGroups, findMove, findRuns, fixed, goldenDown, goldenPay, idx, isTask, kindsInPlay, makeBasket, newBoard,
   newOrchard, obstaclesFor, rampOf, parseOrchard, reshuffle, specialFor, spriteFor, sprout, trySwap, type Kind, type OrchardState, type Tile,
 } from "./logic";
 import "./sprites";
@@ -25,9 +25,10 @@ function setup(over: Record<string, string> = {}): OrchardState {
   s.tiles = base();
   for (const [at, v] of Object.entries(over)) {
     const [x, y] = at.split(",").map(Number) as [number, number];
-    // "a:row" is a special, "a:bramble" a brambled apple, "x" a stone and "x:1" a cracked one.
+    // "a:row" is a special, "a:bramble" a brambled apple, "x" a stone and "x:1" a cracked one, "g" the golden apple.
     const [letter, special] = v.split(":");
-    if (letter === "x") s.tiles[idx(x, y)] = { kind: "apple", stone: special ? Number(special) : 2 };
+    if (letter === "g") s.tiles[idx(x, y)] = { kind: "apple", golden: true };
+    else if (letter === "x") s.tiles[idx(x, y)] = { kind: "apple", stone: special ? Number(special) : 2 };
     else if (special === "bramble") s.tiles[idx(x, y)] = { kind: LETTER[letter!]!, bramble: true };
     else s.tiles[idx(x, y)] = { kind: LETTER[letter!]!, ...(special ? { special: special as Tile["special"] } : {}) };
   }
@@ -428,6 +429,95 @@ describe("orchard tasks", () => {
   });
 });
 
+describe("orchard golden apple", () => {
+  it("never matches, and a swap that only moves it is refused", () => {
+    const s = setup({ "0,6": "a", "1,6": "a", "2,6": "g" });
+    expect(findRuns(s.tiles)).toEqual([]);
+    // Swapping it with the mint beside it makes no line anywhere.
+    expect(trySwap(s, idx(2, 6), idx(3, 6))).toBeNull();
+    // A sunbeam can't be swapped with it.
+    const sun = setup({ "3,3": "g", "4,3": "a:sun" });
+    expect(trySwap(sun, idx(3, 3), idx(4, 3))).toBeNull();
+  });
+
+  it("falls with the produce and is picked once nothing but obstacles lies below", () => {
+    // Row 7: a a, and an apple above the chamomile at (2,7); the golden apple sits at (1,6).
+    const s = setup({ "0,7": "a", "1,7": "a", "2,6": "a", "1,6": "g" });
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    expect(r).not.toBeNull();
+    const picked = r.steps.flatMap((st) => st.picked);
+    expect(picked).toHaveLength(1);
+    expect(picked[0]!.i).toBe(idx(1, 7));
+    expect(r.golden).toEqual(goldenPay(s));
+    expect(s.golden).toBe(1);
+    expect(s.tiles.some((t) => t.golden)).toBe(false);
+    // The produce cleared is not counted as golden, and the basket doesn't get it.
+    expect(r.steps[0]!.cleared.every((c) => !c.tile.golden)).toBe(true);
+  });
+
+  it("is down above a stone or bramble, not above produce", () => {
+    const s = setup({ "4,5": "g", "4,6": "x", "4,7": "m:bramble" });
+    expect(goldenDown(s.tiles, idx(4, 5))).toBe(true);
+    s.tiles[idx(4, 7)] = { kind: "mint" };
+    expect(goldenDown(s.tiles, idx(4, 5))).toBe(false);
+  });
+
+  it("bees pass over it", () => {
+    const s = setup({ "0,6": "a:row", "1,6": "a", "2,7": "a", "4,6": "g" });
+    const r = trySwap(s, idx(2, 7), idx(2, 6))!;
+    expect(r.steps[0]!.cleared.map((c) => c.i)).not.toContain(idx(4, 6));
+    expect(s.tiles.filter((t) => t.golden)).toHaveLength(1);
+  });
+
+  it("is shaken loose by deliveries from the second stage on, one at a time, and pays more later", () => {
+    let picked = 0;
+    for (let seed = 1; seed < 8; seed++) {
+      const s = newOrchard(seed, seed % 2 ? 2 : 5);
+      expect(rampOf(s)).toBeGreaterThanOrEqual(GOLDEN_AT);
+      for (let m = 0; m < 300; m++) {
+        const mv = findMove(s.tiles)!;
+        const r = trySwap(s, mv[0], mv[1])!;
+        expect(r).not.toBeNull();
+        expect(s.tiles.filter((t) => t.golden).length + (s.goldenDue ? 1 : 0)).toBeLessThanOrEqual(1);
+        // Every apple that is down has been picked before the move ends.
+        expect(s.tiles.some((_, i) => goldenDown(s.tiles, i))).toBe(false);
+        if (r.golden) picked++;
+      }
+    }
+    expect(picked).toBeGreaterThan(0);
+    // None at the first stage.
+    const first = newOrchard(3, 1);
+    for (let m = 0; m < 200; m++) {
+      const mv = findMove(first.tiles)!;
+      trySwap(first, mv[0], mv[1]);
+      expect(first.goldenDue || first.tiles.some((t) => t.golden)).toBeFalsy();
+    }
+    expect(goldenPay(newOrchard(1, 5)).fruit!).toBeGreaterThan(goldenPay(newOrchard(1, 2)).fruit!);
+  });
+
+  it("drops in with the next produce when due, never straight to the bottom", () => {
+    const s = setup({ "0,7": "a", "1,7": "a", "2,6": "a" });
+    s.stage = 2;
+    s.goldenDue = true;
+    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    const fell = r.steps[0]!.falls.find((f) => f.tile.golden)!;
+    expect(fell.from).toBeLessThan(0);
+    expect(s.goldenDue).toBeUndefined();
+    expect(s.tiles.filter((t) => t.golden)).toHaveLength(1);
+  });
+
+  it("saves and keeps only one", () => {
+    const s = setup({ "3,2": "g", "5,5": "g" });
+    s.goldenDue = true;
+    s.golden = 4;
+    const back = parseOrchard(JSON.parse(JSON.stringify(s)))!;
+    expect(back.tiles.filter((t) => t.golden)).toHaveLength(1);
+    expect(back.tiles[idx(3, 2)]!.golden).toBe(true);
+    expect(back.goldenDue).toBe(true);
+    expect(back.golden).toBe(4);
+  });
+});
+
 describe("orchard saves", () => {
   it("round-trips through JSON", () => {
     const s = newOrchard(11);
@@ -479,5 +569,6 @@ describe("orchard sprites", () => {
   it("has a 16x16 sprite for every kind and the sunbeam", () => {
     for (const k of KINDS) expect(getSprite(spriteFor({ kind: k }))).toMatchObject({ w: 16, h: 16 });
     expect(getSprite(spriteFor({ kind: "apple", special: "sun" }))).toMatchObject({ w: 16, h: 16 });
+    expect(getSprite(spriteFor({ kind: "apple", golden: true }))).toMatchObject({ w: 16, h: 16 });
   });
 });

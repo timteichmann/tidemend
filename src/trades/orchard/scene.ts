@@ -20,7 +20,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { LINE_H, wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
@@ -42,6 +42,8 @@ const SWIPE = 6;
 /** Seconds without input before a valid swap wiggles as a hint. */
 const HINT_AFTER = 6;
 const SWAP_TIME = 0.16;
+/** Glints a picked golden apple bursts into. */
+const GOLDEN_FX: PaletteKey[] = ["g", "f", "h", "6"];
 const TOP_RESOURCES: ResourceId[] = ["fruit", "herbs"];
 const BRAMBLE_FX: PaletteKey[] = ["k", "j", "o", "p"];
 const STONE_FX: PaletteKey[] = ["7", "8", "9"];
@@ -131,6 +133,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
   private view: (VTile | null)[] = [];
   private timers: { at: number; fn: () => void }[] = [];
   private pops: Pop[] = [];
+  /** "Golden apple!" on a dark plate, rising from where one was picked; `t` counts up. */
+  private golden: { x: number; y: number; t: number } | null = null;
   private fx = new Particles();
   /** Hares and butterflies in the meadow, when it is tapped (art/critters.ts). */
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
@@ -342,6 +346,9 @@ export class OrchardScene extends TradeScene<OrchardState> {
       this.cards.set(d.slot, { old, reward: got, t: -1, armed: false });
       this.rewards.hold(got);
     }
+    // A golden apple picked: paid now too (not a finished puzzle), flown in when it pops.
+    const golden = res.golden ? this.game.grant(res.golden, false) : null;
+    if (golden) this.rewards.hold(golden);
     // Every collected tile is "in flight" until it lands, so cards don't fill up early.
     for (const step of res.steps) {
       for (const c of step.cleared) {
@@ -351,7 +358,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
       for (const c of step.tasks) if (c.basket >= 0) this.addPending(c.basket, c.task);
     }
     this.persist();
-    this.play(res);
+    this.play(res, golden);
   }
 
   private addPending(slot: number, goal: Goal): void {
@@ -360,11 +367,11 @@ export class OrchardScene extends TradeScene<OrchardState> {
     this.pendingSlot.set(slot, (this.pendingSlot.get(slot) ?? 0) + 1);
   }
 
-  private play(res: MoveResult): void {
+  private play(res: MoveResult, golden: Bundle | null): void {
     let t = SWAP_TIME;
     res.steps.forEach((step, k) => {
       const popDur = this.popDelays(step);
-      this.at(t, () => this.popStep(step, k));
+      this.at(t, () => this.popStep(step, k, step.picked.length ? golden : null));
       t += popDur + 0.2;
       this.at(t, () => this.fallStep(step));
       t += this.fallTime(step) + 0.03;
@@ -398,7 +405,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     return d === Infinity ? 0 : d;
   }
 
-  private popStep(step: Step, k: number): void {
+  private popStep(step: Step, k: number, golden: Bundle | null): void {
     // One chime per cascade step, climbing as the chain goes on.
     audio.sfx("match", Math.min(6, k));
     if (step.effects.some((e) => e.type === "sun")) audio.sfx("ping", 4);
@@ -446,6 +453,27 @@ export class OrchardScene extends TradeScene<OrchardState> {
           }
         }
       }
+    }
+    for (const c of step.picked) {
+      // Picked: the golden apple flashes, bursts into glints and its pay flies up.
+      const { x, y } = this.cellCenter(c.i);
+      const tile = this.view[c.i]?.tile ?? c.tile;
+      this.view[c.i] = null;
+      this.anims.delete(c.i);
+      this.pops.push({
+        tile, x, y, t: 0, delay: 0.12, fired: false,
+        fire: () => {
+          audio.sfx("ping", 5);
+          this.ring(x, y, 16, "g");
+          this.fx.burst(x, y, 16, 60, { g: 90, drag: 0.08, size: 2, life: 0.6 }, GOLDEN_FX);
+          this.fx.burst(x, y - 2, 8, 30, { life: 0.8, twinkle: true, drag: 0.05 }, ["6", "f"]);
+          this.golden = { x, y: y - 14, t: 0 };
+          if (golden) {
+            this.rewards.fly(golden, x, y);
+            audio.sfx("reward");
+          }
+        },
+      });
     }
     for (const c of step.tasks) {
       if (c.basket < 0) continue;
@@ -676,6 +704,13 @@ export class OrchardScene extends TradeScene<OrchardState> {
     this.fx.update(dt, this.time);
     this.critters.update(dt);
     this.ambient(dt);
+    if (this.golden && (this.golden.t += dt) > 1.6) this.golden = null;
+    // The golden apple twinkles now and then where it hangs.
+    const gi = this.view.findIndex((v) => v?.tile.golden && v.t >= v.dur);
+    if (gi >= 0 && chance(dt * 2.5)) {
+      const { x, y } = this.cellCenter(gi);
+      this.fx.add({ x: x + rand(-7, 7), y: y + rand(-8, 5), vy: -4, life: 0.5, color: pickOne<PaletteKey>(["6", "f"]), twinkle: true });
+    }
   }
 
   /** Little bits of life: sparkles on specials, leaves and petals on the wind. */
@@ -715,7 +750,19 @@ export class OrchardScene extends TradeScene<OrchardState> {
 
     this.drawTopBar(g);
     this.rewards.drawFloaters(g);
+    this.drawGolden(g);
     this.ui.draw(g);
+  }
+
+  private drawGolden(g: Gfx): void {
+    const b = this.golden;
+    if (!b || (b.t > 1.2 && Math.floor(b.t * 20) % 2 === 0)) return;
+    const label = t("Golden apple!");
+    const w = textWidth(label) + 6;
+    const x = Math.round(Math.max(this.bx + w / 2, Math.min(this.bx + COLS * CELL - w / 2, b.x)) - w / 2);
+    const y = Math.round(b.y - easeOutQuad(clamp01(b.t / 0.6)) * 8);
+    g.rectA(x, y - 2, w, LINE_H + 3, "0", 0.8);
+    g.text(label, x + 3, y, "g");
   }
 
   private drawFlyer(g: Gfx, f: OrchardFlyer): void {
@@ -1050,9 +1097,9 @@ export class OrchardScene extends TradeScene<OrchardState> {
       if (t.bramble) this.drawClipped(g, "or_bramble", cx - 8, top);
       return;
     }
-    if (t.special) {
+    if (t.special || t.golden) {
       const pulse = 0.18 + Math.sin(this.time * 1.8 + (i % 7)) * 0.08;
-      g.rectA(x + 2, y + 2, CELL - 4, CELL - 4, t.special === "sun" ? "g" : "f", pulse);
+      g.rectA(x + 2, y + 2, CELL - 4, CELL - 4, t.special === "sun" || t.golden ? "g" : "f", pulse);
     }
     if (!moving) g.ellipse(cx + 1, y + CELL - 4, 6 * sx, 2, "0", 0.25);
     const flash = a?.flash !== undefined && a.t < a.flash;
@@ -1108,6 +1155,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
       lines = [t("Stone"), ...wrapText(sel.stone > 1 ? t("Match next to it or send a bee over. Two hits to break.") : t("Match next to it or send a bee over. One more hit to break."), tw)];
     } else if (sel?.bramble) {
       lines = [t("Bramble"), ...wrapText(t("Stuck fast. Line it up or send a bee to cut it free."), tw)];
+    } else if (sel?.golden) {
+      lines = [t("Golden apple"), ...wrapText(t("Bring it down to the bottom to pick it. It pays well."), tw)];
     } else if (sel) {
       const what = sel.special === "sun" ? [t("Sunbeam"), ...wrapText(t("Swap with any neighbour to clear all of its kind"), tw)]
         : [t(KIND_DEFS[sel.kind].name), KIND_DEFS[sel.kind].resource === "fruit" ? t("Fruit") : t("Herb"),
