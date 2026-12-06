@@ -24,6 +24,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
+import { falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import {
   BASKET_SLOTS, COLS, KIND_DEFS, ROWS, TASK_DEFS, adjacent, findMove, fixed, goalSprite, isTask, newOrchard, parseOrchard, spriteFor, trySwap, xy,
   type Basket, type Goal, type Kind, type Task, type Want, type MoveResult, type OrchardState, type Step, type Tile,
@@ -764,15 +765,34 @@ export class OrchardScene extends TradeScene<OrchardState> {
           lg.pixel(x + 1, y - 1, "o");
         }
       }
-      // Leaf shade along the edges, cast by the orchard's trees just off screen.
-      for (const [cx, cy, r] of [[-6, 40, 26], [lg.w + 4, 70, 30], [-10, lg.h - 60, 34], [lg.w + 8, lg.h - 20, 28]] as const) {
-        lg.ellipse(cx, cy, r, r * 0.7, "1", 0.22);
-      }
-      // Apple trees where tall screens leave room above the board and below the signboard.
+      // Apple trees where tall screens leave room above the board and below
+      // the signboard, with bee skeps and baskets between them; on short
+      // screens just a skep and a basket in the grass where they fit.
       const above = this.by - 8 - 64;
-      if (above >= 56) this.paintTrees(lg, this.by - 10, 1);
       const below = lg.h - (this.by + bh + 56);
-      if (below >= 64) this.paintTrees(lg, lg.h - 8 - Math.floor((below - 64) / 3), 2);
+      const rows: [number, number][] = [];
+      if (above >= 130) rows.push([64 + 8 + Math.round((above - 56) * 0.55), 3]);
+      if (above >= 56) rows.push([this.by - 10, 1]);
+      if (below >= 64) rows.push([lg.h - 8 - Math.floor((below - 64) / 3), 2]);
+      // Dappled light: shade pooled on the ground under the trees (and the
+      // orchard's trees just off screen), sun breaking through between them.
+      const shade = [
+        ...rows.flatMap(([base, seed]) => treeSpots(lg.w, seed).map((t) => ({ x: t.x + 8, y: base - 4, r: t.r * 2.4 }))),
+        { x: -6, y: 40, r: 50 }, { x: lg.w + 4, y: 70, r: 56 }, { x: -10, y: lg.h - 60, r: 60 }, { x: lg.w + 8, y: lg.h - 20, r: 52 },
+      ];
+      const sun = Array.from({ length: Math.round((lg.w * lg.h) / 2400) }, (_, n) => {
+        const hsh = hash2(n, 191);
+        return { x: hsh % lg.w, y: 18 + ((hsh >>> 8) % (lg.h - 18)), r: 10 + ((hsh >>> 4) % 14) };
+      });
+      lightMap(lg, 0, 18, lg.w, lg.h - 18, DAPPLE, (x, y) => {
+        let l = 1.9;
+        for (const p of sun) l += 1.3 * falloff(x, y, p.x, p.y, p.r, 0.6);
+        for (const t of shade) l -= 2.2 * falloff(x, y, t.x, t.y, t.r, 0.5);
+        return l;
+      });
+      for (const [base, seed] of rows) this.paintTrees(lg, base, seed);
+      if (above >= 18 && above < 56) this.paintClutter(lg, this.by - 6, 1);
+      if (below >= 18 && below < 64) this.paintClutter(lg, lg.h - 4, 2);
       // The board's shadow falls down and to the right.
       lg.rectA(this.bx - 1, this.by + bh + 4, bw + 8, 3, "0", 0.28);
       lg.rectA(this.bx + bw + 4, this.by - 1, 3, bh + 5, "0", 0.28);
@@ -794,14 +814,21 @@ export class OrchardScene extends TradeScene<OrchardState> {
     }
   }
 
-  /** A row of apple trees standing on `base`, each casting its shadow down and to the right. */
+  /**
+   * A row of apple trees standing on `base`, each casting its shadow down
+   * and to the right, with a bee skep, a basket of windfalls or a ladder in
+   * the gaps.
+   */
   private paintTrees(g: Gfx, base: number, seed: number): void {
     const n = Math.max(2, Math.floor(g.w / 52));
     const step = g.w / n;
-    for (let k = 0; k < n; k++) {
-      const hsh = hash2(k, seed * 97);
-      const x = Math.round(step * (k + 0.5) + ((hsh % 11) - 5));
-      const r = 15 + (hsh >>> 4) % 5;
+    // Between the trees of the front rows: skeps and baskets of windfalls.
+    for (let k = 0; k < n - 1 && seed < 3; k++) {
+      const gx = Math.round(step * (k + 1)) - 6;
+      if ((k + seed) % 2) beeSkep(g, gx, base);
+      else appleBasket(g, gx, base);
+    }
+    for (const [k, { x, r }] of treeSpots(g.w, seed).entries()) {
       const top = base - 14 - r * 2 + 4;
       g.ellipse(x + 8, base + 1, r + 4, 4, "0", 0.3);
       // Trunk, lit on its left.
@@ -825,7 +852,15 @@ export class OrchardScene extends TradeScene<OrchardState> {
           g.pixel(ax, ay, "k");
         } else g.pixel(ax, ay, j % 2 ? "n" : "q");
       }
+      // A ladder left against the first tree of the top row.
+      if (k === 0 && seed === 1) ladder(g, x + 6, base, 26);
     }
+  }
+
+  /** A skep and a basket of windfalls in the grass at `base`, for screens too short for trees. */
+  private paintClutter(g: Gfx, base: number, seed: number): void {
+    if (seed === 1) beeSkep(g, 8, base);
+    else appleBasket(g, g.w - 22, base);
   }
 
   private drawTopBar(g: Gfx): void {
@@ -1080,5 +1115,73 @@ export class OrchardScene extends TradeScene<OrchardState> {
       lines = [...wrapText("Swap neighbours to line up 3 or more.", tw), ...wrapText("Tap a basket to fill it first.", tw), `Baskets: ${this.s.delivered}`];
     }
     lines.slice(0, 5).forEach((l, k) => g.text(l, tx, y0 - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
+  }
+}
+
+/** Where each tree of row `seed` stands across the screen, and its canopy's radius. */
+function treeSpots(w: number, seed: number): { x: number; r: number }[] {
+  const n = Math.max(2, Math.floor(w / 52));
+  const step = w / n;
+  return Array.from({ length: n }, (_, k) => {
+    const hsh = hash2(k, seed * 97);
+    return { x: Math.round(step * (k + 0.5) + ((hsh % 11) - 5)), r: 15 + ((hsh >>> 4) % 5) };
+  });
+}
+
+/** Dappled light on the orchard grass: leaf shade, plain grass, and sun breaking through. */
+const DAPPLE: readonly Wash[] = [["0", 0.3], ["0", 0.16], ["0", 0], ["p", 0.1], ["q", 0.12]];
+
+/** A straw bee skep on a little wooden stand, three bees about its door. */
+function beeSkep(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 7, base, 9, 0.3);
+  // The stand.
+  g.rect(x, base - 4, 14, 2, "0");
+  g.rect(x + 1, base - 4, 12, 1, "d");
+  g.rect(x + 2, base - 2, 2, 2, "a");
+  g.rect(x + 10, base - 2, 2, 2, "a");
+  // Coiled straw, lit on the left, each coil a band.
+  for (let t = 0; t < 12; t++) {
+    const hw = Math.round(6 * Math.sqrt(1 - ((11 - t) / 12) ** 2)) + (t > 3 ? 1 : 0);
+    g.rect(x + 7 - hw - 1, base - 16 + t, hw * 2 + 2, 1, "0");
+    g.rect(x + 7 - hw, base - 16 + t, hw * 2, 1, t % 3 === 2 ? "d" : "e");
+    g.pixel(x + 7 - hw, base - 16 + t, "f");
+    g.pixel(x + 6 + hw, base - 16 + t, "d");
+  }
+  g.rect(x + 5, base - 7, 4, 3, "0");
+  // Bees.
+  for (const [bx, by] of [[x + 13, base - 12], [x - 2, base - 9], [x + 10, base - 17]] as const) {
+    g.pixel(bx, by, "g");
+    g.pixel(bx + 1, by, "0");
+    g.pixel(bx, by - 1, "6");
+  }
+}
+
+/** A wicker basket of apples standing in the grass. */
+function appleBasket(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 7, base, 9, 0.3);
+  g.rect(x, base - 8, 14, 8, "0");
+  g.rect(x + 1, base - 7, 12, 6, "c");
+  for (let k = 0; k < 12; k += 2) g.rect(x + 1 + k, base - 7 + (k % 4 ? 1 : 0), 1, 5, "d");
+  g.rect(x + 1, base - 7, 12, 1, "e");
+  g.rect(x + 1, base - 2, 12, 1, "b");
+  for (const [ax, ay, c] of [[2, -11, "i"], [5, -12, "j"], [8, -11, "i"], [10, -10, "q"], [4, -9, "i"]] as const) {
+    g.rect(x + ax - 1, base + ay - 1, 4, 4, "0");
+    g.rect(x + ax, base + ay, 2, 2, c);
+    g.pixel(x + ax, base + ay, c === "q" ? "6" : "k");
+  }
+  // The handle arching over.
+  for (let k = 0; k < 12; k++) g.pixel(x + 1 + k, base - 9 - Math.round(Math.sin((k / 11) * Math.PI) * 6), "b");
+}
+
+/** A wooden ladder leaning against a tree trunk at `x`, its feet on `base`. */
+function ladder(g: Gfx, x: number, base: number, len: number): void {
+  for (let t = 0; t < len; t++) {
+    const lx = x + 6 - Math.round(t * 0.25);
+    g.rectA(lx + 2, base - t, 1, 1, "0", 0.25);
+    g.pixel(lx - 4, base - t, "c");
+    g.pixel(lx, base - t, "c");
+    g.pixel(lx - 3, base - t, "a");
+    g.pixel(lx + 1, base - t, "a");
+    if (t % 5 === 3) g.rect(lx - 3, base - t, 4, 1, "d");
   }
 }
