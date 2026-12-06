@@ -35,6 +35,28 @@ export class TownFrame {
     return y + this.sky + (y >= MIDDLE_ROW ? this.upperGap : 0) + (y >= BOTTOM_ROW ? this.lowerGap : 0);
   }
 
+  /**
+   * Screen row of a walker at base-frame row `y`, which may be fractional:
+   * the same as `y()` on whole rows, but each gap is spread over the row
+   * before it, so an animal walking down a path crosses the gap instead of
+   * jumping it.
+   */
+  ground(y: number): number {
+    const spread = (row: number, gap: number) => gap * Math.max(0, Math.min(1, y - (row - 1)));
+    return y + this.sky + spread(MIDDLE_ROW, this.upperGap) + spread(BOTTOM_ROW, this.lowerGap);
+  }
+
+  /** The base-frame row a walker stands on at screen row `sy` (the inverse of `ground()`). */
+  unground(sy: number): number {
+    let s = sy - this.sky;
+    for (const [row, gap] of [[MIDDLE_ROW, this.upperGap], [BOTTOM_ROW, this.lowerGap]] as const) {
+      if (s <= row - 1) return s;
+      if (s < row + gap) return row - 1 + (s - (row - 1)) / (1 + gap);
+      s -= gap;
+    }
+    return s;
+  }
+
   /** Identifies the frame, for cached layers. */
   get key(): string {
     return `${this.w}x${this.h}`;

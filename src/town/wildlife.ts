@@ -420,7 +420,10 @@ export class Wildlife {
 
   /** Only the animals whose feet stand on screen rows `from` <= y < `to` (see Pets.drawRows). */
   drawRows(g: Gfx, f: TownFrame, from: number, to: number): void {
-    const list = this.animals.filter((a) => !a.hidden).map((a) => ({ a, feet: f.y(Math.round(a.y)), row: f.y(Math.round(a.y)) + a.front }));
+    const list = this.animals.filter((a) => !a.hidden).map((a) => {
+      const feet = Math.round(f.ground(a.y));
+      return { a, feet, row: feet + a.front };
+    });
     list.sort((p, q) => p.row - q.row);
     for (const { a, feet, row } of list) if (row >= from && row < to) a.draw(g, feet, this.time);
   }

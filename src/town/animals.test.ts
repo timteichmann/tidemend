@@ -234,3 +234,31 @@ describe("the night's truce", () => {
     expect(p.outing).toBe(null);
   });
 });
+
+describe("walking between the rows on a tall screen", () => {
+  it("maps whole rows as the buildings do, and back again", async () => {
+    const { TownFrame } = await import("./layout");
+    const f = new TownFrame(180, 480);
+    expect(f.upperGap).toBeGreaterThan(0);
+    expect(f.lowerGap).toBeGreaterThan(0);
+    for (let y = 0; y < 320; y++) expect(f.ground(y)).toBe(f.y(y));
+    for (let y = 0; y < 320; y += 0.125) expect(f.unground(f.ground(y))).toBeCloseTo(y, 9);
+  });
+
+  it("crosses the gaps at its own pace instead of jumping them", async () => {
+    const { TownFrame } = await import("./layout");
+    const { STREETS } = await import("./animal");
+    const f = new TownFrame(180, 480);
+    const dog = new Animal("dog", GAIT, { x: 116, y: STREETS[0] });
+    dog.goTo({ x: 89, y: STREETS[2] }, 34);
+    let feet = Math.round(f.ground(dog.y));
+    const start = feet;
+    while (dog.busy) {
+      dog.step(1 / 15, f);
+      const now = Math.round(f.ground(dog.y));
+      expect(Math.abs(now - feet)).toBeLessThanOrEqual(Math.ceil(34 / 15) + 1);
+      feet = now;
+    }
+    expect(feet - start).toBe(f.y(STREETS[2]) - f.y(STREETS[0]));
+  });
+});

@@ -30,7 +30,7 @@ import { audio } from "../engine/audio";
 import { Particles, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
-import { Animal, DOORS, MAP_X, RUN, STREETS, TROT, clampX, streetOf, type Door, type Gait, type Pt } from "./animal";
+import { Animal, DOORS, FLAT, MAP_X, RUN, STREETS, TROT, clampX, streetOf, type Door, type Gait, type Ground, type Pt } from "./animal";
 import { getSprite } from "../engine/sprites";
 import { PIER_TOP } from "./dressing";
 import { PLACEMENTS, type TownFrame } from "./layout";
@@ -118,10 +118,10 @@ export class Pets {
 
   /**
    * `bounds`: the screen's edges in map coordinates, for going off and coming
-   * back. `row`: the screen row of a base-frame row (TownFrame.y), where the
-   * particles go.
+   * back. `ground`: how base-frame rows map to the screen (the TownFrame),
+   * for walking across the gaps between the rows and placing the particles.
    */
-  constructor(private bounds: () => { left: number; right: number }, private row: (y: number) => number = (y) => y) {
+  constructor(private bounds: () => { left: number; right: number }, private ground: () => Ground = () => FLAT) {
     const d = pickOne(DOORS.filter((d) => d.street > 0));
     this.dog = new Animal("dog", DOG, { x: d.x + rand(-20, 20), y: STREETS[d.street]! });
   }
@@ -129,6 +129,11 @@ export class Pets {
   private get animals(): Animal[] {
     const o = this.outing;
     return [this.dog, ...(o?.cats ?? []), ...(o?.bird ? [o.bird] : []), ...this.hens.shown, ...(this.raid ? [this.raid.gull] : [])];
+  }
+
+  /** The screen row of base-frame row `y`, where the particles go. */
+  private row(y: number): number {
+    return this.ground().ground(y);
   }
 
   private doors(): Door[] {
@@ -139,7 +144,7 @@ export class Pets {
   step(dt: number, world: PetsWorld): void {
     this.world = world;
     this.time += dt;
-    for (const a of [this.dog, ...(this.outing?.cats ?? []), ...(this.outing?.bird ? [this.outing.bird] : [])]) a.step(dt);
+    for (const a of [this.dog, ...(this.outing?.cats ?? []), ...(this.outing?.bird ? [this.outing.bird] : [])]) a.step(dt, this.ground());
     if (!this.dog.busy) this.planDog();
     this.dogStep(dt);
     this.catsStep(dt);
@@ -477,7 +482,7 @@ export class Pets {
       this.raid = this.newRaid();
       return;
     }
-    r.gull.step(dt);
+    r.gull.step(dt, this.ground());
     if (!r.gull.busy) {
       this.raid = null;
       return;
@@ -597,7 +602,10 @@ export class Pets {
    * the scene can tuck them in between the buildings (like the critters).
    */
   drawRows(g: Gfx, f: TownFrame, from: number, to: number): void {
-    const list = this.animals.filter((a) => !a.hidden).map((a) => ({ a, feet: f.y(Math.round(a.y)), row: f.y(Math.round(a.y)) + a.front }));
+    const list = this.animals.filter((a) => !a.hidden).map((a) => {
+      const feet = Math.round(f.ground(a.y));
+      return { a, feet, row: feet + a.front };
+    });
     list.sort((p, q) => p.row - q.row);
     for (const { a, feet, row } of list) {
       if (row < from || row >= to) continue;

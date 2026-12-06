@@ -75,6 +75,14 @@ type Action =
   | { do: "away"; secs: number }
   | { do: "call"; fn: () => void };
 
+/** Maps base-frame rows to screen rows and back, continuously (TownFrame.ground). */
+export interface Ground {
+  ground(y: number): number;
+  unground(sy: number): number;
+}
+/** No gaps: screen rows are base rows. */
+export const FLAT: Ground = { ground: (y) => y, unground: (y) => y };
+
 /** Speeds in pixels per second. */
 export const TROT = 16;
 export const RUN = 34;
@@ -176,8 +184,11 @@ export class Animal {
     this.t = 0;
   }
 
-  /** One calm step `dt`. */
-  step(dt: number): void {
+  /**
+   * One calm step `dt`. Walks in screen space on `ground`, so an animal keeps
+   * its pace across the gaps a tall screen opens between the rows.
+   */
+  step(dt: number, ground: Ground = FLAT): void {
     const a = this.acts[0];
     if (!a) return;
     this.t += dt;
@@ -186,8 +197,9 @@ export class Animal {
         let move = a.speed * dt;
         while (move > 0 && a.path.length) {
           const p = a.path[0]!;
+          const sy = ground.ground(this.y);
           const dx = p.x - this.x;
-          const dy = p.y - this.y;
+          const dy = ground.ground(p.y) - sy;
           const d = Math.hypot(dx, dy);
           if (Math.abs(dx) > 0.01) this.dir = dx > 0 ? 1 : -1;
           if (d <= move) {
@@ -198,7 +210,7 @@ export class Animal {
             this.dist += d;
           } else {
             this.x += (dx / d) * move;
-            this.y += (dy / d) * move;
+            this.y = ground.unground(sy + (dy / d) * move);
             this.dist += move;
             move = 0;
           }
@@ -279,7 +291,7 @@ export class Animal {
   hit(x: number, y: number, f: TownFrame, time: number): boolean {
     if (this.hidden || this.alpha <= 0.5) return false;
     const s = getSprite(this.sprite(this.look(time)[0]));
-    const feet = f.y(Math.round(this.y));
+    const feet = Math.round(f.ground(this.y));
     return Math.abs(x - this.x) <= s.w / 2 + 2 && y >= feet - s.h - 3 && y <= feet + 2;
   }
 
