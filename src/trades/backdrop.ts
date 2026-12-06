@@ -128,7 +128,12 @@ export function lightMap(
 
 /** Light falling off from a point: 1 at it, 0 at `r` and beyond, as a smooth curve. */
 export function falloff(x: number, y: number, lx: number, ly: number, r: number, squash = 1): number {
-  const d = Math.hypot(x - lx, (y - ly) / squash) / r;
+  const dx = x - lx;
+  const dy = (y - ly) / squash;
+  // Out of reach along either axis is out of reach (the distance is never shorter than either):
+  // the same 0, without the square root. Lighting a screen asks this for every pixel and light.
+  if (r > 0 && (dx >= r || -dx >= r || dy >= r || -dy >= r)) return 0;
+  const d = Math.hypot(dx, dy) / r;
   return d >= 1 ? 0 : 1 - d * d;
 }
 
