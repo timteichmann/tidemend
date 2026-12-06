@@ -13,6 +13,12 @@
  * checked with the solver, so every brew can be finished. Each building stage
  * has its own recipe (see RECIPES): more colours, then only one spare bottle,
  * and shuffles that trap a careless player more often.
+ *
+ * From the second stage on, some brews have a drop of moonwater sleeping
+ * under the liquid at the bottom of one bottle. It takes up no room. Empty
+ * that bottle at any point in the brew and the drop is bottled, for a rare
+ * tincture; the brew can be finished without it all the same. The bottle is
+ * always one that can be emptied on the way to a finished brew.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -50,6 +56,8 @@ export interface Brew {
   reward: Bundle;
   /** The shelf as it was set out, for restarting. */
   start: Bottle[];
+  /** The bottle with a drop of moonwater at its bottom, if this brew has one. */
+  moon?: number;
 }
 
 export interface ApothecaryState extends RngState {
@@ -61,6 +69,10 @@ export interface ApothecaryState extends RngState {
   brewed: number;
   /** The building's stage (1..5), set by the scene; difficulty follows it (see RECIPES). */
   stage?: number;
+  /** This brew's moonwater has been bottled. */
+  moonGot?: true;
+  /** Drops of moonwater bottled so far. */
+  moons?: number;
 }
 
 // ---- bottle helpers ----
@@ -105,7 +117,51 @@ export function pour(s: ApothecaryState, from: number, to: number): number {
   if (n === 0) return 0;
   applyPour(s.bottles, from, to, n);
   s.moves.push([from, to, n]);
+  if (s.brew.moon === from && s.bottles[from]!.length === 0 && !s.moonGot) {
+    s.moonGot = true;
+    s.moons = (s.moons ?? 0) + 1;
+  }
   return n;
+}
+
+// ---- moonwater ----
+
+/** Building stage from which brews may have moonwater. */
+export const MOON_STAGE = 2;
+/** Chance that a brew has a drop of moonwater. */
+export const MOON_CHANCE = 0.4;
+
+/** What a bottled drop of moonwater pays: a rare tincture, worth more at later stages. */
+export function moonPay(s: ApothecaryState): Bundle {
+  return { tincture: (clampStage(s.stage) + 1) * REWARD_SCALE };
+}
+
+/** Is the drop still waiting in its bottle? */
+export const moonWaiting = (s: ApothecaryState): boolean => s.brew.moon !== undefined && !s.moonGot;
+
+/**
+ * Can bottle `i` be emptied on the way to a finished brew? A search like
+ * `solve`'s, until the bottle stands empty and the rest still solves.
+ */
+export function canEmpty(bottles: readonly Bottle[], i: number, limit = 20_000): boolean {
+  const work = cloneShelf(bottles);
+  const seen = new Set<string>();
+  let budget = limit;
+  const dfs = (): boolean => {
+    if (work[i]!.length === 0) return solve(work) !== null;
+    // Unlike `solve`, which bottle is which matters here.
+    const key = work.map((b) => b.join("")).join("|");
+    if (seen.has(key) || budget-- <= 0) return false;
+    seen.add(key);
+    for (const [from, to, n] of candidateMoves(work)) {
+      applyPour(work, from, to, n);
+      const ok = dfs();
+      applyPour(work, to, from, n);
+      if (ok) return true;
+    }
+    return false;
+  };
+  return dfs();
 }
 
 /** Take back the last pour. Returns it, or null if there is nothing to undo. */
@@ -339,6 +395,11 @@ export function makeBrew(s: ApothecaryState): void {
   s.brew = { patron, remedy, colors, reward, start };
   s.bottles = cloneShelf(start);
   s.moves = [];
+  delete s.moonGot;
+  if (clampStage(s.stage) >= MOON_STAGE && nextRandom(s) < MOON_CHANCE) {
+    const options = start.flatMap((b, i) => (b.length > 0 && canEmpty(start, i) ? [i] : []));
+    if (options.length) s.brew.moon = pick(s, options);
+  }
 }
 
 export function newApothecary(seed: number, stage = 1): ApothecaryState {
@@ -416,6 +477,9 @@ export function parseApothecary(raw: unknown, stage = 1): ApothecaryState | null
     reward: parseBundle(b.reward),
     start,
   };
+  if (typeof b.moon === "number" && Number.isInteger(b.moon) && start[b.moon] !== undefined && start[b.moon]!.length > 0) s.brew.moon = b.moon;
+  if (r.moonGot === true && s.brew.moon !== undefined) s.moonGot = true;
+  if (countOf(r, "moons") > 0) s.moons = countOf(r, "moons");
   if (!s.brew.reward.tincture) s.brew.reward.tincture = tinctureFor(s.brew.colors);
   const played = replay(start, r.moves);
   const saved = parseShelf(r.bottles, s.brew.colors);

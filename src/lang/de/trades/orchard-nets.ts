@@ -55,6 +55,8 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
     "Ein Gebräu ist fertig, wenn jede Flasche nur eine Farbe enthält oder gar nichts. Jedes Gebräu lässt sich fertigstellen. Ich prüfe sie selbst.",
   "Poured yourself into a corner? Undo and Restart are free, and Hint suggests a good pour. Brews pay in tinctures.":
     "In die Ecke gegossen? Zurück und Neustart kosten nichts, und Tipp schlägt einen guten Guss vor. Gebräue zahlen mit Tinkturen.",
+  "Later on, a drop of moonwater may glimmer at the bottom of a bottle. Empty that bottle at any point and I'll bottle the drop: a rare tincture. The brew is done without it too.":
+    "Später schimmert manchmal ein Tropfen Mondwasser am Boden einer Flasche. Leere diese Flasche irgendwann, dann fülle ich den Tropfen ab: eine seltene Tinktur. Das Gebräu gelingt auch ohne ihn.",
   "a calming draught": "einen Beruhigungstrank",
   "a cough syrup": "einen Hustensaft",
   "a sea-sick tonic": "ein Mittel gegen Seekrankheit",
@@ -76,6 +78,8 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   "Brewed to perfection!": "Perfekt gebraut!",
   "Now tap where to pour": "Jetzt tippen, wohin es fließt",
   "Tap a bottle, then another": "Eine Flasche antippen, dann eine andere",
+  "Empty the moonwater's bottle": "Leere die Flasche mit Mondwasser",
+  "Moonwater!": "Mondwasser!",
   "Brew {n}   Pours {pours}": "Gebräu {n}   Güsse {pours}",
 
   // Market Stall

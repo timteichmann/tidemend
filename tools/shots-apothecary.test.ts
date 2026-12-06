@@ -105,6 +105,26 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
       save("apothecary_hint", s.canvas);
     }
 
+    // Moonwater: the drop asleep at the bottom of a bottle, then the bottle is emptied and it rises out.
+    {
+      const ap = logic.newApothecary(4, 2);
+      const start = [[0, 0, 0], [1, 2, 1, 0], [2, 1, 2, 1], [2], []];
+      ap.brew.start = start;
+      ap.brew.colors = 3;
+      ap.brew.moon = 3;
+      ap.bottles = logic.cloneShelf(start);
+      ap.moves = [];
+      const s = setup(ap);
+      s.step(1.5);
+      s.render();
+      save("apothecary_moon", s.canvas);
+      s.tap(3);
+      s.step(0.15);
+      s.tap(4);
+      const top = s.home(0).y - 60;
+      strip("apothecary_moon_free", s, 12, 0.14, { y: top, h: 220 });
+    }
+
     // Completing a bottle: the cork pops on.
     {
       const ap = logic.newApothecary(4);

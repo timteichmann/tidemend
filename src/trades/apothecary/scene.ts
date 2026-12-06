@@ -27,12 +27,13 @@ import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { undoIcon, drawHintArrow } from "../../engine/ui";
 import {
-  cloneShelf, finishBrew, hasMoves, hint, isComplete, isSolved, newApothecary, parseApothecary, pour,
+  cloneShelf, finishBrew, hasMoves, hint, isComplete, isSolved, moonPay, moonWaiting, newApothecary, parseApothecary, pour,
   restart, undo, type ApothecaryState, type Bottle, type Brew, type Move,
 } from "./logic";
 import { LIQUIDS } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 // ---- bottle geometry ----
@@ -275,6 +276,8 @@ const pourTime = (n: number) => 0.1 + n * 0.09;
 const SLIDE_OUT = 0.35;
 const SLIDE_IN = 0.5;
 const THANKS = 1.5;
+/** Seconds a freed drop of moonwater takes to rise out of its bottle. */
+const MOON_RISE = 0.7;
 
 function animTimes(a: PourAnim) {
   if (!a.moving) return { flowStart: 0, flowEnd: 0.28, end: 0.28 };
@@ -310,6 +313,9 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   private shake = 0;
   private dust: { x: number; y: number; ph: number }[] = [];
   private wallLayer = new CachedLayer();
+  /** A drop of moonwater rising out of the bottle it slept in; `t` counts up from a wait while the pour runs. */
+  private moonRise: { i: number; t: number } | null = null;
+  private findLabel = new FindLabel();
 
   constructor(game: Game) {
     super(game, "apothecary", loadTrade(game, "apothecary", parseApothecary, newApothecary), TOP_RESOURCES);
@@ -430,6 +436,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
       return;
     }
     const color = b[from]![b[from]!.length - 1]!;
+    const hadMoon = moonWaiting(this.s);
     const n = pour(this.s, from, i);
     if (n === 0) {
       // A soft "no": the lifted bottle shakes its head and settles.
@@ -439,6 +446,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     }
     const dir = this.home(i).x >= this.home(from).x ? 1 : -1;
     this.pourAnim = { src: from, dst: i, color, n, t: 0, dir, moving: true };
+    if (hadMoon && !moonWaiting(this.s)) this.freeMoon(from, animTimes(this.pourAnim).end);
     if (isSolved(this.s.bottles)) this.solved();
     else if (!hasMoves(this.s.bottles)) this.game.toasts.show(t("Stuck? Try undo or restart"));
     this.persist();
@@ -476,6 +484,14 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.party = { t: 0, at, shelf, brew, reward, burst: false };
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, 40, at + 0.35);
+  }
+
+  /** The drop of moonwater in bottle `i` is free: it rises out once the pour is done (`wait`), and pays. */
+  private freeMoon(i: number, wait: number): void {
+    this.moonRise = { i, t: -wait };
+    const h = this.home(i);
+    this.rewards.pay(moonPay(this.s), h.x + BW / 2, h.y - 6, wait + 0.5, false);
+    this.findLabel.say(t("Moonwater!"), h.x + BW / 2, h.y - 16, wait + 0.4);
   }
 
   private doUndo(): void {
@@ -584,6 +600,28 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
       if (p.t >= p.at + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
 
+    // The sleeping drop twinkles now and then.
+    if (!this.party && moonWaiting(this.s) && !(this.pourAnim?.moving && this.pourAnim.src === this.s.brew.moon) && chance(dt * 2)) {
+      const h = this.home(this.s.brew.moon!);
+      this.fx.add({ x: h.x + BW / 2 + rand(-3, 3), y: h.y + LIQUID_BOTTOM - 4 + rand(-3, 2), vy: -5, life: 0.5, color: "6", twinkle: true });
+    }
+    const m = this.moonRise;
+    if (m) {
+      const before = m.t;
+      m.t += dt;
+      const h = this.home(m.i);
+      if (before < 0 && m.t >= 0) audio.sfx("ping", 5);
+      if (m.t >= 0 && m.t < MOON_RISE) {
+        const p = this.moonAt(m.i, m.t);
+        this.fx.add({ x: p.x + rand(-1, 1), y: p.y + rand(0, 2), vy: rand(-6, 4), life: 0.4, color: pickOne<PaletteKey>(["5", "6"]), twinkle: chance(0.4) });
+      }
+      if (before < MOON_RISE && m.t >= MOON_RISE) {
+        this.fx.burst(h.x + BW / 2, h.y - 14, 14, 40, { life: 0.7, twinkle: true, drag: 0.06 }, ["6", "5", "4"]);
+        audio.sfx("reward");
+      }
+      if (m.t > MOON_RISE + 0.2) this.moonRise = null;
+    }
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -687,12 +725,18 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.drawCard(g);
     this.drawShelves(g);
     this.critters.draw(g);
+    const m = this.moonRise;
+    if (m && m.t >= 0 && m.t < MOON_RISE + 0.2) {
+      const p = this.moonAt(m.i, Math.min(m.t, MOON_RISE));
+      this.drawMoonDrop(g, p.x, p.y, m.t < MOON_RISE ? 1 : 1 - (m.t - MOON_RISE) / 0.2);
+    }
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawTopBar(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -1009,6 +1053,9 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     } else if (cork !== undefined) {
       drawCork(g, x, y - Math.round((1 - easeInQuad(cork / 0.22)) * 20));
     }
+    // The drop of moonwater asleep at the bottom, glimmering through the liquid.
+    const m = this.moonRise;
+    if (!this.party && this.s.brew.moon === i && (moonWaiting(this.s) || (m && m.i === i && m.t < 0))) this.drawMoonDrop(g, x + BW / 2, y + LIQUID_BOTTOM - 3, 1);
     // Bubbles.
     for (const bb of this.bubbles) {
       if (bb.b !== i) continue;
@@ -1016,6 +1063,25 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
       const liq = this.liquidAtHeight(layers, bb.y);
       if (liq) g.pixel(x + bb.x, py, liq.hi);
     }
+  }
+
+  /** A drop of moonwater centred on (x, y): a pale bead with a soft pulsing glow; `a` fades it. */
+  private drawMoonDrop(g: Gfx, x: number, y: number, a: number): void {
+    const pulse = 0.5 + Math.sin(this.time * 2.4) * 0.2;
+    g.rectA(x - 4, y - 3, 8, 7, "5", pulse * 0.45 * a);
+    g.rectA(x - 3, y - 4, 6, 9, "5", pulse * 0.45 * a);
+    // A bead with a point on top, lit from the top left.
+    g.rectA(x - 1, y - 3, 2, 1, "5", a);
+    g.rectA(x - 2, y - 2, 4, 3, "6", a);
+    g.rectA(x - 2, y + 1, 4, 1, "5", a);
+    g.rectA(x - 1, y + 2, 2, 1, "4", a);
+  }
+
+  /** Where the rising drop is, `t` seconds after it left the bottom of bottle `i`. */
+  private moonAt(i: number, t: number): Point {
+    const h = this.home(i);
+    const k = easeOutQuad(clamp01(t / MOON_RISE));
+    return { x: h.x + BW / 2 + Math.round(Math.sin(t * 9) * 1.5 * (1 - k)), y: Math.round(h.y + LIQUID_BOTTOM - 3 - k * (LIQUID_BOTTOM + 12)) };
   }
 
   /** A bottle's silhouette in shade on the wall, cut off where the shelf stands in front of it. */
@@ -1111,6 +1177,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     else if (this.party) text = "";
     else if (this.selected !== null) text = t("Now tap where to pour");
     else if (pours === 0 && this.s.brewed < 2) text = t("Tap a bottle, then another");
+    else if (pours === 0 && moonWaiting(this.s)) text = t("Empty the moonwater's bottle");
     else text = t("Brew {n}   Pours {pours}", { n: brewNo, pours });
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }

@@ -52,6 +52,10 @@ Some trades hold something extra for those who go out of their way for it:
 - **Orchard:** from stage 2, a full basket now and then shakes a golden apple
   loose. It never matches; bring it down to the bottom of the board to pick
   it for a good handful of fruit.
+- **Apothecary:** from stage 2, some brews have a drop of moonwater
+  glimmering at the bottom of one bottle. Empty that bottle at any point in
+  the brew to bottle the drop as a rare tincture; the brew finishes without
+  it too.
 
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and

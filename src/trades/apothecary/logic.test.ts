@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
-  CAPACITY, EMPTY_BOTTLES, MAX_COLORS, MIN_COLORS, RECIPES, cloneShelf, finishBrew, generateShelf, hasMoves, hint, isComplete,
+  CAPACITY, EMPTY_BOTTLES, MOON_STAGE, canEmpty, moonPay, moonWaiting, MAX_COLORS, MIN_COLORS, RECIPES, cloneShelf, finishBrew, generateShelf, hasMoves, hint, isComplete,
   isSolved, isTrivial, newApothecary, parseApothecary, playout, pour, pourAmount, restart, solve, stuckShare, undo,
   type ApothecaryState, type Bottle,
 } from "./logic";
@@ -191,6 +191,78 @@ describe("apothecary brews", () => {
     const s = newApothecary(3);
     expect(finishBrew(s)).toBeNull();
     expect(s.brewed).toBe(0);
+  });
+});
+
+describe("apothecary moonwater", () => {
+  it("is bottled when its bottle is emptied, once, and the brew finishes without it too", () => {
+    const s = withShelf([[0, 1], [1, 0], []], 2);
+    s.brew.moon = 0;
+    expect(moonWaiting(s)).toBe(true);
+    play(s, [[0, 2]]);
+    expect(s.moonGot).toBeUndefined();
+    play(s, [[0, 1]]);
+    expect(s.bottles[0]).toEqual([]);
+    expect(s.moonGot).toBe(true);
+    expect(s.moons).toBe(1);
+    expect(moonWaiting(s)).toBe(false);
+    // Undo and restart don't take it back, nor pay it twice.
+    undo(s);
+    play(s, [[0, 1]]);
+    restart(s);
+    expect(s.moonGot).toBe(true);
+    expect(s.moons).toBe(1);
+
+    // A brew finished with the drop still in its bottle.
+    const t = withShelf([[0, 0, 0, 1], [1, 1, 1, 0], []], 2);
+    t.brew.moon = 0;
+    play(t, [[0, 2], [1, 0], [1, 2]]);
+    expect(isSolved(t.bottles)).toBe(true);
+    expect(t.moonGot).toBeUndefined();
+    expect(finishBrew(t)).not.toBeNull();
+  });
+
+  it("knows which bottles can be emptied on the way to a finished brew", () => {
+    // Two spare-less bottles: neither can ever be emptied.
+    expect(canEmpty([[0, 1, 0, 1], [1, 0, 1, 0]], 0)).toBe(false);
+    expect(canEmpty([[0, 1, 0, 1], [1, 0, 1, 0], [], []], 0)).toBe(true);
+  });
+
+  it("comes in some brews from the second stage on, always in a bottle that can be emptied, and pays more later", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 25; seed++) {
+      const first = newApothecary(seed, 1);
+      expect(first.brew.moon).toBeUndefined();
+      const s = newApothecary(seed, MOON_STAGE + (seed % 4));
+      if (s.brew.moon === undefined) continue;
+      seen++;
+      expect(s.brew.start[s.brew.moon]!.length).toBeGreaterThan(0);
+      expect(canEmpty(s.brew.start, s.brew.moon)).toBe(true);
+    }
+    expect(seen).toBeGreaterThan(2);
+    expect(moonPay(newApothecary(1, 5)).tincture!).toBeGreaterThan(moonPay(newApothecary(1, 2)).tincture!);
+  });
+
+  it("each new brew starts with its drop waiting", () => {
+    const s = withShelf([[0, 0, 0, 0], [1, 1, 1, 1], []], 2);
+    s.moonGot = true;
+    finishBrew(s);
+    expect(s.moonGot).toBeUndefined();
+  });
+
+  it("saves the drop and whether it was bottled", () => {
+    const s = withShelf([[0, 1, 2, 0], [1, 2, 0, 1], [2, 0, 1, 2], [], []], 3);
+    s.brew.moon = 1;
+    s.moonGot = true;
+    s.moons = 3;
+    const back = parseApothecary(JSON.parse(JSON.stringify(s)))!;
+    expect(back.brew.moon).toBe(1);
+    expect(back.moonGot).toBe(true);
+    expect(back.moons).toBe(3);
+    // A drop in an empty spare bottle makes no sense.
+    const bad = JSON.parse(JSON.stringify(s));
+    bad.brew.moon = 3;
+    expect(parseApothecary(bad)!.brew.moon).toBeUndefined();
   });
 });
 
