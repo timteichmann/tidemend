@@ -23,7 +23,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { getSprite } from "../../engine/sprites";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { blockAt, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import { undoIcon, drawHintArrow } from "../../engine/ui";
@@ -767,6 +767,8 @@ export class BakeryScene extends TradeScene<BakeryState> {
     }
   }
 
+  private towelStamps = new Stamps(8);
+
   private drawTable(g: Gfx): void {
     const L = this.lay;
     const y0 = L.tableY;
@@ -783,19 +785,23 @@ export class BakeryScene extends TradeScene<BakeryState> {
     const ty = L.towelY;
     const th = L.towelH;
     g.rectA(tx + 2, ty + 2, tw, th, "0", 0.2);
-    g.rect(tx, ty, tw, th, "0");
-    g.rect(tx + 1, ty + 1, tw - 2, th - 2, "s");
-    g.rect(tx + 1, ty + 1, tw - 2, 1, "6");
-    for (const sy of [ty + 3, ty + th - 6]) {
-      g.rect(tx + 1, sy, tw - 2, 1, "4");
-      g.rect(tx + 1, sy + 2, tw - 2, 1, "4");
-    }
-    g.rect(tx + 1, ty + th - 2, tw - 2, 1, "r");
-    // A fringe at both ends.
-    for (let fy = ty + 1; fy < ty + th - 1; fy += 2) {
-      g.pixel(tx - 1, fy, "s");
-      g.pixel(tx + tw, fy, "s");
-    }
+    // The towel is opaque: painted once per size.
+    this.towelStamps.draw(g, `${tw}x${th}`, tx - 1, ty, tw + 2, th, (g, l, ty) => {
+      const tx = l + 1;
+      g.rect(tx, ty, tw, th, "0");
+      g.rect(tx + 1, ty + 1, tw - 2, th - 2, "s");
+      g.rect(tx + 1, ty + 1, tw - 2, 1, "6");
+      for (const sy of [ty + 3, ty + th - 6]) {
+        g.rect(tx + 1, sy, tw - 2, 1, "4");
+        g.rect(tx + 1, sy + 2, tw - 2, 1, "4");
+      }
+      g.rect(tx + 1, ty + th - 2, tw - 2, 1, "r");
+      // A fringe at both ends.
+      for (let fy = ty + 1; fy < ty + th - 1; fy += 2) {
+        g.pixel(tx - 1, fy, "s");
+        g.pixel(tx + tw, fy, "s");
+      }
+    });
     // Kitchen things on the table where tall screens leave room below the towel.
     const free = g.h - FOOT - (ty + th);
     if (free >= 22) {
