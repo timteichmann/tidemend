@@ -80,6 +80,9 @@ Some trades hold something extra for those who go out of their way for it:
 - **Smithy:** from stage 2, some plates have a brass rivet on a square
   washer. Make the very last link you lay one on it to seal the chain in
   brass, for extra ironwork; it means holding back a link you already know.
+- **Tide Mill:** from stage 2, one wheel now and then carries a grindstone.
+  Get the water to that wheel before any other for sharp saws and extra
+  timber; Undo or Restart takes the race back.
 - **Net Mender:** from stage 2, a mended net now and then brings up
   something for the catch log, from a mackerel to a blue lobster; rarer
   catches pay more fish.

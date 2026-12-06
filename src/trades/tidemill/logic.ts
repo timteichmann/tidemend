@@ -18,6 +18,12 @@
  * be set right, and checked with a solver (`solve`) to have exactly one way
  * of being set right: where the solver finds two, a flume is nailed in place
  * until only one is left. A hint sets one wrong flume right.
+ *
+ * From the second stage on, some mills have a grindstone on one wheel. Get
+ * that wheel turning before any other, alone, and the saws are sharpened, for
+ * extra timber; the mill runs without it too. The answer is the same either
+ * way, so this is about the order: running the water down its branch first.
+ * Undo takes the race back with the turns, and Restart starts it afresh.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -75,6 +81,8 @@ export interface Puzzle {
   who: string;
   ask: string;
   reward: Bundle;
+  /** The wheel with the grindstone, on some mills from the second stage on. */
+  stone?: number;
 }
 
 /** A move for undo: the squares it changed with how their flumes lay before, and the pins before. */
@@ -84,6 +92,8 @@ export interface Step {
   pins: number[];
   /** Quarter turns made by then. */
   turns: number;
+  /** The first wheel turning by then (see TideMillState.first). */
+  first?: number;
 }
 
 export interface TideMillState extends RngState {
@@ -96,6 +106,11 @@ export interface TideMillState extends RngState {
   history: Step[];
   /** Quarter turns made on this mill so far (undone ones taken back). */
   turns: number;
+  /**
+   * The wheel the water turned first since the mill was set out or
+   * restarted, or FIRST_TIE if it reached several at once; unset until then.
+   */
+  first?: number;
   /** Orders finished so far. */
   solved: number;
   /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
@@ -217,7 +232,9 @@ export function wheelCount(s: { puzzle: Puzzle; tiles: readonly number[] }): { t
 // ---- play ----
 
 function remember(s: TideMillState, cells: number[]): void {
-  s.history.push({ cells: [...cells], masks: cells.map((c) => s.tiles[c]!), pins: [...s.pins], turns: s.turns });
+  const step: Step = { cells: [...cells], masks: cells.map((c) => s.tiles[c]!), pins: [...s.pins], turns: s.turns };
+  if (s.first !== undefined) step.first = s.first;
+  s.history.push(step);
   if (s.history.length > HISTORY) s.history.splice(0, s.history.length - HISTORY);
 }
 
@@ -232,6 +249,7 @@ export function turn(s: TideMillState, i: number): TurnResult {
   remember(s, [i]);
   s.tiles[i] = turnCW(s.tiles[i]!);
   s.turns++;
+  track(s);
   return "turned";
 }
 
@@ -255,6 +273,8 @@ export function undo(s: TideMillState): boolean {
   last.cells.forEach((c, k) => (s.tiles[c] = last.masks[k]!));
   s.pins = [...last.pins];
   s.turns = last.turns;
+  if (last.first === undefined) delete s.first;
+  else s.first = last.first;
   return true;
 }
 
@@ -267,6 +287,8 @@ export function restart(s: TideMillState): boolean {
   s.tiles = [...p.start];
   s.pins = [];
   s.turns = 0;
+  delete s.first;
+  track(s);
   return true;
 }
 
@@ -290,15 +312,136 @@ export function hint(s: TideMillState): Hint | null {
     const j = next(p, i, k);
     return j >= 0 && w[j] && (s.tiles[j]! & SIDES[k ^ 2]!) !== 0;
   }) || i === sluiceCell(p);
-  const cell = wrong.find((i) => s.pins.includes(i)) ?? wrong.find(near) ?? wrong[0]!;
+  // While no wheel turns, hints keep the water from other wheels and lead it to the grindstone first, where they can.
+  const racing = s.first === undefined && p.stone !== undefined;
+  const way = racing ? stoneWay(p) : new Set<number>();
+  const safe = (i: number) => {
+    const t = [...s.tiles];
+    t[i] = p.solution[i]!;
+    return wetWheels(p, t).every((c) => c === p.stone);
+  };
+  const cell = wrong.find((i) => s.pins.includes(i))
+    ?? (racing ? wrong.find((i) => way.has(i) && near(i) && safe(i)) ?? wrong.find((i) => near(i) && safe(i)) : undefined)
+    ?? wrong.find(near) ?? wrong[0]!;
   const wasPinned = s.pins.includes(cell);
   remember(s, [cell]);
   s.tiles[cell] = p.solution[cell]!;
+  track(s);
   if (!wasPinned) {
     s.pins.push(cell);
     s.pins.sort((a, b) => a - b);
   }
   return { cell, wasPinned };
+}
+
+// ---- the grindstone ----
+
+/** Building stage from which mills may have a grindstone. */
+export const STONE_STAGE = 2;
+/** Chance that a mill has one. */
+export const STONE_CHANCE = 0.4;
+/** `first` when the water reached several wheels at once. */
+export const FIRST_TIE = -1;
+
+/** What sharpening the saws pays: half an order's timber or so, more on harder mills. */
+export function stonePay(tier: number): Bundle {
+  return { timber: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+}
+
+/** Wheels the water turns as the flumes lie. */
+export function wetWheels(p: Pick<Puzzle, "cols" | "rows" | "rocks" | "sluice">, tiles: readonly number[]): number[] {
+  const w = wet(p, tiles);
+  return tiles.flatMap((m, i) => (w[i] && isWheel(m) ? [i] : []));
+}
+
+/** After a change: note the first wheel to turn, if none has yet. */
+function track(s: TideMillState): void {
+  if (s.first !== undefined) return;
+  const turning = wetWheels(s.puzzle, s.tiles);
+  if (turning.length) s.first = turning.length === 1 ? turning[0]! : FIRST_TIE;
+}
+
+/** The flumes from the sluice to the grindstone wheel, as the mill is meant to lie. */
+export function stoneWay(p: Puzzle): Set<number> {
+  const from = new Int32Array(p.solution.length).fill(-2);
+  const start = sluiceCell(p);
+  from[start] = -1;
+  const todo = [start];
+  while (todo.length) {
+    const i = todo.shift()!;
+    for (let k = 0; k < 4; k++) {
+      if (!(p.solution[i]! & SIDES[k]!)) continue;
+      const j = next(p, i, k);
+      if (j < 0 || from[j] !== -2 || !(p.solution[j]! & SIDES[(k + 2) % 4]!)) continue;
+      from[j] = i;
+      todo.push(j);
+    }
+  }
+  const out = new Set<number>();
+  for (let i = p.stone ?? -1; i >= 0; i = from[i]!) out.add(i);
+  return out;
+}
+
+/** Whether the grindstone wheel turned first, alone. */
+export function sharpened(s: TideMillState): boolean {
+  return s.puzzle.stone !== undefined && s.first === s.puzzle.stone;
+}
+
+/** Take the grindstone's pay from a running mill whose grindstone turned first, or null. Call once, before `finishPuzzle`. */
+export function takeStone(s: TideMillState): Bundle | null {
+  return isSolved(s) && sharpened(s) ? stonePay(s.puzzle.tier) : null;
+}
+
+/**
+ * Flumes laid so the water runs down the way to the grindstone and nowhere
+ * else it can be kept from: flumes on the way open along it, every other
+ * side turned off the way where it can be. Nailed flumes stay as they are.
+ */
+export function stoneFirst(p: Puzzle): number[] {
+  const way = stoneWay(p);
+  const tiles = [...p.solution];
+  for (const i of flumes(p)) {
+    if (p.nailed.includes(i)) continue;
+    // Sides that must be open: towards the neighbours on the way that this flume joins in the answer.
+    let need = 0;
+    if (way.has(i)) {
+      for (let k = 0; k < 4; k++) {
+        const j = next(p, i, k);
+        if (p.solution[i]! & SIDES[k]! && (way.has(j) || (i === sluiceCell(p) && k === 0))) need |= SIDES[k]!;
+      }
+    }
+    // Of the turnings with those open, the one opening fewest sides onto other flumes.
+    let best = -1;
+    let cost = 99;
+    for (const m of turnings(p.solution[i]!)) {
+      if ((m & need) !== need) continue;
+      let c = 0;
+      for (let k = 0; k < 4; k++) {
+        const j = next(p, i, k);
+        if (m & SIDES[k]! & ~need && j >= 0 && !isRock(p, j)) c += way.has(j) ? 2 : 1;
+      }
+      if (c < cost) [best, cost] = [m, c];
+    }
+    tiles[i] = best;
+  }
+  return tiles;
+}
+
+/**
+ * A wheel for the grindstone: one at least three flumes from the sluice, on a
+ * mill with another wheel to race it and no wheel turning at the start, that
+ * the water can be brought to alone (see stoneFirst). Null if there is none.
+ */
+function pickStone(rng: RngState, p: Puzzle): number | null {
+  const wheels = flumes(p).filter((i) => isWheel(p.solution[i]!));
+  if (wheels.length < 2 || wetWheels(p, p.start).length) return null;
+  const ok = wheels.filter((i) => {
+    const q = { ...p, stone: i };
+    if (stoneWay(q).size < 3) return false;
+    const w = wetWheels(q, stoneFirst(q));
+    return w.length === 1 && w[0] === i;
+  });
+  return ok.length ? pick(rng, ok) : null;
 }
 
 // ---- solving ----
@@ -588,6 +731,12 @@ export function makePuzzle(s: TideMillState): void {
   s.pins = [];
   s.history = [];
   s.turns = 0;
+  delete s.first;
+  if ((s.stage ?? 1) >= STONE_STAGE && nextRandom(s) < STONE_CHANCE) {
+    const stone = pickStone(s, s.puzzle);
+    if (stone !== null) s.puzzle.stone = stone;
+  }
+  track(s);
 }
 
 export function newTideMill(seed: number, stage = 1): TideMillState {
@@ -620,6 +769,8 @@ function validTiles(p: Pick<Puzzle, "rocks" | "solution">, x: unknown): x is num
   if (!Array.isArray(x) || x.length !== p.solution.length) return false;
   return x.every((m, i) => (isRock(p, i) ? m === 0 : isInt(m, 1, 15) && turnings(p.solution[i]!).includes(m)));
 }
+
+const isFirst = (v: unknown, n: number): v is number => v === FIRST_TIE || isInt(v, 0, n - 1);
 
 /**
  * Restore saved tide mill state, or null if it is unusable. A broken mill is
@@ -655,6 +806,7 @@ export function parseTideMill(raw: unknown, stage = 1): TideMillState | null {
   };
   for (const i of nailed) s.puzzle.start[i] = base.solution[i]!;
   if (!s.puzzle.reward.timber) s.puzzle.reward.timber = timberFor(tier);
+  if (isInt(p.stone, 0, n - 1) && !base.rocks.includes(p.stone) && isWheel(base.solution[p.stone]!)) s.puzzle.stone = p.stone;
   s.tiles = validTiles(base, r.tiles) ? [...r.tiles] : [...s.puzzle.start];
   for (const i of nailed) s.tiles[i] = base.solution[i]!;
   s.pins = cellList(r.pins, n, (i) => !base.rocks.includes(i) && !nailed.includes(i)) ?? [];
@@ -666,9 +818,14 @@ export function parseTideMill(raw: unknown, stage = 1): TideMillState | null {
       if (!cells || !pins || !Array.isArray(o.masks) || o.masks.length !== cells.length) return [];
       const masks = o.masks as unknown[];
       if (!cells.every((c, k) => isInt(masks[k], 1, 15) && turnings(base.solution[c]!).includes(masks[k] as number))) return [];
-      return [{ cells, masks: masks as number[], pins, turns: isInt(o.turns, 0, 1_000_000) ? o.turns : 0 }];
+      const step: Step = { cells, masks: masks as number[], pins, turns: isInt(o.turns, 0, 1_000_000) ? o.turns : 0 };
+      if (isFirst(o.first, n)) step.first = o.first;
+      return [step];
     })
     : [];
   s.turns = isInt(r.turns, 0, 1_000_000) ? r.turns : 0;
+  // A saved first wheel must be a wheel; with none saved, it is whatever turns now.
+  if (r.first === FIRST_TIE || (isInt(r.first, 0, n - 1) && !base.rocks.includes(r.first) && isWheel(base.solution[r.first]!))) s.first = r.first;
+  else track(s);
   return s;
 }

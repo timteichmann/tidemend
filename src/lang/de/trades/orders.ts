@@ -71,6 +71,12 @@ export const ORDER_TRADES: Record<string, string> = {
   "Two links at most, none cross": "Höchstens zwei Glieder, keine Kreuzung",
   "A brass rivet! Lay the last link on it": "Eine Messingniete! Das letzte Glied dorthin",
   "Sealed in brass!": "Mit Messing versiegelt!",
+  "A grindstone! Turn its wheel first": "Ein Schleifstein! Sein Rad zuerst drehen",
+  "The grindstone turns first!": "Der Schleifstein dreht sich zuerst!",
+  "Another wheel beat the grindstone": "Ein anderes Rad war schneller",
+  "Sharp saws!": "Scharfe Sägen!",
+  "Later on, one wheel may carry a grindstone. Get the water to that wheel before any other and the saws are sharpened: that pays extra. Undo or Restart to try again. The mill runs without it too.":
+    "Später trägt manchmal ein Rad einen Schleifstein. Bring das Wasser zu diesem Rad vor allen anderen, dann werden die Sägen geschärft: Das zahlt extra. Mit Zurück oder Neustart noch einmal versuchen. Die Mühle läuft auch ohne.",
   "Later on, a plate may have a brass rivet on a square washer. Make the very last link you lay one on it, and the chain is sealed in brass: that pays extra. The plate is done without it too.":
     "Später hat eine Platte manchmal eine Messingniete auf einer eckigen Scheibe. Leg das allerletzte Glied an sie, dann ist die Kette mit Messing versiegelt: Das zahlt extra. Die Platte gelingt auch ohne sie.",
   "Order {n}   Rivets {done}/{all}": "Auftrag {n}   Nieten {done}/{all}",

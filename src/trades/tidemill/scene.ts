@@ -19,7 +19,7 @@ import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
-import type { ResourceId } from "../../core/resources";
+import type { Bundle, ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -31,12 +31,14 @@ import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { undoIcon } from "../../engine/ui";
 import {
-  SIDES, finishPuzzle, hint, isRock, isSolved, isWheel, leaks, newTideMill, next, parseTideMill, restart, togglePin,
+  SIDES, finishPuzzle, sharpened, takeStone, hint, isRock, isSolved, isWheel, leaks, newTideMill, next, parseTideMill, restart, togglePin,
   turn, undo, wheelCount, type Leak, type Puzzle, type TideMillState,
 } from "./logic";
 import { CELLS, WHEEL_FRAMES, trough, wheelRadius, type CellSize } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
@@ -74,6 +76,8 @@ interface Celebration {
   view: View;
   who: string;
   burst: boolean;
+  /** The grindstone turned first. */
+  won: boolean;
 }
 
 interface Geo {
@@ -132,6 +136,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
   /** Spills of the shown water, for the drips. */
   private spills: Leak[] = [];
   private party: Celebration | null = null;
+  private findLabel = new FindLabel();
   private enterT = 10;
   private cardT = 10;
   private note: { text: string; t: number; warn: boolean } | null = null;
@@ -141,7 +146,12 @@ export class TideMillScene extends TradeScene<TideMillState> {
   constructor(game: Game) {
     super(game, "tidemill", loadTrade(game, "tidemill", parseTideMill, newTideMill), TOP_RESOURCES);
     // A mill saved in its finished state is handed in right away.
-    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
+    if (isSolved(this.s)) {
+      // Running but not handed in (saved just then): pay it, and sharp saws, without the show.
+      const { reward, stone } = this.collect();
+      if (stone) this.game.grant(stone, false);
+      this.handIn(reward);
+    }
     this.reflow(true);
   }
 
@@ -265,6 +275,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     if (this.busy()) return;
     const s = this.s;
     const before = s.tiles[i]!;
+    const first = s.first;
     const r = turn(s, i);
     if (r === "rock") {
       const v = this.view();
@@ -278,6 +289,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     audio.sfx("tap");
     this.note = null;
     this.reflow();
+    this.raced(first);
     if (isSolved(s)) this.finish();
     this.persist();
   }
@@ -336,6 +348,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     if (this.busy()) return;
     const s = this.s;
     const before = [...s.tiles];
+    const first = s.first;
     const h = hint(s);
     if (!h) return;
     if (s.tiles[h.cell] !== before[h.cell]) this.turning.set(h.cell, { from: before[h.cell]!, t: 0 });
@@ -343,18 +356,47 @@ export class TideMillScene extends TradeScene<TideMillState> {
     audio.sfx("tick", 5);
     this.note = { text: h.wasPinned ? t("That one was pinned wrong: set right") : t("Set right and pinned"), t: 0, warn: false };
     this.reflow();
+    this.raced(first);
     if (isSolved(s)) this.finish();
     this.persist();
+  }
+
+  /** After a move: say so when the water has just reached its first wheel on a mill with a grindstone. */
+  private raced(before: number | undefined): void {
+    const s = this.s;
+    if (s.puzzle.stone === undefined || before !== undefined || s.first === undefined || isSolved(s)) return;
+    if (sharpened(s)) {
+      audio.sfx("clang", 4);
+      this.note = { text: t("The grindstone turns first!"), t: 0, warn: false };
+    } else this.note = { text: t("Another wheel beat the grindstone"), t: 0, warn: true };
   }
 
   private finish(): void {
     const s = this.s;
     const view: View = { puzzle: s.puzzle, tiles: [...s.tiles], pins: [...s.pins] };
     const who = s.puzzle.who;
-    const reward = finishPuzzle(s)!;
-    this.party = { t: 0, view, who, burst: false };
+    const at = s.puzzle.stone;
+    const { reward, stone } = this.collect();
+    this.party = { t: 0, view, who, burst: false, won: stone !== null };
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, 0.5);
+    if (stone && at !== undefined) {
+      const g = this.geo(view);
+      const c = this.cellXY(at, g, view.puzzle.cols);
+      this.rewards.pay(stone, c.x + g.S / 2, c.y + g.S / 2, 0.75, false);
+      this.findLabel.say(t("Sharp saws!"), c.x + g.S / 2, c.y - 6, 0.3);
+    }
+  }
+
+  /**
+   * Hand in the running mill and set out the next: its pay, and the
+   * grindstone's (counted, not granted yet) if that wheel turned first. Both
+   * ways of handing in go through here, so neither forgets the grindstone.
+   */
+  private collect(): { reward: Bundle; stone: Bundle | null } {
+    const stone = takeStone(this.s);
+    if (stone) recordFind(this.game, "stone");
+    return { reward: finishPuzzle(this.s)!, stone };
   }
 
   // ---- frame ----
@@ -412,6 +454,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
       }
     }
 
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -491,6 +534,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     this.rewards.drawTopBar(g, msg("Tide Mill"), "5");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -809,6 +853,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
       if (isWheel(mask)) {
         const spin = wet ? Math.floor(this.time * 8 * fast + i) % WHEEL_FRAMES : 0;
         g.sprite(`tm_wheel_${S}_${spin}`, at.x + S / 2 - r, at.y + S / 2 - r - lift);
+        if (p.stone === i) this.drawGrindstone(g, v, at.x + S / 2, at.y + S / 2 - lift, r, wet, i);
       }
       if (p.nailed.includes(i)) this.drawNails(g, at.x, at.y - lift, S);
       else if (v.pins.includes(i)) this.drawPin(g, at.x, at.y - lift, S);
@@ -823,6 +868,27 @@ export class TideMillScene extends TradeScene<TideMillState> {
         g.pixel(e.x - dx - (dy ? 1 : 0), e.y - dy - (dx ? 1 : 0), on ? "5" : "6");
         g.pixel(e.x - dx + (dy ? 1 : 0) * on, e.y - dy + (dx ? 1 : 0) * on, "5");
       }
+    }
+  }
+
+  /**
+   * The grindstone on its wheel's axle: a solid grey disc over the hub, a
+   * notch going round with the wheel, sparks once it has turned first.
+   */
+  private drawGrindstone(g: Gfx, v: View, cx: number, cy: number, r: number, wet: boolean, i: number): void {
+    const rs = Math.max(3, Math.round(r * 0.6));
+    g.ellipse(cx, cy, rs + 1, rs + 1, "0");
+    g.ellipse(cx, cy, rs, rs, "8");
+    g.ellipse(cx - 1, cy - 1, rs - 1, rs - 1, "7");
+    g.ellipse(cx, cy, rs - 2, rs - 2, "8");
+    g.pixel(cx, cy, "0");
+    // The notch on its rim goes round while the water turns the wheel.
+    const a = wet ? this.time * 6 : 0;
+    g.pixel(Math.round(cx + Math.cos(a) * (rs - 1)), Math.round(cy + Math.sin(a) * (rs - 1)), "9");
+    const won = v === this.s ? sharpened(this.s) : this.party !== null && this.party.won;
+    if (won && wet && Math.floor(this.time * 5 + i) % 3 === 0) {
+      g.pixel(cx + rs + 1, cy - rs, "g");
+      g.pixel(cx + rs + 2, cy - rs - 2, "f");
     }
   }
 
@@ -902,6 +968,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
       text = this.note.text;
       color = this.note.warn ? "k" : "f";
     } else if (s.solved < 1 && s.history.length === 0) text = t("Tap a flume to turn it");
+    else if (s.puzzle.stone !== undefined && s.first === undefined) text = t("A grindstone! Turn its wheel first");
     else {
       const { turning, all } = wheelCount(s);
       text = this.spills.length ? t("Wheels {n}/{all}   Spilling {spills}", { n: turning, all, spills: this.spills.length }) : t("Wheels turning {n}/{all}", { n: turning, all });

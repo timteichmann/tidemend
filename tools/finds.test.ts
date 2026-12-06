@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { shotKit } from "./shotkit";
 
 describe("finds handed in from a saved, finished puzzle", () => {
-  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, landed logs, brass, a catch and heirlooms", async () => {
+  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, landed logs, brass, sharp saws, a catch and heirlooms", async () => {
     const kit = await shotKit();
     const clams = await import("../src/trades/clams/logic");
     const bells = await import("../src/trades/belltower/logic");
@@ -98,6 +98,18 @@ describe("finds handed in from a saved, finished puzzle", () => {
     game = open("smithy", "smithy", sm, SmithyScene as never, 2);
     expect(game.state.finds.brass).toBe(1);
     expect(game.state.resources.iron).toBe(ironwork);
+
+    // A running mill whose grindstone wheel turned first.
+    const mill = await import("../src/trades/tidemill/logic");
+    const { TideMillScene } = await import("../src/trades/tidemill/scene");
+    let tm = mill.newTideMill(1, 2);
+    for (let seed = 2; tm.puzzle.stone === undefined; seed++) tm = mill.newTideMill(seed, 2);
+    tm.first = tm.puzzle.stone;
+    tm.tiles = [...tm.puzzle.solution];
+    const sawn = tm.puzzle.reward.timber! + mill.stonePay(tm.puzzle.tier).timber!;
+    game = open("tidemill", "tidemill", tm, TideMillScene as never, 2);
+    expect(game.state.finds.stone).toBe(1);
+    expect(game.state.resources.timber).toBe(sawn);
 
     // A mended net with a catch in it.
     const nets = await import("../src/trades/nets/logic");

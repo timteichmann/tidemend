@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  E, MAX_TIER, N, S, TIERS, W, ends, finishPuzzle, flumes, growTree, hint, isSolved, leaks, makeMill, newTideMill, parseTideMill, restart, solve, togglePin, turn, turnCW, turnings,
+  FIRST_TIE, STONE_STAGE, sharpened, stoneFirst, stonePay, takeStone, wetWheels, E, MAX_TIER, N, S, TIERS, W, ends, finishPuzzle, flumes, growTree, hint, isSolved, leaks, makeMill, newTideMill, parseTideMill, restart, solve, togglePin, turn, turnCW, turnings,
   undo, wet, wheelCount, type Puzzle, type TideMillState,
 } from "./logic";
 
@@ -189,6 +189,74 @@ describe("tide mill generation", () => {
         for (const i of m.nailed) expect(m.start[i]).toBe(m.solution[i]);
       }
     }
+  });
+});
+
+describe("tide mill grindstone", () => {
+  /**
+   * Wheels at the top left and bottom left; the grindstone is on the bottom
+   * one. The tee under the sluice is turned to pass water down but not left,
+   * and the bend at the bottom is turned away: no wheel turns at the start.
+   */
+  const stony = (): TideMillState => {
+    const s = mill([
+      "e  nsw  #",
+      "#  ns   #",
+      "e  nw   #",
+    ], 1, { 1: 2, 7: 1 });
+    s.puzzle.stone = 6;
+    return s;
+  };
+  const times = (s: TideMillState, i: number, n: number) => { for (let k = 0; k < n; k++) turn(s, i); };
+
+  it("sharpens the saws when the grindstone wheel turns first, alone, and not otherwise", () => {
+    const s = stony();
+    expect(s.first).toBeUndefined();
+    times(s, 7, 3);
+    expect(s.first).toBe(6);
+    times(s, 1, 2);
+    expect(isSolved(s)).toBe(true);
+    expect(takeStone(s)).toEqual(stonePay(s.puzzle.tier));
+    // The other way round the top wheel turns first.
+    restart(s);
+    times(s, 1, 2);
+    expect(s.first).toBe(0);
+    times(s, 7, 3);
+    expect(isSolved(s)).toBe(true);
+    expect(takeStone(s)).toBeNull();
+    // Undo takes the race back with the turns.
+    for (let k = 0; k < 5; k++) undo(s);
+    expect(s.first).toBeUndefined();
+    times(s, 7, 3);
+    times(s, 1, 2);
+    expect(sharpened(s)).toBe(true);
+  });
+
+  it("calls it a tie when the water reaches two wheels at once", () => {
+    // The straight under the sluice turned across: one turn sends the water to the tee and both its wheels.
+    const s = mill(["#  ns   #", "e  new  w"], 1, { 1: 1 });
+    turn(s, 1);
+    expect(isSolved(s)).toBe(true);
+    expect(s.first).toBe(FIRST_TIE);
+  });
+
+  it("hints keep the water from other wheels where they can while the race is on", () => {
+    const s = stony();
+    while (!isSolved(s)) hint(s);
+    expect(sharpened(s)).toBe(true);
+  });
+
+  it("goes on some mills from the second stage on, on a wheel the water can reach alone, and is kept in saves", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 25; seed++) {
+      expect(newTideMill(seed, 1).puzzle.stone).toBeUndefined();
+      const s = newTideMill(seed, STONE_STAGE + (seed % 4));
+      if (s.puzzle.stone === undefined) continue;
+      seen++;
+      expect(wetWheels(s.puzzle, stoneFirst(s.puzzle))).toEqual([s.puzzle.stone]);
+      expect(parseTideMill(JSON.parse(JSON.stringify(s)))!.puzzle.stone).toBe(s.puzzle.stone);
+    }
+    expect(seen).toBeGreaterThan(2);
   });
 });
 

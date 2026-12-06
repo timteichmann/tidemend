@@ -111,5 +111,31 @@ describe.runIf(process.env.SHOTS)("tide mill screenshots", () => {
       setRight(s, w[w.length - 1]!);
       strip("tidemill_solve", s, 12, 0.25);
     }
+
+    // A grindstone on one wheel; the water led down to it alone, then the rest set right.
+    {
+      let seed = 1;
+      while (logic.newTideMill(seed, 3).puzzle.stone === undefined) seed++;
+      const s = setup(logic.newTideMill(seed, 3));
+      s.step(1.5);
+      s.render();
+      save("tidemill_stone", s.canvas);
+      // Every flume laid for the grindstone but its own wheel, turned away; three taps bring it round.
+      const ts = logic.newTideMill(seed, 3);
+      const stone = ts.puzzle.stone!;
+      ts.tiles = logic.stoneFirst(ts.puzzle);
+      ts.tiles[stone] = logic.turnCW(ts.tiles[stone]!);
+      const r = setup(ts);
+      r.step(1.5);
+      for (let k = 0; k < 3; k++) { r.tap(stone); r.step(0.2); }
+      r.step(1);
+      r.render();
+      save("tidemill_stone_first", r.canvas);
+      const w = wrong(r.state());
+      for (const i of w.slice(0, -1)) setRight(r, i);
+      r.step(1);
+      for (let k = 0; k < 4 && !logic.isSolved(r.state()); k++) { r.tap(w[w.length - 1]!); r.step(0.05); }
+      strip("tidemill_stone_sharp", r, 8, 0.25);
+    }
   });
 });
