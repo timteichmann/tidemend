@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { shotKit } from "./shotkit";
 
 describe("finds handed in from a saved, finished puzzle", () => {
-  it("pays and counts a pearl, a clean peal and heirlooms", async () => {
+  it("pays and counts a pearl, a clean peal, a golden tart and heirlooms", async () => {
     const kit = await shotKit();
     const clams = await import("../src/trades/clams/logic");
     const bells = await import("../src/trades/belltower/logic");
@@ -51,6 +51,19 @@ describe("finds handed in from a saved, finished puzzle", () => {
     game = open("belltower", "belltower", bt, BellTowerScene as never, 2);
     expect(game.state.finds.clean).toBe(1);
     expect(game.state.resources.goods).toBe(goods);
+
+    // A tray filled with the cherry tart over the warm spot.
+    const bakery = await import("../src/trades/bakery/logic");
+    const { BakeryScene } = await import("../src/trades/bakery/scene");
+    let bk = bakery.newBakery(1, 3);
+    for (let seed = 2; bk.batch.tart === undefined; seed++) bk = bakery.newBakery(seed, 3);
+    let golden: import("../src/trades/bakery/logic").Spot[] | null = null;
+    bakery.solve(bk.batch, [], 40, 20_000, (sp) => { if (!golden && bakery.tartOnWarm(bk.batch, sp)) golden = sp.map((x) => [...x] as typeof x); });
+    golden!.forEach((sp, i) => bakery.place(bk, i, sp));
+    const bakeGoods = bk.batch.reward.goods! + bakery.tartPay(bk.batch.tier).goods!;
+    game = open("bakery", "bakery", bk, BakeryScene as never, 3);
+    expect(game.state.finds.tart).toBe(1);
+    expect(game.state.resources.goods).toBe(bakeGoods);
 
     // An heirloom sail, every square stitched.
     const h = HEIRLOOMS.find((x) => x.rows.length === 8)!;

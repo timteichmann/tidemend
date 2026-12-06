@@ -13,6 +13,11 @@
  * Batches are made by cutting the free cells of the tray into random pieces,
  * so every batch can be finished by construction; the solver double-checks it
  * and, further along, picks the cut with the fewest ways to finish.
+ *
+ * From the second stage on, some batches have a cherry tart among the
+ * pastries and a warm spot on the tray, by the oven. Finish with the tart
+ * over the warm spot and it bakes golden, for extra goods. It is a real
+ * choice: the tray can be filled with the tart there, and also without.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -26,6 +31,8 @@ const MAX_COLS = 7;
 const MAX_ROWS = 6;
 /** Pastry looks (see sprites.ts); one per piece, neighbours on the tray differ. */
 export const KINDS = 8;
+/** The cherry tart's look: one past the everyday ones, so it never turns up by chance. */
+export const TART_KIND = KINDS;
 /** Undo steps kept in saves. */
 const MAX_MOVES = 200;
 
@@ -99,6 +106,10 @@ export interface Batch {
   reward: Bundle;
   /** How each piece lies on the counter when the batch is set out. */
   startRot: number[];
+  /** The cherry tart (a piece index, of look TART_KIND), if this batch has one. */
+  tart?: number;
+  /** The warm spot by the oven (y * cols + x), with the tart. */
+  warm?: number;
 }
 
 export interface BakeryState extends RngState {
@@ -306,7 +317,7 @@ export interface SolveResult {
  * some unused piece, in any orientation. Pieces already on the tray in `fixed`
  * stay where they are. Stops after `max` solutions or `limit` steps.
  */
-export function solve(b: Batch, fixed: readonly (Spot | null)[] = [], max = 1, limit = 200_000): SolveResult {
+export function solve(b: Batch, fixed: readonly (Spot | null)[] = [], max = 1, limit = 200_000, each?: (spots: readonly Spot[]) => void): SolveResult {
   const { cols, rows, pieces } = b;
   const prep = prepare(pieces);
   const occ = new Array<number>(cols * rows).fill(-1);
@@ -327,6 +338,7 @@ export function solve(b: Batch, fixed: readonly (Spot | null)[] = [], max = 1, l
     if (e === occ.length) {
       if (used.every(Boolean)) {
         res.count++;
+        each?.(spots);
         if (!res.first) res.first = spots.map((s) => [...s] as Spot);
       }
       return res.count >= max;
@@ -409,6 +421,64 @@ export function hint(s: BakeryState): Hint | null {
   const occFresh = occupancy(b, fresh);
   const wrong = placed.filter((i) => cellsAt(b.pieces[i]!, s.spots[i]!).some(([x, y]) => occFresh[y * b.cols + x] !== i));
   return { kind: "lift", pieces: wrong.length ? wrong : placed };
+}
+
+// ---- the cherry tart ----
+
+/** Building stage from which batches may have a cherry tart. */
+export const TART_STAGE = 2;
+/** Chance that a batch has one. */
+export const TART_CHANCE = 0.4;
+
+/** What a tart baked golden pays: half a batch's goods or so, more for bigger trays. */
+export function tartPay(tier: number): Bundle {
+  return { goods: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+}
+
+/** Is the tart over the warm spot right now? */
+export function tartOnWarm(b: Batch, spots: readonly Spot[]): boolean {
+  if (b.tart === undefined || b.warm === undefined) return false;
+  const w = b.warm;
+  return cellsAt(b.pieces[b.tart]!, spots[b.tart]!).some(([x, y]) => y * b.cols + x === w);
+}
+
+/**
+ * Take the golden tart's pay from a filled tray with the tart over the warm
+ * spot, or null. Call once, before `finishBatch`.
+ */
+export function takeTart(s: BakeryState): Bundle | null {
+  return isSolved(s) && tartOnWarm(s.batch, s.spots) ? tartPay(s.batch.tier) : null;
+}
+
+/**
+ * Make one piece of `b` a cherry tart and choose a warm spot, so that some
+ * ways of filling the tray put the tart on it and some don't, the fewer the
+ * better. Only a piece no other shares the shape of can be the tart (twins
+ * are counted as one by the solver). Changes nothing if the tray has only one
+ * way to be filled, or no such spot is found.
+ */
+export function addTart(rng: RngState, b: Batch): void {
+  const sols: Spot[][] = [];
+  solve(b, [], 40, 20_000, (spots) => sols.push(spots.map((sp) => [...sp] as Spot)));
+  if (sols.length < 2) return;
+  const keys = b.pieces.map((p) => shapeKey(p.cells));
+  const lone = b.pieces.map((_, i) => i).filter((i) => keys.indexOf(keys[i]!) === keys.lastIndexOf(keys[i]!));
+  for (let k = lone.length - 1; k > 0; k--) {
+    const j = randInt(rng, 0, k);
+    [lone[k], lone[j]] = [lone[j]!, lone[k]!];
+  }
+  for (const i of lone) {
+    // How many ways to fill the tray put this piece over each cell.
+    const cover = new Array<number>(b.cols * b.rows).fill(0);
+    for (const sol of sols) for (const [x, y] of cellsAt(b.pieces[i]!, sol[i]!)) cover[y * b.cols + x]!++;
+    const best = Math.min(...cover.filter((n) => n > 0 && n < sols.length));
+    if (!Number.isFinite(best)) continue;
+    const cells = cover.flatMap((n, c) => (n === best ? [c] : []));
+    b.pieces[i]!.kind = TART_KIND;
+    b.tart = i;
+    b.warm = pick(rng, cells);
+    return;
+  }
 }
 
 // ---- generation ----
@@ -598,6 +668,7 @@ export function makeBatch(s: BakeryState): void {
     if (i >= 0) startRot[i] = orientations(pieces[i]!.cells)[1]!;
   }
   s.batch = { patron, order, tier, cols: t.cols, rows: t.rows, blocked, pieces, reward, startRot };
+  if ((s.stage ?? 1) >= TART_STAGE && nextRandom(s) < TART_CHANCE) addTart(s, s.batch);
   restart(s);
 }
 
@@ -630,7 +701,7 @@ function parsePiece(v: unknown): Piece | null {
   }
   const norm = normalise(cells);
   if (keyOfCells(norm) !== keyOfCells(cells) || new Set(cells.map((c) => c.join())).size !== cells.length || !isConnected(cells)) return null;
-  return { cells: norm, kind: isInt(r.kind, 0, KINDS - 1) ? r.kind : 0 };
+  return { cells: norm, kind: isInt(r.kind, 0, TART_KIND) ? r.kind : 0 };
 }
 
 function parseBatchShape(v: Record<string, unknown>): Pick<Batch, "tier" | "cols" | "rows" | "blocked" | "pieces" | "startRot"> | null {
@@ -694,6 +765,13 @@ export function parseBakery(raw: unknown, stage = 1): BakeryState | null {
   }
   s.batch = candidate;
   if (!s.batch.reward.goods) s.batch.reward.goods = goodsFor(s.batch.tier);
+  // A tart needs its warm spot on free tray; only the tart wears its look.
+  const free = (c: unknown): c is number => isInt(c, 0, candidate.cols * candidate.rows - 1) && !candidate.blocked.includes(c);
+  if (isInt(b.tart, 0, candidate.pieces.length - 1) && candidate.pieces[b.tart]!.kind === TART_KIND && free(b.warm)) {
+    candidate.tart = b.tart;
+    candidate.warm = b.warm;
+  }
+  candidate.pieces.forEach((p, i) => i !== candidate.tart && p.kind === TART_KIND && (p.kind = 0));
   const n = candidate.pieces.length;
   if (!Array.isArray(r.spots) || r.spots.length !== n || !r.spots.every(isSpot) || !legal(candidate, r.spots as Spot[])) {
     restart(s);

@@ -64,6 +64,9 @@ Some trades hold something extra for those who go out of their way for it:
   holds one. Finish the flat without a clam getting away to find it.
 - **Bell Tower:** from stage 2, a peal found in no more rings than the
   count at the bottom allows, without a hint, is a clean peal and pays extra.
+- **Bakery:** from stage 2, some batches have a cherry tart and a warm
+  spot on the tray. Fill the tray with the tart over it and it bakes golden,
+  for extra goods; the tray can be filled without it too.
 - **Sail Loft and Wool Croft:** from stage 2, now and then an heirloom, an
   old emblem of the cove's guilds, comes in to stitch or unpick. Each one pays
   extra canvas, and the first of each kind goes into the logbook.

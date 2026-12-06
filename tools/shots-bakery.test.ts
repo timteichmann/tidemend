@@ -162,6 +162,30 @@ describe.runIf(process.env.SHOTS)("bakery screenshots", () => {
       strip("bakery_solve", s, 12, 0.25);
     }
 
+    // A cherry tart and its warm spot; then filled with the tart there, it bakes golden.
+    {
+      let seed = 1;
+      while (logic.newBakery(seed, 3).batch.tart === undefined) seed++;
+      const fresh = logic.newBakery(seed, 3);
+      const s0 = setup(JSON.parse(JSON.stringify(fresh)) as State);
+      s0.step(1.5);
+      s0.render();
+      save("bakery_tart", s0.canvas);
+      const bk = fresh;
+      let golden: Spot[] | null = null;
+      logic.solve(bk.batch, [], 40, 20_000, (spots) => { if (!golden && logic.tartOnWarm(bk.batch, spots)) golden = spots.map((x) => [...x] as Spot); });
+      const sol = golden!;
+      const last = bk.batch.tart === 0 ? 1 : 0;
+      sol.forEach((sp, i) => { if (i !== last) logic.place(bk, i, sp); });
+      bk.spots[last] = [sol[last]![0], -1, -1];
+      const s = setup(bk);
+      s.step(1.5);
+      s.render();
+      save("bakery_tart_placed", s.canvas);
+      s.dragTo(last, sol[last]!);
+      strip("bakery_tart_golden", s, 8, 0.15);
+    }
+
     // Every pastry look, at towel and tray sizes.
     {
       const c = new FakeCanvas();

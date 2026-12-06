@@ -167,6 +167,19 @@ function shade(
       if (dep === crust + 1 && shaded(x, y, crust + 1)) return shadow;
       return base;
     }
+    case "lattice": {
+      // A crust rim, and strips of crust woven both ways across the cherries, running over the whole piece.
+      const crust = big ? 3 : 2;
+      if (dep <= crust) return shaded(x, y, 1) ? CRUST[2] : lit(x, y, 2) ? CRUST[0] : CRUST[1];
+      const p = big ? 6 : 5;
+      const a = (((x + y) % p) + p) % p;
+      const b = (((x - y) % p) + p) % p;
+      if (a === 0 || b === 0) return a === 0 && b === 0 ? CRUST[0] : (x + y) % 2 ? CRUST[1] : CRUST[0];
+      if (a === 1 || b === 1) return CRUST[2];
+      // Glossy cherries showing between the strips.
+      if (a === 2 && b === 2) return hi;
+      return dep === crust + 1 && shaded(x, y, crust + 1) ? shadow : base;
+    }
     case "iced": {
       // White icing on a golden bun: the dough shows along the bottom edge, with drips of icing.
       const band = big ? 3 : 2;

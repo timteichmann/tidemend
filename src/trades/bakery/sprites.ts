@@ -10,7 +10,7 @@
 import type { PaletteKey } from "../../engine/palette";
 import { defineSprite } from "../../engine/sprites";
 
-type PastryStyle = "bun" | "croissant" | "loaf" | "tart" | "iced" | "swirl" | "shortbread";
+type PastryStyle = "bun" | "croissant" | "loaf" | "tart" | "lattice" | "iced" | "swirl" | "shortbread";
 
 interface Pastry {
   name: string;
@@ -36,6 +36,8 @@ export const PASTRIES: readonly Pastry[] = [
   { name: "Iced bun", style: "iced", hi: "6", base: "6", shadow: "s", dots: ["k", "4", "p", "g"] },
   { name: "Cinnamon swirl", style: "swirl", hi: "e", base: "d", shadow: "c", dots: ["b"] },
   { name: "Shortbread", style: "shortbread", hi: "f", base: "e", shadow: "d", dots: ["d"] },
+  // The cherry tart (TART_KIND), only ever the special one: a lattice of crust over the cherries.
+  { name: "Cherry tart", style: "lattice", hi: "k", base: "i", shadow: "j", dots: ["6", "n"] },
 ];
 
 /** Tart crust tones. */

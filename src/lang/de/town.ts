@@ -78,6 +78,7 @@ export const TOWN: Record<string, string> = {
   "Crates of russets sent down: {n}": "Kisten Renetten hinuntergeschickt: {n}",
   "Pearls found: {n}": "Perlen gefunden: {n}",
   "Clean peals rung: {n}": "Saubere Geläute: {n}",
+  "Cherry tarts baked golden: {n}": "Kirschtarten golden gebacken: {n}",
   "A new heirloom for the logbook!": "Ein neues Erbstück fürs Logbuch!",
   "An heirloom of the cove!": "Ein Erbstück der Bucht!",
   "the lamplighters' lantern": "die Laterne der Lampenanzünder",

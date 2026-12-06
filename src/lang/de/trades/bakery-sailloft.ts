@@ -10,6 +10,8 @@ export const BAKERY_SAILLOFT: Record<string, string> = {
     "Füll jedes Feld des Blechs und lass die angebrannten Stellen frei. Jede Lösung, die passt, zählt, nicht nur meine.",
   "Undo, Restart and Hint are all free. Full trays pay in goods. Mind your fingers, it's hot!":
     "Zurück, Neustart und Tipp kosten nichts. Volle Bleche zahlen mit Waren. Pass auf deine Finger auf, es ist heiß!",
+  "Later on, a cherry tart may come with a warm spot on the tray. Fill the tray with the tart over it and it bakes golden: that pays extra.":
+    "Später kommt manchmal eine Kirschtarte mit einer warmen Stelle auf dem Blech. Füll das Blech mit der Tarte darüber, dann backt sie golden: Das zahlt extra.",
   "the ferry crossing": "die Fährüberfahrt",
   "the net-menders' lunch": "das Mittagessen der Netzflicker",
   "a picnic on the dunes": "ein Picknick in den Dünen",
@@ -34,6 +36,8 @@ export const BAKERY_SAILLOFT: Record<string, string> = {
   "Tap to turn it, then place it": "Tippen zum Drehen, dann ablegen",
   "Drag pastries onto the tray": "Zieh Gebäck aufs Blech",
   "Tap a pastry to turn it": "Tippe Gebäck an, um es zu drehen",
+  "Bake the cherry tart on the warm spot": "Back die Kirschtarte auf der warmen Stelle",
+  "Baked golden!": "Golden gebacken!",
   "Batch {n}   Left {left}": "Blech {n}   Übrig {left}",
 
   // Sail Loft

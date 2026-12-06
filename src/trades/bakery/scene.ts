@@ -28,12 +28,14 @@ import { blockAt, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import { undoIcon, drawHintArrow } from "../../engine/ui";
 import {
-  extent, finishBatch, fits, hint, isSolved, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
+  extent, finishBatch, fits, hint, isSolved, takeTart, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
   turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
 } from "./logic";
 import { pastrySprite } from "./pastry";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
@@ -147,6 +149,9 @@ export class BakeryScene extends TradeScene<BakeryState> {
   private squash = new Map<number, number>();
   private shakes = new Map<number, number>();
   private party: Celebration | null = null;
+  private findLabel = new FindLabel();
+  /** Where a tart just baked golden, and time since (negative while the tray settles). */
+  private goldenAt: { x: number; y: number; t: number } | null = null;
   private enterT = 10;
   private cardT = 10;
   private hintShown: { h: Hint; t: number } | null = null;
@@ -157,7 +162,12 @@ export class BakeryScene extends TradeScene<BakeryState> {
   constructor(game: Game) {
     super(game, "bakery", loadTrade(game, "bakery", parseBakery, newBakery), TOP_RESOURCES);
     // A tray saved full is handed in right away.
-    if (isSolved(this.s)) this.handIn(finishBatch(this.s));
+    if (isSolved(this.s)) {
+      // Filled but not handed in (saved just then): pay it, and a golden tart, without the show.
+      const { reward, tart } = this.collect();
+      if (tart) this.game.grant(tart, false);
+      this.handIn(reward);
+    }
   }
 
   enter(): void {
@@ -419,10 +429,30 @@ export class BakeryScene extends TradeScene<BakeryState> {
   private solved(): void {
     const spots = this.s.spots.map((s) => [...s] as Spot);
     const batch = this.s.batch;
-    const reward = finishBatch(this.s)!;
+    const { reward, tart } = this.collect();
     const at = 0.45;
     this.party = { t: 0, at, batch, spots, reward, burst: false };
     this.rewards.pay(reward, this.game.display.w - 30, 40, at + 0.35);
+    if (tart && batch.warm !== undefined) {
+      // The tart on the warm spot bakes golden: its pay flies up from there.
+      const c = this.lay.cell;
+      const x = this.lay.trayX + (batch.warm % batch.cols) * c + c / 2;
+      const y = this.lay.trayY + Math.floor(batch.warm / batch.cols) * c + c / 2;
+      this.rewards.pay(tart, x, y, at + 0.6, false);
+      this.findLabel.say(t("Baked golden!"), x, y - c, at + 0.3);
+      this.goldenAt = { x, y, t: -(at + 0.3) };
+    }
+  }
+
+  /**
+   * Hand in the filled tray and set out the next: the batch's pay, and the
+   * golden tart's (counted, not granted yet) if it lies on the warm spot.
+   * Both ways of handing in go through here, so neither forgets the tart.
+   */
+  private collect(): { reward: Bundle; tart: Bundle | null } {
+    const tart = takeTart(this.s);
+    if (tart) recordFind(this.game, "tart");
+    return { reward: finishBatch(this.s)!, tart };
   }
 
   private doUndo(): void {
@@ -556,6 +586,18 @@ export class BakeryScene extends TradeScene<BakeryState> {
       if (p.t >= p.at + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
 
+    this.findLabel.update(dt);
+    const gl = this.goldenAt;
+    if (gl) {
+      const before = gl.t;
+      gl.t += dt;
+      // Sparks off the golden tart as it comes out.
+      if (before < 0 && gl.t >= 0) {
+        this.fx.burst(gl.x, gl.y, 14, 45, { life: 0.6, twinkle: true, drag: 0.06 }, ["6", "g", "f"]);
+        audio.sfx("ping", 5);
+      }
+      if (gl.t > 1) this.goldenAt = null;
+    }
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -587,6 +629,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     this.drawCard(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
     this.drawDragged(g);
   }
@@ -835,7 +878,32 @@ export class BakeryScene extends TradeScene<BakeryState> {
         g.sprite(pastrySprite(this.cellsOf(i, sp[0]), b.pieces[i]!.kind, h.s), h.x, h.y, { variant: "white", alpha: 0.45 });
       }
     }
+    this.drawHeat(g, b, off);
     this.drawShine(g, b, off);
+  }
+
+  /** Heat rising off the warm spot, over whatever sits on it: wavy lines that drift up. */
+  private drawHeat(g: Gfx, b: Batch, off: number): void {
+    if (b.warm === undefined) return;
+    const c = this.lay.cell;
+    const px = this.lay.trayX + off + (b.warm % b.cols) * c;
+    const py = this.lay.trayY + Math.floor(b.warm / b.cols) * c;
+    // A warm wash over whatever sits there, so the spot still shows under a pastry.
+    g.rectA(px, py, c, c, "h", 0.18 + Math.sin(this.time * 2.5) * 0.06);
+    for (let k = 0; k < 3; k++) {
+      const rise = (this.time * 7 + k * (c / 3)) % (c + 4);
+      const y = Math.round(py + c - 2 - rise);
+      const x = px + 3 + Math.round(k * ((c - 8) / 2));
+      const a = 0.85 * Math.sin((rise / (c + 4)) * Math.PI);
+      // A wavy wisp, three pixels tall, swaying as it rises.
+      const sway = Math.floor(rise / 3) % 2;
+      g.rectA(x + sway, y, 1, 2, "6", a);
+      g.rectA(x + 1 - sway, y - 2, 1, 2, "6", a);
+      g.rectA(x + sway, y - 4, 1, 1, "6", a * 0.6);
+    }
+    // The golden glow of a tart just baked there.
+    const gl = this.goldenAt;
+    if (gl && gl.t >= 0) g.rectA(px, py, c, c, "6", 0.5 * (1 - clamp01(gl.t / 0.6)));
   }
 
   private drawPiece(g: Gfx, i: number, rot: number, x: number, y: number, s: number, lift: number, pop: number): void {
@@ -900,6 +968,17 @@ export class BakeryScene extends TradeScene<BakeryState> {
     const iy = L.trayY;
     g.rect(ix - 1, iy - 1, b.cols * c + 2, b.rows * c + 2, "9");
     g.rect(ix, iy, b.cols * c, b.rows * c, "t");
+    if (b.warm !== undefined) {
+      // The warm spot by the oven: the tin glows there, with ripples of heat.
+      const px = ix + (b.warm % b.cols) * c;
+      const py = iy + Math.floor(b.warm / b.cols) * c;
+      // Embers under the tin: hot in the middle, fading to its edge.
+      const pulse = 0.85 + Math.sin(this.time * 2.5) * 0.15;
+      g.rect(px + 1, py + 1, c - 2, c - 2, "i");
+      g.rectA(px + 2, py + 2, c - 4, c - 4, "h", pulse);
+      g.rectA(px + 4, py + 4, c - 8, c - 8, "g", pulse);
+      g.rectA(px + Math.floor(c / 2) - 1, py + Math.floor(c / 2) - 1, 2, 2, "f", pulse);
+    }
     const blocked = new Set(b.blocked);
     for (let cy = 0; cy < b.rows; cy++) {
       for (let cx = 0; cx < b.cols; cx++) {
@@ -999,6 +1078,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     }
     else if (this.s.moves.length === 0 && this.s.baked < 2) text = t("Drag pastries onto the tray");
     else if (this.s.baked < 2 && left > 0 && this.s.moves.length < 6) text = t("Tap a pastry to turn it");
+    else if (this.s.batch.tart !== undefined && this.s.moves.length < 3) text = t("Bake the cherry tart on the warm spot");
     else text = t("Batch {n}   Left {left}", { n: this.s.baked + 1, left });
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }

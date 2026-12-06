@@ -7,4 +7,5 @@ export const INTRO = [
   msg("Drag pastries from the counter onto the tray. Tap one to turn it a quarter. It goes where it glows."),
   msg("Fill every square of the tray, and leave the burnt spots be. Any way that fits counts, not only mine."),
   msg("Undo, Restart and Hint are all free. Full trays pay in goods. Mind your fingers, it's hot!"),
+  msg("Later on, a cherry tart may come with a warm spot on the tray. Fill the tray with the tart over it and it bakes golden: that pays extra."),
 ];

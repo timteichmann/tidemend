@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
-  KINDS, MAX_SIZE, MAX_TIER, MIN_SIZE, TIERS, cellsAt, cutTray, extent, finishBatch, fits, generateTray, goodsFor, hint,
+  KINDS, MAX_SIZE, TART_KIND, TART_STAGE, addTart, tartOnWarm, tartPay, takeTart, MAX_TIER, MIN_SIZE, TIERS, cellsAt, cutTray, extent, finishBatch, fits, generateTray, goodsFor, hint,
   isConnected, isSolved, makeBatch, newBakery, normalise, occupancy, orientations, parseBakery, place, restart, rotated,
   shapeKey, solve, tierFor, turn, turnOnTray, undo, type BakeryState, type Batch, type Cell, type Spot,
 } from "./logic";
@@ -274,6 +274,81 @@ describe("bakery batches", () => {
   });
 });
 
+describe("bakery cherry tart", () => {
+  const SQUARE: Cell[] = [[0, 0], [1, 0], [0, 1], [1, 1]];
+  /** A 3 x 2 tray with a square and a domino: the square goes left or right. */
+  const two = () => withTray(3, 2, [SQUARE, DOMINO]);
+
+  it("goes on a piece and a warm spot that some fillings cover and some don't", () => {
+    const s = two();
+    addTart({ rngState: 4 }, s.batch);
+    const b = s.batch;
+    expect(b.tart).toBeDefined();
+    expect(b.pieces[b.tart!]!.kind).toBe(TART_KIND);
+    let on = 0;
+    let off = 0;
+    solve(b, [], 10, 10_000, (spots) => (tartOnWarm(b, spots) ? on++ : off++));
+    expect(on).toBeGreaterThan(0);
+    expect(off).toBeGreaterThan(0);
+  });
+
+  it("pays when the filled tray has the tart over the warm spot, not otherwise", () => {
+    const s = two();
+    s.batch.pieces[1]!.kind = TART_KIND;
+    s.batch.tart = 1;
+    s.batch.warm = 2; // top right
+    expect(takeTart(s)).toBeNull();
+    expect(place(s, 0, [0, 0, 0])).toBe(true);
+    expect(place(s, 1, [1, 2, 0])).toBe(true);
+    expect(isSolved(s)).toBe(true);
+    expect(takeTart(s)).toEqual(tartPay(s.batch.tier));
+    // The other way round: filled, but the tart is cold.
+    const t = two();
+    t.batch.pieces[1]!.kind = TART_KIND;
+    t.batch.tart = 1;
+    t.batch.warm = 2;
+    expect(place(t, 1, [1, 0, 0])).toBe(true);
+    expect(place(t, 0, [0, 1, 0])).toBe(true);
+    expect(isSolved(t)).toBe(true);
+    expect(takeTart(t)).toBeNull();
+  });
+
+  it("is never added to a tray with only one way to fill it", () => {
+    const s = withTray(2, 2, [SQUARE]);
+    addTart({ rngState: 1 }, s.batch);
+    expect(s.batch.tart).toBeUndefined();
+  });
+
+  it("comes in some batches from the second stage on, and pays more for bigger trays", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 30; seed++) {
+      expect(newBakery(seed, 1).batch.tart).toBeUndefined();
+      const b = newBakery(seed, TART_STAGE + (seed % 4)).batch;
+      if (b.tart === undefined) continue;
+      seen++;
+      expect(b.pieces.filter((p) => p.kind === TART_KIND)).toHaveLength(1);
+      expect(b.blocked).not.toContain(b.warm);
+    }
+    expect(seen).toBeGreaterThan(3);
+    expect(tartPay(MAX_TIER).goods!).toBeGreaterThan(tartPay(0).goods!);
+  });
+
+  it("saves, and drops a tart look on any other piece", () => {
+    const s = two();
+    s.batch.pieces[1]!.kind = TART_KIND;
+    s.batch.tart = 1;
+    s.batch.warm = 2;
+    const back = parseBakery(JSON.parse(JSON.stringify(s)))!;
+    expect(back.batch.tart).toBe(1);
+    expect(back.batch.warm).toBe(2);
+    const raw = JSON.parse(JSON.stringify(s));
+    delete raw.batch.tart;
+    const bare = parseBakery(raw)!;
+    expect(bare.batch.tart).toBeUndefined();
+    expect(bare.batch.pieces.every((p) => p.kind !== TART_KIND)).toBe(true);
+  });
+});
+
 describe("bakery saves", () => {
   it("round-trips through JSON, keeping undo history", () => {
     const s = newBakery(11);
@@ -335,8 +410,10 @@ describe("bakery saves", () => {
 
 describe("bakery art", () => {
   it("has a look for every kind and a sign icon", () => {
-    expect(PASTRIES.length).toBe(KINDS);
-    expect(new Set(PASTRIES.map((p) => p.base)).size).toBe(KINDS);
+    // The everyday looks, then the cherry tart, which only ever turns up on its own.
+    expect(PASTRIES.length).toBe(TART_KIND + 1);
+    expect(new Set(PASTRIES.slice(0, KINDS).map((p) => p.base)).size).toBe(KINDS);
+    expect(new Set(PASTRIES.map((p) => p.style)).size).toBe(PASTRIES.length - 1);
     const icon = getSprite(bakery.icon);
     expect(icon.w).toBeLessThanOrEqual(16);
     expect(bakery.id).toBe("bakery");
