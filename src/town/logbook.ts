@@ -9,22 +9,37 @@
  * dragging or with the mouse wheel.
  */
 import { SEASON_NAMES, type Season } from "../core/seasons";
-import { lower, t, tn } from "../engine/i18n";
+import { lower, msg, t, tn } from "../engine/i18n";
 import "../art/keepsakes";
 import { keepsakeSprite } from "../art/keepsakes";
 import { KEEPSAKES, RARITY_NAMES, collected } from "../core/beach";
 import { CHARACTERS, getCharacter } from "../core/characters";
 import { MAX_HEARTS, storiesOf } from "../core/favours";
 import type { Game } from "../core/game";
-import { LINE_H, wrapText } from "../engine/font";
+import { LINE_H, textWidth, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { Button, drawRule, drawSunk, type ButtonGroup } from "../engine/ui";
 import { drawPortrait } from "../art/portraits";
 import { springTide, todayKey } from "../core/days";
 import { TRADES } from "../trades/registry";
+import { HEIRLOOMS } from "../trades/heirlooms";
+import { buildingOf } from "../trades/stage";
 
-type LogTab = "keepsakes" | "friends" | "tides";
+type LogTab = "keepsakes" | "friends" | "tides" | "finds";
+
+/** The heirloom grid on the finds page: columns, and the size of a cell. */
+const H_COLS = 4;
+const H_CELL = 38;
+
+/** What the trades count of their rare finds (see each trade's logic), as [trade, counter in its state, label]. */
+const TRADE_FINDS: readonly [string, string, string][] = [
+  ["orchard", "golden", msg("Golden apples picked: {n}")],
+  ["apothecary", "moons", msg("Drops of moonwater bottled: {n}")],
+  ["cider", "russets", msg("Crates of russets sent down: {n}")],
+  ["clams", "pearls", msg("Pearls found: {n}")],
+  ["belltower", "cleans", msg("Clean peals rung: {n}")],
+];
 
 const COLS = 8;
 const CELL = 18;
@@ -45,6 +60,8 @@ export class Logbook {
   tab: LogTab = "keepsakes";
   /** The keepsake whose line shows under the grid. */
   private picked: string | null = null;
+  /** The heirloom whose line shows under its grid, on the finds page. */
+  private pickedHeirloom: string | null = null;
   /** The keeper whose stories are open, on the friends tab. */
   private friend: string | null = null;
   /** How far the view is scrolled down, in pixels. */
@@ -132,9 +149,15 @@ export class Logbook {
         this.reset();
         relayout();
       }, { style: this.tab === t ? "primary" : "plain" }));
-    tab(r.x + 8, 52, t("Keepsakes"), "keepsakes");
-    tab(r.x + 64, 42, t("Friends"), "friends");
-    tab(r.x + 110, 34, t("Tides"), "tides");
+    // The tabs as wide as their labels, spread over the row.
+    const tabs: [string, LogTab][] = [[t("Keepsakes"), "keepsakes"], [t("Friends"), "friends"], [t("Tides"), "tides"], [t("Finds"), "finds"]];
+    const widths = tabs.map(([label]) => textWidth(label) + 8);
+    const gap = Math.max(1, Math.floor((r.w - 16 - widths.reduce((a, b) => a + b, 0)) / (tabs.length - 1)));
+    let tx = r.x + 8;
+    tabs.forEach(([label, id], k) => {
+      tab(tx, widths[k]!, label, id);
+      tx += widths[k]! + gap;
+    });
     if (this.friend) {
       ui.add(new Button(r.x + r.w - 48, r.y + r.h - 19, 40, 13, t("Back"), () => {
         this.friend = null;
@@ -156,6 +179,15 @@ export class Logbook {
         const y = s.y + 48 + Math.floor(i / COLS) * CELL;
         target(x, y, CELL - 1, CELL - 1, () => {
           this.picked = k.id;
+          relayout();
+        });
+      });
+    } else if (this.tab === "finds") {
+      HEIRLOOMS.forEach((h, i) => {
+        const x = this.heirloomX(s) + (i % H_COLS) * H_CELL;
+        const y = s.y + 48 + Math.floor(i / H_COLS) * H_CELL;
+        target(x, y, H_CELL - 2, H_CELL - 2, () => {
+          this.pickedHeirloom = h.id;
           relayout();
         });
       });
@@ -181,6 +213,7 @@ export class Logbook {
     g.clip(r.x, v.top, r.w, v.bottom - v.top, () => {
       if (this.tab === "keepsakes") bottom = this.drawKeepsakes(g, s);
       else if (this.tab === "tides") bottom = this.drawTides(g, s);
+      else if (this.tab === "finds") bottom = this.drawFinds(g, s);
       else if (this.friend) bottom = this.drawStories(g, s, this.friend);
       else bottom = this.drawFriends(g, s);
     });
@@ -228,6 +261,63 @@ export class Logbook {
     y += 3 * LINE_H + 2;
     g.text(tn(n, "Found once", "Found {n} times"), r.x + 8, y, "8");
     return y + LINE_H;
+  }
+
+  private heirloomX(r: Rect): number {
+    return r.x + Math.floor((r.w - H_COLS * H_CELL) / 2);
+  }
+
+  /** The finds page: heirlooms from the Sail Loft and Wool Croft, then what the trades have counted. */
+  private drawFinds(g: Gfx, r: Rect): number {
+    const found = this.game.state.heirlooms;
+    const have = HEIRLOOMS.filter((h) => found[h.id]).length;
+    g.text(t("Heirlooms: {n} of {all}", { n: have, all: HEIRLOOMS.length }), r.x + 8, r.y + 38, "3");
+    const gx = this.heirloomX(r);
+    HEIRLOOMS.forEach((h, i) => {
+      const x = gx + (i % H_COLS) * H_CELL;
+      const y = r.y + 48 + Math.floor(i / H_COLS) * H_CELL;
+      const w = H_CELL - 2;
+      drawSunk(g, x, y, w, w, this.pickedHeirloom === h.id ? "f" : "e");
+      if (!found[h.id]) {
+        g.sprite("ks_unknown", x + w / 2, y + w / 2, { center: true, scale: 2, alpha: 0.6 });
+        return;
+      }
+      // The picture, as large as fits, square for square.
+      const n = h.rows.length;
+      const px = Math.floor((w - 4) / n);
+      const ox = x + Math.floor((w - px * n) / 2);
+      const oy = y + Math.floor((w - px * n) / 2);
+      h.rows.forEach((row, rr) => [...row].forEach((ch, c) => ch !== "." && g.rect(ox + c * px, oy + rr * px, px, px, ch as PaletteKey)));
+    });
+    let y = r.y + 52 + Math.ceil(HEIRLOOMS.length / H_COLS) * H_CELL;
+    const h = HEIRLOOMS.find((k) => k.id === this.pickedHeirloom);
+    const say = (text: string, color: PaletteKey) => {
+      const lines = wrapText(text, r.w - 16);
+      lines.forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, color));
+      y += lines.length * LINE_H;
+    };
+    if (!h) say(t("Old emblems of the cove's guilds turn up now and then in the Sail Loft and the Wool Croft. Tap one to see it."), "a");
+    else if (!found[h.id]) say(t("Not found yet"), "b");
+    else {
+      const name = t(h.name);
+      say(name.charAt(0).toUpperCase() + name.slice(1), "b");
+      say(tn(found[h.id]!, "Found once", "Found {n} times"), "8");
+    }
+    // What the trades have counted, for the trades that are open.
+    const open = TRADE_FINDS.filter(([id]) => this.game.state.restored.includes(buildingOf(id)));
+    if (!open.length) return y;
+    y += 8;
+    g.text(t("From the trades"), r.x + 8, y, "3");
+    y += LINE_H + 3;
+    for (const [id, key, label] of open) {
+      const raw = (this.game.state.trades[id] ?? {}) as Record<string, unknown>;
+      const n = typeof raw[key] === "number" && Number.isFinite(raw[key]) ? Math.max(0, Math.floor(raw[key] as number)) : 0;
+      const def = TRADES.find((d) => d.id === id);
+      if (def) g.sprite(def.icon, r.x + 8, y - 1);
+      g.text(t(label, { n }), r.x + 20, y, n ? "a" : "8");
+      y += 12;
+    }
+    return y - 3;
   }
 
   /** The list of friends; returns how far down it reaches. */

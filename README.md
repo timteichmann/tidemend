@@ -64,6 +64,9 @@ Some trades hold something extra for those who go out of their way for it:
   holds one. Finish the flat without a clam getting away to find it.
 - **Bell Tower:** from stage 2, a peal found in no more rings than the
   count at the bottom allows, without a hint, is a clean peal and pays extra.
+- **Sail Loft and Wool Croft:** from stage 2, now and then an heirloom, an
+  old emblem of the cove's guilds, comes in to stitch or unpick. Each one pays
+  extra canvas, and the first of each kind goes into the logbook.
 
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and
@@ -105,7 +108,8 @@ A little comes every day, and nothing is lost by staying away:
 - **The ship's crate** from the last Cove Work waits up to three days too.
 
 **The notice board's Logbook tab** shows your keepsakes, your friends' hearts and
-stories, and your tide stamps.
+stories, your tide stamps, and your finds: the heirlooms found and what each
+trade's extras have brought in.
 
 ## Repository layout
 

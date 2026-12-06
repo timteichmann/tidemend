@@ -38,6 +38,8 @@ import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM } from "../rewards";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
+import { heirloomPay, recordHeirloom } from "../heirlooms";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { limewash, stonePatch, timber } from "../props";
 import { cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks } from "../card";
@@ -255,6 +257,7 @@ export class CroftScene extends TradeScene<CroftState> {
   private shifts: number[] = [];
   /** Cells just pulled, for their little white flash: cell -> time. */
   private pulled = new Map<number, number>();
+  private findLabel = new FindLabel();
   private party: Party | null = null;
 
   // ---- visual-only ----
@@ -531,6 +534,17 @@ export class CroftScene extends TradeScene<CroftState> {
     this.layout();
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 12, wait + 0.4);
+    this.heirloom(puzzle.motif, wait + 0.4);
+  }
+
+  /** A finished heirloom: noted in the logbook, and it pays extra cloth once the picture has shown. */
+  private heirloom(id: string, delay: number): void {
+    const first = recordHeirloom(this.game, id);
+    if (first === null) return;
+    const x = this.game.display.w / 2;
+    const y = Math.round(this.game.display.h * 0.45);
+    this.rewards.pay(heirloomPay(this.s.stage), x, y, delay + 0.3, false);
+    this.findLabel.say(first ? t("A new heirloom for the logbook!") : t("An heirloom of the cove!"), x, y - 12, delay);
   }
 
   /** Move on from a finished picture: it slides away and the next one comes in. */
@@ -688,6 +702,7 @@ export class CroftScene extends TradeScene<CroftState> {
       }
     }
 
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     // Fluff drifting off the picture while yarn is being pulled.
     if (this.strands.length > 0 && chance(dt * 6)) {
@@ -726,6 +741,7 @@ export class CroftScene extends TradeScene<CroftState> {
     this.drawInfo(g);
     if (this.stuckShown()) this.drawStuck(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 

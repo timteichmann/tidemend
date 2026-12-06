@@ -42,6 +42,7 @@ import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
 import { MOTIFS, type Motif } from "../sailloft/motifs";
+import { maybeHeirloom } from "../heirlooms";
 import { countOf } from "../saved";
 
 export const MIN_SIZE = 7;
@@ -531,6 +532,9 @@ const nextToMotif = (m: readonly string[], r: number, c: number): boolean =>
   });
 
 function pickMotif(s: CroftState, size: number): Motif {
+  // From the second stage on, now and then an heirloom of the cove's guilds.
+  const heirloom = maybeHeirloom(s, s.stage, size);
+  if (heirloom) return heirloom;
   const all = MOTIFS.filter((m) => m.rows.length === size);
   const fresh = all.filter((m) => !s.recent.includes(m.id));
   return pick(s, fresh.length > 0 ? fresh : all);

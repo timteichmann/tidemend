@@ -35,6 +35,8 @@ import { SPOOLS } from "./sprites";
 import { loadTrade } from "../stage";
 import { CALM } from "../rewards";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
+import { heirloomPay, recordHeirloom } from "../heirlooms";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
@@ -158,6 +160,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   private pops = new Map<number, number>();
   /** Lines that just matched their clue, keyed "r3" / "c5", with time since. */
   private glints = new Map<string, number>();
+  private findLabel = new FindLabel();
   private party: Celebration | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -434,6 +437,18 @@ export class SailloftScene extends TradeScene<SailloftState> {
     this.layout();
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 12, done + 0.2);
+    this.heirloom(puzzle.motif, done);
+  }
+
+  /** A finished heirloom: noted in the logbook, and it pays extra cloth once the picture has shown. */
+  private heirloom(id: string, delay: number): void {
+    const first = recordHeirloom(this.game, id);
+    if (first === null) return;
+    const x = this.game.display.w / 2;
+    // Below the sail, so the picture shows whole.
+    const y = this.game.display.h - 80;
+    this.rewards.pay(heirloomPay(this.s.stage), x, y, delay + 0.3, false);
+    this.findLabel.say(first ? t("A new heirloom for the logbook!") : t("An heirloom of the cove!"), x, y - 12, delay);
   }
 
   /** Move on from a finished sail: it slides away and the next one comes in. */
@@ -537,6 +552,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
       }
     }
 
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -571,6 +587,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     this.drawTopBar(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 

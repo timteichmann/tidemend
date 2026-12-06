@@ -149,6 +149,22 @@ describe.runIf(process.env.SHOTS)("sail loft screenshots", () => {
       s.render();
       save(`sailloft_done_${id}`, s.canvas);
     }
+
+    // An heirloom finished: its colours, the label, and the extra canvas.
+    {
+      const { HEIRLOOMS } = await import("../src/trades/heirlooms");
+      const h = HEIRLOOMS.find((x) => x.id === "heirloom_crest")!;
+      const sl = logic.newSailloft(1);
+      sl.puzzle = { ...sl.puzzle, motif: h.id, name: h.name, rows: [...h.rows] };
+      const n = h.rows.length;
+      sl.cells = h.rows.flatMap((row) => [...row].map((ch) => (ch === "." ? 0 : 1)));
+      sl.cells[(n - 1) * n + 2] = 0;
+      const s = setup(sl);
+      s.step(1.5);
+      s.tap((n - 1) * n + 2);
+      s.step(1.6);
+      strip("sailloft_heirloom", s, 4, 0.25);
+    }
     {
       const sl = withMotif("star");
       sl.puzzle.rows.forEach((row, r) => [...row].forEach((ch, c) => (sl.cells[r * 5 + c] = ch === "." ? 0 : 1)));

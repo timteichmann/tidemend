@@ -1,0 +1,149 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Heirlooms: the old emblems and patterns of the cove's guilds. From the
+ * second stage on, now and then one turns up in the Sail Loft as a sail to
+ * stitch or in the Wool Croft as a picture to unpick. Finishing one pays
+ * extra cloth, and the first of each kind goes into the logbook (the
+ * notice board's Finds tab), counted in `GameState.heirlooms`.
+ *
+ * They are drawn like the motifs (sailloft/motifs.ts): a palette key per
+ * square, "." for plain canvas, every one solvable by line logic alone
+ * (heirlooms.test.ts checks). There are some of every size the two trades
+ * use from the second stage on, 6 to 10 squares across.
+ */
+import { msg } from "../engine/i18n";
+import type { Game } from "../core/game";
+import { REWARD_SCALE, type Bundle } from "../core/resources";
+import { nextRandom, pick, type RngState } from "../engine/rng";
+import type { Motif } from "./sailloft/motifs";
+
+export const HEIRLOOMS: readonly Motif[] = [
+  { id: "heirloom_lantern", name: msg("the lamplighters' lantern"), mirror: false, rows: [
+    "..tt..",
+    ".t..t.",
+    "tttttt",
+    ".tggt.",
+    ".tggt.",
+    "tttttt",
+  ] },
+  { id: "heirloom_barrel", name: msg("the coopers' barrel"), mirror: false, rows: [
+    ".ccccc.",
+    "ttttttt",
+    "cdcdcdc",
+    "ttttttt",
+    "cdcdcdc",
+    "ttttttt",
+    ".ccccc.",
+  ] },
+  { id: "heirloom_bell", name: msg("the ringers' bell"), mirror: false, rows: [
+    "...h...",
+    "..ggg..",
+    ".ggggg.",
+    ".ggggg.",
+    ".gfggg.",
+    "hhhhhhh",
+    "...h...",
+  ] },
+  { id: "heirloom_knot", name: msg("the weavers' cross"), mirror: false, rows: [
+    ".dddddd.",
+    "dd.dd.dd",
+    "d..dd..d",
+    "dddddddd",
+    "dddddddd",
+    "d..dd..d",
+    "dd.dd.dd",
+    ".dddddd.",
+  ] },
+  { id: "heirloom_fish", name: msg("the net menders' fish"), mirror: false, rows: [
+    "...44..4",
+    ".44444.4",
+    "4604444.",
+    "4444444.",
+    "4444444.",
+    ".44444.4",
+    "...44..4",
+    "..444...",
+  ] },
+  { id: "heirloom_compass", name: msg("the shipwrights' compass rose"), mirror: false, rows: [
+    "....i....",
+    "...iii...",
+    "...iii...",
+    ".3..6..3.",
+    "i666g666i",
+    ".3..6..3.",
+    "...iii...",
+    "...iii...",
+    "....i....",
+  ] },
+  { id: "heirloom_seal", name: msg("the old harbour seal"), mirror: false, rows: [
+    "..33333..",
+    ".3..t..3.",
+    "3.ttttt.3",
+    "3...t...3",
+    "3...t...3",
+    "3t..t..t3",
+    "3tt.t.tt3",
+    ".3ttttt3.",
+    "..33333..",
+  ] },
+  { id: "heirloom_crest", name: msg("the cove's crest"), mirror: false, rows: [
+    "iiiiiiiiii",
+    "i....6...i",
+    "i...66...i",
+    "i..666...i",
+    "i.6666...i",
+    "i....c...i",
+    "icccccccci",
+    "i.cccccc.i",
+    ".i333333i.",
+    "..iiiiii..",
+  ] },
+  { id: "heirloom_lighthouse", name: msg("the first lighthouse"), mirror: false, rows: [
+    "....gg....",
+    "...0000...",
+    "...6ii6...",
+    "...i66i...",
+    "...6ii6...",
+    "...i66i...",
+    "..6ii6i6..",
+    "..i66i66..",
+    ".88888888.",
+    "3333333333",
+  ] },
+];
+
+/** Building stage from which heirlooms turn up. */
+export const HEIRLOOM_STAGE = 2;
+/** Chance that a picture is an heirloom, when one of its size exists. */
+export const HEIRLOOM_CHANCE = 0.15;
+
+export const isHeirloom = (id: string): boolean => HEIRLOOMS.some((h) => h.id === id);
+
+/**
+ * Now and then, from the second stage on, an heirloom `size` squares across
+ * instead of the usual motif; null otherwise. Draws from `rng` only past the
+ * first stage, so first-stage pictures stay as they were.
+ */
+export function maybeHeirloom(rng: RngState, stage: number | undefined, size: number): Motif | null {
+  if ((stage ?? 1) < HEIRLOOM_STAGE) return null;
+  const sized = HEIRLOOMS.filter((h) => h.rows.length === size);
+  if (!sized.length || nextRandom(rng) >= HEIRLOOM_CHANCE) return null;
+  return pick(rng, sized);
+}
+
+/** What finishing an heirloom pays: more at later stages. */
+export function heirloomPay(stage: number | undefined): Bundle {
+  return { cloth: (2 + Math.max(1, Math.min(5, stage ?? 1))) * REWARD_SCALE };
+}
+
+/**
+ * Note a finished heirloom in the logbook. Returns whether it is the first
+ * of its kind, or null if `id` is no heirloom. The caller pays `heirloomPay`.
+ */
+export function recordHeirloom(game: Game, id: string): boolean | null {
+  if (!isHeirloom(id)) return null;
+  const found = game.state.heirlooms;
+  found[id] = (found[id] ?? 0) + 1;
+  return found[id] === 1;
+}

@@ -20,6 +20,7 @@ import { isPaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { MOTIFS, type Motif } from "./motifs";
+import { maybeHeirloom } from "../heirlooms";
 import { countOf } from "../saved";
 
 /** Cell states in the player's grid. */
@@ -411,8 +412,15 @@ export function makePuzzle(s: SailloftState): void {
   let motif = "";
   let name = "";
   let rows: string[] | null = null;
+  // From the second stage on, now and then an heirloom of the cove's guilds.
+  const heirloom = maybeHeirloom(s, s.stage, size);
+  if (heirloom) {
+    rows = [...heirloom.rows];
+    motif = heirloom.id;
+    name = heirloom.name;
+  }
   // Once the player knows the craft, now and then a generated emblem instead of a picture.
-  if (s.solved >= 6 && nextRandom(s) < 0.2) {
+  if (!rows && s.solved >= 6 && nextRandom(s) < 0.2) {
     rows = generateEmblem(s, size);
     motif = "emblem";
     name = msg("a sailmaker's knot");

@@ -126,6 +126,14 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     st.daily.tide.stamps = 13;
     log.tab = "tides";
     shot("daily_logbook_tides");
+    // The finds page: some heirlooms found, one picked, and what the open trades have counted.
+    const { HEIRLOOMS } = await import("../src/trades/heirlooms");
+    HEIRLOOMS.forEach((h, i) => { if (i % 3 !== 2) st.heirlooms[h.id] = 1 + (i % 2); });
+    st.trades.orchard = { golden: 3 };
+    st.trades.apothecary = { moons: 1 };
+    log.tab = "finds";
+    (log as unknown as { pickedHeirloom: string }).pickedHeirloom = HEIRLOOMS[3]!.id;
+    shot("daily_logbook_finds");
     log.tab = "friends";
     log.friend = "lowen";
     shot("daily_logbook_stories");

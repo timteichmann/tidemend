@@ -27,6 +27,8 @@ export interface GameState {
   works: WorksState;
   /** What comes once a day: beach finds, favours (see daily.ts). */
   daily: DailyState;
+  /** Heirlooms finished in the Sail Loft and Wool Croft, by id: how often (see trades/heirlooms.ts). */
+  heirlooms: Record<string, number>;
 }
 
 export function newGameState(now = Date.now()): GameState {
@@ -42,6 +44,7 @@ export function newGameState(now = Date.now()): GameState {
     trades: {},
     works: newWorksState(),
     daily: newDaily(),
+    heirlooms: {},
   };
 }
 
@@ -96,5 +99,16 @@ export function parseState(raw: unknown): GameState {
     trades: isObj(raw.trades) ? { ...raw.trades } : {},
     works: parseWorks(raw.works),
     daily: parseDaily(raw.daily),
+    heirlooms: parseCounts(raw.heirlooms),
   };
+}
+
+/** Counts by short id: positive whole numbers only. */
+function parseCounts(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!isObj(raw)) return out;
+  for (const [id, n] of Object.entries(raw)) {
+    if (id.length <= 32 && typeof n === "number" && Number.isFinite(n) && n >= 1) out[id] = Math.floor(n);
+  }
+  return out;
 }
