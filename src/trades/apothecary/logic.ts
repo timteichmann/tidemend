@@ -309,7 +309,15 @@ export function isTrivial(bottles: readonly Bottle[], colors: number): boolean {
 export function playout(bottles: readonly Bottle[], rng: RngState): boolean {
   const work = cloneShelf(bottles);
   const seen = new Set<string>();
-  const key = () => work.map((b) => b.join("")).join("|");
+  // The same string as work.map((b) => b.join("")).join("|"), without the arrays: asked for every pour tried.
+  const key = () => {
+    let k = "";
+    for (let i = 0; i < work.length; i++) {
+      if (i) k += "|";
+      for (const c of work[i]!) k += c;
+    }
+    return k;
+  };
   for (let step = 0; step < 200; step++) {
     if (isSolved(work)) return true;
     seen.add(key());
