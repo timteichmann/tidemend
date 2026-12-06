@@ -30,7 +30,7 @@ import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import { assignMarks, colourBlindOn, drawMark } from "../../engine/colourblind";
 import {
   UNDOS, VISIBLE, cannotTake, colorCounts, currentPlay, freeSlot, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
-  undo, type CroftState, type Play, type Puzzle, type WindStep, type Wound,
+  undo, type CroftState, type Play, type Prepared, type Puzzle, type WindStep, type Wound,
 } from "./logic";
 import { prepare, preparedFor } from "./nextPicture";
 import { ballSprite } from "./sprites";
@@ -39,7 +39,7 @@ import * as topBar from "../topbar";
 import { CALM } from "../rewards";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
-import { heirloomPay, recordHeirloom } from "../heirlooms";
+import { takeHeirloom } from "../heirlooms";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { limewash, stonePatch, timber } from "../props";
 import { cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks } from "../card";
@@ -275,7 +275,12 @@ export class CroftScene extends TradeScene<CroftState> {
   constructor(game: Game) {
     super(game, "croft", loadTrade(game, "croft", parseCroft, newCroft), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     // A picture saved in its finished state is handed in right away.
-    if (isDone(currentPlay(this.s))) this.handIn(finishPuzzle(this.s));
+    if (isDone(currentPlay(this.s))) {
+      // Finished but not handed in (saved just then): pay it, and an heirloom, without the show.
+      const { reward, heirloom } = this.collect();
+      if (heirloom) this.game.grant(heirloom.pay, false);
+      this.handIn(reward);
+    }
     this.play = currentPlay(this.s);
     this.view = this.freshView();
   }
@@ -526,7 +531,7 @@ export class CroftScene extends TradeScene<CroftState> {
 
   private finish(wait: number): void {
     const puzzle = this.s.puzzle;
-    const reward = finishPuzzle(this.s, preparedFor(this.s))!;
+    const { reward, heirloom } = this.collect(preparedFor(this.s));
     prepare(this.s);
     this.party = { puzzle, reward, wait, t: -wait, burst: false, leaving: null };
     this.play = currentPlay(this.s);
@@ -534,16 +539,25 @@ export class CroftScene extends TradeScene<CroftState> {
     this.layout();
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 12, wait + 0.4);
-    this.heirloom(puzzle.motif, wait + 0.4);
+    if (heirloom) this.heirloom(heirloom, wait + 0.4);
   }
 
-  /** A finished heirloom: noted in the logbook, and it pays extra cloth once the picture has shown. */
-  private heirloom(id: string, delay: number): void {
-    const first = recordHeirloom(this.game, id);
-    if (first === null) return;
+  /**
+   * Hand in the finished picture and set out the next: the order's pay, and
+   * an heirloom's (noted in the logbook, not granted yet) if it was one. Both
+   * ways of handing in go through here, so neither forgets the heirloom.
+   */
+  private collect(ready?: Prepared | null): { reward: Bundle; heirloom: { first: boolean; pay: Bundle } | null } {
+    const heirloom = takeHeirloom(this.game, this.s.puzzle.motif, this.s.stage);
+    return { reward: finishPuzzle(this.s, ready)!, heirloom };
+  }
+
+  /** A finished heirloom shows: its label, and its extra cloth flies in once the picture has. */
+  private heirloom(h: { first: boolean; pay: Bundle }, delay: number): void {
+    const first = h.first;
     const x = this.game.display.w / 2;
     const y = Math.round(this.game.display.h * 0.45);
-    this.rewards.pay(heirloomPay(this.s.stage), x, y, delay + 0.3, false);
+    this.rewards.pay(h.pay, x, y, delay + 0.3, false);
     this.findLabel.say(first ? t("A new heirloom for the logbook!") : t("An heirloom of the cove!"), x, y - 12, delay);
   }
 

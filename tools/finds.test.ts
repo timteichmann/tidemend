@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The trades' rare finds, through their real scenes: a puzzle saved finished
+ * (closed right as it was solved) is handed in when its trade opens, and any
+ * find in it is paid and counted just as if it had been finished on screen.
+ */
+import { describe, expect, it } from "vitest";
+import { shotKit } from "./shotkit";
+
+describe("finds handed in from a saved, finished puzzle", () => {
+  it("pays and counts a pearl, a clean peal and heirlooms", async () => {
+    const kit = await shotKit();
+    const clams = await import("../src/trades/clams/logic");
+    const bells = await import("../src/trades/belltower/logic");
+    const sail = await import("../src/trades/sailloft/logic");
+    const croft = await import("../src/trades/croft/logic");
+    const { HEIRLOOMS, heirloomPay } = await import("../src/trades/heirlooms");
+    const { ClamsScene } = await import("../src/trades/clams/scene");
+    const { BellTowerScene } = await import("../src/trades/belltower/scene");
+    const { SailloftScene } = await import("../src/trades/sailloft/scene");
+    const { CroftScene } = await import("../src/trades/croft/scene");
+
+    /** Open `Scene` on `state`, at building stage `stage`; returns the game. */
+    const open = (id: string, building: string, state: unknown, Scene: new (g: never) => unknown, stage = 1) => {
+      const { game } = kit.stage({ trades: { [id]: state } });
+      if (!game.state.restored.includes(building)) game.state.restored.push(building);
+      game.state.stages[building] = stage;
+      new Scene(game as never);
+      return game;
+    };
+
+    // A flat read to the end with no clam lost, a pearl in it.
+    const cf = clams.newClams(4, 2);
+    cf.puzzle.pearl = cf.puzzle.clams[0];
+    while (!clams.isSolved(cf)) {
+      const h = clams.hint(cf)!;
+      if (h.kind === "dig") clams.dig(cf, h.cell);
+      else clams.toggleMark(cf, h.cell);
+    }
+    const fish = clams.payFor(cf.puzzle, 0).fish! + clams.pearlPay(cf.puzzle.tier).fish!;
+    let game = open("clams", "clams", cf, ClamsScene as never, 2);
+    expect(game.state.finds.pearl).toBe(1);
+    expect(game.state.resources.fish).toBe(fish);
+
+    // A peal rung right first time: clean.
+    const bt = bells.newBellTower(6, 2);
+    bt.draft = [...bt.puzzle.peal];
+    bells.ring(bt);
+    const goods = bt.puzzle.reward.goods! + bells.cleanPay(bt.puzzle.tier).goods!;
+    game = open("belltower", "belltower", bt, BellTowerScene as never, 2);
+    expect(game.state.finds.clean).toBe(1);
+    expect(game.state.resources.goods).toBe(goods);
+
+    // An heirloom sail, every square stitched.
+    const h = HEIRLOOMS.find((x) => x.rows.length === 8)!;
+    const sl = sail.newSailloft(2, 3);
+    sl.puzzle = { ...sl.puzzle, motif: h.id, name: h.name, rows: [...h.rows], reward: { cloth: 20 } };
+    sl.cells = h.rows.flatMap((row) => [...row].map((ch) => (ch === "." ? sail.BLANK : sail.FILL)));
+    game = open("sailloft", "sailloft", sl, SailloftScene as never, 3);
+    expect(game.state.heirlooms[h.id]).toBe(1);
+    expect(game.state.resources.cloth).toBe(20 + heirloomPay(3).cloth!);
+
+    // An heirloom knit, unpicked to the last stitch by its own solution.
+    let cr = croft.newCroft(1, 3);
+    for (let seed = 2; !HEIRLOOMS.some((x) => x.id === cr.puzzle.motif); seed++) cr = croft.newCroft(seed, 3);
+    cr.moves = [...cr.puzzle.solution];
+    expect(croft.isDone(croft.currentPlay(cr))).toBe(true);
+    const cloth = cr.puzzle.reward.cloth! + heirloomPay(3).cloth!;
+    const motif = cr.puzzle.motif;
+    game = open("croft", "croft", cr, CroftScene as never, 3);
+    expect(game.state.heirlooms[motif]).toBe(1);
+    expect(game.state.resources.cloth).toBe(cloth);
+  });
+});

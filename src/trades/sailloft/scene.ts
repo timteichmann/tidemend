@@ -36,7 +36,7 @@ import { loadTrade } from "../stage";
 import { CALM } from "../rewards";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
-import { heirloomPay, recordHeirloom } from "../heirlooms";
+import { takeHeirloom } from "../heirlooms";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
@@ -173,7 +173,12 @@ export class SailloftScene extends TradeScene<SailloftState> {
   constructor(game: Game) {
     super(game, "sailloft", loadTrade(game, "sailloft", parseSailloft, newSailloft), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     // A sail saved in its finished state is handed in right away.
-    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
+    if (isSolved(this.s)) {
+      // Finished but not handed in (saved just then): pay it, and an heirloom, without the show.
+      const { reward, heirloom } = this.collect();
+      if (heirloom) this.game.grant(heirloom.pay, false);
+      this.handIn(reward);
+    }
   }
 
   enter(): void {
@@ -427,7 +432,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   private solved(): void {
     const puzzle = this.s.puzzle;
     const cells = [...this.s.cells];
-    const reward = finishPuzzle(this.s)!;
+    const { reward, heirloom } = this.collect();
     const n = widthOf(puzzle.rows);
     const at = 0.3;
     const done = at + (2 * n - 2) * WAVE + TURN;
@@ -437,17 +442,26 @@ export class SailloftScene extends TradeScene<SailloftState> {
     this.layout();
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 12, done + 0.2);
-    this.heirloom(puzzle.motif, done);
+    if (heirloom) this.heirloom(heirloom, done);
   }
 
-  /** A finished heirloom: noted in the logbook, and it pays extra cloth once the picture has shown. */
-  private heirloom(id: string, delay: number): void {
-    const first = recordHeirloom(this.game, id);
-    if (first === null) return;
+  /**
+   * Hand in the finished picture and set out the next: the order's pay, and
+   * an heirloom's (noted in the logbook, not granted yet) if it was one. Both
+   * ways of handing in go through here, so neither forgets the heirloom.
+   */
+  private collect(): { reward: Bundle; heirloom: { first: boolean; pay: Bundle } | null } {
+    const heirloom = takeHeirloom(this.game, this.s.puzzle.motif, this.s.stage);
+    return { reward: finishPuzzle(this.s)!, heirloom };
+  }
+
+  /** A finished heirloom shows: its label, and its extra cloth flies in once the picture has. */
+  private heirloom(h: { first: boolean; pay: Bundle }, delay: number): void {
+    const first = h.first;
     const x = this.game.display.w / 2;
     // Below the sail, so the picture shows whole.
     const y = this.game.display.h - 80;
-    this.rewards.pay(heirloomPay(this.s.stage), x, y, delay + 0.3, false);
+    this.rewards.pay(h.pay, x, y, delay + 0.3, false);
     this.findLabel.say(first ? t("A new heirloom for the logbook!") : t("An heirloom of the cove!"), x, y - 12, delay);
   }
 

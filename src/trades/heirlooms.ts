@@ -138,12 +138,13 @@ export function heirloomPay(stage: number | undefined): Bundle {
 }
 
 /**
- * Note a finished heirloom in the logbook. Returns whether it is the first
- * of its kind, or null if `id` is no heirloom. The caller pays `heirloomPay`.
+ * A picture `id` finished at `stage`: if it is an heirloom, note it in the
+ * logbook and return what it pays (not granted yet) and whether it is the
+ * first of its kind; null otherwise.
  */
-export function recordHeirloom(game: Game, id: string): boolean | null {
+export function takeHeirloom(game: Pick<Game, "state">, id: string, stage: number | undefined): { first: boolean; pay: Bundle } | null {
   if (!isHeirloom(id)) return null;
   const found = game.state.heirlooms;
   found[id] = (found[id] ?? 0) + 1;
-  return found[id] === 1;
+  return { first: found[id] === 1, pay: heirloomPay(stage) };
 }

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { isPaletteKey } from "../engine/palette";
 import { newGameState, parseState } from "../core/state";
-import { HEIRLOOMS, HEIRLOOM_STAGE, heirloomPay, isHeirloom, maybeHeirloom, recordHeirloom } from "./heirlooms";
+import { HEIRLOOMS, HEIRLOOM_STAGE, heirloomPay, isHeirloom, maybeHeirloom, takeHeirloom } from "./heirlooms";
 import { cluesOf, isLineSolvable, newSailloft, makePuzzle as makeSail } from "./sailloft/logic";
 import { MOTIFS } from "./sailloft/motifs";
 import { newCroft } from "./croft/logic";
@@ -66,9 +66,9 @@ describe("heirlooms", () => {
 
   it("are counted in the game state, the first of each kind told apart, and saved", () => {
     const game = { state: newGameState() } as unknown as Game;
-    expect(recordHeirloom(game, "anchor")).toBeNull();
-    expect(recordHeirloom(game, HEIRLOOMS[0]!.id)).toBe(true);
-    expect(recordHeirloom(game, HEIRLOOMS[0]!.id)).toBe(false);
+    expect(takeHeirloom(game, "anchor", 3)).toBeNull();
+    expect(takeHeirloom(game, HEIRLOOMS[0]!.id, 3)).toEqual({ first: true, pay: heirloomPay(3) });
+    expect(takeHeirloom(game, HEIRLOOMS[0]!.id, 3)).toEqual({ first: false, pay: heirloomPay(3) });
     expect(game.state.heirlooms[HEIRLOOMS[0]!.id]).toBe(2);
     const back = parseState(JSON.parse(JSON.stringify(game.state)));
     expect(back.heirlooms).toEqual({ [HEIRLOOMS[0]!.id]: 2 });
