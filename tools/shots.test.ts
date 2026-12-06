@@ -123,37 +123,6 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       pinMoon(0.5);
     }
 
-    // Weather over the restored town: each kind at noon, rain at night, and a winter blizzard.
-    {
-      const { setWeatherChoice } = await import("../src/town/look");
-      const { setSeasonChoice } = await import("../src/town/look");
-      const shots: [string, "cloudy" | "rain" | "fog" | "storm", number, "calendar" | "winter"][] = [
-        ["town_weather_cloudy", "cloudy", 12, "calendar"],
-        ["town_weather_rain", "rain", 12, "calendar"],
-        ["town_weather_fog", "fog", 8, "calendar"],
-        ["town_weather_storm", "storm", 15, "calendar"],
-        ["town_weather_rain_night", "rain", 23, "calendar"],
-        ["town_weather_fog_night", "fog", 4, "calendar"],
-        ["town_weather_blizzard", "storm", 12, "winter"],
-      ];
-      for (const [name, w, hour, season] of shots) {
-        setWeatherChoice(w);
-        setSeasonChoice(season);
-        pinHour(hour);
-        const r = setup();
-        r.game.state.restored = BUILDINGS.map((b) => b.id);
-        r.game.state.works.seenLetter = true;
-        r.game.goTown();
-        r.step(3);
-        strip(name, r, 2, 0.4);
-        // Up close: the middle lane and the houses on it.
-        if (w === "rain" && hour === 12) strip(`${name}_lane`, r, 2, 0.4, { y: 150, h: 70 });
-      }
-      setWeatherChoice("clear");
-      setSeasonChoice("calendar");
-      pinHour(12);
-    }
-
     // Workshop: a fresh dusty board, then a busier one.
     {
       const s = setup();
@@ -383,6 +352,36 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
         x += p.art.w + d.x + 4;
       }
       save("buildings", c, 4);
+    }
+    // Weather over the restored town: each kind at noon, rain at night, and a winter blizzard.
+    {
+      const { setWeatherChoice } = await import("../src/town/look");
+      const { setSeasonChoice } = await import("../src/town/look");
+      const shots: [string, "cloudy" | "rain" | "fog" | "storm", number, "calendar" | "winter"][] = [
+        ["town_weather_cloudy", "cloudy", 12, "calendar"],
+        ["town_weather_rain", "rain", 12, "calendar"],
+        ["town_weather_fog", "fog", 8, "calendar"],
+        ["town_weather_storm", "storm", 15, "calendar"],
+        ["town_weather_rain_night", "rain", 23, "calendar"],
+        ["town_weather_fog_night", "fog", 4, "calendar"],
+        ["town_weather_blizzard", "storm", 12, "winter"],
+      ];
+      for (const [name, w, hour, season] of shots) {
+        setWeatherChoice(w);
+        setSeasonChoice(season);
+        pinHour(hour);
+        const r = setup();
+        r.game.state.restored = BUILDINGS.map((b) => b.id);
+        r.game.state.works.seenLetter = true;
+        r.game.goTown();
+        r.step(3);
+        strip(name, r, 2, 0.4);
+        // Up close: the middle lane and the houses on it.
+        if (w === "rain" && hour === 12) strip(`${name}_lane`, r, 2, 0.4, { y: 150, h: 70 });
+      }
+      setWeatherChoice("clear");
+      setSeasonChoice("calendar");
+      pinHour(12);
     }
   });
 });
