@@ -22,6 +22,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, sunbeam, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { Button, undoIcon } from "../../engine/ui";
@@ -577,7 +578,9 @@ export class SailloftScene extends TradeScene<SailloftState> {
 
   private drawBackdrop(g: Gfx): void {
     const fy = g.h - 44;
-    this.backLayer.draw(g, "", (lg) => this.paintLoft(lg));
+    const win = this.windowRect(g);
+    const lg0 = this.geo();
+    this.backLayer.draw(g, `${win ? `${win.x},${win.y},${win.w},${win.h}` : ""}|${lg0.fy + lg0.fh}`, (lg) => this.paintLoft(lg, win));
     // Motes of dust drift through the light.
     for (const d of this.dust) {
       const x = Math.round(d.x + Math.sin(this.time * 0.4 + d.ph) * 6);
@@ -594,7 +597,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
    * knots and nails, in shade under the roof and towards the floor; dark
    * floorboards under the buttons; and the band of light from the window.
    */
-  private paintLoft(g: Gfx): void {
+  private paintLoft(g: Gfx, win: { x: number; y: number; w: number; h: number } | null): void {
     g.clear("b");
     const fy = g.h - 44;
     for (let k = 0, x = 6 - 19; x < g.w; k++, x += 19) {
@@ -623,13 +626,36 @@ export class SailloftScene extends TradeScene<SailloftState> {
       g.pixel(x + 14, 24, "0");
       g.pixel(x + 14, 23, "8");
     }
-    // Shade under the roof and gathering towards the floor.
-    for (let y = 18; y < 50; y += 2) g.rectA(0, y, g.w, 2, "0", 0.25 * (1 - (y - 18) / 32));
-    for (let y = fy - 40; y < fy; y += 2) g.rectA(0, y, g.w, 2, "0", 0.2 * ((y - fy + 40) / 40));
-    // Light from the loft window, falling across the wall.
-    g.ctx.globalAlpha = 0.06;
-    for (let y = 18; y < fy; y += 2) g.rect(g.w - 64 + Math.floor((y - 18) / 4), y, 34, 2, "g");
-    g.ctx.globalAlpha = 1;
+    // Beside the window, where it shows: a coil of rope on a peg, and the
+    // sailmaker's palm and fid hung on nails.
+    const geo = this.geo();
+    if (win) {
+      if (win.x >= 30) {
+        pegRope(g, Math.round(win.x / 2) - 6, win.y + 8);
+        palmAndFid(g, g.w - Math.round(win.x / 2) - 5, win.y + 10);
+      }
+    } else if (geo.fy - (CARD_Y + CARD_H + 16) >= 34) {
+      // No window: the rope and tools hang on the open wall under the bunting.
+      pegRope(g, 16, CARD_Y + CARD_H + 18);
+      palmAndFid(g, g.w - 30, CARD_Y + CARD_H + 20);
+    }
+    // Below the frame on tall screens: a finished sail hung up to air, and a
+    // sea chest against the wall.
+    const below = fy - (geo.fy + geo.fh + 6);
+    if (below >= 80) {
+      hungSail(g, g.w - 70, geo.fy + geo.fh + 14, Math.min(below - 26, 110));
+      seaChest(g, 40, fy - 1);
+    }
+    // The light: the window's daylight (or the sky off the top right when
+    // it doesn't show), the roof's shade, the floor's gloom.
+    const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h / 2 } : { x: g.w + 10, y: 18 };
+    const reach = Math.hypot(g.w, fy - 18);
+    lightMap(g, 0, 18, g.w, fy - 18, LOFT_LIGHT, (x, y) => 0.6 + 3 * falloff(x, y, sun.x, sun.y, reach * 0.85, 1.2));
+    if (win) sunbeam(g, win.x + 6, win.y + win.h + 5, win.w - 12, Math.min(fy - win.y - win.h - 5, 200), 0.35, "g", 0.07);
+    else for (let y = 18; y < fy; y += 2) g.rectA(g.w - 64 + Math.floor((y - 18) / 4), y, 34, 2, "g", 0.06);
+    ceilingShade(g, 18, 7);
+    floorShade(g, fy, 8);
+    edgeShade(g, 18, fy - 18);
     // Floorboards under the buttons, dark enough for the status line to read on.
     g.rectA(0, fy - 3, g.w, 3, "0", 0.3);
     g.rect(0, fy, g.w, g.h - fy, "a");
@@ -643,16 +669,22 @@ export class SailloftScene extends TradeScene<SailloftState> {
     }
   }
 
-  /** The loft window, looking out over the cove, where tall screens leave room above the board. */
-  private drawWindow(g: Gfx): void {
+  /** Where the loft window goes, when tall screens leave room above the board. */
+  private windowRect(g: Gfx): { x: number; y: number; w: number; h: number } | null {
     const geo = this.geo();
     const top = CARD_Y + CARD_H + 18;
     const room = geo.fy - 10 - top;
-    if (room < 50) return;
+    if (room < 50) return null;
     const h = Math.min(104, room);
     const w = Math.min(96, Math.round(h * 0.9));
-    const x = Math.round((g.w - w) / 2);
-    const y = top + Math.round((room - h) / 2);
+    return { x: Math.round((g.w - w) / 2), y: top + Math.round((room - h) / 2), w, h };
+  }
+
+  /** The loft window, looking out over the cove, where tall screens leave room above the board. */
+  private drawWindow(g: Gfx): void {
+    const r = this.windowRect(g);
+    if (!r) return;
+    const { x, y, w, h } = r;
     // Frame and sill, the frame's shadow on the wall down and to the right.
     g.rectA(x, y, w + 6, h + 6, "0", 0.3);
     g.rect(x - 3, y - 3, w + 6, h + 6, "0");
@@ -1083,5 +1115,81 @@ export class SailloftScene extends TradeScene<SailloftState> {
     else if (this.mode === CROSS) text = "Mark squares that stay plain";
     else text = `Sail ${this.s.solved + 1}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+  }
+}
+
+/** Light in the loft: shade in the far corners, daylight by the window. */
+const LOFT_LIGHT: readonly Wash[] = [["0", 0.34], ["0", 0.22], ["0", 0.1], ["0", 0], ["g", 0.07]];
+
+/** A coil of rope hung on a wooden peg. */
+function pegRope(g: Gfx, x: number, y: number): void {
+  g.rect(x + 5, y - 3, 3, 3, "0");
+  g.pixel(x + 6, y - 2, "d");
+  g.ellipse(x + 8, y + 9, 7, 9, "0", 0.25);
+  g.ellipse(x + 6, y + 7, 6, 8, "0");
+  g.ellipse(x + 6, y + 7, 5, 7, "d");
+  g.ellipse(x + 6, y + 7, 3, 5, "0");
+  g.ellipse(x + 6, y + 7, 2, 4, "b");
+  for (let k = 0; k < 12; k += 2) g.pixel(x + 1 + (k % 4 ? 0 : 1), y + 2 + k, "e");
+  g.rect(x + 10, y + 13, 1, 6, "d");
+}
+
+/** A sailmaker's leather palm and a wooden fid, hung on two nails. */
+function palmAndFid(g: Gfx, x: number, y: number): void {
+  g.pixel(x + 3, y - 2, "t");
+  g.pixel(x + 12, y - 2, "t");
+  // The palm: a leather strap with its iron eye.
+  g.rectA(x + 2, y + 1, 8, 10, "0", 0.25);
+  g.rect(x, y - 1, 8, 10, "0");
+  g.rect(x + 1, y, 6, 8, "c");
+  g.rect(x + 1, y, 2, 8, "d");
+  g.rect(x + 3, y + 4, 3, 3, "0");
+  g.pixel(x + 4, y + 5, "u");
+  // The fid: a tapered spike of pale wood.
+  for (let t = 0; t < 14; t++) {
+    const half = t < 3 ? 1 : t < 10 ? 1 : 0;
+    g.rectA(x + 13, y + t + 1, half + 1, 1, "0", 0.25);
+    g.rect(x + 12 - half + (t > 9 ? 1 : 0), y + t - 1, half * 2 + 1 - (t > 9 ? 1 : 0), 1, t % 4 === 0 ? "d" : "e");
+  }
+}
+
+/** A finished sail hung from a hook by its head to air: a tall triangle of canvas with seams and its bolt rope. */
+function hungSail(g: Gfx, x: number, y: number, h: number): void {
+  const w = Math.round(h * 0.5);
+  g.rect(x + 2, y - 4, 2, 4, "t");
+  g.pixel(x + 3, y - 5, "0");
+  for (let t = 0; t < h; t++) {
+    const span = Math.round((t / h) * w) + 1;
+    // Its shadow on the wall, then the canvas: lit along the luff, seams running across.
+    g.rectA(x + 3, y + t + 3, span, 1, "0", 0.25);
+    g.rect(x, y + t, span + 1, 1, "0");
+    if (span > 1) g.rect(x + 1, y + t, span - 1, 1, t % 12 === 6 ? "r" : "s");
+    g.pixel(x + 1, y + t, "6");
+    if (span > 4 && t % 3 === 0) g.pixel(x + span - 1, y + t, "r");
+  }
+  g.rect(x, y + h, w + 2, 2, "0");
+  g.rect(x + 1, y + h, w, 1, "d");
+  // Brass cringles at the clew and tack.
+  for (const [cx, cy] of [[x + 2, y + h - 2], [x + w - 1, y + h - 2]] as const) {
+    g.rect(cx - 1, cy - 1, 3, 3, "h");
+    g.pixel(cx, cy, "0");
+  }
+}
+
+/** A sailor's sea chest with rope beckets, standing on the floor. */
+function seaChest(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 13, base, 15, 0.35);
+  g.rect(x, base - 14, 26, 14, "0");
+  g.rect(x + 1, base - 13, 24, 12, "3");
+  g.rect(x + 1, base - 13, 24, 1, "4");
+  g.rect(x + 1, base - 9, 24, 1, "0");
+  g.rect(x + 1, base - 8, 24, 1, "2");
+  g.rect(x + 1, base - 2, 24, 1, "2");
+  g.rect(x + 11, base - 9, 4, 4, "0");
+  g.rect(x + 12, base - 8, 2, 2, "g");
+  // Rope handles at each end.
+  for (const hx of [x - 2, x + 25]) {
+    g.rect(hx, base - 8, 3, 1, "d");
+    g.rect(hx, base - 6, 3, 1, "d");
   }
 }
