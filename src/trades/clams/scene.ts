@@ -119,8 +119,8 @@ export class ClamsScene extends TradeScene<ClamState> {
   private findLabel = new FindLabel();
   private shownHint: Hint | null = null;
   private sandLayer = new Layer();
-  /** Covered squares, holes and the rope, each look painted once. */
-  private stamps = new Stamps();
+  /** Covered squares, holes and the rope, each look painted once: up to 120 squares a flat, two looks each. */
+  private stamps = new Stamps(1024);
 
   constructor(game: Game) {
     super(game, "clams", loadTrade(game, "clams", parseClams, newClams), TOP_RESOURCES);
