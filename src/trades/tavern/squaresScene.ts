@@ -21,7 +21,7 @@ import { Button, drawHintArrow } from "../../engine/ui";
 import type { HouseState } from "./house";
 import type { Card } from "./logic";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
-import { CH, CW} from "./sprites";
+import { CH, CW } from "./sprites";
 import {
   CELLS, HAND_LIST, LINES, SIZE, coming, current, finishGrid, grid, handOf, hint, isFull, lineScore, partialReward,
   place, reachedTarget, score, totalScore, tryAgain, type SquaresDeal, type SquaresState,

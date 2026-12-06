@@ -19,7 +19,7 @@ import type { Gfx } from "../engine/gfx";
 import { DARK, type PaletteKey } from "../engine/palette";
 import { defineSpriteFromGrid } from "../engine/sprites";
 import { Canvas, inEllipse, neckRamp } from "./portraitCanvas";
-import { CLOTH, HAIR, LOOKS, type Look} from "./portraits";
+import { CLOTH, HAIR, LOOKS, type Look } from "./portraits";
 
 export const BIG_PORTRAIT_W = 40;
 export const BIG_PORTRAIT_H = 44;

@@ -27,7 +27,7 @@ import {
   type PyramidBoard, type PyramidDeal, type PyramidState,
 } from "./pyramid";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
-import { CH, CW, RANK_LABELS} from "./sprites";
+import { CH, CW, RANK_LABELS } from "./sprites";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
 
 /** Horizontal step per half card and vertical step per row (as at Tideturn). */

@@ -15,7 +15,7 @@
  * undo, as the next card is the whole game, but a few of the coming cards
  * show at the lower building stages, and the hint suggests a square.
  */
-import { REWARD_SCALE, type Bundle} from "../../core/resources";
+import { REWARD_SCALE, type Bundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { DECK, ORDERS, PATRONS, RANKS, TRICKLE, rankOf, suitOf, type Card, parseCards, parseOrder } from "./logic";

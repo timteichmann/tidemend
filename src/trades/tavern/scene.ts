@@ -25,7 +25,7 @@ import {
   partialReward, play, playable, rankOf, restart, topOf, undo,
   type Board, type Deal, type TavernState,
 } from "./logic";
-import { CH, CW, RANK_LABELS} from "./sprites";
+import { CH, CW, RANK_LABELS } from "./sprites";
 import type { HouseState } from "./house";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";

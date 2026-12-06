@@ -21,7 +21,7 @@
  * of the stock. Harder deals are re-rolled while random play clears them
  * too often.
  */
-import { REWARD_SCALE, type Bundle} from "../../core/resources";
+import { REWARD_SCALE, type Bundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { DECK, ORDERS, PATRONS, RANKS, TRICKLE, cardOf, layout, rankOf, type Card, type Layout, parseCards, parseOrder } from "./logic";
