@@ -315,10 +315,11 @@ function explore(boats: readonly Boat[], rocks: readonly Rock[], start: readonly
       const v = vert[i]!;
       const ln = line[i]!;
       const len = lens[i]!;
-      const cell = (q: number) => (v ? q * SIZE + ln : ln * SIZE + q);
       for (let dir = -1; dir <= 1; dir += 2) {
         for (let q = p + dir; q >= 0 && q + len <= SIZE; q += dir) {
-          if (grid[cell(dir < 0 ? q : q + len - 1)] !== 0) break;
+          // The cell the boat moves into (written out rather than a closure made per boat and state).
+          const into = dir < 0 ? q : q + len - 1;
+          if (grid[v ? into * SIZE + ln : ln * SIZE + into] !== 0) break;
           // Write the neighbour into the free slot after the last state, then intern it.
           const at = count * nb;
           if (count >= limit) return null;
