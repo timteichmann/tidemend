@@ -27,7 +27,7 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { WAKE_LEAD } from "../../engine/loop";
 import { edgeShade, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
@@ -773,6 +773,8 @@ export class MarketScene extends TradeScene<MarketState> {
     return this.shine.size > 0 || this.glintT < WAKE_LEAD;
   }
 
+  private awningStamps = new Stamps();
+
   draw(g: Gfx): void {
     const sh = shakeOffset(this.shake, 10);
     if (sh) {
@@ -1042,18 +1044,21 @@ export class MarketScene extends TradeScene<MarketState> {
     g.rectA(0, top + h + 2, g.w, 3, "0", 0.18);
     for (let x = -2, k = 0; x < g.w; x += 10, k++) {
       const red = k % 2 === 0;
-      const flap = sway(this.time, x, 1);
-      g.rect(x, top, 10, h, red ? "i" : "f");
-      g.rect(x, top, 10, 1, red ? "k" : "6");
-      g.rect(x + 9, top + 1, 1, h - 1, red ? "j" : "e");
-      // Tongue below the edge.
-      g.rect(x + 1, top + h, 8, 2 + Math.max(0, flap), red ? "i" : "f");
-      g.rect(x + 2, top + h + 2 + Math.max(0, flap), 6, 1, red ? "i" : "f");
-      g.rect(x + 1, top + h + 2 + Math.max(0, flap), 1, 1, "0");
-      g.rect(x + 8, top + h + 2 + Math.max(0, flap), 1, 1, "0");
-      g.rect(x + 2, top + h + 3 + Math.max(0, flap), 6, 1, "0");
-      g.rect(x, top + h, 1, 2 + Math.max(0, flap), "0");
-      g.rect(x + 9, top + h, 1, 2 + Math.max(0, flap), red ? "j" : "e");
+      const flap = Math.max(0, sway(this.time, x, 1));
+      // Each stripe is opaque and stays within its 10 px: one look per colour and flap.
+      this.awningStamps.draw(g, `${red}:${flap}:${h}`, x, top, 10, h + 5, (g, x, top) => {
+        g.rect(x, top, 10, h, red ? "i" : "f");
+        g.rect(x, top, 10, 1, red ? "k" : "6");
+        g.rect(x + 9, top + 1, 1, h - 1, red ? "j" : "e");
+        // Tongue below the edge.
+        g.rect(x + 1, top + h, 8, 2 + flap, red ? "i" : "f");
+        g.rect(x + 2, top + h + 2 + flap, 6, 1, red ? "i" : "f");
+        g.rect(x + 1, top + h + 2 + flap, 1, 1, "0");
+        g.rect(x + 8, top + h + 2 + flap, 1, 1, "0");
+        g.rect(x + 2, top + h + 3 + flap, 6, 1, "0");
+        g.rect(x, top + h, 1, 2 + flap, "0");
+        g.rect(x + 9, top + h, 1, 2 + flap, red ? "j" : "e");
+      });
     }
     g.rect(0, top + 3, g.w, 1, "0");
   }
