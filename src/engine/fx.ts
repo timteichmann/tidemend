@@ -76,6 +76,19 @@ export function sway(t: number, phase: number, max = 1): number {
   return Math.round(Math.max(-max, Math.min(max, v * max)));
 }
 
+/**
+ * Keep only the items of `list` that pass `keep`, in order, in place: for
+ * lists pruned every frame, without a new array each time.
+ */
+export function prune<T>(list: T[], keep: (item: T) => boolean): void {
+  let n = 0;
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]!;
+    if (keep(item)) list[n++] = item;
+  }
+  list.length = n;
+}
+
 // ---- calm clock ----
 
 /**
@@ -199,7 +212,7 @@ export class Particles {
       p.x += (p.vx + (p.windy ?? 0) * w) * pdt;
       p.y += p.vy * pdt;
     }
-    this.list = this.list.filter((p) => p.t < p.life);
+    prune(this.list, (p) => p.t < p.life);
   }
 
   draw(g: Gfx): void {

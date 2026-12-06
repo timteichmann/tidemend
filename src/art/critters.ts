@@ -11,7 +11,7 @@
  * responses to the player do (see "Motion" in docs/art-style.md).
  */
 import { audio, type SfxName } from "../engine/audio";
-import { Particles, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../engine/fx";
+import { Particles, clamp01, prune, easeInQuad, easeOutQuad, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { defineSprite, defineSpriteFromGrid } from "../engine/sprites";
@@ -343,7 +343,7 @@ export class Critters {
       c.t += dt;
       this.beats(c);
     }
-    this.list = this.list.filter((c) => c.t < c.life);
+    prune(this.list, (c) => c.t < c.life);
     this.fx.update(dt);
   }
 

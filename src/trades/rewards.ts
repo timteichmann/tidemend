@@ -18,7 +18,7 @@ import type { Game } from "../core/game";
 import { RESOURCES, RESOURCE_IDS, type Bundle, type ResourceId, type Wallet } from "../core/resources";
 import { nextUpgrade, savedFor, stageOf } from "../core/stages";
 import type { Point } from "../engine/display";
-import { Particles, clamp01, easeInOut, easeOutQuad, lerp, rand } from "../engine/fx";
+import { Particles, clamp01, prune, easeInOut, easeOutQuad, lerp, rand } from "../engine/fx";
 import { LINE_H, textWidth } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
@@ -112,7 +112,7 @@ class Floaters {
 
   update(dt: number): void {
     for (const f of this.list) f.t += dt;
-    this.list = this.list.filter((f) => f.t < FLOAT_TIME);
+    prune(this.list, (f) => f.t < FLOAT_TIME);
   }
 
   draw(g: Gfx): void {
