@@ -110,19 +110,30 @@ export function isFloor(p: Pick<Puzzle, "map">, i: number): boolean {
 
 /** Squares the hedgehog can walk to from `from` without moving a crate, as a 0/1 array. */
 export function reach(p: Pick<Puzzle, "cols" | "rows" | "map">, from: number, crates: readonly number[]): Uint8Array {
-  const seen = new Uint8Array(p.cols * p.rows);
-  const blocked = new Set(crates);
+  // The searches that make and solve cellars ask this for every pose they visit: crates are
+  // marked in the result itself (2) rather than kept in a Set, then cleared again.
+  const { cols, rows, map } = p;
+  const seen = new Uint8Array(cols * rows);
+  for (const c of crates) if (c >= 0) seen[c] = 2;
   const todo = [from];
+  if (seen[from] === 2) seen[from] = 0;
   seen[from] = 1;
   while (todo.length) {
     const i = todo.pop()!;
-    for (const d of DIRS) {
-      const j = step(p, i, d);
-      if (j < 0 || seen[j] || !isFloor(p, j) || blocked.has(j)) continue;
+    const x = i % cols;
+    const y = (i - x) / cols;
+    // The four neighbours in DIRS order (up, right, down, left).
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX[d]!;
+      const ny = y + DY[d]!;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      const j = ny * cols + nx;
+      if (seen[j] || map[j] !== ".") continue;
       seen[j] = 1;
       todo.push(j);
     }
   }
+  for (const c of crates) if (c >= 0 && seen[c] === 2) seen[c] = 0;
   return seen;
 }
 
