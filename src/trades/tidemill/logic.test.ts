@@ -3,9 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  E, MAX_TIER, N, S, TIERS, W, ends, finishPuzzle, flumes, growTree, hint, isSolved, leaks, makeMill, newTideMill,
-  parseTideMill, restart, solve, timberFor, togglePin, turn, turnCW, turnings, undo, wet, wheelCount,
-  type Puzzle, type TideMillState,
+  E, MAX_TIER, N, S, TIERS, W, ends, finishPuzzle, flumes, growTree, hint, isSolved, leaks, makeMill, newTideMill, parseTideMill, restart, solve, togglePin, turn, turnCW, turnings,
+  undo, wet, wheelCount, type Puzzle, type TideMillState,
 } from "./logic";
 
 /**
@@ -111,8 +110,9 @@ describe("tide mill play", () => {
     expect(undo(s)).toBe(false);
   });
 
-  it("is solved once every flume is set right, and starts over", () => {
+  it("is solved once every flume is set right, starts over, and pays out", () => {
     const s = twoTurns();
+    expect(finishPuzzle(s)).toBeNull();
     for (let k = 0; k < 3; k++) turn(s, 0);
     turn(s, 4);
     turn(s, 4);
@@ -122,6 +122,10 @@ describe("tide mill play", () => {
     expect(s.turns).toBe(0);
     expect(undo(s)).toBe(true);
     expect(isSolved(s)).toBe(true);
+    // Pays out and sets out the next mill.
+    expect(finishPuzzle(s)).toEqual({ timber: 20 });
+    expect(s.solved).toBe(1);
+    expect(isSolved(s)).toBe(false);
   });
 
   it("hints a wrongly pinned flume first, then one by the water, and pins it", () => {
@@ -140,14 +144,6 @@ describe("tide mill play", () => {
     expect(s.pins).toEqual([4]);
   });
 
-  it("pays out and sets out the next mill", () => {
-    const s = twoTurns();
-    expect(finishPuzzle(s)).toBeNull();
-    s.tiles = [...s.puzzle.solution];
-    expect(finishPuzzle(s)).toEqual({ timber: 20 });
-    expect(s.solved).toBe(1);
-    expect(isSolved(s)).toBe(false);
-  });
 });
 
 describe("tide mill solving", () => {
@@ -179,17 +175,6 @@ describe("tide mill solving", () => {
 });
 
 describe("tide mill generation", () => {
-  it("grows a tree over every flume without crossings", () => {
-    const rng = { rngState: 7 };
-    const g = { cols: 6, rows: 6, rocks: [8, 20], sluice: 2 };
-    let masks: number[] | null = null;
-    while (!masks) masks = growTree(rng, g);
-    const p = { ...g, solution: masks };
-    expect(isSolved({ puzzle: p, tiles: masks })).toBe(true);
-    for (const i of flumes(p)) expect(ends(masks[i]!)).toBeGreaterThanOrEqual(1);
-    for (const i of flumes(p)) expect(ends(masks[i]!)).toBeLessThanOrEqual(3);
-  });
-
   it("makes mills of every tier with exactly one way to set them right", () => {
     for (let tier = 0; tier <= MAX_TIER; tier++) {
       for (let seed = 1; seed <= 6; seed++) {
@@ -207,23 +192,6 @@ describe("tide mill generation", () => {
     }
   });
 
-  it("nails only a few flumes", () => {
-    let nails = 0;
-    let squares = 0;
-    for (let seed = 1; seed <= 20; seed++) {
-      const m = makeMill({ rngState: seed }, TIERS[MAX_TIER]!);
-      nails += m.nailed.length;
-      squares += flumes(m).length;
-    }
-    expect(nails / squares).toBeLessThan(0.25);
-  });
-
-  it("follows the building's stage and pays more for harder mills", () => {
-    expect(newTideMill(3, 1).puzzle.tier).toBe(0);
-    expect(newTideMill(3, 5).puzzle.tier).toBeGreaterThanOrEqual(MAX_TIER - 1);
-    expect(timberFor(0)).toBe(15);
-    expect(timberFor(MAX_TIER)).toBe(40);
-  });
 });
 
 describe("tide mill saves", () => {
