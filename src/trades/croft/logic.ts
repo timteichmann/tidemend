@@ -172,13 +172,21 @@ function pull(play: Play, i: number): void {
   const { size, grid } = play;
   const r = Math.floor(i / size);
   const c = i % size;
-  const opened = [r > 0 ? i - size : -1, r < size - 1 ? i + size : -1, c > 0 ? i - 1 : -1, c < size - 1 ? i + 1 : -1]
-    .filter((j) => j >= 0 && grid[j] !== null && !isFree(play, j));
+  // The neighbours (above, below, left, right) still in the picture and not free yet come free once
+  // `i` is gone. Worked out before it goes, as before; without temporary arrays, as the picture
+  // makers search through many thousands of pulls.
+  const up = r > 0 && grid[i - size] !== null && !isFree(play, i - size);
+  const down = r < size - 1 && grid[i + size] !== null && !isFree(play, i + size);
+  const left = c > 0 && grid[i - 1] !== null && !isFree(play, i - 1);
+  const right = c < size - 1 && grid[i + 1] !== null && !isFree(play, i + 1);
   const cells = play.free.get(grid[i]!)!;
   cells.splice(cells.indexOf(i), 1);
   grid[i] = null;
   play.left--;
-  for (const j of opened) addFree(play, j);
+  if (up) addFree(play, i - size);
+  if (down) addFree(play, i + size);
+  if (left) addFree(play, i - 1);
+  if (right) addFree(play, i + 1);
 }
 
 /** Rings from the outside: 0 on the edge. Stitches are pulled outermost first. */
@@ -672,7 +680,16 @@ function clonePlay(play: Play): Play {
 function playKey(play: Play): string {
   let k = play.taken.join(",") + "|";
   // An empty slot's place in the queue for the next spool matters too.
-  play.slots.forEach((w, s) => (k += w ? `${w.c}${w.got}/${w.n},` : `-${play.slots.filter((o, t) => !o && play.freed[t]! < play.freed[s]!).length},`));
+  const { slots, freed } = play;
+  for (let s = 0; s < slots.length; s++) {
+    const w = slots[s];
+    if (w) k += `${w.c}${w.got}/${w.n},`;
+    else {
+      let ahead = 0;
+      for (let t = 0; t < slots.length; t++) if (!slots[t] && freed[t]! < freed[s]!) ahead++;
+      k += `-${ahead},`;
+    }
+  }
   for (let i = 0; i < play.grid.length; i += 30) {
     let bits = 0;
     for (let j = i; j < Math.min(i + 30, play.grid.length); j++) if (play.grid[j] === null) bits |= 1 << (j - i);
