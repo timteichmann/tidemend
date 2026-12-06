@@ -116,6 +116,21 @@ describe.runIf(process.env.SHOTS)("net mender screenshots", () => {
       strip("nets_solve", s, 12, 0.25);
     }
 
+    // A mended net brings up a catch: it leaps out, and goes in the catch log.
+    {
+      const n = logic.newNets(6, 3);
+      n.net.catch = "seahorse";
+      const s = setup(n);
+      s.step(1);
+      const sol = s.live().net.solution;
+      for (let i = 0; i < sol.length - 1; i++) s.drag(sol[i]!);
+      s.step(0.5);
+      s.drag(sol[sol.length - 1]!, true);
+      s.scenes.pointerUp(s.at(sol[sol.length - 1]!.at(-1)!));
+      s.step(0.5);
+      strip("nets_catch", s, 8, 0.15);
+    }
+
     // Floats with their marks, large.
     {
       const s = setup(netAt(14, 2));

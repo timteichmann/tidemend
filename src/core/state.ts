@@ -31,6 +31,8 @@ export interface GameState {
   heirlooms: Record<string, number>;
   /** The trades' rare finds, by kind: how many (see trades/finds.ts). */
   finds: Record<string, number>;
+  /** The Net Mender's catch log, by kind: how many (see trades/nets/catches.ts). */
+  catches: Record<string, number>;
 }
 
 export function newGameState(now = Date.now()): GameState {
@@ -48,6 +50,7 @@ export function newGameState(now = Date.now()): GameState {
     daily: newDaily(),
     heirlooms: {},
     finds: {},
+    catches: {},
   };
 }
 
@@ -104,6 +107,7 @@ export function parseState(raw: unknown): GameState {
     daily: parseDaily(raw.daily),
     heirlooms: parseCounts(raw.heirlooms),
     finds: parseCounts(raw.finds),
+    catches: parseCounts(raw.catches),
   };
 }
 

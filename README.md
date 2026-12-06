@@ -73,6 +73,9 @@ Some trades hold something extra for those who go out of their way for it:
 - **Lamp Room:** from stage 2, a bell buoy now and then bobs in the bay.
   Light it along with every boat for extra ironwork; some routes pass it and
   some don't, and the night is solved without it too.
+- **Net Mender:** from stage 2, a mended net now and then brings up
+  something for the catch log, from a mackerel to a blue lobster; rarer
+  catches pay more fish.
 - **Sail Loft and Wool Croft:** from stage 2, now and then an heirloom, an
   old emblem of the cove's guilds, comes in to stitch or unpick. Each one pays
   extra canvas, and the first of each kind goes into the logbook.
@@ -117,8 +120,8 @@ A little comes every day, and nothing is lost by staying away:
 - **The ship's crate** from the last Cove Work waits up to three days too.
 
 **The notice board's Logbook tab** shows your keepsakes, your friends' hearts and
-stories, your tide stamps, and your finds: the heirlooms found and what each
-trade's extras have brought in.
+stories, your tide stamps, and your finds: the heirlooms found, the catch
+log, and what each trade's extras have brought in.
 
 ## Repository layout
 

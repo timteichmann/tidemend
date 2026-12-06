@@ -34,6 +34,9 @@ import {
 import { LOOKS, floatSprite } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
+import { catchPay, getCatch, recordCatch, type Catch } from "./catches";
+import "./catchArt";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["fish"];
@@ -72,6 +75,8 @@ interface HintAnim {
 }
 
 const SHINE = 0.6;
+/** Seconds a catch takes to leap up out of the net. */
+const LEAP = 0.5;
 const THANKS = 1.5;
 const SLIDE_OUT = 0.35;
 const SLIDE_IN = 0.5;
@@ -99,6 +104,9 @@ export class NetsScene extends TradeScene<NetsState> {
   private downAt: Point | null = null;
   private pops = new Map<number, number>();
   private party: Celebration | null = null;
+  private findLabel = new FindLabel();
+  /** A catch leaping out of the mended net; `t` counts up from a wait. */
+  private leap: { id: string; x: number; y: number; t: number } | null = null;
   private hintAnim: HintAnim | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -110,7 +118,12 @@ export class NetsScene extends TradeScene<NetsState> {
   constructor(game: Game) {
     super(game, "nets", loadTrade(game, "nets", parseNets, newNets), TOP_RESOURCES);
     // A net saved in its mended state is handed in right away.
-    if (isSolved(this.s.net, this.s.paths)) this.handIn(finishNet(this.s));
+    if (isSolved(this.s.net, this.s.paths)) {
+      // Mended but not handed in (saved just then): pay it, and its catch, without the show.
+      const { reward, caught } = this.collect();
+      if (caught) this.game.grant(catchPay(caught.c), false);
+      this.handIn(reward);
+    }
     this.tearSeed = this.s.mended;
     this.syncJoined();
   }
@@ -284,10 +297,31 @@ export class NetsScene extends TradeScene<NetsState> {
   private solved(): void {
     const net = this.s.net;
     const paths = this.s.paths.map((p) => [...p]);
-    const reward = finishNet(this.s)!;
+    const geo = this.geo();
+    const mid = this.centre(Math.floor(net.size / 2) * net.size + Math.floor(net.size / 2), geo);
+    const { reward, caught } = this.collect();
     this.party = { t: 0, net, paths, reward, burst: false };
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, 40, SHINE + 0.35);
+    if (caught) {
+      // Something comes up in the mended net: it leaps out, and goes in the catch log.
+      this.leap = { id: caught.c.id, x: mid.x, y: mid.y, t: -(SHINE + 0.2) };
+      this.rewards.pay(catchPay(caught.c), mid.x, mid.y - 20, SHINE + 0.9, false);
+      const text = caught.first ? t("New in the catch log: {catch}!", { catch: t(caught.c.name) }) : t("Caught {catch}!", { catch: t(caught.c.name) });
+      // Below the middle, clear of the catch leaping up above it.
+      this.findLabel.say(text, mid.x, mid.y + 26, SHINE + 0.5);
+    }
+  }
+
+  /**
+   * Hand in the mended net and lay out the next: its pay, and the catch it
+   * hid (logged, not paid yet), if any. Both ways of handing in go through
+   * here, so neither forgets the catch.
+   */
+  private collect(): { reward: Bundle; caught: { c: Catch; first: boolean } | null } {
+    const c = this.s.net.catch ? getCatch(this.s.net.catch) : undefined;
+    const first = c ? recordCatch(this.game, c.id) : null;
+    return { reward: finishNet(this.s)!, caught: c && first !== null ? { c, first } : null };
   }
 
   private doUndo(): void {
@@ -401,6 +435,18 @@ export class NetsScene extends TradeScene<NetsState> {
       if (p.t >= out + SLIDE_IN) this.party = null;
     }
 
+    const lp = this.leap;
+    if (lp) {
+      const before = lp.t;
+      lp.t += dt;
+      if (before < 0 && lp.t >= 0) {
+        audio.sfx("splash");
+        this.fx.burst(lp.x, lp.y, 12, 40, { g: 120, life: 0.5, drag: 0.05 }, ["5", "6", "4"]);
+      }
+      if (before < LEAP && lp.t >= LEAP) audio.sfx("reward");
+      if (lp.t > LEAP + 0.8) this.leap = null;
+    }
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -423,7 +469,9 @@ export class NetsScene extends TradeScene<NetsState> {
     if (sh) g.ctx.restore();
     this.drawTopBar(g);
     this.drawInfo(g);
+    this.drawLeap(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -841,6 +889,17 @@ export class NetsScene extends TradeScene<NetsState> {
     const pulse = 0.35 + Math.sin(this.time * 5) * 0.1;
     g.rectA(at.x - r, at.y - r, r * 2 + 1, r * 2 + 1, l.hi, pulse * 0.5);
     g.rectA(at.x - r + 1, at.y - r - 1, r * 2 - 1, r * 2 + 3, l.hi, pulse * 0.5);
+  }
+
+  /** The catch leaps up out of the net, turns, and hangs a moment over it, gleaming. */
+  private drawLeap(g: Gfx): void {
+    const lp = this.leap;
+    if (!lp || lp.t < 0) return;
+    const k = Math.min(1, lp.t / LEAP);
+    const y = Math.round(lp.y - 10 - easeOutQuad(k) * 18 + (lp.t > LEAP + 0.5 ? (lp.t - LEAP - 0.5) * 30 : 0));
+    const fade = lp.t > LEAP + 0.5 ? Math.max(0, 1 - (lp.t - LEAP - 0.5) / 0.3) : 1;
+    g.ellipse(lp.x, y, 11, 7, "6", 0.2 * fade);
+    g.sprite(`catch_${lp.id}`, lp.x, y, { center: true, alpha: fade, sy: k < 1 ? 1 + Math.sin(k * Math.PI) * 0.15 : 1 });
   }
 
   private drawInfo(g: Gfx): void {

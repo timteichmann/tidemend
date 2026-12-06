@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { shotKit } from "./shotkit";
 
 describe("finds handed in from a saved, finished puzzle", () => {
-  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy and heirlooms", async () => {
+  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, a catch and heirlooms", async () => {
     const kit = await shotKit();
     const clams = await import("../src/trades/clams/logic");
     const bells = await import("../src/trades/belltower/logic");
@@ -76,6 +76,18 @@ describe("finds handed in from a saved, finished puzzle", () => {
     game = open("lighthouse", "lighthouse", lh, LighthouseScene as never, 2);
     expect(game.state.finds.buoy).toBe(1);
     expect(game.state.resources.iron).toBe(iron);
+
+    // A mended net with a catch in it.
+    const nets = await import("../src/trades/nets/logic");
+    const { catchPay, getCatch } = await import("../src/trades/nets/catches");
+    const { NetsScene } = await import("../src/trades/nets/scene");
+    const nt = nets.newNets(3, 3);
+    nt.net.catch = "lobster";
+    nt.paths = nt.net.solution.map((p) => [...p]);
+    const fishPay = nt.net.reward.fish! + catchPay(getCatch("lobster")!).fish!;
+    game = open("nets", "boardwalk", nt, NetsScene as never, 3);
+    expect(game.state.catches.lobster).toBe(1);
+    expect(game.state.resources.fish).toBe(fishPay);
 
     // An heirloom sail, every square stitched.
     const h = HEIRLOOMS.find((x) => x.rows.length === 8)!;

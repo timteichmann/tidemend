@@ -25,6 +25,8 @@ import { springTide, todayKey } from "../core/days";
 import { TRADES } from "../trades/registry";
 import { HEIRLOOMS } from "../trades/heirlooms";
 import { FINDS, findCount } from "../trades/finds";
+import { CATCHES } from "../trades/nets/catches";
+import "../trades/nets/catchArt";
 import { buildingOf } from "../trades/stage";
 
 type LogTab = "keepsakes" | "friends" | "tides" | "finds";
@@ -32,6 +34,9 @@ type LogTab = "keepsakes" | "friends" | "tides" | "finds";
 /** The heirloom grid on the finds page: columns, and the size of a cell. */
 const H_COLS = 4;
 const H_CELL = 38;
+/** The catch log's grid, below it. */
+const C_COLS = 6;
+const C_CELL = 26;
 
 
 const COLS = 8;
@@ -53,8 +58,8 @@ export class Logbook {
   tab: LogTab = "keepsakes";
   /** The keepsake whose line shows under the grid. */
   private picked: string | null = null;
-  /** The heirloom whose line shows under its grid, on the finds page. */
-  private pickedHeirloom: string | null = null;
+  /** The heirloom or catch whose line shows under the grids, on the finds page. */
+  private pickedFind: { kind: "heirloom" | "catch"; id: string } | null = null;
   /** The keeper whose stories are open, on the friends tab. */
   private friend: string | null = null;
   /** How far the view is scrolled down, in pixels. */
@@ -180,7 +185,15 @@ export class Logbook {
         const x = this.heirloomX(s) + (i % H_COLS) * H_CELL;
         const y = s.y + 48 + Math.floor(i / H_COLS) * H_CELL;
         target(x, y, H_CELL - 2, H_CELL - 2, () => {
-          this.pickedHeirloom = h.id;
+          this.pickedFind = { kind: "heirloom", id: h.id };
+          relayout();
+        });
+      });
+      CATCHES.forEach((c, i) => {
+        const x = this.catchX(s) + (i % C_COLS) * C_CELL;
+        const y = this.catchTop(s) + Math.floor(i / C_COLS) * C_CELL;
+        target(x, y, C_CELL - 2, C_CELL - 2, () => {
+          this.pickedFind = { kind: "catch", id: c.id };
           relayout();
         });
       });
@@ -260,6 +273,15 @@ export class Logbook {
     return r.x + Math.floor((r.w - H_COLS * H_CELL) / 2);
   }
 
+  private catchX(r: Rect): number {
+    return r.x + Math.floor((r.w - C_COLS * C_CELL) / 2);
+  }
+
+  /** Where the catch log's grid starts: under the heirlooms and its own heading. */
+  private catchTop(r: Rect): number {
+    return r.y + 52 + Math.ceil(HEIRLOOMS.length / H_COLS) * H_CELL + LINE_H + 4;
+  }
+
   /** The finds page: heirlooms from the Sail Loft and Wool Croft, then what the trades have counted. */
   private drawFinds(g: Gfx, r: Rect): number {
     const found = this.game.state.heirlooms;
@@ -270,7 +292,7 @@ export class Logbook {
       const x = gx + (i % H_COLS) * H_CELL;
       const y = r.y + 48 + Math.floor(i / H_COLS) * H_CELL;
       const w = H_CELL - 2;
-      drawSunk(g, x, y, w, w, this.pickedHeirloom === h.id ? "f" : "e");
+      drawSunk(g, x, y, w, w, this.pickedFind?.id === h.id ? "f" : "e");
       if (!found[h.id]) {
         g.sprite("ks_unknown", x + w / 2, y + w / 2, { center: true, scale: 2, alpha: 0.6 });
         return;
@@ -282,19 +304,34 @@ export class Logbook {
       const oy = y + Math.floor((w - px * n) / 2);
       h.rows.forEach((row, rr) => [...row].forEach((ch, c) => ch !== "." && g.rect(ox + c * px, oy + rr * px, px, px, ch as PaletteKey)));
     });
-    let y = r.y + 52 + Math.ceil(HEIRLOOMS.length / H_COLS) * H_CELL;
-    const h = HEIRLOOMS.find((k) => k.id === this.pickedHeirloom);
+    // The catch log: what mended nets have brought up.
+    const log = this.game.state.catches;
+    const ct = this.catchTop(r);
+    g.text(t("Catch log: {n} of {all}", { n: CATCHES.filter((c) => log[c.id]).length, all: CATCHES.length }), r.x + 8, ct - LINE_H - 2, "3");
+    CATCHES.forEach((c, i) => {
+      const x = this.catchX(r) + (i % C_COLS) * C_CELL;
+      const y = ct + Math.floor(i / C_COLS) * C_CELL;
+      const w = C_CELL - 2;
+      drawSunk(g, x, y, w, w, this.pickedFind?.id === c.id ? "f" : "e");
+      if (log[c.id]) g.sprite(`catch_${c.id}`, x + w / 2, y + w / 2, { center: true });
+      else g.sprite("ks_unknown", x + w / 2, y + w / 2, { center: true, alpha: 0.6 });
+    });
+    let y = ct + Math.ceil(CATCHES.length / C_COLS) * C_CELL + 4;
     const say = (text: string, color: PaletteKey) => {
       const lines = wrapText(text, r.w - 16);
       lines.forEach((l, i) => g.text(l, r.x + 8, y + i * LINE_H, color));
       y += lines.length * LINE_H;
     };
-    if (!h) say(t("Old emblems of the cove's guilds turn up now and then in the Sail Loft and the Wool Croft. Tap one to see it."), "a");
-    else if (!found[h.id]) say(t("Not found yet"), "b");
+    const p = this.pickedFind;
+    const item = p?.kind === "heirloom" ? HEIRLOOMS.find((k) => k.id === p.id) : p ? CATCHES.find((k) => k.id === p.id) : undefined;
+    const times = p ? (p.kind === "heirloom" ? found : log)[p.id] : undefined;
+    if (!item) say(t("Old emblems of the cove's guilds turn up now and then in the Sail Loft and the Wool Croft, and mended nets bring up all sorts. Tap one to see it."), "a");
+    else if (!times) say(t("Not found yet"), "b");
     else {
-      const name = t(h.name);
+      const name = t(item.name);
       say(name.charAt(0).toUpperCase() + name.slice(1), "b");
-      say(tn(found[h.id]!, "Found once", "Found {n} times"), "8");
+      if ("rarity" in item) g.text(t(RARITY_NAMES[item.rarity]), r.x + r.w - 8, y - LINE_H, RARITY_COLOR[item.rarity]!, { align: "right" });
+      say(tn(times, "Found once", "Found {n} times"), "8");
     }
     // What the trades have counted, for the trades that are open.
     const open = FINDS.filter((f) => this.game.state.restored.includes(buildingOf(f.trade)));

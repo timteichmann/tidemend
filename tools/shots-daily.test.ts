@@ -131,7 +131,8 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     HEIRLOOMS.forEach((h, i) => { if (i % 3 !== 2) st.heirlooms[h.id] = 1 + (i % 2); });
     st.finds = { golden: 3, moonwater: 1 };
     log.tab = "finds";
-    (log as unknown as { pickedHeirloom: string }).pickedHeirloom = HEIRLOOMS[3]!.id;
+    st.catches = { mackerel: 3, dory: 1, plaice: 2, seahorse: 1 };
+    (log as unknown as { pickedFind: unknown }).pickedFind = { kind: "catch", id: "dory" };
     shot("daily_logbook_finds");
     town.board.wheel(999);
     shot("daily_logbook_finds_scrolled");

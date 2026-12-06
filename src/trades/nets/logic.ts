@@ -15,12 +15,16 @@
  * with random non-crossing lines, so every net has a full solution by
  * construction (it is kept in the state for hints). The generator prefers
  * nets the solver proves to have exactly one solution.
+ *
+ * From the second stage on, a net now and then hides a catch for the catch
+ * log, shown when it is mended (see catches.ts).
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { countOf } from "../saved";
+import { getCatch, maybeCatch } from "./catches";
 
 export const MIN_SIZE = 5;
 export const MAX_SIZE = 9;
@@ -52,6 +56,8 @@ export interface Net {
   fisher: string;
   job: string;
   reward: Bundle;
+  /** A catch the net hides, shown when it is mended (see catches.ts). */
+  catch?: string;
 }
 
 export interface NetsState extends RngState {
@@ -573,6 +579,8 @@ export function makeNet(s: NetsState): void {
   const solution = generateNet(s, size, pairs);
   const ends = solution.map((p) => [p[0]!, p[p.length - 1]!] as [number, number]);
   s.net = { size, ends, solution, fisher, job, reward };
+  const caught = maybeCatch(s, s.stage);
+  if (caught) s.net.catch = caught.id;
   s.paths = ends.map(() => []);
   s.history = [];
 }
@@ -650,6 +658,7 @@ function parseNet(v: unknown): Net | null {
   net.job = typeof r.job === "string" && r.job.length > 0 && r.job.length <= 24 ? r.job : JOBS[0];
   net.reward = parseBundle(r.reward);
   if (!net.reward.fish) net.reward.fish = fishFor(size);
+  if (typeof r.catch === "string" && getCatch(r.catch)) net.catch = r.catch;
   return net;
 }
 
