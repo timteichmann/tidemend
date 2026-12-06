@@ -32,6 +32,7 @@ import {
 import { CELLS, HOG_H, HOG_W, type CellSize, type HogPose } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { boardShadow, ceilingShade, edgeShade, floorShade, footShadow, lightPool, sunbeam } from "../backdrop";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["fruit"];
@@ -57,6 +58,13 @@ const PRESS_H = 58;
 const PRESS_MIN_H = 420;
 
 /** What the cellar shows: the live order, or the finished one while it celebrates. */
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 interface View {
   puzzle: Puzzle;
   worker: number;
@@ -427,17 +435,18 @@ export class CiderScene extends TradeScene<CiderState> {
   }
 
   draw(g: Gfx): void {
-    this.wallLayer.draw(g, "cellar", (lg) => this.paintCellar(lg));
+    const v = this.view();
+    const o = this.origin(v);
+    const S = this.cell(v);
+    const board = { x: o.x + S - WALL, y: o.y + S - WALL, w: (v.puzzle.cols - 2) * S + 2 * WALL, h: (v.puzzle.rows - 2) * S + 2 * WALL };
+    this.wallLayer.draw(g, `cellar|${board.y},${board.h}`, (lg) => this.paintCellar(lg, board));
     this.critters.draw(g);
     const off = this.boardOff();
     if (off) {
       g.ctx.save();
       g.ctx.translate(off, 0);
     }
-    const v = this.view();
-    const o = this.origin(v);
-    const S = this.cell(v);
-    g.rectA(o.x + S - WALL + 3, o.y + S - WALL + 3, (v.puzzle.cols - 2) * S + 2 * WALL, (v.puzzle.rows - 2) * S + 2 * WALL, "0", 0.35);
+    boardShadow(g, board.x, board.y, board.w, board.h, 3, 0.35);
     this.floorLayer.draw(g, `${v.puzzle.map}|${v.puzzle.goals.join()}|${o.x},${o.y},${S}`, (lg) => this.paintFloor(lg, v));
     this.drawPieces(g, v);
     if (off) g.ctx.restore();
@@ -453,23 +462,60 @@ export class CiderScene extends TradeScene<CiderState> {
   /**
    * The press house: a timber-framed wall of limewashed panels, a shelf of
    * jugs under the card, the press itself below the cellar on tall screens,
-   * and dark floorboards along the foot. Painted once.
+   * and dark floorboards along the foot. Lit from a window high on the left,
+   * a lantern on a post and shade under the ceiling. `board` is the cellar's
+   * rectangle, so the window, lantern and floor clutter go where they show.
+   * Painted once per cellar size.
    */
-  private paintCellar(g: Gfx): void {
+  private paintCellar(g: Gfx, board: Rect): void {
     const { w, h } = g;
     const foot = h - FOOT;
+    const top = 18;
     g.clear("r");
-    // Old limewash: paler patches where it is fresher, a few darker smudges.
+    // Old limewash: soft fresher patches, darker smudges and fine cracks.
+    for (let k = 0; k < 26; k++) {
+      const hsh = hash2(k, 77);
+      const x = hsh % w;
+      const y = top + ((hsh >>> 8) % Math.max(1, foot - top));
+      const pw = 8 + ((hsh >>> 4) % 14);
+      g.rectA(x, y, pw, 3, "s", 0.35);
+      g.rectA(x + 2, y - 1, pw - 4, 1, "s", 0.35);
+      g.rectA(x + 2, y + 3, pw - 4, 1, "s", 0.35);
+    }
     for (let k = 0; k < 70; k++) {
       const hsh = hash2(k, 21);
       const x = hsh % w;
-      const y = 18 + ((hsh >>> 8) % Math.max(1, foot - 18));
+      const y = top + ((hsh >>> 8) % Math.max(1, foot - top));
       g.rect(x, y, 2 + (hsh >>> 4) % 6, 1, (hsh >>> 3) % 3 ? "s" : "8");
     }
+    for (let k = 0; k < 9; k++) {
+      // A hairline crack wandering down from a corner of a panel.
+      const hsh = hash2(k, 5);
+      let x = hsh % w;
+      let y = top + ((hsh >>> 8) % Math.max(1, foot - top));
+      for (let s = 0; s < 6 + (hsh >>> 16) % 8; s++) {
+        g.pixel(x, y, "8");
+        const turn = hash2(k * 31 + s, 6) % 3;
+        x += turn === 0 ? -1 : turn === 1 ? 1 : 0;
+        y += 1;
+      }
+    }
+    // Where the limewash has fallen away: old brick showing through.
+    for (let k = 0; k < 4; k++) {
+      const hsh = hash2(k, 41);
+      const pw = 14 + (hsh % 10);
+      const ph = 9 + ((hsh >>> 4) % 6);
+      const px = 4 + ((hsh >>> 8) % Math.max(1, w - pw - 8));
+      const py = top + 10 + ((hsh >>> 16) % Math.max(1, foot - top - ph - 20));
+      this.paintBrickPatch(g, px, py, pw, ph);
+    }
+    // Shade under the ceiling and gathering towards the floor.
+    ceilingShade(g, top, 7);
+    floorShade(g, foot, 7);
     // Timber frame: posts, a rail at a third and two thirds, braces in the outer panels.
     const posts: number[] = [];
     for (let x = -4; x < w + 40; x += 44) posts.push(x);
-    const rails = [Math.round(18 + (foot - 18) * 0.38), Math.round(18 + (foot - 18) * 0.74)];
+    const rails = [Math.round(top + (foot - top) * 0.38), Math.round(top + (foot - top) * 0.74)];
     const beam = (x: number, y: number, bw: number, bh: number) => {
       g.rect(x, y, bw, bh, "b");
       g.rect(x, y, bw, 1, "c");
@@ -477,34 +523,64 @@ export class CiderScene extends TradeScene<CiderState> {
       g.rect(x, y + bh - 1, bw, 1, "a");
       g.rect(x + bw - 1, y, 1, bh, "a");
     };
+    /** Grain along a beam: a few long darker streaks and an elongated knot. */
+    const grain = (x: number, y: number, bw: number, bh: number, seed: number, upright: boolean) => {
+      const len = upright ? bh : bw;
+      for (let k = 0; k * 23 < len; k++) {
+        const hsh = hash2(seed, k);
+        const at = k * 23 + (hsh % 9);
+        const across = 1 + ((hsh >>> 4) % Math.max(1, (upright ? bw : bh) - 2));
+        const run = 5 + ((hsh >>> 8) % 8);
+        if (upright) g.rect(x + across, y + at, 1, Math.min(run, bh - at), "a");
+        else g.rect(x + at, y + across, Math.min(run, bw - at), 1, "a");
+        if (hsh % 5 === 0) {
+          // A knot, drawn long along the grain.
+          if (upright) g.rect(x + across, y + at + run + 2, 2, 3, "a");
+          else g.rect(x + at + run + 2, y + across, 3, 2, "a");
+        }
+      }
+    };
     for (const y of rails) {
-      g.rectA(0, y + 5, w, 2, "0", 0.15);
+      g.rectA(0, y + 5, w, 2, "0", 0.2);
+      g.rectA(0, y + 7, w, 2, "0", 0.1);
       beam(0, y, w, 5);
+      grain(1, y + 1, w - 2, 3, y, false);
       for (let x = 8; x < w; x += 22) g.pixel(x, y + 2, "a");
     }
     for (const [k, x] of posts.entries()) {
-      // A brace across the top panel, alternating its lean.
+      // A brace across the top panel, alternating its lean, with its shadow beside it.
       const y0 = rails[0]! + 5;
       const y1 = rails[1]!;
       for (let t = 0; t < y1 - y0; t++) {
         const bx = k % 2 ? x + 6 + Math.round((t / (y1 - y0)) * 30) : x + 36 - Math.round((t / (y1 - y0)) * 30);
+        g.rectA(bx + 4, y0 + t + 1, 2, 1, "0", 0.15);
         g.rect(bx, y0 + t, 4, 1, "b");
         g.pixel(bx, y0 + t, "c");
         g.pixel(bx + 3, y0 + t, "a");
       }
-      g.rectA(x + 6, 18, 2, foot - 18, "0", 0.15);
-      beam(x, 18, 6, foot - 18);
-      for (let y = 26; y < foot; y += 30) g.pixel(x + 2, y, "a");
+      g.rectA(x + 6, top, 2, foot - top, "0", 0.2);
+      g.rectA(x + 8, top, 2, foot - top, "0", 0.1);
+      beam(x, top, 6, foot - top);
+      grain(x + 1, top, 4, foot - top, k + 9, true);
+      for (const y of rails) {
+        // Trenails pinning the rails to the post.
+        g.pixel(x + 2, y + 1, "a");
+        g.pixel(x + 3, y + 3, "a");
+      }
     }
-    // Warm light from a lamp above.
-    for (let y = 18; y < 90; y += 2) g.rectA(0, y, w, 2, "g", 0.1 * (1 - (y - 18) / 72));
-    // A shelf of jugs and bottles just under the card.
+    // A shelf of jugs and bottles just under the card, with its brackets.
     const sy = CARD_Y + CARD_H + 16;
-    g.rectA(4, sy + 3, w - 8, 2, "0", 0.25);
+    boardShadow(g, 2, sy, w - 4, 3, 2, 0.25);
     beam(2, sy, w - 4, 3);
+    for (const bx of [12, w - 16]) {
+      g.rect(bx, sy + 3, 2, 5, "a");
+      g.rect(bx + 2, sy + 3, 1, 1, "a");
+      g.rectA(bx + 2, sy + 4, 2, 5, "0", 0.2);
+    }
     for (let x = 10, k = 0; x < w - 14; x += 13 + (k % 3) * 2, k++) {
       const hsh = hash2(k, 3);
       if (hsh % 5 === 0) continue;
+      g.rectA(x + 3, sy - 1, 7, 1, "0", 0.25);
       if (hsh % 2) {
         // A stoneware jug: cream body, brown dipped top, a handle.
         g.rect(x, sy - 9, 7, 9, "0");
@@ -525,7 +601,30 @@ export class CiderScene extends TradeScene<CiderState> {
         g.rect(x + 2, sy - 5, 3, 2, "f");
       }
     }
+    // Above the cellar, when there is room: a window high on the left with
+    // daylight slanting across the wall, strings of drying apple rings, and
+    // a lantern hung on a post.
+    const above = board.y - (sy + 8);
+    if (above >= 16) {
+      // A cobweb in the corner under the shelf, out of the light.
+      for (let k = 0; k < 6; k++) {
+        g.rectA(w - 3 - k, sy + 4 + k * 2, 1, 1, "6", 0.45);
+        g.rectA(w - 3 - k * 2, sy + 4 + k, 1, 1, "6", 0.45);
+      }
+      g.rectA(w - 8, sy + 7, 3, 1, "6", 0.35);
+    }
+    if (above >= 44) this.paintWindow(g, 14, sy + 14, Math.min(above - 14, 120));
+    if (above >= 22) {
+      for (const [k, x] of [w - 64, w - 52, w - 40].entries()) this.paintAppleString(g, x, sy + 3, Math.min(above - 6, 16 + k * 4));
+    }
+    const lx = posts.find((x) => x > w / 2 + 20) ?? w - 40;
+    if (above >= 60) this.paintLantern(g, lx + 3, sy + 34);
+    // Below it, on tall screens: the press, a stack of casks and a sack of apples.
+    const below = foot - (board.y + board.h + 4);
     if (h >= PRESS_MIN_H) this.paintPress(g, Math.floor(w / 2), foot - 2);
+    if (below >= 26) this.paintCasks(g, 8, foot - 1);
+    if (below >= 18) this.paintSack(g, w - 26, foot - 1);
+    edgeShade(g, top, foot - top);
     // Floorboards along the foot, dark enough for the status line to read on.
     g.rect(0, foot, w, h - foot, "a");
     g.rect(0, foot, w, 1, "0");
@@ -535,6 +634,112 @@ export class CiderScene extends TradeScene<CiderState> {
       for (let x = (row * 17) % 31; x < w; x += 31) g.rect(x, y, 1, 6, "0");
       for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 3, 1, "b");
     }
+    // The wall's shade on the boards behind the skirting.
+    g.rectA(0, foot + 2, w, 2, "0", 0.25);
+  }
+
+  /** A patch of bare brick where the limewash has flaked off: ragged edge, a lit lip along the bottom. */
+  private paintBrickPatch(g: Gfx, x: number, y: number, pw: number, ph: number): void {
+    for (let r = 0; r < ph; r++) {
+      // Ragged ends: each row a little shorter or longer.
+      const cut = hash2(x + r, y) % 4;
+      const x0 = x + (r === 0 || r === ph - 1 ? 2 + cut : cut % 2);
+      const x1 = x + pw - (r === 0 || r === ph - 1 ? 2 + (cut >> 1) : (cut >> 1) % 2);
+      const course = Math.floor(r / 3);
+      const mortar = r % 3 === 2;
+      for (let px = x0; px < x1; px++) {
+        const joint = (px - x + (course % 2) * 3) % 6 === 5;
+        g.pixel(px, y + r, mortar || joint ? "8" : hash2(px >> 3, course) % 4 === 0 ? "j" : "i");
+      }
+    }
+    // The broken plaster edge: a shade along the top, a lit lip along the bottom.
+    g.rectA(x + 2, y, pw - 4, 1, "0", 0.3);
+    g.rect(x + 2, y + ph, pw - 4, 1, "s");
+  }
+
+  /** A small four-paned window with a sill, and the daylight it throws down and to the right. */
+  private paintWindow(g: Gfx, x: number, y: number, room: number): void {
+    const ww = 20;
+    const wh = 24;
+    sunbeam(g, x + 3, y + wh, ww - 4, Math.max(20, room), 0.6, "f", 0.12);
+    g.rect(x - 1, y - 1, ww + 2, wh + 2, "0");
+    g.rect(x, y, ww, wh, "b");
+    g.rect(x + 2, y + 2, ww - 4, wh - 4, "4");
+    // Sky, a hill and the glass's shine.
+    g.rect(x + 2, y + 2, ww - 4, 5, "5");
+    g.rect(x + 2, y + wh - 9, ww - 4, 7, "o");
+    g.rect(x + 2, y + wh - 9, 6, 1, "p");
+    g.rect(x + 2, y + wh - 10, 4, 1, "p");
+    g.rect(x + 3, y + 3, 1, 4, "6");
+    g.rect(x + 4, y + 3, 1, 2, "6");
+    g.rect(x + ww / 2 - 1, y + 2, 2, wh - 4, "b");
+    g.rect(x + 2, y + wh / 2 - 1, ww - 4, 2, "b");
+    g.rect(x, y, ww, 1, "c");
+    g.rect(x, y, 1, wh, "c");
+    // The sill, and the shadow the frame casts on the limewash.
+    g.rectA(x + ww + 1, y + 2, 2, wh, "0", 0.2);
+    g.rect(x - 3, y + wh, ww + 6, 3, "0");
+    g.rect(x - 2, y + wh, ww + 4, 1, "d");
+    g.rect(x - 2, y + wh + 1, ww + 4, 1, "c");
+    g.rectA(x - 1, y + wh + 3, ww + 6, 2, "0", 0.2);
+  }
+
+  /** A string of dried apple rings hanging from the shelf. */
+  private paintAppleString(g: Gfx, x: number, y: number, len: number): void {
+    g.rect(x, y, 1, len, "c");
+    for (let t = 3; t < len - 1; t += 4) {
+      g.rectA(x + 1, t + y + 1, 3, 3, "0", 0.2);
+      g.rect(x - 1, y + t, 3, 3, "e");
+      g.pixel(x - 1, y + t, "f");
+      g.pixel(x, y + t + 1, "c");
+      g.pixel(x + 1, y + t + 2, "h");
+    }
+  }
+
+  /** A lantern on a hook, glowing, with its pool of light on the wall. */
+  private paintLantern(g: Gfx, x: number, y: number): void {
+    lightPool(g, x + 3, y + 6, 26, "g", 0.07);
+    g.rect(x + 2, y - 4, 1, 4, "a");
+    g.rect(x, y, 7, 2, "0");
+    g.rect(x + 1, y + 2, 5, 7, "0");
+    g.rect(x + 2, y + 3, 3, 5, "g");
+    g.pixel(x + 2, y + 3, "f");
+    g.rect(x + 3, y + 3, 1, 5, "h");
+    g.rect(x, y + 9, 7, 2, "0");
+    g.rectA(x + 7, y + 2, 2, 9, "0", 0.2);
+  }
+
+  /** Two casks on their sides with a third on top, chocked on the floor. */
+  private paintCasks(g: Gfx, x: number, base: number): void {
+    footShadow(g, x + 16, base, 18, 0.3);
+    const cask = (cx: number, cy: number) => {
+      g.ellipse(cx, cy, 6, 6, "0");
+      g.ellipse(cx, cy, 5, 5, "c");
+      g.ellipse(cx - 1, cy - 1, 3, 3, "d");
+      g.rect(cx - 5, cy - 2, 10, 1, "t");
+      g.rect(cx - 5, cy + 2, 10, 1, "t");
+      g.pixel(cx - 4, cy - 2, "u");
+      g.pixel(cx, cy, "a");
+      g.rectA(cx + 2, cy + 3, 3, 2, "0", 0.25);
+    };
+    cask(x + 7, base - 6);
+    cask(x + 20, base - 6);
+    cask(x + 13, base - 17);
+  }
+
+  /** A burlap sack slumped against the wall, an apple rolled out of it. */
+  private paintSack(g: Gfx, x: number, base: number): void {
+    footShadow(g, x + 7, base, 10, 0.3);
+    g.ellipse(x + 7, base - 6, 7, 7, "0");
+    g.ellipse(x + 7, base - 6, 6, 6, "d");
+    g.ellipse(x + 6, base - 7, 3, 4, "e");
+    g.rect(x + 5, base - 15, 5, 3, "0");
+    g.rect(x + 6, base - 14, 3, 2, "c");
+    g.rect(x + 4, base - 12, 7, 1, "b");
+    g.rect(x + 11, base - 5, 1, 3, "c");
+    g.ellipse(x + 17, base - 2, 2, 2, "0");
+    g.rect(x + 16, base - 3, 2, 2, "i");
+    g.pixel(x + 16, base - 3, "k");
   }
 
   /** A screw press: two posts, a beam, an iron screw with a bar, the slatted basket and a trough with a jug under the spout. */
