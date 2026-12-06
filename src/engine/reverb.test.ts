@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
-import { normalizationScale, StereoConvolver } from "./reverb";
+import { normalizationScale, soundEnd, StereoConvolver } from "./reverb";
 
 function noise(n: number, seed: number): Float32Array {
   let s = seed;
@@ -49,5 +49,28 @@ describe("normalizationScale", () => {
     const ch = [new Float32Array(100).fill(0.5), new Float32Array(100).fill(-0.5)];
     // power = 0.5, scale = 1/0.5 * -58 dB * 44100/48000
     expect(normalizationScale(ch, 48000)).toBeCloseTo(2 * Math.pow(10, -58 / 20) * (44100 / 48000), 10);
+  });
+});
+
+describe("soundEnd", () => {
+  it("finds where the silent tail starts, as the plain definition does", () => {
+    const naive = (chs: Float32Array[]) => {
+      let end = chs[0]!.length;
+      while (end > 1 && chs.every((d) => Math.abs(d[end - 1]!) < 1e-5)) end--;
+      return end;
+    };
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let k = 0; k < 50; k++) {
+      const n = 1 + Math.floor(rnd() * 300);
+      const chs = Array.from({ length: 1 + (k % 2) }, () => {
+        const d = new Float32Array(n);
+        const loud = Math.floor(rnd() * n);
+        for (let i = 0; i < loud; i++) d[i] = rnd() < 0.5 ? (rnd() - 0.5) : 0;
+        for (let i = loud; i < n; i++) d[i] = (rnd() - 0.5) * 1e-6;
+        return d;
+      });
+      expect(soundEnd(chs)).toBe(naive(chs));
+    }
   });
 });

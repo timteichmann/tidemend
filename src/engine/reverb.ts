@@ -39,7 +39,17 @@ export function normalizationScale(channels: readonly Float32Array[], sampleRate
  */
 export function soundEnd(channels: readonly Float32Array[]): number {
   let end = channels[0]!.length;
-  while (end > 1 && channels.every((d) => Math.abs(d[end - 1]!) < 1e-5)) end--;
+  // A plain loop: tails run to tens of thousands of samples, and every rendered chunk of music is trimmed here.
+  for (; end > 1; end--) {
+    let silent = true;
+    for (let c = 0; c < channels.length; c++) {
+      if (Math.abs(channels[c]![end - 1]!) >= 1e-5) {
+        silent = false;
+        break;
+      }
+    }
+    if (!silent) break;
+  }
   return end;
 }
 
