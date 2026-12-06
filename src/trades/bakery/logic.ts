@@ -320,8 +320,14 @@ export interface SolveResult {
 export function solve(b: Batch, fixed: readonly (Spot | null)[] = [], max = 1, limit = 200_000, each?: (spots: readonly Spot[]) => void): SolveResult {
   const { cols, rows, pieces } = b;
   const prep = prepare(pieces);
-  const occ = new Array<number>(cols * rows).fill(-1);
+  // The hot loop of making and hinting trays: a typed array, and each orientation's cells as offsets
+  // from its first cell, worked out before the search.
+  const occ = new Int16Array(cols * rows).fill(-1);
   for (const i of b.blocked) occ[i] = -2;
+  const offsets = prep.orients.map((os) => os.map((o) => {
+    const [fx, fy] = o.cells[0]!;
+    return { rot: o.rot, fx, fy, d: o.cells.flatMap(([x, y]) => [x - fx, y - fy]) };
+  }));
   const used = pieces.map(() => false);
   const spots: Spot[] = pieces.map(() => [0, -1, -1]);
   fixed.forEach((s, i) => {
@@ -356,28 +362,26 @@ export function solve(b: Batch, fixed: readonly (Spot | null)[] = [], max = 1, l
       let skip = false;
       for (let j = t; j < i; j++) if (!used[j] && prep.twinOf[j] === t) skip = true;
       if (skip) continue;
-      for (const o of prep.orients[i]!) {
+      for (const o of offsets[i]!) {
         // The first cell in reading order must land on the empty cell.
-        const [fx, fy] = o.cells[0]!;
-        const ox = ex - fx;
-        const oy = ey - fy;
+        const d = o.d;
         let ok = true;
-        for (const [x, y] of o.cells) {
-          const cx = x + ox;
-          const cy = y + oy;
+        for (let k = 0; k < d.length; k += 2) {
+          const cx = ex + d[k]!;
+          const cy = ey + d[k + 1]!;
           if (cx < 0 || cy < 0 || cx >= cols || cy >= rows || occ[cy * cols + cx] !== -1) {
             ok = false;
             break;
           }
         }
         if (!ok) continue;
-        for (const [x, y] of o.cells) occ[(y + oy) * cols + x + ox] = i;
+        for (let k = 0; k < d.length; k += 2) occ[(ey + d[k + 1]!) * cols + ex + d[k]!] = i;
         used[i] = true;
-        spots[i] = [o.rot, ox, oy];
+        spots[i] = [o.rot, ex - o.fx, ey - o.fy];
         const stop = dfs(e + 1);
         used[i] = false;
         spots[i] = [0, -1, -1];
-        for (const [x, y] of o.cells) occ[(y + oy) * cols + x + ox] = -1;
+        for (let k = 0; k < d.length; k += 2) occ[(ey + d[k + 1]!) * cols + ex + d[k]!] = -1;
         if (stop) return true;
       }
     }
