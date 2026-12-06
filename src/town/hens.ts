@@ -43,6 +43,8 @@ interface HensWorld {
   restored: boolean;
   /** 0 by day, 1 at full night. */
   night: number;
+  /** Raining: they go in and wait for it to stop. */
+  wet?: boolean;
   dog: Animal;
 }
 
@@ -73,7 +75,8 @@ export class Hens {
     const wasNight = this.night;
     this.night = w.night;
     if (!w.restored) return;
-    const day = w.night < 0.5;
+    // Out by day, unless it rains; the rooster only crows when a night ends.
+    const day = w.night < 0.5 && !w.wet;
     if (!this.started) {
       // Already about their day when the town opens.
       this.started = true;

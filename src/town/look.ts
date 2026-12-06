@@ -2,24 +2,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The player's choice of how the town looks, from the menu: the time of day
- * (follow the clock, or always day or night) and the season (follow the
- * calendar, or keep one). Only the look: the beach's seasonal finds and the
+ * (follow the clock, or always day or night), the season (follow the
+ * calendar, or keep one) and the weather (changing, or always the same). Only the look: the beach's seasonal finds and the
  * tides still follow the real calendar. Kept on the device, like the motion
  * setting.
  */
 import { SEASONS, SEASON_NAMES, seasonOf, type Season } from "../core/seasons";
+import { WEATHERS, weatherAt, type Weather } from "../core/weather";
 
 type TimeChoice = "clock" | "day" | "night";
 type SeasonChoice = "calendar" | Season;
+type WeatherChoice = "changing" | Weather;
 
 export const TIME_CHOICES: readonly TimeChoice[] = ["clock", "day", "night"];
 export const SEASON_CHOICES: readonly SeasonChoice[] = ["calendar", ...SEASONS];
+export const WEATHER_CHOICES: readonly WeatherChoice[] = ["changing", ...WEATHERS];
 
 const TIME_KEY = "tidemend.time";
 const SEASON_KEY = "tidemend.season";
+const WEATHER_KEY = "tidemend.weather";
 
 let time: TimeChoice = load(TIME_KEY, TIME_CHOICES, "clock");
 let season: SeasonChoice = load(SEASON_KEY, SEASON_CHOICES, "calendar");
+let weather: WeatherChoice = load(WEATHER_KEY, WEATHER_CHOICES, "changing");
 
 export function getTimeChoice(): TimeChoice {
   return time;
@@ -39,6 +44,15 @@ export function setSeasonChoice(c: SeasonChoice): void {
   store(SEASON_KEY, c);
 }
 
+export function getWeatherChoice(): WeatherChoice {
+  return weather;
+}
+
+export function setWeatherChoice(c: WeatherChoice): void {
+  weather = c;
+  store(WEATHER_KEY, c);
+}
+
 /** The next choice in a cycle, as the menu button steps through them. */
 export function nextChoice<T>(all: readonly T[], c: T): T {
   return all[(all.indexOf(c) + 1) % all.length]!;
@@ -49,6 +63,11 @@ export function shownSeason(day: string): Season {
   return season === "calendar" ? seasonOf(day) : season;
 }
 
+/** The weather the town shows on `day` at `hour` in `season`: the chosen one, or the forecast's. */
+export function shownWeather(day: string, hour: number, season: Season): Weather {
+  return weather === "changing" ? weatherAt(day, hour, season) : weather;
+}
+
 /** A choice's name on its menu button. */
 export function timeLabel(c: TimeChoice): string {
   return c === "clock" ? "Clock" : c === "day" ? "Day" : "Night";
@@ -56,6 +75,14 @@ export function timeLabel(c: TimeChoice): string {
 
 export function seasonLabel(c: SeasonChoice): string {
   return c === "calendar" ? "Calendar" : SEASON_NAMES[c];
+}
+
+const WEATHER_NAMES: Record<WeatherChoice, string> = {
+  changing: "Changing", clear: "Clear", cloudy: "Cloudy", rain: "Rain", fog: "Fog", storm: "Storm",
+};
+
+export function weatherLabel(c: WeatherChoice): string {
+  return WEATHER_NAMES[c];
 }
 
 function load<T extends string>(key: string, all: readonly T[], fallback: T): T {

@@ -24,7 +24,8 @@ import { todayKey } from "../core/days";
 import { tideOn, tideOpen } from "../core/tide";
 import { seasonOf } from "../core/seasons";
 import { snowCap } from "./seasonArt";
-import { getSeasonChoice, getTimeChoice, shownSeason } from "./look";
+import { getSeasonChoice, getTimeChoice, getWeatherChoice, shownSeason, shownWeather } from "./look";
+import { WeatherFx } from "./weather";
 import { cargoReady, cratesWaiting, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
@@ -118,6 +119,8 @@ export class TownScene implements Scene {
   /** Where the sun and the moon are, and the moon's phase (sky.ts); checked with the light. */
   private heavens: Heavens = heavensAt(hourNow());
   private lightCheck = 1;
+  /** Rain, fog and storms over the town (weather.ts), from the forecast or the menu. */
+  private weather: WeatherFx;
   /** The menu's time and season choices (look.ts) as last seen: a change shows at once. */
   private look = "";
 
@@ -126,6 +129,8 @@ export class TownScene implements Scene {
     const { w, h } = game.display;
     this.f = new TownFrame(w, h);
     this.scenery = new Scenery(this.f);
+    this.weather = new WeatherFx(this.f, (near) => audio.thunder(near));
+    this.scenery.weather = this.weather;
     this.board = new BoardSheet(game, () => this.layout(), () => this.setModal({ kind: "none" }), (f) => this.finish(f));
   }
 
@@ -133,6 +138,7 @@ export class TownScene implements Scene {
     // Saves from before building stages get the stages their trades had reached.
     if (adoptLegacyStages(this.game.state)) this.game.save();
     this.newDay();
+    this.checkWeather(true);
     if (!this.game.state.seenIntro) this.modal = { kind: "intro" };
     else if (this.lettersDue()) this.modal = { kind: "letter" };
     this.layout();
@@ -140,6 +146,8 @@ export class TownScene implements Scene {
   }
 
   exit(): void {
+    // The trades are indoors: no rain on the roof in there.
+    audio.setWeather(0, 0);
     for (const off of this.unsubscribe) off();
     this.unsubscribe = [];
   }
@@ -258,6 +266,7 @@ export class TownScene implements Scene {
     if (w !== this.f.w || h !== this.f.h) {
       this.f = new TownFrame(w, h);
       this.scenery.resize(this.f);
+      this.weather.resize(this.f);
     }
     this.ui.clear();
     const m = this.modal;
@@ -585,14 +594,22 @@ export class TownScene implements Scene {
     c.play("hare", m.x, m.y);
   }
 
+  /** Follow the forecast (or the menu's pick) for the hour, and let the rain and wind be heard. */
+  private checkWeather(now: boolean): void {
+    const season = this.scenery.season;
+    this.weather.set(shownWeather(todayKey(), hourNow(), season), season, now);
+    audio.setWeather(this.weather.rain, this.weather.wind);
+  }
+
   // ---- frame ----
 
   update(dt: number): void {
     const calmStep = this.calm.tick(dt);
     this.time = this.calm.t;
     this.flash = Math.max(0, this.flash - dt);
-    const look = `${getTimeChoice()}:${getSeasonChoice()}`;
-    if (look !== this.look) {
+    const look = `${getTimeChoice()}:${getSeasonChoice()}:${getWeatherChoice()}`;
+    const changed = look !== this.look;
+    if (changed) {
       this.look = look;
       this.lightCheck = 0;
     }
@@ -602,8 +619,11 @@ export class TownScene implements Scene {
       this.heavens = heavensAt(hourNow());
       // The season shows behind the menu too, while newDay waits for the modal.
       this.scenery.season = shownSeason(todayKey());
+      // A weather picked in the menu shows at once; the forecast's comes on slowly.
+      this.checkWeather(changed);
       if (this.modal.kind === "none") this.newDay();
     }
+    this.weather.step(dt);
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
     this.critters.update(dt);
     // A long press on a restored building opens its sheet, with the stages and upgrades.
@@ -616,11 +636,11 @@ export class TownScene implements Scene {
     }
     if (calmStep > 0) this.works.step(calmStep, this.time);
     if (calmStep > 0) this.pets.step(calmStep, {
-      restored: (id) => this.isRestored(id), stage: this.stage(), night: this.light.night,
+      restored: (id) => this.isRestored(id), stage: this.stage(), night: this.light.night, wet: this.weather.sheltering,
       flock: this.isRestored("croft") ? this.scenery.flock : undefined,
     });
     this.pets.update(dt);
-    if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night, season: this.scenery.season });
+    if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night, season: this.scenery.season, wet: this.weather.sheltering });
     this.wildlife.update(dt);
     if (this.queued && (this.queued.t -= dt) <= 0) {
       const busy = this.modal.kind !== "none" && this.modal.kind !== "building";
@@ -658,8 +678,10 @@ export class TownScene implements Scene {
       this.pets.fx.draw(g);
       this.wildlife.fx.draw(g);
       this.critters.fx.draw(g);
+      this.weather.drawAir(g);
     });
     this.drawNight(g);
+    this.weather.drawFlash(g);
     this.scenery.drawVignette(g);
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
     this.drawHeader(g);

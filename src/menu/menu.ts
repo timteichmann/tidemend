@@ -22,8 +22,8 @@ import { canVibrate, hapticsOn, setHaptics } from "../engine/haptics";
 import { getMotion, nextMotion, setMotion } from "../engine/motion";
 import { Button, ButtonGroup, drawPaper, drawRule } from "../engine/ui";
 import {
-  SEASON_CHOICES, TIME_CHOICES, getSeasonChoice, getTimeChoice, nextChoice, seasonLabel, setSeasonChoice, setTimeChoice,
-  timeLabel,
+  SEASON_CHOICES, TIME_CHOICES, WEATHER_CHOICES, getSeasonChoice, getTimeChoice, getWeatherChoice, nextChoice, seasonLabel,
+  setSeasonChoice, setTimeChoice, setWeatherChoice, timeLabel, weatherLabel,
 } from "../town/look";
 import { TRADES } from "../trades/registry";
 
@@ -117,6 +117,7 @@ export class Menu implements PointerHandler {
       // The town's look: follow the clock and calendar, or keep a time of day and a season.
       setting(`Time: ${timeLabel(getTimeChoice())}`, () => setTimeChoice(nextChoice(TIME_CHOICES, getTimeChoice())));
       setting(`Season: ${seasonLabel(getSeasonChoice())}`, () => setSeasonChoice(nextChoice(SEASON_CHOICES, getSeasonChoice())));
+      setting(`Weather: ${weatherLabel(getWeatherChoice())}`, () => setWeatherChoice(nextChoice(WEATHER_CHOICES, getWeatherChoice())));
       add("Back", () => this.show("menu"), "primary");
       return items;
     }

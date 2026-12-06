@@ -72,6 +72,12 @@ A little comes every day, and nothing is lost by staying away:
   its own that come back every year. **Menu, then Settings** can keep the town in
   one season, or always day or night, instead of following the calendar and the
   clock; the beach's seasonal finds still follow the calendar.
+- **Weather:** the cove has its own forecast, the same for everyone at the
+  same hour: fair spells, grey skies, showers that leave puddles on the
+  lanes, morning sea fog that wraps the lighthouse in a glow, and storms
+  with wind, lightning and thunder (blizzards in winter). The hens go in,
+  the cats stay home and the dog dozes under the Workshop's eaves until the
+  rain passes. **Menu, then Settings** can keep one weather instead.
 - **The ship's crate** from the last Cove Work waits up to three days too.
 
 **The notice board's Logbook tab** shows your keepsakes, your friends' hearts and

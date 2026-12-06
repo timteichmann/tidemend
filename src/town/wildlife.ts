@@ -94,6 +94,8 @@ interface WildWorld {
   stage: number;
   /** 0 by day, 1 at full night. */
   night: number;
+  /** Raining: the fireflies stay down. */
+  wet?: boolean;
   season: Season;
 }
 
@@ -334,7 +336,7 @@ export class Wildlife {
 
   /** Summer nights: a dozen fireflies over the meadows, each blinking on its own beat. */
   private firefliesStep(dt: number, w: WildWorld): void {
-    const want = w.season === "summer" && w.stage >= 1 && w.night > 0.4 ? 14 : 0;
+    const want = w.season === "summer" && w.stage >= 1 && w.night > 0.4 && !w.wet ? 14 : 0;
     for (const f of this.fireflies) {
       f.t += dt;
       f.life -= dt;

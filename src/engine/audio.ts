@@ -64,6 +64,10 @@ const MUSIC_SEND = 0.55;
 const REVERB_LEVEL = 0.5;
 const AMBIENCE_LEVEL = 0.32;
 const SFX_LEVEL = 0.7;
+/** The weather's sounds, on the ambience bus at full rain, wind and nearness. */
+const RAIN_LEVEL = 0.8;
+const WIND_LEVEL = 0.55;
+const THUNDER_LEVEL = 0.9;
 /** Cutoff (Hz) of the high-pass under the whole mix; see build. */
 const MASTER_HIGHPASS = 40;
 /** The Qs of the two second-order sections of a fourth-order Butterworth filter. */
@@ -103,6 +107,9 @@ export class AudioEngine {
   private reverbWorker: ReverbWorker | null = null;
   private noiseBuf!: AudioBuffer;
   private brownBuf!: AudioBuffer;
+  /** Rain and wind under the town's music (setWeather), made the first time there is weather. */
+  private weatherBed: { rain: GainNode; wind: GainNode } | null = null;
+  private weatherWant = { rain: 0, wind: 0 };
   private track: Track | null = null;
   private themeId = "town";
   private lastSfx = new Map<string, number>();
@@ -145,6 +152,7 @@ export class AudioEngine {
     this.build(ctx);
     void ctx.resume();
     this.startTrack(false);
+    this.setWeather(this.weatherWant.rain, this.weatherWant.wind);
     setInterval(() => this.tick(), 100);
   }
 
@@ -472,6 +480,110 @@ export class AudioEngine {
       loop(makeCrackle(ctx, 9)).connect(filter("bandpass", 2400, 0.6)).connect(crackle).connect(out);
     }
     return { gain: out, sources };
+  }
+
+  // ----------------------------------------------------------------- weather
+
+  /**
+   * Rain and wind under the music, each 0 (none) to 1 (a storm). They fade
+   * in and out slowly, like the weather drawn over the town.
+   */
+  setWeather(rain: number, wind: number): void {
+    this.weatherWant = { rain, wind };
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.weatherBed) {
+      if (rain <= 0 && wind <= 0) return;
+      this.weatherBed = this.startWeatherBed(ctx);
+    }
+    const t = ctx.currentTime;
+    this.weatherBed.rain.gain.setTargetAtTime(rain * RAIN_LEVEL, t, 1.5);
+    this.weatherBed.wind.gain.setTargetAtTime(wind * WIND_LEVEL, t, 1.5);
+  }
+
+  private startWeatherBed(ctx: AudioContext): { rain: GainNode; wind: GainNode } {
+    const t = ctx.currentTime;
+    const loop = (buf: AudioBuffer) => {
+      const s = ctx.createBufferSource();
+      s.buffer = buf;
+      s.loop = true;
+      s.start(t, Math.random() * buf.duration);
+      return s;
+    };
+    const filter = (type: BiquadFilterType, freq: number, q = 0.7) => {
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      return f;
+    };
+    const rain = ctx.createGain();
+    rain.gain.value = 0;
+    rain.connect(this.ambienceBus);
+    // A soft hiss of falling rain, and the patter of drops on roofs and stones over it.
+    const hiss = ctx.createGain();
+    hiss.gain.value = 0.35;
+    loop(this.noiseBuf).connect(filter("highpass", 700)).connect(filter("lowpass", 5200)).connect(hiss).connect(rain);
+    const patter = ctx.createGain();
+    patter.gain.value = 0.6;
+    loop(makePatter(ctx, 7)).connect(filter("bandpass", 3200, 0.5)).connect(patter).connect(rain);
+
+    const wind = ctx.createGain();
+    wind.gain.value = 0;
+    wind.connect(this.ambienceBus);
+    // Gusts: a band of low noise that rises and falls in pitch and loudness.
+    const band = filter("bandpass", 420, 0.9);
+    const swell = ctx.createGain();
+    swell.gain.value = 0.5;
+    loop(this.brownBuf).connect(band).connect(swell).connect(wind);
+    for (const [hz, depth, target] of [[0.07, 180, band.frequency], [0.11, 0.3, swell.gain]] as const) {
+      const o = ctx.createOscillator();
+      o.frequency.value = hz;
+      const g = ctx.createGain();
+      g.gain.value = depth;
+      o.connect(g).connect(target);
+      o.start(t);
+    }
+    return { rain, wind };
+  }
+
+  /** A roll of thunder: `near` 0 is a far grumble, 1 a crack overhead and a long rumble. */
+  thunder(near: number): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== "running") return;
+    const t = ctx.currentTime + 0.02;
+    const len = 3 + near * 2.5;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t);
+    // Near thunder breaks at once; far thunder swells in.
+    out.gain.linearRampToValueAtTime(THUNDER_LEVEL * (0.35 + near * 0.65), t + 0.05 + (1 - near) * 0.5);
+    out.gain.setTargetAtTime(0, t + 0.4 + near * 0.6, len / 4);
+    out.connect(this.ambienceBus);
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = this.brownBuf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(260 + near * 500, t);
+    lp.frequency.exponentialRampToValueAtTime(70, t + len);
+    rumble.connect(lp).connect(out);
+    rumble.start(t, Math.random() * (this.brownBuf.duration - len - 0.1));
+    rumble.stop(t + len + 0.5);
+    rumble.onended = () => out.disconnect();
+    if (near > 0.6) {
+      // The crack of a strike close by.
+      const crack = ctx.createBufferSource();
+      crack.buffer = this.noiseBuf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "bandpass";
+      hp.frequency.value = 1400;
+      hp.Q.value = 0.4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.5 * near, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      crack.connect(hp).connect(g).connect(out);
+      crack.start(t, Math.random() * 3);
+      crack.stop(t + 0.4);
+    }
   }
 
   // ------------------------------------------------------------ sound effects
@@ -1097,6 +1209,21 @@ function makeCrackle(ctx: AudioContext, seconds: number): AudioBuffer {
     i += Math.floor(ctx.sampleRate * (0.05 + Math.random() * 0.5));
     const n = Math.floor(ctx.sampleRate * (0.001 + Math.random() * 0.004));
     const amp = 0.2 + Math.random() * 0.8;
+    for (let k = 0; k < n && i + k < len; k++) d[i + k] = (Math.random() * 2 - 1) * amp * (1 - k / n);
+  }
+  return buf;
+}
+
+/** Raindrops: tiny clicks close together, some louder, at no steady beat. */
+function makePatter(ctx: AudioContext, seconds: number): AudioBuffer {
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let i = 0;
+  while (i < len) {
+    i += Math.floor(ctx.sampleRate * (0.004 + Math.random() * 0.03));
+    const n = Math.floor(ctx.sampleRate * (0.0005 + Math.random() * 0.0015));
+    const amp = Math.random() ** 2 * 0.9 + 0.1;
     for (let k = 0; k < n && i + k < len; k++) d[i + k] = (Math.random() * 2 - 1) * amp * (1 - k / n);
   }
   return buf;

@@ -45,6 +45,8 @@ export async function shotKit() {
   const { SceneManager } = await import("../src/engine/scene");
   const { Toasts } = await import("../src/engine/ui");
   const { TownScene } = await import("../src/town/scene");
+  // Fair weather in every shot, unless one asks for another: the forecast changes with the hour.
+  (await import("../src/town/look")).setWeatherChoice("clear");
 
   /** A fresh game on a w x h canvas, showing nothing until a scene is opened. */
   function stage(o: StageOpts = {}) {

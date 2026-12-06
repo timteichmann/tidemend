@@ -21,6 +21,7 @@ import { Flock } from "./flock";
 import type { Season } from "../core/seasons";
 import { PLACEMENTS, TownFrame } from "./layout";
 import { heavensAt, moonLit, moonRows, type Body, type Heavens } from "./sky";
+import type { WeatherFx } from "./weather";
 
 /** Sky tones per time of day: overhead, body, horizon band, sun halo. */
 const SKY_TONES: Record<Daylight["sky"], [PaletteKey, PaletteKey, PaletteKey, PaletteKey]> = {
@@ -239,6 +240,10 @@ export class Scenery {
   /** The season shown (look.ts): the calendar's, or the player's pick. Summer is the town as it always was. */
   season: Season = "summer";
   private seasonT = 0;
+  /** The weather (weather.ts): drawn into the sky, it hurries the clouds and waves, hides the stars and fogs the beam. */
+  weather: WeatherFx | null = null;
+  /** How far (in seconds of drift) the weather's wind has pushed the wave crests on. */
+  private seaAhead = 0;
   /** The moon as painted in this frame's sky, or null when it is down, new, or day. */
   private moon: Shown | null = null;
 
@@ -285,8 +290,11 @@ export class Scenery {
   /** Clouds, gulls, glints, the sailboat, smoke and leaves, advanced by one calm step `dt`. */
   private drift(dt: number, stage: number, restored: (id: string) => boolean): void {
     const w = wind(this.time);
+    const gust = 1 + (this.weather?.wind ?? 0) * 2;
+    // The weather's wind pushes the wave crests on ahead of where the breeze alone would have them.
+    this.seaAhead += (this.weather?.wind ?? 0) * 1.5 * dt;
     for (const c of this.clouds) {
-      c.x += c.speed * (0.4 + w) * dt;
+      c.x += c.speed * (0.4 + w) * gust * dt;
       if (c.x > this.right + 4) {
         c.x = this.left - 30;
         c.y = rand(18, 44);
@@ -366,9 +374,11 @@ export class Scenery {
     this.skyLayer.draw(g, `${this.f.key}:${sky}:${at}`, (lg) => this.paintSky(lg, sky, body));
     for (const c of this.clouds) g.sprite(c.sprite, c.x, ty(c.y));
     for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 2.5) % 2 ? "gull_1" : "gull_2", gl.x, ty(gl.y), { flipX: gl.vx < 0 });
+    this.weather?.drawSky(g);
     this.landLayer.draw(g, this.f.key, (lg) => this.paintLand(lg, shore));
     const season = this.season;
     if (season !== "summer") this.seasonLayer.draw(g, `${this.f.key}:${season}`, (lg) => this.paintSeason(lg, season, shore));
+    this.weather?.drawGround(g);
     // Grass tufts and flowers, swaying with the wind.
     // Before anything is mended, the tufts are tall dry weeds instead.
     const dry = stage === 0;
@@ -721,9 +731,12 @@ export class Scenery {
    */
   drawLights(g: Gfx, night: number, restored: (id: string) => boolean, blocked: (x: number, y: number) => boolean = () => false): void {
     const m = this.moon;
-    if (night > 0.6) {
+    const wx = this.weather;
+    // Cloud and fog hide the moon and stars.
+    const veil = wx ? Math.max(0, 1 - wx.overcast * 0.9 - wx.fog * 0.6) : 1;
+    if (night > 0.6 && veil > 0) {
       const oy = this.f.sky;
-      const a = (night - 0.6) / 0.4;
+      const a = ((night - 0.6) / 0.4) * veil;
       if (m) {
         // The moon's face shines through the shade, where nothing is in front of it.
         const clear = (x: number, y: number) => y < ridgeAt(x, oy) && !blocked(x, y) && !this.clouded(x, y);
@@ -775,6 +788,12 @@ export class Scenery {
         g.rectA(lx + dir * i, ly - half, 1, half * 2, "f", strength * (1 - i / far));
       }
       if (Math.abs(reach) > 80) g.ellipse(lx, ly, 6, 6, "f", 0.35 + night * 0.2);
+      // In fog the lamp hangs in a wide soft glow.
+      const fog = wx?.fog ?? 0;
+      if (fog > 0) {
+        g.ellipse(lx, ly, 22, 16, "f", 0.08 * fog);
+        g.ellipse(lx, ly, 12, 9, "f", 0.12 * fog);
+      }
     }
   }
 
@@ -793,7 +812,7 @@ export class Scenery {
     // Wave crests drifting with the wind.
     for (let n = 0; n < 28 + Math.round((right - left - 180) / 7); n++) {
       const y = shore + 7 + ((n * 23) % Math.max(10, g.h - shore - 10));
-      const x = left + ((n * 41 + t * (2 + (n % 3)) * (0.4 + wind(t))) % (right - left + 10)) - 5;
+      const x = left + ((n * 41 + t * (2 + (n % 3)) * (0.4 + wind(t)) + this.seaAhead * (2 + (n % 3))) % (right - left + 10)) - 5;
       g.rect(x, y, 3 + (n % 3), 1, y > deep ? "3" : "4");
     }
     for (const gl of this.glints) if (Math.floor(gl.t * 4) % 3 !== 2) g.pixel(gl.x, gl.y, "6");

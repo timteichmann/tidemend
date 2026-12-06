@@ -97,6 +97,8 @@ interface PetsWorld {
   stage: number;
   /** 0 by day, 1 at full night (daylight.ts). */
   night: number;
+  /** Raining hard enough to take shelter (weather.ts). */
+  wet?: boolean;
   /** The croft's sheep, once it is restored. */
   flock?: Flock;
 }
@@ -148,7 +150,7 @@ export class Pets {
     if (!this.dog.busy) this.planDog();
     this.dogStep(dt);
     this.catsStep(dt);
-    this.hens.step(dt, { restored: world.restored("croft"), night: world.night, dog: this.dog });
+    this.hens.step(dt, { restored: world.restored("croft"), night: world.night, wet: !!world.wet, dog: this.dog });
     this.gullStep(dt);
     this.fx.update(dt, this.time);
   }
@@ -163,12 +165,12 @@ export class Pets {
   private planDog(): void {
     const d = this.dog;
     const doors = this.doors();
-    if (this.world.night > 0.5) {
-      // Bedtime, by the Workshop door.
+    if (this.world.night > 0.5 || this.world.wet) {
+      // Bedtime, by the Workshop door; in the rain, under its eaves for a doze.
       const bed = DOORS.find((x) => x.id === "workshop")!;
       d.goTo({ x: bed.x + 9, y: bed.y + 1 });
       d.pose("sniff", 1);
-      d.acts.push({ do: "pose", pose: "sleep", secs: 3, until: () => this.world.night <= 0.5 });
+      d.acts.push({ do: "pose", pose: "sleep", secs: 3, until: () => this.world.night <= 0.5 && !this.world.wet });
       d.pose("lie", rand(1.5, 3));
       d.pose("scratch", rand(0.8, 1.4), 8);
       return;
@@ -274,7 +276,8 @@ export class Pets {
       for (const c of o.cats) if (c.sleeping) this.snore(c, dt);
       return;
     }
-    if (this.world.stage < 1 || (this.catT -= dt) > 0) return;
+    // Cats stay in out of the rain.
+    if (this.world.stage < 1 || this.world.wet || (this.catT -= dt) > 0) return;
     this.catT = rand(10, 28);
     const doors = this.doors().filter((d) => d.street < 2 || chance(0.4));
     const harbour = this.doors().filter((d) => d.street === 2);
