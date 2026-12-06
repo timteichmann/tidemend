@@ -717,10 +717,11 @@ export class SmithyScene extends TradeScene<SmithyState> {
       const my = y + 12;
       g.rect(mx - 1, my - 1, 30, 16, "0");
       g.rect(mx, my, 28, 14, "a");
+      // Its glow lies wholly on the opaque mouth and bricks, so it can be painted in too.
+      g.ellipse(mx + 14, my + 12, 14, 6, "h", 0.5);
     });
     // The fire, glowing.
     const flick = Math.floor(this.time * 4) % 3;
-    g.ellipse(cx, my + 12, 14, 6, "h", 0.5);
     for (let k = 0; k < 7; k++) {
       const bx = mx + 2 + k * 4;
       const hot = (k + flick) % 3 === 0;
