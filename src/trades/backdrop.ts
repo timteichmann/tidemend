@@ -95,18 +95,19 @@ export type Wash = readonly [PaletteKey, number];
  * one of `washes`, typically ink over the dark steps, nothing in the middle
  * and a pale or warm wash where the light is strongest. Lay it over the
  * walls, beams and props together, so they all fall into shade as one.
- * The edges between steps break into short horizontal dashes, never
- * dithered. Runs are merged, so a whole wall costs a few hundred rects;
+ * The edges between steps break into short horizontal dashes (`dash` sets
+ * how ragged), never dithered. On blocks, stones or bricks, pass `dash` 0
+ * and have `level` answer per block, so the steps follow the joints. Runs are merged, so a whole wall costs a few hundred rects;
  * paint it into a Layer.
  */
 export function lightMap(
   g: Gfx, x0: number, y0: number, w: number, h: number,
-  washes: readonly Wash[], level: (x: number, y: number) => number,
+  washes: readonly Wash[], level: (x: number, y: number) => number, dash = 0.3,
 ): void {
   const top = washes.length - 1;
   const at = (x: number, y: number) => {
     // A jitter that holds for 4 px along a row, so edges break into dashes.
-    const jitter = ((hash2(x >> 2, y * 7 + 3) % 100) / 100 - 0.5) * 0.3;
+    const jitter = dash ? ((hash2(x >> 2, y * 7 + 3) % 100) / 100 - 0.5) * dash : 0;
     return Math.max(0, Math.min(top, Math.floor(level(x, y) + jitter)));
   };
   for (let y = y0; y < y0 + h; y++) {
@@ -127,4 +128,16 @@ export function lightMap(
 export function falloff(x: number, y: number, lx: number, ly: number, r: number, squash = 1): number {
   const d = Math.hypot(x - lx, (y - ly) / squash) / r;
   return d >= 1 ? 0 : 1 - d * d;
+}
+
+/**
+ * The block of a running-bond wall that (x, y) falls in, as its centre and a
+ * hash: courses `bh` high from `y0`, blocks `bw` wide, every other course
+ * shifted by `shift`. For lighting a wall block by block.
+ */
+export function blockAt(x: number, y: number, y0: number, bw: number, bh: number, shift: number): { x: number; y: number; hash: number } {
+  const row = Math.floor((y - y0) / bh);
+  const off = row % 2 ? 0 : shift;
+  const col = Math.floor((x + off) / bw);
+  return { x: col * bw - off + bw / 2, y: y0 + row * bh + bh / 2, hash: hash2(col + 1000, row + 1000) };
 }

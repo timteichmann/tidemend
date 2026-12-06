@@ -22,6 +22,7 @@ import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { blockAt, ceilingShade, edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { undoIcon, drawHintArrow } from "../../engine/ui";
@@ -514,7 +515,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.wallLayer.draw(g, `${this.hearth?.y ?? -1}:${this.rail ?? -1}`, (lg) => this.paintWall(lg));
+    this.wallLayer.draw(g, `${this.hearth?.y ?? -1}:${this.rail ?? -1}:${this.bx},${this.by},${this.cell * this.view().puzzle.rows}`, (lg) => this.paintWall(lg));
     this.drawHearth(g);
     this.critters.draw(g);
     const off = this.boardOff();
@@ -560,12 +561,19 @@ export class SmithyScene extends TradeScene<SmithyState> {
         if (hsh % 5 === 0) g.rect(x + 3 + ((hsh >>> 6) % 9), y + 5, 3, 1, base === "b" ? "a" : "0");
       }
     }
-    // Soot gathered up under the roof.
-    for (let y = 18; y < 70; y += 2) g.rectA(0, y, w, 2, "0", 0.4 * (1 - (y - 18) / 52));
-    // Warm light from the hearth, strongest low down.
-    const glowTop = Math.floor(h * 0.4);
-    for (let y = glowTop; y < floor; y += 2) {
-      g.rectA(0, y, w, 2, "h", 0.14 * ((y - glowTop) / (floor - glowTop)));
+    // Horseshoes nailed up for luck beside the plate, where it leaves room.
+    const side = this.bx - 7;
+    if (side >= 14 && this.rail !== null) {
+      for (let k = 0, y = this.rail + 16; y < floor - 60 && k < 3; k++, y += 22) {
+        horseshoe(g, Math.round(side / 2) - 4, y);
+        horseshoe(g, w - Math.round(side / 2) - 5, y + 9);
+      }
+    }
+    // On the floor: an anvil on its stump, and iron bar stock leaning in the corner.
+    const below = floor - (this.by + this.cell * this.view().puzzle.rows + 12);
+    if (below >= 26) {
+      anvil(g, this.hearth ? Math.floor(w / 2) - 62 : 10, floor);
+      barStock(g, w - 14, floor);
     }
     // Flagstones, worn and sooty, the forge light catching their front edges.
     g.rectA(0, floor - 3, w, 3, "0", 0.3);
@@ -582,6 +590,27 @@ export class SmithyScene extends TradeScene<SmithyState> {
     }
     g.rectA(0, floor, w, 6, "h", 0.12);
     if (this.hearth) this.paintChimney(g, this.hearth);
+    // Tall screens: a pair of bellows hung up beside the chimney, and an
+    // iron tyre waiting for its cartwheel on the other side.
+    const plateBottom = this.by + this.cell * this.view().puzzle.rows + 12;
+    const gap = (this.hearth?.y ?? floor) - plateBottom;
+    if (gap >= 70) {
+      const my = plateBottom + Math.round(gap * 0.35);
+      const cx = Math.floor(w / 2);
+      bellows(g, cx - 18 - 40, my);
+      tyre(g, cx + 18 + 20, my + 6);
+    }
+    // The light: the forge glowing low in the middle (or just below the
+    // screen when there is no room for the hearth), soot up under the roof.
+    // It falls brick by brick, so its steps follow the mortar.
+    const forge = this.hearth ? { x: Math.floor(w / 2), y: this.hearth.y + 22 } : { x: Math.floor(w / 2), y: floor + 30 };
+    const reach = Math.max(120, (floor - 18) * 0.8);
+    lightMap(g, 0, 18, w, floor - 18, FORGE_LIGHT, (x, y) => {
+      const b = blockAt(x, y, 18, 18, 8, 9);
+      return 0.4 + 4.2 * falloff(b.x, b.y, forge.x, forge.y, reach, 0.9) + ((b.hash % 100) / 100 - 0.5) * 0.6;
+    }, 0);
+    ceilingShade(g, 18, 8, 0, w, [0.4, 0.28, 0.16, 0.08]);
+    edgeShade(g, 18, floor - 18);
     // The peg rail above the plate, tools hanging from it with their shadows on the stone.
     if (this.rail !== null) {
       const y = this.rail;
@@ -867,4 +896,118 @@ export class SmithyScene extends TradeScene<SmithyState> {
     else text = `Order ${s.solved + 1}   Rivets ${done}/${v.puzzle.rivets.length}`;
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
+}
+
+/** Forge light on the smithy wall: deep soot far from the fire, amber then gold close to it. */
+const FORGE_LIGHT: readonly Wash[] = [["0", 0.45], ["0", 0.3], ["0", 0.15], ["0", 0], ["h", 0.12], ["g", 0.14]];
+
+/** A horseshoe nailed up points-up for luck, its shadow on the stone. */
+function horseshoe(g: Gfx, x: number, y: number): void {
+  g.rectA(x + 2, y + 2, 9, 9, "0", 0.3);
+  g.rect(x, y, 2, 7, "0");
+  g.rect(x + 7, y, 2, 7, "0");
+  g.rect(x + 1, y + 6, 7, 3, "0");
+  g.rect(x, y + 1, 1, 5, "u");
+  g.rect(x + 7, y + 1, 1, 5, "u");
+  g.rect(x + 1, y + 7, 6, 1, "t");
+  g.pixel(x + 1, y + 6, "u");
+  g.pixel(x + 4, y - 2, "0");
+  g.pixel(x + 4, y - 1, "t");
+}
+
+/** An anvil on a tree-stump block, standing on the floor at `base`. */
+function anvil(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 14, base, 15, 0.4);
+  // The stump, banded with iron.
+  g.rect(x + 6, base - 12, 16, 12, "0");
+  g.rect(x + 7, base - 11, 14, 11, "b");
+  g.rect(x + 7, base - 11, 3, 11, "c");
+  g.rect(x + 18, base - 11, 3, 11, "a");
+  g.rect(x + 7, base - 8, 14, 1, "t");
+  g.rect(x + 7, base - 3, 14, 1, "t");
+  // The anvil: waist, body, face and horn, lit along the face.
+  g.rect(x + 10, base - 16, 8, 4, "0");
+  g.rect(x + 11, base - 15, 6, 3, "9");
+  g.rect(x + 4, base - 21, 22, 5, "0");
+  g.rect(x, base - 20, 6, 3, "0");
+  g.rect(x + 1, base - 19, 5, 1, "t");
+  g.rect(x + 5, base - 20, 20, 3, "t");
+  g.rect(x + 5, base - 20, 20, 1, "v");
+  g.rect(x + 2, base - 19, 3, 1, "u");
+  g.rect(x + 22, base - 19, 2, 1, "9");
+  g.rectA(x + 26, base - 19, 2, 7, "0", 0.3);
+}
+
+/** A few iron bars leaning in the corner at `x`, their feet on the floor. */
+function barStock(g: Gfx, x: number, base: number): void {
+  g.ellipse(x + 2, base, 7, 1, "0", 0.35);
+  for (const [dx, len, c] of [[-4, 34, "t"], [-1, 30, "9"], [2, 36, "t"]] as const) {
+    for (let t = 0; t < len; t++) {
+      const px = x + dx + Math.round(t * 0.12);
+      g.rect(px, base - 1 - t, 2, 1, "0");
+      g.pixel(px, base - 1 - t, c === "t" ? "u" : "t");
+      g.rectA(px + 2, base - 1 - t, 1, 1, "0", 0.25);
+    }
+  }
+}
+
+/** A pair of bellows hung nose-down from a peg: a pear-shaped board with brass studs, leather round its edge, handles at the top. */
+function bellows(g: Gfx, x: number, y: number): void {
+  const cx = x + 12;
+  /** Half the board's width `t` px below its top: broad and round, then tapering to the nozzle. */
+  const half = (t: number) => Math.round(2 + 9 * Math.cos(((t - 6) / 26) * (Math.PI / 2)) * (t < 6 ? Math.sqrt(1 - ((6 - t) / 7) ** 2) : 1));
+  const len = 26;
+  for (let t = 0; t < len; t++) {
+    const hw = half(t);
+    g.rectA(cx - hw + 3, y + t + 3, hw * 2, 1, "0", 0.35);
+  }
+  for (let t = 0; t < len; t++) {
+    const hw = half(t);
+    g.rect(cx - hw - 1, y + t, hw * 2 + 2, 1, "0");
+    // Leather showing round the edge, the board's face lit to the left.
+    g.rect(cx - hw, y + t, hw * 2, 1, "a");
+    if (hw > 2) g.rect(cx - hw + 1, y + t, hw * 2 - 2, 1, t % 7 === 3 ? "b" : "c");
+    if (hw > 3) g.rect(cx - hw + 1, y + t, 1, 1, "d");
+  }
+  g.rect(cx - 8, y + 1, 16, 1, "0");
+  // The handles above, crossed over the peg.
+  g.rect(cx - 6, y - 7, 2, 8, "0");
+  g.rect(cx + 4, y - 7, 2, 8, "0");
+  g.rect(cx - 5, y - 6, 1, 7, "d");
+  g.rect(cx + 5, y - 6, 1, 7, "c");
+  g.pixel(cx, y - 4, "0");
+  g.rect(cx - 6, y - 4, 12, 1, "t");
+  // The brass nozzle at the bottom, and studs round the face.
+  g.rect(cx - 2, y + len, 4, 5, "0");
+  g.rect(cx - 1, y + len, 2, 4, "g");
+  g.pixel(cx - 1, y + len, "f");
+  for (const [dx, dy] of [[-6, 4], [5, 4], [-7, 11], [6, 11], [-4, 18], [3, 18]] as const) g.pixel(cx + dx, y + dy, "g");
+  g.rect(cx - 2, y + 9, 4, 4, "a");
+  g.rect(cx - 1, y + 10, 2, 2, "b");
+}
+
+/** An iron cart tyre hung on a hook, waiting for its wheel: a ring, the wall showing through it. */
+function tyre(g: Gfx, cx: number, cy: number): void {
+  const ring = (dx: number, dy: number, r0: number, r1: number, c: PaletteKey, alpha = 1) => {
+    for (let y = -r1; y <= r1; y++) {
+      for (let x = -r1; x <= r1; x++) {
+        const d = Math.hypot(x, y);
+        if (d >= r0 && d < r1) g.rectA(cx + dx + x, cy + dy + y, 1, 1, c, alpha);
+      }
+    }
+  };
+  ring(3, 3, 10.5, 14.5, "0", 0.3);
+  ring(0, 0, 10, 14.5, "0");
+  ring(0, 0, 11, 13.5, "t");
+  // Lit along the top left of the ring.
+  for (let y = -14; y <= 0; y++) for (let x = -14; x <= 0; x++) {
+    const d = Math.hypot(x, y);
+    if (d >= 12.5 && d < 13.5 && x + y < -8) g.pixel(cx + x, cy + y, "u");
+  }
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + 0.3;
+    g.pixel(Math.round(cx + Math.cos(a) * 12), Math.round(cy + Math.sin(a) * 12), "9");
+  }
+  g.rect(cx - 1, cy - 17, 2, 4, "0");
+  g.pixel(cx, cy - 16, "t");
 }
