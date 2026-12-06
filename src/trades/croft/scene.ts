@@ -23,7 +23,7 @@ import { contentX, type Point } from "../../engine/display";
 import { capitalize, textWidth } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
@@ -196,7 +196,20 @@ function stitchImage(c: PaletteKey, s: number, mark: number | null): Baked {
  * colour so it can be told apart. `label` is printed on the yarn, and under it
  * the colour's `mark` in colour-blind mode.
  */
+/** Spools in each of their looks (see drawSpool). */
+const spoolStamps = new Stamps();
+
+/** A spool of yarn: opaque, so each look is painted once (a margin left for a wide label). */
 function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null, mark: number | null = null): void {
+  const yw = 8 + Math.round(clamp01(fill) * 4);
+  // The yarn's flecks follow the screen rows, repeating every 2 * (yw - 2) rows.
+  const period = 2 * (yw - 2);
+  const phase = ((Math.round(y) % period) + period) % period;
+  spoolStamps.draw(g, `${c}:${yw}:${label}:${mark}:${phase}`, x - 8, y, SPOOL_W + 16, SPOOL_H, (g, l, t) => paintSpool(g, l + 8, t, c, yw, label, mark, Math.round(y) - t));
+}
+
+/** `rows` is how far the screen's rows are from those painted on (0 straight on screen). */
+function paintSpool(g: Gfx, x: number, y: number, c: PaletteKey, yw: number, label: string | null, mark: number | null, rows: number): void {
   const w = SPOOL_W;
   const h = SPOOL_H;
   // Flanges.
@@ -210,13 +223,12 @@ function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, la
   g.rect(x + 3, top, w - 6, ch, "0");
   g.rect(x + 4, top, w - 8, ch, "d");
   // Yarn: from a thin band to the full width as it fills.
-  const yw = 8 + Math.round(clamp01(fill) * 4);
   const yx = x + Math.floor((w - yw) / 2);
   g.rect(yx - 1, top, yw + 2, ch, "0");
   g.rect(yx, top, yw, ch, c);
   g.rect(yx, top, 1, ch, LIGHT[c]);
   g.rect(yx + yw - 1, top, 1, ch, DARK[c]);
-  for (let r = top + 1; r < top + ch; r += 2) g.pixel(yx + 1 + ((r >> 1) % (yw - 2)), r, DARK[c]);
+  for (let r = top + 1; r < top + ch; r += 2) g.pixel(yx + 1 + (((r + rows) >> 1) % (yw - 2)), r, DARK[c]);
   if (mark === null) {
     if (label !== null) g.text(label, x + w / 2, top + Math.floor((ch - 5) / 2), inkOn(c), { align: "center", small: true });
     return;
@@ -1123,20 +1135,25 @@ export class CroftScene extends TradeScene<CroftState> {
     const x1 = geo.colX[geo.colX.length - 1]! + COL_W + 6;
     const y0 = geo.colY - 4;
     g.rectA(x0 + 3, y0 + 3, x1 - x0, BASKET_H, "0", 0.3);
-    g.rect(x0, y0, x1 - x0, BASKET_H, "0");
-    g.rect(x0 + 1, y0 + 1, x1 - x0 - 2, BASKET_H - 2, "b");
-    // Wicker: rows of withies passing over and under the stakes, lit on top.
-    for (let row = 0, y = y0 + 2; y < y0 + BASKET_H - 3; row++, y += 3) {
-      for (let x = x0 + 1 + (row % 2) * 3; x < x1 - 2; x += 6) {
-        const ww = Math.min(4, x1 - 2 - x);
-        g.rect(x, y, ww, 1, "d");
-        g.rect(x, y + 1, ww, 1, "c");
+    // The basket is opaque and only changes with its length: painted once.
+    const bw = x1 - x0;
+    spoolStamps.draw(g, `basket${bw}`, x0, y0, bw, BASKET_H, (g, x0, y0) => {
+      const x1 = x0 + bw;
+      g.rect(x0, y0, x1 - x0, BASKET_H, "0");
+      g.rect(x0 + 1, y0 + 1, x1 - x0 - 2, BASKET_H - 2, "b");
+      // Wicker: rows of withies passing over and under the stakes, lit on top.
+      for (let row = 0, y = y0 + 2; y < y0 + BASKET_H - 3; row++, y += 3) {
+        for (let x = x0 + 1 + (row % 2) * 3; x < x1 - 2; x += 6) {
+          const ww = Math.min(4, x1 - 2 - x);
+          g.rect(x, y, ww, 1, "d");
+          g.rect(x, y + 1, ww, 1, "c");
+        }
       }
-    }
-    // A thick rolled rim, lit along the top.
-    g.rect(x0, y0, x1 - x0, 3, "0");
-    g.rect(x0 + 1, y0, x1 - x0 - 2, 1, "e");
-    g.rect(x0 + 1, y0 + 1, x1 - x0 - 2, 1, "d");
+      // A thick rolled rim, lit along the top.
+      g.rect(x0, y0, x1 - x0, 3, "0");
+      g.rect(x0 + 1, y0, x1 - x0 - 2, 1, "e");
+      g.rect(x0 + 1, y0 + 1, x1 - x0 - 2, 1, "d");
+    });
     pz.columns.forEach((col, k) => {
       const taken = this.view.taken[k]!;
       const left = col.length - taken;
