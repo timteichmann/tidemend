@@ -17,7 +17,7 @@
  */
 import type { Gfx } from "../engine/gfx";
 import { DARK, type PaletteKey } from "../engine/palette";
-import { defineSpriteFromGrid } from "../engine/sprites";
+import { defineSpriteFromGrid, defineSpritesLater } from "../engine/sprites";
 import { Canvas, inEllipse, neckRamp } from "./portraitCanvas";
 import { CLOTH, HAIR, LOOKS, type Look } from "./portraits";
 
@@ -446,6 +446,8 @@ export function drawBigPortrait(g: Gfx, id: string, x: number, y: number, frame:
 
 for (const [id, look] of Object.entries(LOOKS)) {
   for (const frame of ["open", "blink", "talk"] as const) {
-    defineSpriteFromGrid(bigPortraitSprite(id, frame), W, H, bigPortraitPixels(look, frame));
+    // Made when a keeper first speaks: most sessions only meet a few.
+    const name = bigPortraitSprite(id, frame);
+    defineSpritesLater([name], () => defineSpriteFromGrid(name, W, H, bigPortraitPixels(look, frame)));
   }
 }

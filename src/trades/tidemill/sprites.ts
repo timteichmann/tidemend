@@ -7,7 +7,7 @@
  * outline, light from the top left, three tones per material.
  */
 import type { PaletteKey } from "../../engine/palette";
-import { defineSpriteFromGrid } from "../../engine/sprites";
+import { defineSpriteFromGrid, defineSpritesLater } from "../../engine/sprites";
 
 /** Square sizes the mill can be drawn at; every piece comes in each. Biggest that fits wins. */
 export const CELLS = [24, 20, 16] as const;
@@ -168,12 +168,13 @@ function rock(S: number): K[] {
 
 for (const S of CELLS) {
   for (let m = 1; m < 16; m++) {
-    defineSpriteFromGrid(`tm_flume_${S}_${m}`, S, S, flume(S, m, false));
-    defineSpriteFromGrid(`tm_wet_${S}_${m}`, S, S, flume(S, m, true));
+    // Made when the mill is first played, and only at the sizes it is drawn at.
+    defineSpritesLater([`tm_flume_${S}_${m}`], () => defineSpriteFromGrid(`tm_flume_${S}_${m}`, S, S, flume(S, m, false)));
+    defineSpritesLater([`tm_wet_${S}_${m}`], () => defineSpriteFromGrid(`tm_wet_${S}_${m}`, S, S, flume(S, m, true)));
   }
   const r = wheelRadius(S);
-  for (let f = 0; f < WHEEL_FRAMES; f++) defineSpriteFromGrid(`tm_wheel_${S}_${f}`, 2 * r + 1, 2 * r + 1, wheel(r, f / WHEEL_FRAMES));
-  defineSpriteFromGrid(`tm_rock_${S}`, S, S, rock(S));
+  for (let f = 0; f < WHEEL_FRAMES; f++) defineSpritesLater([`tm_wheel_${S}_${f}`], () => defineSpriteFromGrid(`tm_wheel_${S}_${f}`, 2 * r + 1, 2 * r + 1, wheel(r, f / WHEEL_FRAMES)));
+  defineSpritesLater([`tm_rock_${S}`], () => defineSpriteFromGrid(`tm_rock_${S}`, S, S, rock(S)));
 }
 
 // ---- Sign icon: a water wheel over a run of water ----

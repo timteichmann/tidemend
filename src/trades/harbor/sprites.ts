@@ -10,7 +10,7 @@
  * per material, shadows cast in code.
  */
 import type { PaletteKey } from "../../engine/palette";
-import { defineSprite, defineSpriteFromGrid, parseSprite, type SpriteDef } from "../../engine/sprites";
+import { defineSprite, defineSpriteFromGrid, defineSpritesLater, parseSprite, type SpriteDef } from "../../engine/sprites";
 import { KINDS, LOOKS } from "./logic";
 
 /** Grid cell size in pixels, and the boat's width (leaving a little water around it). */
@@ -291,10 +291,15 @@ export const boatSprite = (len: number, v: boolean, look: number, kind: number):
   `hb_boat${len}_${look === 0 ? 0 : look}_${look === 0 ? 0 : kind}_${v ? "v" : "h"}`;
 
 function defineBoat(len: 2 | 3, look: number, kind: number): void {
-  const g = boatGrid(len, look, kind);
-  const L = boatLen(len);
-  defineSpriteFromGrid(boatSprite(len, true, look, kind), BOAT_W, L, g);
-  defineSpriteFromGrid(boatSprite(len, false, look, kind), L, BOAT_W, transpose(g, BOAT_W, L));
+  // Made when the boat first shows up: a harbour only ever holds a few of the looks.
+  const up = boatSprite(len, true, look, kind);
+  const across = boatSprite(len, false, look, kind);
+  defineSpritesLater([up, across], () => {
+    const g = boatGrid(len, look, kind);
+    const L = boatLen(len);
+    defineSpriteFromGrid(up, BOAT_W, L, g);
+    defineSpriteFromGrid(across, L, BOAT_W, transpose(g, BOAT_W, L));
+  });
 }
 
 defineBoat(2, 0, 0);
