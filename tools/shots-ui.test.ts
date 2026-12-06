@@ -20,7 +20,7 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
 
     // The menu's pages over a trade, side by side.
     {
-      const pages = ["menu", "confirmReset", "about", "stats"];
+      const pages = ["menu", "settings", "confirmReset", "about", "stats"];
       const out = new FakeCanvas();
       out.width = 184 * pages.length;
       const s0 = setup();

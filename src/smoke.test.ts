@@ -11,6 +11,7 @@ import { SaveManager } from "./core/saves";
 import { newGameState } from "./core/state";
 import { MemoryStore } from "./core/storage";
 import type { Display } from "./engine/display";
+import { FULL_VOLUME, audio } from "./engine/audio";
 import { Gfx } from "./engine/gfx";
 import { SceneManager } from "./engine/scene";
 import { Toasts } from "./engine/ui";
@@ -181,8 +182,14 @@ describe("smoke", () => {
       // Menu opens and closes; about renders.
       tap(180 - 10, sheetY + 9); // X closes the building sheet
       tap(180 - 31 + 14, 7); // MENU
-      tapLabel("Music: on");
-      tapLabel("Music: off"); // toggles back, menu stays open
+      audio.setMusic(FULL_VOLUME);
+      tapLabel("Settings");
+      tapLabel("Music: Full"); // turns it off first
+      tapLabel("Music: Off"); // then steps up, menu stays open
+      expect(audio.settings.music).toBe(1);
+      for (const v of ["Low", "Medium", "High"]) tapLabel(`Music: ${v}`);
+      expect(audio.settings.music).toBe(FULL_VOLUME);
+      tapLabel("Back");
       tapLabel("About");
       frame(2);
       expect(menuButtons().map((b) => b.label)).toEqual(["Source code", "Back"]);

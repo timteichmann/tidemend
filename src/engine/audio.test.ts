@@ -6,7 +6,7 @@
  * zero, stopping before starting), so mistakes show up without a browser.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AudioEngine, makeNoise, type SfxName } from "./audio";
+import { AudioEngine, FULL_VOLUME, makeNoise, nextVolume, savedVolume, type SfxName } from "./audio";
 import { THEMES } from "./composer";
 
 const finite = (v: number, what: string) => {
@@ -129,8 +129,8 @@ describe("audio engine", () => {
         a.sfx(s, lvl);
       }
     }
-    a.setMusic(false);
-    a.setSounds(false);
+    a.setMusic(0);
+    a.setSounds(0);
     const n = nodes;
     a.sfx("win");
     expect(nodes).toBe(n);
@@ -253,7 +253,7 @@ describe("audio engine", () => {
     it("stops rendering while the music is off", async () => {
       const { a } = start();
       await run(5);
-      a.setMusic(false);
+      a.setMusic(0);
       await run(1);
       const n = rendered;
       await run(30);
@@ -275,5 +275,22 @@ describe("audio engine", () => {
       for (let i = 1; i < d.length; i++) maxStep = Math.max(maxStep, Math.abs(d[i]! - d[i - 1]!));
       expect(Math.abs(d[0]! - d[d.length - 1]!)).toBeLessThanOrEqual(maxStep);
     }
+  });
+});
+
+describe("volume settings", () => {
+  it("reads saves from before the volume steps, and ignores nonsense", () => {
+    expect(savedVolume(true)).toBe(FULL_VOLUME);
+    expect(savedVolume(false)).toBe(0);
+    expect(savedVolume(undefined)).toBe(FULL_VOLUME);
+    expect(savedVolume(2)).toBe(2);
+    expect(savedVolume(2.5)).toBe(FULL_VOLUME);
+    expect(savedVolume(99)).toBe(FULL_VOLUME);
+  });
+
+  it("cycles from full to off, then up step by step", () => {
+    expect(nextVolume(FULL_VOLUME)).toBe(0);
+    expect(nextVolume(0)).toBe(1);
+    expect(nextVolume(FULL_VOLUME - 1)).toBe(FULL_VOLUME);
   });
 });

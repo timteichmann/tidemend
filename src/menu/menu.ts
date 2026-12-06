@@ -12,9 +12,9 @@ import type { Game } from "../core/game";
 import { perMinute, type TradeTotals } from "../core/playstats";
 import { exportSave, importSave } from "../core/saves";
 import { newGameState } from "../core/state";
-import { audio } from "../engine/audio";
+import { VOLUME_STEPS, audio, nextVolume } from "../engine/audio";
 import type { Point } from "../engine/display";
-import { LINE_H, wrapText } from "../engine/font";
+import { LINE_H, textWidth, wrapText } from "../engine/font";
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClick } from "../engine/fullscreen";
 import type { Gfx } from "../engine/gfx";
 import type { PointerHandler } from "../engine/input";
@@ -26,7 +26,13 @@ import {
 } from "../town/look";
 import { TRADES } from "../trades/registry";
 
-type Page = "closed" | "menu" | "confirmReset" | "about" | "stats";
+type Page = "closed" | "menu" | "settings" | "confirmReset" | "about" | "stats";
+
+interface ListItem {
+  label: string;
+  fn: () => void;
+  style?: "plain" | "primary" | "danger";
+}
 
 export class Menu implements PointerHandler {
   private page: Page = "closed";
@@ -70,51 +76,11 @@ export class Menu implements PointerHandler {
   private layout(): void {
     const { w, h } = this.game.display;
     this.ui.clear();
-    if (this.page === "menu") {
+    if (this.page === "menu" || this.page === "settings") {
+      const r = this.listRect();
       const x = w / 2 - 45;
-      let y = this.menuRect().y + 14;
-      const add = (label: string, fn: () => void, style: "plain" | "primary" | "danger" = "plain") => {
-        this.ui.add(new Button(x, y, 90, 13, label, fn, { style }));
-        y += 17;
-      };
-      const trade = this.game.trade;
-      if (trade && this.game.guide.has(trade)) {
-        add("How to play", () => {
-          this.close();
-          this.game.guide.open(trade);
-        });
-      }
-      if (canFullscreen()) {
-        add(isFullscreen() ? "Exit fullscreen" : "Fullscreen", toggleFullscreenOnClick);
-      }
-      add(audio.settings.music ? "Music: on" : "Music: off", () => {
-        audio.setMusic(!audio.settings.music);
-        this.layout();
-      });
-      add(audio.settings.sounds ? "Sounds: on" : "Sounds: off", () => {
-        audio.setSounds(!audio.settings.sounds);
-        this.layout();
-      });
-      // Idle animation can make some players motion sick: Normal > Reduced > Off.
-      add(`Motion: ${getMotion()}`, () => {
-        setMotion(nextMotion(getMotion()));
-        this.layout();
-      });
-      // The town's look: follow the clock and calendar, or keep a time of day and a season.
-      add(`Time: ${timeLabel(getTimeChoice())}`, () => {
-        setTimeChoice(nextChoice(TIME_CHOICES, getTimeChoice()));
-        this.layout();
-      });
-      add(`Season: ${seasonLabel(getSeasonChoice())}`, () => {
-        setSeasonChoice(nextChoice(SEASON_CHOICES, getSeasonChoice()));
-        this.layout();
-      });
-      add("Export save", () => this.exportSave());
-      add("Import save", () => void this.importSave());
-      add("Play stats", () => this.show("stats"));
-      add("About", () => this.show("about"));
-      add("Start over", () => this.show("confirmReset"), "danger");
-      add("Close", () => this.close(), "primary");
+      this.listItems().forEach((it, i) =>
+        this.ui.add(new Button(x, r.y + 14 + i * 17, 90, 13, it.label, it.fn, { style: it.style ?? "plain" })));
     } else if (this.page === "confirmReset") {
       this.ui.add(new Button(w / 2 - 62, h / 2 + 10, 60, 13, "Keep town", () => this.show("menu"), { style: "primary" }));
       this.ui.add(new Button(w / 2 + 2, h / 2 + 10, 60, 13, "Erase", () => void this.reset(), { style: "danger" }));
@@ -132,10 +98,46 @@ export class Menu implements PointerHandler {
     }
   }
 
-  private menuRect() {
+  /** The buttons of the menu or settings page, top to bottom. */
+  private listItems(): ListItem[] {
+    const items: ListItem[] = [];
+    const add = (label: string, fn: () => void, style?: ListItem["style"]) => items.push({ label, fn, style });
+    // A setting button changes the setting and relabels itself.
+    const setting = (label: string, fn: () => void) => add(label, () => {
+      fn();
+      this.layout();
+    });
+    if (this.page === "settings") {
+      setting(`Music: ${VOLUME_STEPS[audio.settings.music]}`, () => audio.setMusic(nextVolume(audio.settings.music)));
+      setting(`Sounds: ${VOLUME_STEPS[audio.settings.sounds]}`, () => audio.setSounds(nextVolume(audio.settings.sounds)));
+      // Idle animation can make some players motion sick: Normal > Reduced > Off.
+      setting(`Motion: ${getMotion()}`, () => setMotion(nextMotion(getMotion())));
+      // The town's look: follow the clock and calendar, or keep a time of day and a season.
+      setting(`Time: ${timeLabel(getTimeChoice())}`, () => setTimeChoice(nextChoice(TIME_CHOICES, getTimeChoice())));
+      setting(`Season: ${seasonLabel(getSeasonChoice())}`, () => setSeasonChoice(nextChoice(SEASON_CHOICES, getSeasonChoice())));
+      add("Back", () => this.show("menu"), "primary");
+      return items;
+    }
     const trade = this.game.trade;
-    const items = 11 + (canFullscreen() ? 1 : 0) + (trade && this.game.guide.has(trade) ? 1 : 0);
-    const h = items * 17 + 19;
+    if (trade && this.game.guide.has(trade)) {
+      add("How to play", () => {
+        this.close();
+        this.game.guide.open(trade);
+      });
+    }
+    if (canFullscreen()) add(isFullscreen() ? "Exit fullscreen" : "Fullscreen", toggleFullscreenOnClick);
+    add("Settings", () => this.show("settings"));
+    add("Export save", () => this.exportSave());
+    add("Import save", () => void this.importSave());
+    add("Play stats", () => this.show("stats"));
+    add("About", () => this.show("about"));
+    add("Start over", () => this.show("confirmReset"), "danger");
+    add("Close", () => this.close(), "primary");
+    return items;
+  }
+
+  private listRect() {
+    const h = this.listItems().length * 17 + 19;
     return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
   }
 
@@ -238,13 +240,16 @@ export class Menu implements PointerHandler {
   draw(g: Gfx): void {
     if (!this.isOpen) return;
     g.dim(0.5);
-    if (this.page === "menu") {
-      const r = this.menuRect();
+    if (this.page === "menu" || this.page === "settings") {
+      const r = this.listRect();
       drawPaper(g, r.x, r.y, r.w, r.h);
-      g.text("Menu", g.w / 2, r.y + 4, "b", { align: "center" });
+      const title = this.page === "menu" ? "Menu" : "Settings";
+      g.text(title, g.w / 2, r.y + 4, "b", { align: "center" });
+      // Rules either side of the title, leaving it a little room.
       const cx = Math.floor(g.w / 2);
-      drawRule(g, r.x + 10, r.y + 7, cx - r.x - 22);
-      drawRule(g, cx + 12, r.y + 7, r.x + r.w - cx - 22);
+      const gap = Math.max(12, Math.ceil(textWidth(title) / 2) + 4);
+      drawRule(g, r.x + 10, r.y + 7, cx - gap - r.x - 10);
+      drawRule(g, cx + gap, r.y + 7, r.x + r.w - cx - gap - 10);
     } else if (this.page === "confirmReset") {
       drawPaper(g, Math.floor(g.w / 2) - 76, g.h / 2 - 30, 152, 60);
       wrapText("Start over? This erases your whole town. Export a save first if you may want it back.", 136).forEach((l, i) =>

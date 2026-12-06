@@ -28,9 +28,22 @@ export type SfxName =
   // The town's other animals (town/wildlife.ts, town/hens.ts).
   | "cluck" | "crow" | "quack" | "peep" | "arf" | "hoot" | "squawk" | "snuffle";
 
+/** A volume step: 0 is off, VOLUME_STEPS.length - 1 is full. */
+export type Volume = number;
+
+/** Gain of each volume step, Off > Low > Medium > High > Full, roughly evenly spaced in loudness. */
+const VOLUME_GAINS = [0, 0.2, 0.4, 0.65, 1];
+export const VOLUME_STEPS: readonly string[] = ["Off", "Low", "Medium", "High", "Full"];
+export const FULL_VOLUME: Volume = VOLUME_GAINS.length - 1;
+
+/** The next volume in the menu's cycle: from Full to Off first, then up again step by step. */
+export function nextVolume(v: Volume): Volume {
+  return (v + 1) % VOLUME_GAINS.length;
+}
+
 interface AudioSettings {
-  music: boolean;
-  sounds: boolean;
+  music: Volume;
+  sounds: Volume;
 }
 
 const STORAGE_KEY = "tidemend.audio";
@@ -96,7 +109,7 @@ export class AudioEngine {
   private sfxCache = new Map<string, AudioBuffer[]>();
   private sfxCacheBytes = 0;
   private renderQueue: { key: string; name: SfxName; level: number; theme: Theme }[] = [];
-  settings: AudioSettings = { music: true, sounds: true };
+  settings: AudioSettings = { music: FULL_VOLUME, sounds: FULL_VOLUME };
 
   /** Load settings and wait for the first gesture to start audio. Call once from main. */
   attach(): void {
@@ -174,10 +187,10 @@ export class AudioEngine {
     this.musicBus = ctx.createGain();
     this.ambienceBus = ctx.createGain();
     this.sfxBus = ctx.createGain();
-    this.musicBus.gain.value = this.settings.music ? MUSIC_LEVEL : 0;
-    this.ambienceBus.gain.value = this.settings.music ? AMBIENCE_LEVEL : 0;
+    this.musicBus.gain.value = MUSIC_LEVEL * VOLUME_GAINS[this.settings.music]!;
+    this.ambienceBus.gain.value = AMBIENCE_LEVEL * VOLUME_GAINS[this.settings.music]!;
     this.sfxWetBus = ctx.createGain();
-    this.sfxBus.gain.value = this.sfxWetBus.gain.value = this.settings.sounds ? SFX_LEVEL : 0;
+    this.sfxBus.gain.value = this.sfxWetBus.gain.value = SFX_LEVEL * VOLUME_GAINS[this.settings.sounds]!;
     for (const bus of [this.musicBus, this.ambienceBus, this.sfxBus, this.sfxWetBus]) bus.connect(master);
     const send = (from: GainNode, amount: number) => {
       const g = ctx.createGain();
@@ -194,20 +207,20 @@ export class AudioEngine {
 
   // ---------------------------------------------------------------- settings
 
-  setMusic(on: boolean): void {
-    this.settings.music = on;
+  setMusic(v: Volume): void {
+    this.settings.music = v;
     saveSettings(this.settings);
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.musicBus.gain.setTargetAtTime(on ? MUSIC_LEVEL : 0, t, 0.3);
-    this.ambienceBus.gain.setTargetAtTime(on ? AMBIENCE_LEVEL : 0, t, 0.3);
+    this.musicBus.gain.setTargetAtTime(MUSIC_LEVEL * VOLUME_GAINS[v]!, t, 0.3);
+    this.ambienceBus.gain.setTargetAtTime(AMBIENCE_LEVEL * VOLUME_GAINS[v]!, t, 0.3);
   }
 
-  setSounds(on: boolean): void {
-    this.settings.sounds = on;
+  setSounds(v: Volume): void {
+    this.settings.sounds = v;
     saveSettings(this.settings);
     if (!this.ctx) return;
-    for (const bus of [this.sfxBus, this.sfxWetBus]) bus.gain.setTargetAtTime(on ? SFX_LEVEL : 0, this.ctx.currentTime, 0.05);
+    for (const bus of [this.sfxBus, this.sfxWetBus]) bus.gain.setTargetAtTime(SFX_LEVEL * VOLUME_GAINS[v]!, this.ctx.currentTime, 0.05);
   }
 
   // ------------------------------------------------------------------- music
@@ -1107,11 +1120,18 @@ function makeImpulse(ctx: AudioContext, seconds: number): AudioBuffer {
 
 function loadSettings(): AudioSettings {
   try {
-    const raw = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<AudioSettings>;
-    return { music: raw.music !== false, sounds: raw.sounds !== false };
+    const raw = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as Record<string, unknown>;
+    return { music: savedVolume(raw.music), sounds: savedVolume(raw.sounds) };
   } catch {
-    return { music: true, sounds: true };
+    return { music: FULL_VOLUME, sounds: FULL_VOLUME };
   }
+}
+
+/** A saved volume step; saves from before the steps stored on/off as true/false. */
+export function savedVolume(raw: unknown): Volume {
+  if (raw === false) return 0;
+  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw <= FULL_VOLUME) return raw;
+  return FULL_VOLUME;
 }
 
 function saveSettings(s: AudioSettings): void {
