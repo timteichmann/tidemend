@@ -77,19 +77,21 @@ async function boot(): Promise<void> {
       game.guide.update(dt);
       toasts.update(dt);
     },
-    draw: () => {
+    draw: (present) => {
       recorder.begin();
       const g = new Gfx(recorder as unknown as CanvasRenderingContext2D, display.w, display.h);
       scenes.draw(g);
       game.guide.draw(g);
       game.menu.draw(g);
       toasts.draw(g);
+      if (!present) return recorder.changed() || experiments.noskip;
       const drew = recorder.end(display.ctx, experiments.noskip);
       hud?.frameEnd(drew, workStart);
       return drew;
     },
-    busy: () => scenes.busy,
-  });
+    busy: () => scenes.animating,
+  }, undefined, !experiments.nosleep);
+  if (import.meta.env.DEV) (window as unknown as { __loop: FrameLoop }).__loop = loop;
   const wake = () => loop.wake();
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "keydown", "wheel", "resize"]) {
     window.addEventListener(type, wake, { capture: true, passive: true });

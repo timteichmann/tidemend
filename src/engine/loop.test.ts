@@ -60,11 +60,13 @@ function idleGame() {
     update(dt: number) {
       state.time += dt;
       clock.tick(dt);
+      // Something moving changes the picture as its time passes.
+      if (state.moving) state.frame = Math.floor(state.time * 60);
     },
-    draw() {
-      const picture = `${clock.t}:${state.moving ? state.frame++ : 0}`;
+    draw(present: boolean) {
+      const picture = `${clock.t}:${state.moving ? state.frame : 0}`;
       const drew = picture !== state.lastFrame;
-      state.lastFrame = picture;
+      if (present) state.lastFrame = picture;
       return drew;
     },
     busy: () => false,
@@ -80,12 +82,12 @@ describe("frame loop", () => {
     loop.start();
     timers.run(10_000);
     expect(loop.sleeps).toBeGreaterThan(0);
-    // After the first seconds awake, about two wakeups (a step and its probe) per calm step instead of four.
+    // After the first seconds awake, one wakeup per calm step instead of four refreshes.
     const before = timers.wakeups;
     timers.run(20_000);
     const perSecond = (timers.wakeups - before) / 10;
-    expect(perSecond).toBeLessThan(32);
-    expect(perSecond).toBeGreaterThan(28);
+    expect(perSecond).toBeLessThan(16);
+    expect(perSecond).toBeGreaterThan(14);
     // Time kept pace with the clock on the wall, and the calm clock with it.
     expect(state.time).toBeCloseTo(20, 1);
     expect(Math.abs(clock.t - 20)).toBeLessThanOrEqual(1 / 15 + 1e-9);
@@ -102,7 +104,7 @@ describe("frame loop", () => {
     expect(timers.wakeups).toBe(timers.refreshes);
   });
 
-  it("wakes when motion starts on its own, at the next step's probe", () => {
+  it("wakes when motion starts on its own, at the next calm step", () => {
     const timers = new FakeTimers();
     const { state, host } = idleGame();
     const loop = new FrameLoop(host, timers);
@@ -117,6 +119,8 @@ describe("frame loop", () => {
     // Every refresh again, and no more sleeping.
     expect(timers.wakeups - before).toBe(48);
     expect(loop.sleeps - sleeps).toBeLessThanOrEqual(1);
+    // And the time run ahead was taken off again: the game is where the wall clock is.
+    expect(Math.abs(state.time - 6)).toBeLessThan(0.02);
   });
 
   it("wakes at once on input and stays awake a while", () => {

@@ -9,9 +9,11 @@
  *
  *  - It sleeps once frames have only changed on calm steps for a while and
  *    there has been no input for a few seconds.
- *  - It wakes for the next calm step, and right after each wake runs one
- *    more frame as a probe: if that one changed too, something moves on its
- *    own (a reward flying, a keeper talking) and the loop stays awake.
+ *  - It wakes for the next calm step, and right after drawing it looks one
+ *    refresh ahead: it advances the game by a refresh's time and records
+ *    that frame without showing it. If it differs, something moves on its
+ *    own (a reward flying, a keeper talking): the loop stays awake, and the
+ *    next refresh shows it. The time run ahead is taken off the next frame.
  *  - Any input wakes it at once.
  *
  * Time keeps its pace: the seconds slept are handed to the updates in
@@ -24,7 +26,9 @@ export const SLEEP_AFTER_FRAMES = 30;
 /** Milliseconds after the last input before the loop may sleep. */
 export const INPUT_AWAKE_MS = 2000;
 /** The longest sleep, in milliseconds, even with the calm clocks stopped (timers still run). */
-const MAX_SLEEP_MS = 1000 / 15;
+export const MAX_SLEEP_MS = 1000 / 15;
+/** Seconds before something starts moving on its own that a scene should say it animates (Scene.animating). */
+export const WAKE_LEAD = MAX_SLEEP_MS / 1000 + 0.05;
 /** Shorter sleeps than this aren't worth a timer: just take the next refresh. */
 const MIN_SLEEP_MS = 20;
 /** The updates' longest step, in seconds: frame-sized, as at 60 Hz. */
@@ -37,8 +41,11 @@ export interface LoopHost {
   frameStart?(now: number): void;
   /** Advance the game by `dt` seconds. */
   update(dt: number): void;
-  /** Draw a frame; returns whether anything on screen changed. */
-  draw(now: number): boolean;
+  /**
+   * Draw a frame; returns whether it differs from the one on screen. With
+   * `present` false only compare: the screen keeps the last frame shown.
+   */
+  draw(present: boolean): boolean;
   /** Whether the game must keep the full frame rate anyway (e.g. a finger is down). */
   busy(): boolean;
 }
@@ -69,10 +76,14 @@ export class FrameLoop {
   private timer: unknown = null;
   /** Whether the loop slept before the frame now running. */
   private slept = false;
+  /** Seconds the game was already advanced by the look ahead (see frame). */
+  private ahead = 0;
   /** For tools and tests: how many times the loop went to sleep. */
   sleeps = 0;
+  /** For tools: frames that changed between calm steps. */
+  moves = 0;
 
-  constructor(private host: LoopHost, private timers: LoopTimers = browserTimers) {}
+  constructor(private host: LoopHost, private timers: LoopTimers = browserTimers, private canSleep = true) {}
 
   start(): void {
     this.requestFrame();
@@ -99,7 +110,8 @@ export class FrameLoop {
   }
 
   private frame(now: number): void {
-    const elapsed = this.last === null ? 0 : (now - this.last) / 1000;
+    const elapsed = Math.max(0, (this.last === null ? 0 : (now - this.last) / 1000) - this.ahead);
+    this.ahead = 0;
     this.last = now;
     this.host.frameStart?.(now);
     startCalmFrame();
@@ -115,21 +127,38 @@ export class FrameLoop {
     this.slept = false;
     const stepped = calmFrame.stepped;
     const next = calmFrame.next;
-    const drew = this.host.draw(now);
+    const drew = this.host.draw(true);
 
-    const moved = drew && !stepped;
-    if (moved || this.host.busy() || now - this.lastInput < INPUT_AWAKE_MS) this.calmFrames = 0;
+    // A change off the calm steps means something moves on its own. Not after a sleep, though:
+    // that frame shows whatever came up while asleep, and the look ahead below decides.
+    const moved = drew && !stepped && !wasAsleep;
+    if (moved) this.moves++;
+    if (moved || !this.canSleep || this.host.busy() || now - this.lastInput < INPUT_AWAKE_MS) this.calmFrames = 0;
     else this.calmFrames++;
-    if (wasAsleep) {
-      // The probe: the very next refresh shows whether anything moves between calm steps
-      // (if it does, it resets calmFrames above and the loop stays awake).
-      this.requestFrame();
+    if (wasAsleep && this.calmFrames >= SLEEP_AFTER_FRAMES) {
+      // Look a refresh ahead: does anything move between calm steps?
+      startCalmFrame();
+      this.host.update(STEP);
+      this.ahead = STEP;
+      if (this.host.draw(false) && !calmFrame.stepped) {
+        // It does: stay awake, and the next refresh shows it.
+        this.calmFrames = 0;
+        this.requestFrame();
+        return;
+      }
+      // (The next step is counted from the game's time, a refresh ahead of now.)
+      this.sleep(now, STEP + calmFrame.next);
       return;
     }
     if (this.calmFrames < SLEEP_AFTER_FRAMES) {
       this.requestFrame();
       return;
     }
+    this.sleep(now, next);
+  }
+
+  /** Sleep until just after the next calm step, `next` seconds after the frame at `now`. */
+  private sleep(now: number, next: number): void {
     // Until a millisecond after the next calm step, counted from this frame's start.
     const ms = Math.min(MAX_SLEEP_MS, next * 1000) + 1 - (this.timers.now() - now);
     if (ms < MIN_SLEEP_MS) {

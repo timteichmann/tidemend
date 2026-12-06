@@ -28,6 +28,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { WAKE_LEAD } from "../../engine/loop";
 import { edgeShade, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
@@ -765,6 +766,11 @@ export class MarketScene extends TradeScene<MarketState> {
     if (this.trayGlow > 0.4 && chance(dt * 1.2 * this.trayGlow)) {
       this.fx.add({ x: this.trayX + rand(0, TRAY_SLOTS * SLOT), y: this.trayY + 1, vy: -10, life: 0.5, twinkle: true, color: "g", calm: true });
     }
+  }
+
+  /** The glint that runs over a free tile every few seconds, and a little before it (see Scene.animating). */
+  animating(): boolean {
+    return this.shine.size > 0 || this.glintT < WAKE_LEAD;
   }
 
   draw(g: Gfx): void {

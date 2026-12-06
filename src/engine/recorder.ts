@@ -65,6 +65,11 @@ export class FrameRecorder {
     return true;
   }
 
+  /** Whether the frame recorded so far differs from the last one drawn (without drawing it). */
+  changed(): boolean {
+    return !(this.same && this.n === this.prevLen);
+  }
+
   /** Forget the last frame, so the next one is drawn for sure. */
   invalidate(): void {
     this.prevLen = -1;

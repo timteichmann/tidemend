@@ -9,6 +9,7 @@
  *   (see bake.ts), the way it was before.
  * - `noskip`: draw every frame, even when it looks like the last one.
  * - `noaudio`: never start Web Audio at all (the menu's switches only mute it).
+ * - `nosleep`: the frame loop never sleeps, it runs every refresh (see loop.ts).
  */
 const params = typeof location === "undefined" ? new URLSearchParams() : new URLSearchParams(location.search);
 
@@ -16,6 +17,7 @@ export const experiments = {
   nobitmap: params.has("nobitmap"),
   noskip: params.has("noskip"),
   noaudio: params.has("noaudio"),
+  nosleep: params.has("nosleep"),
 };
 
 /** The switches that are on, for the perf readout. */

@@ -26,6 +26,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
+import { WAKE_LEAD } from "../../engine/loop";
 import { falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import {
   BASKET_SLOTS, COLS, KIND_DEFS, ROWS, TASK_DEFS, adjacent, findMove, fixed, goalSprite, isTask, newOrchard, parseOrchard, spriteFor, trySwap, xy,
@@ -731,6 +732,14 @@ export class OrchardScene extends TradeScene<OrchardState> {
         color: petal ? pickOne<PaletteKey>(["k", "6"]) : pickOne<PaletteKey>(["p", "o", "q"]), size: petal ? 1 : 2, calm: true,
       });
     }
+  }
+
+  /** The hint's wiggle, every few seconds once idle: awake for it, and a little before (see Scene.animating). */
+  animating(): boolean {
+    const into = this.idle - HINT_AFTER;
+    if (into < -WAKE_LEAD) return false;
+    const phase = ((into % 3) + 3) % 3;
+    return phase < 0.8 || phase > 3 - WAKE_LEAD;
   }
 
   draw(g: Gfx): void {

@@ -10,6 +10,13 @@ export interface Scene {
   exit?(): void;
   update(dt: number): void;
   draw(g: Gfx): void;
+  /**
+   * Whether something moves, or is about to start moving, on its own between
+   * calm steps (not answering a tap): the frame loop then stays awake rather
+   * than sleep until the next step (see loop.ts). Optional: the loop also
+   * looks a refresh ahead after every sleep and notices fast movement itself.
+   */
+  animating?(): boolean;
   pointerDown?(p: Point): void;
   pointerMove?(p: Point): void;
   pointerUp?(p: Point): void;
@@ -38,6 +45,11 @@ export class SceneManager implements PointerHandler {
 
   get busy(): boolean {
     return this.pending !== null || this.fadeT > 0;
+  }
+
+  /** The scene is changing, or the current one animates on its own (Scene.animating). */
+  get animating(): boolean {
+    return this.busy || !!this.current?.animating?.();
   }
 
   update(dt: number): void {
