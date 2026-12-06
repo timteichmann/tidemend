@@ -20,7 +20,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { LINE_H, wrapText, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
@@ -33,7 +33,7 @@ import {
 } from "./logic";
 import "./sprites";
 import { loadTrade } from "../stage";
-import { LIVELY, flyerPos, stepFlyers, type Flyer } from "../rewards";
+import { FindLabel, LIVELY, flyerPos, stepFlyers, type Flyer } from "../rewards";
 import { TradeScene } from "../tradeScene";
 
 const CELL = 22;
@@ -133,8 +133,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
   private view: (VTile | null)[] = [];
   private timers: { at: number; fn: () => void }[] = [];
   private pops: Pop[] = [];
-  /** "Golden apple!" on a dark plate, rising from where one was picked; `t` counts up. */
-  private golden: { x: number; y: number; t: number } | null = null;
+  /** "Golden apple!", rising from where one was picked. */
+  private findLabel = new FindLabel();
   private fx = new Particles();
   /** Hares and butterflies in the meadow, when it is tapped (art/critters.ts). */
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
@@ -467,7 +467,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
           this.ring(x, y, 16, "g");
           this.fx.burst(x, y, 16, 60, { g: 90, drag: 0.08, size: 2, life: 0.6 }, GOLDEN_FX);
           this.fx.burst(x, y - 2, 8, 30, { life: 0.8, twinkle: true, drag: 0.05 }, ["6", "f"]);
-          this.golden = { x, y: y - 14, t: 0 };
+          this.findLabel.say(t("Golden apple!"), x, y - 14);
           if (golden) {
             this.rewards.fly(golden, x, y);
             audio.sfx("reward");
@@ -704,7 +704,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     this.fx.update(dt, this.time);
     this.critters.update(dt);
     this.ambient(dt);
-    if (this.golden && (this.golden.t += dt) > 1.6) this.golden = null;
+    this.findLabel.update(dt);
     // The golden apple twinkles now and then where it hangs.
     const gi = this.view.findIndex((v) => v?.tile.golden && v.t >= v.dur);
     if (gi >= 0 && chance(dt * 2.5)) {
@@ -750,19 +750,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
 
     this.drawTopBar(g);
     this.rewards.drawFloaters(g);
-    this.drawGolden(g);
+    this.findLabel.draw(g, this.bx, this.bx + COLS * CELL);
     this.ui.draw(g);
-  }
-
-  private drawGolden(g: Gfx): void {
-    const b = this.golden;
-    if (!b || (b.t > 1.2 && Math.floor(b.t * 20) % 2 === 0)) return;
-    const label = t("Golden apple!");
-    const w = textWidth(label) + 6;
-    const x = Math.round(Math.max(this.bx + w / 2, Math.min(this.bx + COLS * CELL - w / 2, b.x)) - w / 2);
-    const y = Math.round(b.y - easeOutQuad(clamp01(b.t / 0.6)) * 8);
-    g.rectA(x, y - 2, w, LINE_H + 3, "0", 0.8);
-    g.text(label, x + 3, y, "g");
   }
 
   private drawFlyer(g: Gfx, f: OrchardFlyer): void {

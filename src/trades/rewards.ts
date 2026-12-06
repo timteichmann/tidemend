@@ -19,6 +19,7 @@ import { RESOURCES, RESOURCE_IDS, type Bundle, type ResourceId, type Wallet } fr
 import { nextUpgrade, savedFor, stageOf } from "../core/stages";
 import type { Point } from "../engine/display";
 import { Particles, clamp01, easeInOut, easeOutQuad, lerp, rand } from "../engine/fx";
+import { LINE_H, textWidth } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { buildingOf } from "./stage";
@@ -129,6 +130,36 @@ class Floaters {
         g.text(f.text, f.x, y, color, { align: "center", shadow: "0", scale: f.scale });
       }
     }
+  }
+}
+
+// ---- find labels ----
+
+/**
+ * The name of a rare find (a golden apple, a drop of moonwater...) on a dark
+ * plate, so it reads over any tiles: it rises a little from where the find
+ * was made, then blinks out. Kept inside `left`..`right` when drawn.
+ */
+export class FindLabel {
+  private shown: { text: string; x: number; y: number; t: number } | null = null;
+
+  /** Show `text` (already translated) rising from (x, y), after `delay` seconds. */
+  say(text: string, x: number, y: number, delay = 0): void {
+    this.shown = { text, x, y, t: -delay };
+  }
+
+  update(dt: number): void {
+    if (this.shown && (this.shown.t += dt) > 1.6) this.shown = null;
+  }
+
+  draw(g: Gfx, left = 0, right = g.w): void {
+    const b = this.shown;
+    if (!b || b.t < 0 || (b.t > 1.2 && Math.floor(b.t * 20) % 2 === 0)) return;
+    const w = textWidth(b.text) + 6;
+    const x = Math.round(Math.max(left + w / 2, Math.min(right - w / 2, b.x)) - w / 2);
+    const y = Math.round(b.y - easeOutQuad(clamp01(b.t / 0.6)) * 8);
+    g.rectA(x, y - 2, w, LINE_H + 3, "0", 0.8);
+    g.text(b.text, x + 3, y, "g");
   }
 }
 
