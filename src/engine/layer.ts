@@ -52,3 +52,38 @@ export class Layer {
     this.key = "";
   }
 }
+
+/**
+ * Small cached drawings, such as one look of a game piece, each painted once
+ * into an image of its own and then copied with one drawImage. Like Layer,
+ * pixels come out exactly as if drawn directly, so only opaque pixels belong
+ * in a stamp: see-through ones would blend twice. Off with Layer.enabled.
+ */
+export class Stamps {
+  private images = new Map<string, Baked>();
+
+  /** At most `max` looks are kept; past that the cache starts over. */
+  constructor(private max = 256) {}
+
+  /**
+   * Draw the look `key`, w x h, with its top-left at (x, y). `paint` draws it
+   * with its top-left at the given point: (0, 0) in the cache, or (x, y)
+   * straight onto the screen.
+   */
+  draw(g: Gfx, key: string, x: number, y: number, w: number, h: number, paint: (g: Gfx, x: number, y: number) => void): void {
+    if (!Layer.enabled) {
+      paint(g, x, y);
+      return;
+    }
+    let img = this.images.get(key);
+    if (!img) {
+      if (this.images.size >= this.max) this.images.clear();
+      img = bake(w, h, (ctx) => {
+        ctx.imageSmoothingEnabled = false;
+        paint(new Gfx(ctx, w, h), 0, 0);
+      });
+      this.images.set(key, img);
+    }
+    g.ctx.drawImage(img, Math.round(x), Math.round(y));
+  }
+}
