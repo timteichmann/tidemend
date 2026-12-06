@@ -16,7 +16,6 @@ import type { Point } from "../engine/display";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { Button, type ButtonGroup } from "../engine/ui";
-import { menuButton } from "../menu/menu";
 import { buildingOf } from "./stage";
 
 const TOWN_RIGHT = 37;
@@ -38,6 +37,11 @@ export interface StageBadge {
   saved: number;
   /** The blink of a payable upgrade's pip: lit or not, now. */
   lit: boolean;
+}
+
+/** The MENU button for a scene's top bar. Its right edge lines up on every screen. */
+export function menuButton(game: Game, y: number, h: number): Button {
+  return new Button(game.display.w - 31, y, 28, h, "Menu", () => game.menu.open(), { style: "quiet" });
 }
 
 export function addButtons(ui: ButtonGroup, game: Game, tradeId: string): void {

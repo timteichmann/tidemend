@@ -24,7 +24,7 @@ describe.runIf(process.env.SHOTS)("harbor screenshots", () => {
       const { game, scenes, canvas, step, render } = kit.stage({ h, trades: { harbor: hs } });
       const scene = new HarborScene(game);
       scenes.go(scene);
-      const live = () => (scene as unknown as { hs: State }).hs;
+      const live = () => (scene as unknown as { s: State }).s;
       /** Centre of boat `i` where it is moored now. */
       const centre = (i: number): Pt => {
         const b = live().charter.boats[i]!;

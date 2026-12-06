@@ -28,11 +28,6 @@ import { TRADES } from "../trades/registry";
 
 type Page = "closed" | "menu" | "confirmReset" | "about" | "stats";
 
-/** The MENU button for a scene's top bar. Its right edge lines up on every screen. */
-export function menuButton(game: Game, y: number, h: number): Button {
-  return new Button(game.display.w - 31, y, 28, h, "Menu", () => game.menu.open(), { style: "quiet" });
-}
-
 export class Menu implements PointerHandler {
   private page: Page = "closed";
   private ui = new ButtonGroup();

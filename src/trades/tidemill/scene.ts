@@ -27,16 +27,14 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   SIDES, finishPuzzle, hint, isRock, isSolved, isWheel, leaks, newTideMill, next, parseTideMill, restart, togglePin,
   turn, undo, wheelCount, type Leak, type Puzzle, type TideMillState,
 } from "./logic";
 import { CELLS, WHEEL_FRAMES, trough, wheelRadius, type CellSize } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
 const CARD_Y = 22;
@@ -104,9 +102,7 @@ function flowDistances(p: Puzzle, tiles: readonly number[]): Int16Array {
   return dist;
 }
 
-export class TideMillScene implements Scene {
-  private ts: TideMillState;
-  private ui = new ButtonGroup();
+export class TideMillScene extends TradeScene<TideMillState> {
   private time = 0;
   private calm = new CalmClock();
 
@@ -133,42 +129,29 @@ export class TideMillScene implements Scene {
   /** Spills of the shown water, for the drips. */
   private spills: Leak[] = [];
   private party: Celebration | null = null;
-  private rewards: Rewards;
   private enterT = 10;
   private cardT = 10;
   private note: { text: string; t: number; warn: boolean } | null = null;
   private roomLayer = new Layer();
   private floorLayer = new Layer();
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "tidemill", TOP_RESOURCES);
-    this.ts = loadTrade(game, "tidemill", parseTideMill, newTideMill);
+  constructor(game: Game) {
+    super(game, "tidemill", loadTrade(game, "tidemill", parseTideMill, newTideMill), TOP_RESOURCES);
     // A mill saved in its finished state is handed in right away.
-    if (isSolved(this.ts)) {
-      const r = finishPuzzle(this.ts);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
     this.reflow(true);
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
     this.cardT = 0;
     this.reflow(true);
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "tidemill");
+    this.resetButtons();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
@@ -177,18 +160,13 @@ export class TideMillScene implements Scene {
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
   }
 
-  private persist(): void {
-    storeTrade(this.game, "tidemill", this.ts);
-    this.game.save();
-  }
-
   /**
    * After the rules changed the flumes: water drains at once from flumes it
    * no longer reaches, and runs on from where it stands into the new ones.
    * `fresh`: a new floor, the water runs in from the sluice.
    */
   private reflow(fresh = false): void {
-    const s = this.ts;
+    const s = this.s;
     this.dist = flowDistances(s.puzzle, s.tiles);
     if (fresh || this.shown.length !== s.tiles.length) {
       this.shown = new Uint8Array(s.tiles.length);
@@ -208,7 +186,7 @@ export class TideMillScene implements Scene {
   private view(): View {
     const p = this.party;
     if (p && p.t < THANKS + SLIDE_OUT) return p.view;
-    return this.ts;
+    return this.s;
   }
 
   /** Room for the pond and the floor: below the card, above the foot (and the saw, when it shows). */
@@ -284,7 +262,7 @@ export class TideMillScene implements Scene {
 
   private tapCell(i: number): void {
     if (this.busy()) return;
-    const s = this.ts;
+    const s = this.s;
     const before = s.tiles[i]!;
     const r = turn(s, i);
     if (r === "rock") {
@@ -305,9 +283,9 @@ export class TideMillScene implements Scene {
 
   private holdCell(i: number): void {
     if (this.busy()) return;
-    if (!togglePin(this.ts, i)) return;
+    if (!togglePin(this.s, i)) return;
     this.pops.set(i, 0);
-    const pinned = this.ts.pins.includes(i);
+    const pinned = this.s.pins.includes(i);
     audio.sfx(pinned ? "drop" : "pick");
     this.note = { text: pinned ? "Pinned: it won't turn now" : "Unpinned", t: 0, warn: false };
     this.persist();
@@ -334,9 +312,9 @@ export class TideMillScene implements Scene {
 
   private doUndo(): void {
     if (this.busy()) return;
-    const before = [...this.ts.tiles];
-    if (!undo(this.ts)) return;
-    this.ts.tiles.forEach((m, i) => m !== before[i] && this.turning.set(i, { from: before[i]!, t: 0 }));
+    const before = [...this.s.tiles];
+    if (!undo(this.s)) return;
+    this.s.tiles.forEach((m, i) => m !== before[i] && this.turning.set(i, { from: before[i]!, t: 0 }));
     audio.sfx("undo");
     this.note = null;
     this.reflow();
@@ -345,7 +323,7 @@ export class TideMillScene implements Scene {
 
   private doRestart(): void {
     if (this.busy()) return;
-    if (!restart(this.ts)) return;
+    if (!restart(this.s)) return;
     this.turning.clear();
     audio.sfx("slide");
     this.note = { text: "Back to the start. Undo takes it back", t: 0, warn: false };
@@ -355,7 +333,7 @@ export class TideMillScene implements Scene {
 
   private doHint(): void {
     if (this.busy()) return;
-    const s = this.ts;
+    const s = this.s;
     const before = [...s.tiles];
     const h = hint(s);
     if (!h) return;
@@ -369,7 +347,7 @@ export class TideMillScene implements Scene {
   }
 
   private finish(): void {
-    const s = this.ts;
+    const s = this.s;
     const view: View = { puzzle: s.puzzle, tiles: [...s.tiles], pins: [...s.pins] };
     const who = s.puzzle.who;
     const reward = finishPuzzle(s)!;
@@ -445,7 +423,7 @@ export class TideMillScene implements Scene {
     this.reveal += dt * FLOW;
     let reached = false;
     let wheels = 0;
-    const s = this.ts;
+    const s = this.s;
     for (let i = 0; i < s.tiles.length; i++) {
       const d = this.dist[i]!;
       if (d < 0 || this.shown[i] || d > this.reveal) continue;
@@ -767,7 +745,7 @@ export class TideMillScene implements Scene {
   private drawFlumes(g: Gfx, v: View, geo: Geo): void {
     const p = v.puzzle;
     const { S } = geo;
-    const live = v === this.ts;
+    const live = v === this.s;
     const shown = live ? this.shown : null;
     const fast = this.party ? 2 : 1;
     const r = wheelRadius(S);
@@ -854,7 +832,7 @@ export class TideMillScene implements Scene {
     const w = g.w - 8;
     const h = CARD_H;
     let y = CARD_Y;
-    let puzzle = this.ts.puzzle;
+    let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < THANKS + SLIDE_OUT) {
       puzzle = p.view.puzzle;
@@ -889,7 +867,7 @@ export class TideMillScene implements Scene {
 
   private drawInfo(g: Gfx): void {
     const y = g.h - FOOT + 6;
-    const s = this.ts;
+    const s = this.s;
     let text: string;
     let color: PaletteKey = "f";
     if (this.party) text = "The saws are singing!";

@@ -28,7 +28,7 @@ describe.runIf(process.env.SHOTS)("apothecary screenshots", () => {
         scenes.pointerDown(at);
         scenes.pointerUp(at);
       };
-      const live = () => (scene as unknown as { ap: State }).ap;
+      const live = () => (scene as unknown as { s: State }).s;
       return { game, scenes, canvas, step, render, tap, home, live, h };
     }
 

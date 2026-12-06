@@ -133,7 +133,7 @@ class Floaters {
 
 // ---- rewards ----
 
-interface RewardStyle {
+export interface RewardStyle {
   /** Icons start up to this far left or right of the reward's spot. */
   spread: number;
   /** Flight time of the first icon of a kind; each next one takes 0.02 s longer. */

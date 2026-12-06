@@ -25,16 +25,15 @@ import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   BLANK, CROSS, FILL, clearAll, cluesOf, colDone, finishPuzzle, hint, isSolved, newSailloft, paint, parseSailloft, rowDone,
   strokeCells, strokeTarget, undo, widthOf, type Clues, type Hint, type Mark, type Puzzle, type SailloftState,
 } from "./logic";
 import { SPOOLS } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { CALM, Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { CALM } from "../rewards";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 /** Card at the top: position and height. */
@@ -141,9 +140,7 @@ function flagImage(c: number, sw: number): Baked {
   return img;
 }
 
-export class SailloftScene implements Scene {
-  private sl: SailloftState;
-  private ui = new ButtonGroup();
+export class SailloftScene extends TradeScene<SailloftState> {
   private time = 0;
   private calm = new CalmClock();
   private mode: typeof FILL | typeof CROSS = FILL;
@@ -159,7 +156,6 @@ export class SailloftScene implements Scene {
   private pops = new Map<number, number>();
   /** Lines that just matched their clue, keyed "r3" / "c5", with time since. */
   private glints = new Map<string, number>();
-  private rewards: Rewards;
   private party: Celebration | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -168,35 +164,23 @@ export class SailloftScene implements Scene {
   private shake = 0;
   private flags: { ph: number; c: number }[] = [];
   private dust: { x: number; y: number; ph: number }[] = [];
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "sailloft", TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
-    this.sl = loadTrade(game, "sailloft", parseSailloft, newSailloft);
+  constructor(game: Game) {
+    super(game, "sailloft", loadTrade(game, "sailloft", parseSailloft, newSailloft), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     // A sail saved in its finished state is handed in right away.
-    if (isSolved(this.sl)) {
-      const r = finishPuzzle(this.sl);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
     this.cardT = 0;
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     this.geoCache = null;
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "sailloft");
+    this.resetButtons();
     const by = h - 19;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
@@ -246,24 +230,19 @@ export class SailloftScene implements Scene {
     g.rect(b.x + half - 1, y, 1, b.h - 4, "d");
   }
 
-  private persist(): void {
-    storeTrade(this.game, "sailloft", this.sl);
-    this.game.save();
-  }
-
   // ---- geometry ----
 
   /** The picture being shown: the finished one while it is on display, otherwise the live one. */
   private viewPuzzle(): Puzzle {
-    return this.party ? this.party.puzzle : this.sl.puzzle;
+    return this.party ? this.party.puzzle : this.s.puzzle;
   }
 
   /** The grid as shown: the snapshot while celebrating, otherwise the live grid with the drag previewed. */
   private viewCells(): number[] {
     if (this.party) return this.party.cells;
     const st = this.stroke;
-    if (!st) return this.sl.cells;
-    const out = [...this.sl.cells];
+    if (!st) return this.s.cells;
+    const out = [...this.s.cells];
     for (const i of st.cells) out[i] = st.to;
     return out;
   }
@@ -336,8 +315,8 @@ export class SailloftScene implements Scene {
     const i = this.cellAt(p);
     if (i === null) return;
     this.shownHint = null;
-    const to = strokeTarget(this.sl.cells[i]!, this.mode);
-    this.stroke = { anchor: i, to, cells: strokeCells(this.sl, i, i), at: i };
+    const to = strokeTarget(this.s.cells[i]!, this.mode);
+    this.stroke = { anchor: i, to, cells: strokeCells(this.s, i, i), at: i };
     this.markSound(to, 0);
   }
 
@@ -356,7 +335,7 @@ export class SailloftScene implements Scene {
     if (i === st.at) return;
     st.at = i;
     const len = st.cells.length;
-    st.cells = strokeCells(this.sl, st.anchor, i);
+    st.cells = strokeCells(this.s, st.anchor, i);
     if (st.cells.length > len) this.markSound(st.to, st.cells.length - 1);
   }
 
@@ -392,7 +371,7 @@ export class SailloftScene implements Scene {
   private doneLines(): Set<string> {
     const out = new Set<string>();
     const g = this.geo();
-    const cells = this.sl.cells;
+    const cells = this.s.cells;
     for (let r = 0; r < g.n; r++) if (rowDone(cells, g.clues, r)) out.add(`r${r}`);
     for (let c = 0; c < g.n; c++) if (colDone(cells, g.clues, c)) out.add(`c${c}`);
     return out;
@@ -400,11 +379,11 @@ export class SailloftScene implements Scene {
 
   private commit(st: Stroke): void {
     const before = this.doneLines();
-    const n = paint(this.sl, st.cells, st.to);
+    const n = paint(this.s, st.cells, st.to);
     if (n === 0) return;
     this.popCells(st.cells, st.to);
     this.glintNew(before);
-    if (isSolved(this.sl)) this.solved();
+    if (isSolved(this.s)) this.solved();
     this.persist();
   }
 
@@ -437,13 +416,13 @@ export class SailloftScene implements Scene {
       fresh++;
     }
     // A chime when a clue is matched, higher as more of the sail is done.
-    if (fresh > 0 && !isSolved(this.sl)) audio.sfx("match", Math.min(6, Math.floor((this.doneLines().size / (2 * g.n)) * 6)));
+    if (fresh > 0 && !isSolved(this.s)) audio.sfx("match", Math.min(6, Math.floor((this.doneLines().size / (2 * g.n)) * 6)));
   }
 
   private solved(): void {
-    const puzzle = this.sl.puzzle;
-    const cells = [...this.sl.cells];
-    const reward = finishPuzzle(this.sl)!;
+    const puzzle = this.s.puzzle;
+    const cells = [...this.s.cells];
+    const reward = finishPuzzle(this.s)!;
     const n = widthOf(puzzle.rows);
     const at = 0.3;
     const done = at + (2 * n - 2) * WAVE + TURN;
@@ -467,7 +446,7 @@ export class SailloftScene implements Scene {
     if (this.party) return;
     this.shownHint = null;
     const before = this.doneLines();
-    const cells = undo(this.sl);
+    const cells = undo(this.s);
     if (!cells) {
       this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
@@ -482,8 +461,8 @@ export class SailloftScene implements Scene {
   private doClear(): void {
     if (this.party) return;
     this.shownHint = null;
-    const marked = this.sl.cells.map((c, i) => (c !== BLANK ? i : -1)).filter((i) => i >= 0);
-    if (clearAll(this.sl) === 0) return;
+    const marked = this.s.cells.map((c, i) => (c !== BLANK ? i : -1)).filter((i) => i >= 0);
+    if (clearAll(this.s) === 0) return;
     audio.sfx("slide");
     this.popCells(marked, BLANK);
     this.game.toasts.show("Unpicked - undo brings it back");
@@ -492,7 +471,7 @@ export class SailloftScene implements Scene {
 
   private doHint(): void {
     if (this.party) return;
-    const h = hint(this.sl);
+    const h = hint(this.s);
     this.shownHint = h;
     this.hintT = 0;
     if (h) audio.sfx("ping", 2);
@@ -1112,9 +1091,9 @@ export class SailloftScene implements Scene {
     else if (h?.kind === "mistake") text = "This square doesn't belong";
     else if (h?.kind === "step") text = `${h.row ? "Row" : "Column"} ${h.line + 1} decides this one`;
     else if (this.stroke) text = this.stroke.to === BLANK ? "Unpicking" : this.stroke.to === CROSS ? "Marking plain canvas" : "Stitching";
-    else if (this.sl.solved < 2 && this.sl.history.length === 0) text = "Drag to stitch to the numbers";
+    else if (this.s.solved < 2 && this.s.history.length === 0) text = "Drag to stitch to the numbers";
     else if (this.mode === CROSS) text = "Mark squares that stay plain";
-    else text = `Sail ${this.sl.solved + 1}`;
+    else text = `Sail ${this.s.solved + 1}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

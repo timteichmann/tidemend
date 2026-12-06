@@ -24,16 +24,15 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   bitOf, conflicts, countPlanted, finishPuzzle, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
 } from "./logic";
 import { HERBS, flowerNumber, type Herb } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { CALM, Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { CALM } from "../rewards";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["herbs"];
 /** Card at the top: position and height. */
@@ -109,9 +108,7 @@ interface Butterfly {
   hy: number;
 }
 
-export class GardenScene implements Scene {
-  private gd: GardenState;
-  private ui = new ButtonGroup();
+export class GardenScene extends TradeScene<GardenState> {
   private time = 0;
   private calm = new CalmClock();
   /** Planting herbs, or setting seed markers. */
@@ -128,7 +125,6 @@ export class GardenScene implements Scene {
   private pops = new Map<number, number>();
   /** Rows, columns and beds that were just completed (unit index), with time since. */
   private glints = new Map<number, number>();
-  private rewards: Rewards;
   private party: Celebration | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -136,35 +132,23 @@ export class GardenScene implements Scene {
   private hintT = 0;
   private shake = 0;
   private butterflies: Butterfly[] = [];
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "garden", TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
-    this.gd = loadTrade(game, "garden", parseGarden, newGarden);
+  constructor(game: Game) {
+    super(game, "garden", loadTrade(game, "garden", parseGarden, newGarden), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     // A plot saved in its finished state is handed in right away.
-    if (isSolved(this.gd)) {
-      const r = finishPuzzle(this.gd);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
     this.cardT = 0;
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     this.geoCache = null;
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "garden");
+    this.resetButtons();
     const by = h - BUTTONS_UP;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
@@ -178,7 +162,7 @@ export class GardenScene implements Scene {
       const nb = this.ui.add(new Button(ox + 101, by, 38, 14, "", () => this.toggleNumbers()));
       nb.icon = (g, _x, ty) => {
         // Lit while numbers are shown.
-        if (this.gd.numbers) {
+        if (this.s.numbers) {
           g.rect(nb.x + 2, ty - 1, nb.w - 4, nb.h - 4, "g");
           g.rect(nb.x + 2, ty - 1, nb.w - 4, 1, "h");
         }
@@ -227,14 +211,14 @@ export class GardenScene implements Scene {
   private drawPacket(g: Gfx, b: Button, v: number): void {
     const herb = HERBS[v - 1]!;
     const geo = this.geo();
-    const full = countPlanted(this.gd, v) >= geo.n;
+    const full = countPlanted(this.s, v) >= geo.n;
     const sel = this.selected;
-    const here = sel !== null && this.gd.cells[sel] === v;
+    const here = sel !== null && this.s.cells[sel] === v;
     if (here) {
       g.rect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, "g");
       g.rect(b.x + 2, b.y + 2, b.w - 4, 1, "h");
     }
-    if (this.gd.numbers) {
+    if (this.s.numbers) {
       // The number itself in the herb's colours, so it reads large and still looks like the plant.
       // In marking mode the seed marker takes the blossom's place.
       const f = flowerNumber(v, !this.marking);
@@ -256,20 +240,15 @@ export class GardenScene implements Scene {
     g.pixel(x + 1, y + 1, herb.color);
   }
 
-  private persist(): void {
-    storeTrade(this.game, "garden", this.gd);
-    this.game.save();
-  }
-
   // ---- geometry ----
 
   /** The plot being shown: the finished one while it is on display, otherwise the live one. */
   private viewPuzzle(): Puzzle {
-    return this.party ? this.party.puzzle : this.gd.puzzle;
+    return this.party ? this.party.puzzle : this.s.puzzle;
   }
 
   private viewCells(): number[] {
-    return this.party ? this.party.cells : this.gd.cells;
+    return this.party ? this.party.cells : this.s.cells;
   }
 
   geo(): Geo {
@@ -387,15 +366,15 @@ export class GardenScene implements Scene {
   }
 
   private toggleNumbers(): void {
-    this.gd.numbers = !this.gd.numbers;
+    this.s.numbers = !this.s.numbers;
     this.persist();
   }
 
   /** Rows, columns and beds that hold every herb once right now. */
   private doneUnits(): Set<number> {
-    const shape = shapeOf(this.gd.puzzle.size);
+    const shape = shapeOf(this.s.puzzle.size);
     const out = new Set<number>();
-    for (let u = 0; u < shape.units.length; u++) if (unitDone(shape, this.gd.cells, u)) out.add(u);
+    for (let u = 0; u < shape.units.length; u++) if (unitDone(shape, this.s.cells, u)) out.add(u);
     return out;
   }
 
@@ -407,27 +386,27 @@ export class GardenScene implements Scene {
       audio.sfx("invalid");
       return;
     }
-    if (isGiven(this.gd, i)) {
+    if (isGiven(this.s, i)) {
       this.game.toasts.show("This one is already growing");
       audio.sfx("invalid");
       return;
     }
     const before = this.doneUnits();
-    const had = this.gd.cells[i]!;
+    const had = this.s.cells[i]!;
     if (this.marking && !had) {
-      if (!toggleNote(this.gd, i, v)) return;
+      if (!toggleNote(this.s, i, v)) return;
       audio.sfx("tick", v % 7);
       this.pops.set(i, 0);
       this.shownHint = null;
       this.persist();
       return;
     }
-    if (!plant(this.gd, i, v)) return;
+    if (!plant(this.s, i, v)) return;
     this.shownHint = null;
     this.pops.set(i, 0);
     const c = this.cellCenter(i);
     const herb = HERBS[v - 1]!;
-    if (this.gd.cells[i]) {
+    if (this.s.cells[i]) {
       audio.sfx("drop", v % 7);
       // A puff of soil and a few leaves.
       for (let k = 0; k < 5; k++) this.fx.add({ x: c.x + rand(-3, 3), y: c.y + 3, vx: rand(-18, 18), vy: rand(-30, -12), g: 90, drag: 0.1, life: rand(0.25, 0.4), color: pickOne(["c", "b", herb.color]) });
@@ -436,13 +415,13 @@ export class GardenScene implements Scene {
       for (let k = 0; k < 3; k++) this.fx.add({ x: c.x + rand(-3, 3), y: c.y + 3, vx: rand(-12, 12), vy: rand(-20, -8), g: 80, drag: 0.1, life: 0.3, color: "c" });
     }
     this.glintNew(before);
-    if (isSolved(this.gd)) this.solved();
+    if (isSolved(this.s)) this.solved();
     this.persist();
   }
 
   /** A short shine along rows, columns and beds a step has just completed. */
   private glintNew(before: Set<number>): void {
-    const shape = shapeOf(this.gd.puzzle.size);
+    const shape = shapeOf(this.s.puzzle.size);
     let fresh = 0;
     const now = this.doneUnits();
     for (const u of now) {
@@ -456,13 +435,13 @@ export class GardenScene implements Scene {
       fresh++;
     }
     // A chime when a line or bed is complete, higher as more of the plot is done.
-    if (fresh > 0 && !isSolved(this.gd)) audio.sfx("match", Math.min(6, Math.floor((now.size / shape.units.length) * 6)));
+    if (fresh > 0 && !isSolved(this.s)) audio.sfx("match", Math.min(6, Math.floor((now.size / shape.units.length) * 6)));
   }
 
   private solved(): void {
-    const puzzle = this.gd.puzzle;
-    const cells = [...this.gd.cells];
-    const reward = finishPuzzle(this.gd)!;
+    const puzzle = this.s.puzzle;
+    const cells = [...this.s.cells];
+    const reward = finishPuzzle(this.s)!;
     const done = 0.3 + (2 * puzzle.size - 2) * WAVE + 0.2;
     this.party = { t: 0, puzzle, cells, reward, done, burst: false, leaving: null };
     this.shownHint = null;
@@ -485,7 +464,7 @@ export class GardenScene implements Scene {
     if (this.party) return;
     this.shownHint = null;
     const before = this.doneUnits();
-    const cells = undo(this.gd);
+    const cells = undo(this.s);
     if (!cells) {
       this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
@@ -501,7 +480,7 @@ export class GardenScene implements Scene {
 
   private doHint(): void {
     if (this.party) return;
-    const h = hint(this.gd);
+    const h = hint(this.s);
     this.shownHint = h;
     this.hintT = 0;
     if (!h) {
@@ -554,7 +533,7 @@ export class GardenScene implements Scene {
       const d0 = Math.floor((before - 0.3) / WAVE);
       const d1 = Math.floor((p.t - 0.3) / WAVE);
       if (d1 > d0 && d1 >= 0 && d1 <= 2 * p.puzzle.size - 2) this.waveFx(p, d1);
-      if (this.gd.numbers) {
+      if (this.s.numbers) {
         const m0 = Math.floor((before - 0.3 - MORPH) / WAVE);
         const m1 = Math.floor((p.t - 0.3 - MORPH) / WAVE);
         for (let d = Math.max(0, m0 + 1); d <= Math.min(m1, 2 * p.puzzle.size - 2); d++) this.morphFx(p, d);
@@ -998,7 +977,7 @@ export class GardenScene implements Scene {
       const v = cells[i]!;
       if (bad.has(i)) g.rectA(pos.x, pos.y, cell, cell, "i", 0.45);
       if (v) this.drawPlant(g, geo, i, v, pos, p);
-      else if (!p && this.gd.notes[i]) this.drawNotes(g, geo, this.gd.notes[i]!, pos);
+      else if (!p && this.s.notes[i]) this.drawNotes(g, geo, this.s.notes[i]!, pos);
     }
     if (sel !== null) {
       const pos = this.cellPos(sel, geo);
@@ -1021,9 +1000,9 @@ export class GardenScene implements Scene {
     let sy = 1;
     let lift = 0;
     const pop = this.pops.get(i);
-    if (pop !== undefined && !isGiven(this.gd, i)) [sx, sy] = wobble(pop / 0.35, 0.3);
+    if (pop !== undefined && !isGiven(this.s, i)) [sx, sy] = wobble(pop / 0.35, 0.3);
     const k = p ? p.t - 0.3 - (Math.floor(i / n) + (i % n)) * WAVE : -1;
-    if (this.gd.numbers && k < 0.3) {
+    if (this.s.numbers && k < 0.3) {
       if (k <= 0) {
         this.drawNumber(g, geo, v, pos, { sx, sy });
         return;
@@ -1082,7 +1061,7 @@ export class GardenScene implements Scene {
       const herb = HERBS[v - 1]!;
       const cx = pos.x + 1 + ((v - 1) % cols) * step + Math.floor(step / 2);
       const cy = pos.y + 1 + Math.floor((v - 1) / cols) * vstep + Math.floor(vstep / 2);
-      if (this.gd.numbers) {
+      if (this.s.numbers) {
         g.text(String(v), cx - 1, cy - 2, herb.light === "6" ? "6" : herb.light, { shadow: "0" });
         continue;
       }
@@ -1109,11 +1088,11 @@ export class GardenScene implements Scene {
       return;
     }
     // A ghost of the herb that goes here, framed in gold.
-    if (on && !this.gd.cells[h.cell]) {
+    if (on && !this.s.cells[h.cell]) {
       const herb = HERBS[h.herb - 1]!;
       const size = 12 * geo.scale;
       const base = pos.y + cs - 1 - Math.max(0, Math.floor((cs - size - 2) / 3));
-      if (this.gd.numbers) this.drawNumber(g, geo, h.herb, pos, { alpha: 0.55 });
+      if (this.s.numbers) this.drawNumber(g, geo, h.herb, pos, { alpha: 0.55 });
       else g.sprite(herb.sprite, pos.x + Math.floor(cs / 2), base - size / 2, { center: true, scale: geo.scale, alpha: 0.55 });
     }
     g.frame(pos.x - 3, pos.y - 3, cs + 6, cs + 6, "0");
@@ -1125,7 +1104,7 @@ export class GardenScene implements Scene {
     const p = this.party;
     const h = this.shownHint;
     const sel = this.selected;
-    const shape = shapeOf(this.gd.puzzle.size);
+    const shape = shapeOf(this.s.puzzle.size);
     let text: string;
     if (p) text = p.t >= p.done ? "A fine crop!" : "";
     else if (h?.kind === "mistake") text = "This herb doesn't belong here";
@@ -1134,12 +1113,12 @@ export class GardenScene implements Scene {
       if (h.deep) text = `Think it through: ${name} goes here`;
       else if (h.why === "cell") text = `Only ${name} can grow here`;
       else text = `Only spot for ${name} in this ${h.why === "row" ? "row" : h.why === "col" ? "column" : "bed"}`;
-    } else if (sel !== null && conflicts(shape, this.gd.cells).has(sel)) text = "Same herb twice in a line or bed";
+    } else if (sel !== null && conflicts(shape, this.s.cells).has(sel)) text = "Same herb twice in a line or bed";
     else if (this.marking) text = "Seed markers: note what could grow";
-    else if (this.gd.solved < 2 && this.gd.history.length === 0) text = sel === null ? "One of each in every row, column, bed" : "Now pick a seed below";
-    else if (sel !== null && this.gd.cells[sel]) text = HERBS[this.gd.cells[sel]! - 1]!.name;
+    else if (this.s.solved < 2 && this.s.history.length === 0) text = sel === null ? "One of each in every row, column, bed" : "Now pick a seed below";
+    else if (sel !== null && this.s.cells[sel]) text = HERBS[this.s.cells[sel]! - 1]!.name;
     else if (sel === null) text = "Tap a patch, then a seed";
-    else text = `Plot ${this.gd.solved + 1}`;
+    else text = `Plot ${this.s.solved + 1}`;
     // Keep it on screen on the narrowest phones.
     while (textWidth(text) > g.w - 4 && text.includes(" ")) text = text.slice(0, text.lastIndexOf(" "));
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });

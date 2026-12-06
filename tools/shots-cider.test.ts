@@ -24,7 +24,7 @@ describe.runIf(process.env.SHOTS)("cider press screenshots", () => {
         scenes.pointerDown(p);
         scenes.pointerUp(p);
       };
-      const sc = scene as unknown as { centre(i: number): Point; cs: State };
+      const sc = scene as unknown as { centre(i: number): Point; s: State };
       /** Tap square `i` of the cellar. */
       const tap = (i: number) => press(sc.centre(i));
       const button = (k: number) => {
@@ -32,7 +32,7 @@ describe.runIf(process.env.SHOTS)("cider press screenshots", () => {
         const gap = Math.floor((180 - 3 * bw) / 4);
         press({ x: gap * (k + 1) + bw * k + bw / 2, y: h - 12 });
       };
-      return { game, scenes, canvas, step, render, tap, button, state: () => sc.cs, h };
+      return { game, scenes, canvas, step, render, tap, button, state: () => sc.s, h };
     }
 
     function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number) {

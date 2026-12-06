@@ -130,7 +130,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.step(0.8);
       s.render();
       save("workshop_new", s.canvas);
-      const live = (s.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
+      const live = (s.scenes.current as unknown as { s: ReturnType<typeof newWorkshop> }).s;
       const CELL = 24;
       const bx = (180 - COLS * CELL) / 2;
       const by = BOARD_Y + Math.floor((H - 320) / 2);
@@ -187,7 +187,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.game.state.stages.workshop = 4;
       s.game.state.trades.workshop = ws;
       s.game.openTrade("workshop");
-      const live = (s.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
+      const live = (s.scenes.current as unknown as { s: ReturnType<typeof newWorkshop> }).s;
       const CELL = 24;
       const bx = (180 - COLS * CELL) / 2;
       const by = BOARD_Y + Math.floor((H - 320) / 2);
@@ -220,7 +220,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       w2.cells[genSpot("carving")] = { kind: "item", chain: "wood", level: 2 };
       u.game.state.trades.workshop = w2;
       u.game.openTrade("workshop");
-      const l2 = (u.scenes.current as unknown as { ws: ReturnType<typeof newWorkshop> }).ws;
+      const l2 = (u.scenes.current as unknown as { s: ReturnType<typeof newWorkshop> }).s;
       l2.orders[0]!.wants.forEach((w, n) => { l2.cells[idx(n, 4)] = { kind: "item", chain: w.chain, level: w.level }; });
       u.step(1);
       u.scenes.pointerDown({ x: 30, y: 40 });

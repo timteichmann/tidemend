@@ -18,7 +18,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
     const { goodSprite } = await import("../src/trades/market/sprites");
 
     type Scn = InstanceType<typeof MarketScene>;
-    type Internals = { ms: ReturnType<typeof L.newMarket>; tilePos(t: unknown): { x: number; y: number } };
+    type Internals = { s: ReturnType<typeof L.newMarket>; tilePos(t: unknown): { x: number; y: number } };
 
     function setup(h = H, seed = 7, prep?: (s: ReturnType<typeof L.newMarket>) => void) {
       const ms = L.newMarket(seed);
@@ -28,7 +28,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       scenes.go(scene);
       const inner = scene as unknown as Internals;
       const tap = (i: number) => {
-        const p = inner.tilePos(i >= 0 ? inner.ms.tiles[i] : inner.ms.crates[~i]);
+        const p = inner.tilePos(i >= 0 ? inner.s.tiles[i] : inner.s.crates[~i]);
         const q = { x: p.x + 10, y: p.y + 11 };
         scenes.pointerDown(q);
         scenes.pointerUp(q);
@@ -118,10 +118,10 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       strip("market_crate_take", s, 6, 0.06);
       const k = ~sol[at]!;
       let n = at + 1;
-      for (; n < sol.length && s.inner.ms.crates[k]!.at === "tray"; n++) {
-        const before = s.inner.ms.crates[k]!.hits;
+      for (; n < sol.length && s.inner.s.crates[k]!.at === "tray"; n++) {
+        const before = s.inner.s.crates[k]!.hits;
         s.tap(sol[n]!);
-        if (s.inner.ms.crates[k]!.hits !== before) break;
+        if (s.inner.s.crates[k]!.hits !== before) break;
         s.step(0.4);
       }
       strip("market_crate_band", s, 8, 0.05, { y: H - 110, h: 70 });
@@ -143,7 +143,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
     // Lose: fill the tray with seven different goods, then the tray warning before that.
     {
       const s = setup(H, 5);
-      const ms = s.inner.ms;
+      const ms = s.inner.s;
       const inTray = (k: number) => ms.tray.filter((id) => ms.tiles[id]!.kind === k).length;
       for (let n = 0; n < 40 && !ms.lost; n++) {
         const free = L.freeTiles(ms);

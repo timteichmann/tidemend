@@ -24,7 +24,7 @@ describe.runIf(process.env.SHOTS)("clam flats screenshots", () => {
         scenes.pointerDown(p);
         scenes.pointerUp(p);
       };
-      const sc = scene as unknown as { cellCentre(i: number): Point; cf: State };
+      const sc = scene as unknown as { cellCentre(i: number): Point; s: State };
       /** Tap square `i` of the flat. */
       const tap = (i: number) => press(sc.cellCentre(i));
       /** Hold square `i` until it does the other tool's job. */
@@ -34,7 +34,7 @@ describe.runIf(process.env.SHOTS)("clam flats screenshots", () => {
         scenes.pointerUp(sc.cellCentre(i));
       };
       const hintButton = () => press({ x: 90 + 14 + 25, y: h - 12 });
-      return { game, scenes, canvas, step, render, tap, hold, hintButton, state: () => sc.cf, h };
+      return { game, scenes, canvas, step, render, tap, hold, hintButton, state: () => sc.s, h };
     }
 
     function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number) {

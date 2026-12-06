@@ -35,7 +35,7 @@ import type { Scene } from "../engine/scene";
 import { Layer } from "../engine/layer";
 import { Button, ButtonGroup, drawPaper, drawSunk } from "../engine/ui";
 import { type DialogBox, dialogBox, dialogFoot, dialogLines, drawDialog, idleFace } from "../menu/dialog";
-import { menuButton } from "../menu/menu";
+import { menuButton } from "../trades/topbar";
 import { adoptLegacyStages, getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";

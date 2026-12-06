@@ -22,17 +22,15 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, le
 import { bake, type Baked } from "../../engine/bake";
 import type { Gfx } from "../../engine/gfx";
 import { PALETTE, type PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   applyStroke, beginStroke, commitStroke, covered, extendStroke, finishNet, isJoined, isSolved, newNets, parseNets,
   restart, undo, useHint, type Net, type NetsState, type Path, type Stroke,
 } from "./logic";
 import { LOOKS, floatSprite } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["fish"];
 /** Mending frame thickness around the net. */
@@ -83,9 +81,7 @@ function hash(a: number, b: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export class NetsScene implements Scene {
-  private s: NetsState;
-  private ui = new ButtonGroup();
+export class NetsScene extends TradeScene<NetsState> {
   private time = 0;
   private calm = new CalmClock();
   private stroke: Stroke | null = null;
@@ -98,7 +94,6 @@ export class NetsScene implements Scene {
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
   private downAt: Point | null = null;
   private pops = new Map<number, number>();
-  private rewards: Rewards;
   private party: Celebration | null = null;
   private hintAnim: HintAnim | null = null;
   private enterT = 10;
@@ -107,46 +102,29 @@ export class NetsScene implements Scene {
   private gapToast = false;
   /** A per-net number that shuffles where the tears are. */
   private tearSeed = 0;
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "nets", TOP_RESOURCES);
-    this.s = loadTrade(game, "nets", parseNets, newNets);
+  constructor(game: Game) {
+    super(game, "nets", loadTrade(game, "nets", parseNets, newNets), TOP_RESOURCES);
     // A net saved in its mended state is handed in right away.
-    if (isSolved(this.s.net, this.s.paths)) {
-      const r = finishNet(this.s);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s.net, this.s.paths)) this.handIn(finishNet(this.s));
     this.tearSeed = this.s.mended;
     this.syncJoined();
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "nets");
+    this.resetButtons();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
     this.ui.add(new Button(gap, by, bw, 14, "Undo", () => this.doUndo(), { icon: undoIcon }));
     this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
-  }
-
-  private persist(): void {
-    storeTrade(this.game, "nets", this.s);
-    this.game.save();
   }
 
   // ---- geometry ----

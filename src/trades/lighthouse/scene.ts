@@ -24,16 +24,14 @@ import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   BOAT, LAMP, ROCK, finishPuzzle, hint, isMirrorLike, isSolved, isSplitter, isTurnable, newLighthouse, parseLighthouse,
   restart, trace, turn, undo, type LighthouseState, type Piece, type Puzzle, type Trace,
 } from "./logic";
 import { HULLS, LANTERN } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["iron"];
 /** Beam speed while it is being revealed, in cells per second. */
@@ -75,9 +73,7 @@ function paintSwells(g: Gfx, x0: number, y: number, width: number): void {
   }
 }
 
-export class LighthouseScene implements Scene {
-  private lh: LighthouseState;
-  private ui = new ButtonGroup();
+export class LighthouseScene extends TradeScene<LighthouseState> {
   private time = 0;
   private calm = new CalmClock();
   private downCell: number | null = null;
@@ -100,7 +96,6 @@ export class LighthouseScene implements Scene {
   private hops = new Map<number, number>();
   /** Boats whose lantern is shown lit, with the time since it lit (for the pop). */
   private lanterns = new Map<number, number>();
-  private rewards: Rewards;
   private party: Celebration | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -110,32 +105,21 @@ export class LighthouseScene implements Scene {
   /** Gulls riding the swell outside the bay, and a jetty when tall screens leave room. */
   private gulls: { x: number; y: number; ph: number; flip: boolean }[] = [];
   private jetty: { x: number; top: number } | null = null;
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "lighthouse", TOP_RESOURCES);
-    this.lh = loadTrade(game, "lighthouse", parseLighthouse, newLighthouse);
+  constructor(game: Game) {
+    super(game, "lighthouse", loadTrade(game, "lighthouse", parseLighthouse, newLighthouse), TOP_RESOURCES);
     // A bay saved in its solved state is handed in right away.
-    if (isSolved(this.lh)) {
-      const r = finishPuzzle(this.lh);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
-    this.tr = trace(this.lh.puzzle, this.lh.orient);
+    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
+    this.tr = trace(this.s.puzzle, this.s.orient);
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
     this.reveal = -SLIDE_IN * BEAM_SPEED;
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     const p = this.view().puzzle;
     const top = CARD_Y + CARD_H + 10;
@@ -144,8 +128,7 @@ export class LighthouseScene implements Scene {
     this.cell = Math.max(16, Math.min(24, Math.floor((w - 20) / p.cols), Math.floor((bottom - top - 8) / p.rows)));
     this.bx = Math.floor((w - p.cols * this.cell) / 2);
     this.by = top + Math.max(4, Math.floor((bottom - top - p.rows * this.cell) / 2));
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "lighthouse");
+    this.resetButtons();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
@@ -171,17 +154,12 @@ export class LighthouseScene implements Scene {
     if (below >= 24) this.gulls.push({ x: rand(w / 2 - 10, w / 2 + 20), y: belowTop + Math.floor(below * 0.5), ph: rand(0, 10), flip: chance(0.5) });
   }
 
-  private persist(): void {
-    storeTrade(this.game, "lighthouse", this.lh);
-    this.game.save();
-  }
-
   // ---- geometry ----
 
   private view(): View {
     const p = this.party;
     if (p && p.t < p.at + THANKS + SLIDE_OUT) return p.view;
-    return { puzzle: this.lh.puzzle, orient: this.lh.orient, tr: this.tr };
+    return { puzzle: this.s.puzzle, orient: this.s.orient, tr: this.tr };
   }
 
   /** Top-left of a cell's square. */
@@ -265,7 +243,7 @@ export class LighthouseScene implements Scene {
   }
 
   private tapCell(i: number): void {
-    const k = this.lh.puzzle.cells[i];
+    const k = this.s.puzzle.cells[i];
     if (!isTurnable(k)) {
       // Fixed mirrors shake their head; boats and the lamp just bob.
       if (isMirrorLike(k)) {
@@ -274,11 +252,11 @@ export class LighthouseScene implements Scene {
       } else if (k === BOAT || k === LAMP || k === ROCK) this.hops.set(i, 0);
       return;
     }
-    const from = this.lh.orient[i]!;
-    turn(this.lh, i);
+    const from = this.s.orient[i]!;
+    turn(this.s, i);
     audio.sfx("tick", 2);
     this.turned(i, from);
-    if (isSolved(this.lh)) this.solved();
+    if (isSolved(this.s)) this.solved();
     this.persist();
   }
 
@@ -296,7 +274,7 @@ export class LighthouseScene implements Scene {
 
   private retrace(): void {
     const before = new Set(this.tr.pieces.map(pieceKey));
-    this.tr = trace(this.lh.puzzle, this.lh.orient);
+    this.tr = trace(this.s.puzzle, this.s.orient);
     // Everything up to the first new piece stays lit; the rest is revealed again.
     let first = Infinity;
     for (const pc of this.tr.pieces) if (!before.has(pieceKey(pc))) first = Math.min(first, pc.d0);
@@ -306,9 +284,9 @@ export class LighthouseScene implements Scene {
   }
 
   private solved(): void {
-    const view = { puzzle: this.lh.puzzle, orient: [...this.lh.orient], tr: this.tr };
-    const vessel = this.lh.puzzle.vessel;
-    const reward = finishPuzzle(this.lh)!;
+    const view = { puzzle: this.s.puzzle, orient: [...this.s.orient], tr: this.tr };
+    const vessel = this.s.puzzle.vessel;
+    const reward = finishPuzzle(this.s)!;
     const far = Math.max(0, ...this.boatReach(view).values());
     const at = Math.max(0, far - this.reveal) / BEAM_SPEED + 0.45;
     this.party = { t: 0, at, view, vessel, reward, burst: false };
@@ -319,8 +297,8 @@ export class LighthouseScene implements Scene {
   private doUndo(): void {
     if (this.busy()) return;
     this.hintCell = null;
-    const before = [...this.lh.orient];
-    const c = undo(this.lh);
+    const before = [...this.s.orient];
+    const c = undo(this.s);
     if (c === null) {
       this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
@@ -334,11 +312,11 @@ export class LighthouseScene implements Scene {
   private doRestart(): void {
     if (this.busy()) return;
     this.hintCell = null;
-    if (this.lh.moves.length === 0) return;
-    const before = [...this.lh.orient];
-    restart(this.lh);
+    if (this.s.moves.length === 0) return;
+    const before = [...this.s.orient];
+    restart(this.s);
     audio.sfx("slide");
-    this.lh.orient.forEach((o, i) => {
+    this.s.orient.forEach((o, i) => {
       if (o !== before[i]) this.turning.set(i, { t: -this.turning.size * 0.04, from: before[i]! });
     });
     this.retrace();
@@ -347,7 +325,7 @@ export class LighthouseScene implements Scene {
 
   private doHint(): void {
     if (this.busy()) return;
-    const c = hint(this.lh);
+    const c = hint(this.s);
     if (c === null) return;
     // A tick, not a ping: pings belong to the lanterns.
     audio.sfx("tick", 5);
@@ -411,7 +389,7 @@ export class LighthouseScene implements Scene {
       }
       if (before < p.at + THANKS + SLIDE_OUT && p.t >= p.at + THANKS + SLIDE_OUT) {
         // The next bay slides in, and its lamp lights once it has arrived.
-        this.tr = trace(this.lh.puzzle, this.lh.orient);
+        this.tr = trace(this.s.puzzle, this.s.orient);
         this.lanterns.clear();
         this.turning.clear();
         this.enterT = 0;
@@ -604,7 +582,7 @@ export class LighthouseScene implements Scene {
     const w = g.w - 8;
     const h = CARD_H;
     let y = CARD_Y;
-    let puzzle = this.lh.puzzle;
+    let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < p.at + THANKS + SLIDE_OUT) {
       puzzle = p.view.puzzle;
@@ -900,16 +878,16 @@ export class LighthouseScene implements Scene {
 
   private drawInfo(g: Gfx): void {
     const y = g.h - SHORE + 8;
-    const p = this.lh.puzzle;
+    const p = this.s.puzzle;
     const boats = [...p.cells].filter((k) => k === BOAT).length;
     const lit = [...this.lanterns.keys()].length;
     let text: string;
     if (this.party && this.party.t >= this.party.at) text = "Every boat sees the light!";
     else if (this.party) text = "";
-    else if (this.lh.moves.length === 0 && this.lh.solved < 2) text = "Tap a mirror to turn it";
-    else if (this.lh.moves.length === 0 && /[sS]/.test(p.cells) && this.lh.solved < 8) text = "Glass splits the beam in two";
-    else if (this.lh.moves.length === 0 && boats > 1 && this.lh.solved < 4) text = `Light all ${boats} boats at once`;
-    else text = `Night ${this.lh.solved + 1}   Lit ${lit}/${boats}`;
+    else if (this.s.moves.length === 0 && this.s.solved < 2) text = "Tap a mirror to turn it";
+    else if (this.s.moves.length === 0 && /[sS]/.test(p.cells) && this.s.solved < 8) text = "Glass splits the beam in two";
+    else if (this.s.moves.length === 0 && boats > 1 && this.s.solved < 4) text = `Light all ${boats} boats at once`;
+    else text = `Night ${this.s.solved + 1}   Lit ${lit}/${boats}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

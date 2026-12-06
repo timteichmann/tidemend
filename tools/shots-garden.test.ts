@@ -25,7 +25,7 @@ describe.runIf(process.env.SHOTS)("kitchen garden screenshots", () => {
       const press = (p: { x: number; y: number }) => { scenes.pointerDown(p); scenes.pointerUp(p); };
       const tap = (i: number) => press(scene.cellCenter(i));
       const seed = (v: number) => press(scene.seedCenter(v));
-      const live = () => (scene as unknown as { gd: State }).gd;
+      const live = () => (scene as unknown as { s: State }).s;
       return { game, scenes, scene, canvas, step, render, tap, seed, press, live, h };
     }
 

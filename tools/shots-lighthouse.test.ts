@@ -31,7 +31,7 @@ describe.runIf(process.env.SHOTS)("lighthouse screenshots", () => {
         scenes.pointerDown({ x, y });
         scenes.pointerUp({ x, y });
       };
-      const live = () => (scene as unknown as { lh: State }).lh;
+      const live = () => (scene as unknown as { s: State }).s;
       return { game, scenes, canvas, step, render, tap, press, center, live, h };
     }
 

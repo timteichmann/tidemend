@@ -25,10 +25,10 @@ describe.runIf(process.env.SHOTS)("tide mill screenshots", () => {
         scenes.pointerUp(p);
       };
       type Geo = { S: number; x: number; y: number };
-      const sc = scene as unknown as { geo(): Geo; ts: State };
+      const sc = scene as unknown as { geo(): Geo; s: State };
       const centre = (i: number): Point => {
         const g = sc.geo();
-        const cols = sc.ts.puzzle.cols;
+        const cols = sc.s.puzzle.cols;
         return { x: g.x + (i % cols) * g.S + g.S / 2, y: g.y + Math.floor(i / cols) * g.S + g.S / 2 };
       };
       /** Tap square `i` of the floor. */
@@ -44,7 +44,7 @@ describe.runIf(process.env.SHOTS)("tide mill screenshots", () => {
         const gap = Math.floor((180 - 3 * bw) / 4);
         press({ x: gap * (k + 1) + bw * k + bw / 2, y: h - 12 });
       };
-      return { game, scenes, canvas, step, render, tap, hold, button, state: () => sc.ts, h };
+      return { game, scenes, canvas, step, render, tap, hold, button, state: () => sc.s, h };
     }
 
     function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number) {

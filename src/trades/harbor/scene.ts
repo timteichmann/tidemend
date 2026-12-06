@@ -26,18 +26,16 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, restart, slide,
   slideRange, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
 } from "./logic";
 import { BOAT_W, CELL, ROCK_SPRITES, boatLen, boatSprite } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
 const BOARD = SIZE * CELL;
@@ -80,9 +78,7 @@ interface Wave {
   len: number;
 }
 
-export class HarborScene implements Scene {
-  private hs: HarborState;
-  private ui = new ButtonGroup();
+export class HarborScene extends TradeScene<HarborState> {
   private time = 0;
   private calm = new CalmClock();
   /** Top-left of cell (0, 0). */
@@ -105,7 +101,6 @@ export class HarborScene implements Scene {
   private lands = new Map<number, number>();
   private nudges = new Map<number, number>();
   private arriveT = 10;
-  private rewards: Rewards;
   private party: Celebration | null = null;
   private cardT = 10;
   private hintMove: Move | null = null;
@@ -113,33 +108,22 @@ export class HarborScene implements Scene {
   private waves: Wave[] = [];
   private gulls: { x: number; y: number; v: number; ph: number }[] = [];
   private phases: number[] = [];
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "harbor", TOP_RESOURCES);
-    this.hs = loadTrade(game, "harbor", parseHarbor, newHarbor);
+  constructor(game: Game) {
+    super(game, "harbor", loadTrade(game, "harbor", parseHarbor, newHarbor), TOP_RESOURCES);
     // A basin saved with the barge already out is handed in right away.
-    if (isSolved(this.hs.pos)) {
-      const r = finishCharter(this.hs);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s.pos)) this.handIn(finishCharter(this.s));
     this.snapShown();
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.arriveT = 0;
     this.cardT = 0;
     this.startPlan();
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     // Sea above the breakwater, then wall, basin and quay; spare height mostly goes to the sea.
     const top = 62;
@@ -149,8 +133,7 @@ export class HarborScene implements Scene {
     this.seaTop = top;
     this.by = top + sea + WALL;
     this.bx = Math.floor((w - BOARD) / 2);
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "harbor");
+    this.resetButtons();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
@@ -161,20 +144,15 @@ export class HarborScene implements Scene {
     this.gulls = Array.from({ length: h > 400 ? 2 : 1 }, () => ({ x: rand(0, w), y: rand(this.seaTop + 4, this.by - 16), v: rand(5, 9), ph: rand(0, 10) }));
   }
 
-  private persist(): void {
-    storeTrade(this.game, "harbor", this.hs);
-    this.game.save();
-  }
-
   /** Start working out the charter after this one (see logic.planCharter). */
   private startPlan(): void {
-    this.plan = planCharter(this.hs);
+    this.plan = planCharter(this.s);
     this.planned = null;
   }
 
   private snapShown(): void {
-    this.shown = [...this.hs.pos];
-    this.phases = this.hs.charter.boats.map(() => rand(0, 10));
+    this.shown = [...this.s.pos];
+    this.phases = this.s.charter.boats.map(() => rand(0, 10));
   }
 
   // ---- geometry ----
@@ -183,7 +161,7 @@ export class HarborScene implements Scene {
   private view(): { charter: Charter; pos: number[]; old: boolean } {
     const p = this.party;
     if (p && p.t < SAIL + THANKS + FADE_OUT) return { charter: p.charter, pos: p.pos, old: true };
-    return { charter: this.hs.charter, pos: this.hs.pos, old: false };
+    return { charter: this.s.charter, pos: this.s.pos, old: false };
   }
 
   /** Top-left pixel of boat `b` at position `q` (in cells, may be fractional). */
@@ -223,10 +201,10 @@ export class HarborScene implements Scene {
     if (this.busy()) return;
     const i = this.boatAt(p);
     if (i === null) return;
-    const c = this.hs.charter;
-    const [lo, hi] = slideRange(c.boats, occupancy(c.boats, c.rocks, this.hs.pos), this.hs.pos, i);
-    this.shown[i] = this.hs.pos[i]!;
-    this.drag = { boat: i, start: p, from: this.hs.pos[i]!, lo, hi, off: 0, moved: false };
+    const c = this.s.charter;
+    const [lo, hi] = slideRange(c.boats, occupancy(c.boats, c.rocks, this.s.pos), this.s.pos, i);
+    this.shown[i] = this.s.pos[i]!;
+    this.drag = { boat: i, start: p, from: this.s.pos[i]!, lo, hi, off: 0, moved: false };
     audio.sfx("pick");
   }
 
@@ -234,7 +212,7 @@ export class HarborScene implements Scene {
     this.ui.move(p);
     const d = this.drag;
     if (!d) return;
-    const b = this.hs.charter.boats[d.boat]!;
+    const b = this.s.charter.boats[d.boat]!;
     const raw = b.v ? p.y - d.start.y : p.x - d.start.x;
     if (Math.abs(raw) > 3) d.moved = true;
     const min = (d.lo - d.from) * CELL;
@@ -260,9 +238,9 @@ export class HarborScene implements Scene {
     const to = Math.max(d.lo, Math.min(d.hi, Math.round(d.off / CELL) + d.from));
     if (to === d.from) return;
     this.hintMove = null;
-    slide(this.hs, i, to);
+    slide(this.s, i, to);
     audio.sfx("slide");
-    if (isSolved(this.hs.pos)) this.solved();
+    if (isSolved(this.s.pos)) this.solved();
     this.persist();
   }
 
@@ -290,11 +268,11 @@ export class HarborScene implements Scene {
   }
 
   private solved(): void {
-    const charter = this.hs.charter;
-    const pos = [...this.hs.pos];
-    const best = isBest(this.hs);
+    const charter = this.s.charter;
+    const pos = [...this.s.pos];
+    const best = isBest(this.s);
     // Use the plan if it is ready; otherwise this generates the next charter itself.
-    const reward = finishCharter(this.hs, this.planned)!;
+    const reward = finishCharter(this.s, this.planned)!;
     this.party = { t: 0, charter, pos, reward, best, burst: false };
     this.plan = null;
     this.planned = null;
@@ -305,7 +283,7 @@ export class HarborScene implements Scene {
   private doUndo(): void {
     if (this.busy()) return;
     this.hintMove = null;
-    const m = undo(this.hs);
+    const m = undo(this.s);
     if (!m) {
       this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
@@ -318,15 +296,15 @@ export class HarborScene implements Scene {
   private doRestart(): void {
     if (this.busy()) return;
     this.hintMove = null;
-    if (this.hs.moves.length === 0) return;
-    restart(this.hs);
+    if (this.s.moves.length === 0) return;
+    restart(this.s);
     audio.sfx("slide");
     this.persist();
   }
 
   private doHint(): void {
     if (this.busy()) return;
-    this.hintMove = hint(this.hs);
+    this.hintMove = hint(this.s);
     if (this.hintMove) audio.sfx("ping", 2);
   }
 
@@ -709,7 +687,7 @@ export class HarborScene implements Scene {
 
   private drawHint(g: Gfx, m: Move): void {
     const [i, from, to] = m;
-    const b = this.hs.charter.boats[i]!;
+    const b = this.s.charter.boats[i]!;
     const target = this.boatXY(b, to);
     const len = boatLen(b.len);
     const w = b.v ? BOAT_W : len;
@@ -913,7 +891,7 @@ export class HarborScene implements Scene {
     const w = g.w - 8;
     const h = 36;
     let y = 22;
-    let c = this.hs.charter;
+    let c = this.s.charter;
     let thanks = false;
     if (p && p.t < SAIL + THANKS + FADE_OUT) {
       c = p.charter;
@@ -953,14 +931,14 @@ export class HarborScene implements Scene {
   private drawInfo(g: Gfx): void {
     const y = g.h - 32;
     const p = this.party;
-    const c = this.hs.charter;
-    const moves = this.hs.moves.length;
+    const c = this.s.charter;
+    const moves = this.s.moves.length;
     if (p) {
       const text = p.t < SAIL ? "" : p.best ? `Best route! +${p.charter.bonus} bonus` : "Safe passage!";
       g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
       return;
     }
-    if (moves === 0 && this.hs.solved < 2) {
+    if (moves === 0 && this.s.solved < 2) {
       g.text("Drag boats to free the gold barge", g.w / 2, y, "f", { align: "center", shadow: "0" });
       return;
     }

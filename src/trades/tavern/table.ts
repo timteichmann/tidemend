@@ -17,12 +17,11 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button} from "../../engine/ui";
 import { textWidth } from "../../engine/font";
 import { audio } from "../../engine/audio";
-import { Rewards } from "../rewards";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
+import { TradeScene } from "../tradeScene";
+import { loadTrade} from "../stage";
 import { TABLES, TABLE_INFO, newHouse, openTable, parseHouse, tideTable, type HouseState, type TableId } from "./house";
 import { Room, SIGN_H, SIGN_Y, WALL_TOP, signXs } from "./room";
 
@@ -38,13 +37,11 @@ export function setTableScenes(make: (game: Game, house: HouseState) => Scene): 
   makeScene = make;
 }
 
-export abstract class TableScene implements Scene {
-  protected ui = new ButtonGroup();
+export abstract class TableScene extends TradeScene<HouseState> {
   protected room = new Room();
   protected fx = new Particles();
   /** A spider on the wall, a coin flipped on the baize, when tapped (art/critters.ts). */
   protected critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
-  protected rewards: Rewards;
   protected downAt: Point | null = null;
   /** Top of the cards along the bottom of the table (stock, pile, hand). */
   protected deckY = 0;
@@ -53,26 +50,17 @@ export abstract class TableScene implements Scene {
   /** Seconds since the order card came in. */
   protected cardT = 10;
   protected shake = 0;
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(protected game: Game, protected house: HouseState, readonly table: TableId) {
-    this.rewards = new Rewards(game, "tavern", TOP_RESOURCES);
+  constructor(game: Game, house: HouseState, readonly table: TableId) {
+    super(game, "tavern", house, TOP_RESOURCES);
     // Each table tells its own introduction (Tideturn's is the trade's).
     game.tradeTopic = table === "tideturn" ? null : table;
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.entered();
   }
-
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  abstract update(dt: number): void;
-  abstract draw(g: Gfx): void;
 
   /** Something is playing out (a finished deal's thanks) and taps wait. */
   protected busy(): boolean {
@@ -88,9 +76,9 @@ export abstract class TableScene implements Scene {
   protected switchTo(table: TableId): void {
     if (table === this.table || this.busy() || !makeScene) return;
     audio.sfx("card");
-    this.house.table = table;
+    this.s.table = table;
     this.persist();
-    this.game.scenes.go(makeScene(this.game, this.house));
+    this.game.scenes.go(makeScene(this.game, this.s));
     this.game.guide.openFirstTime("tavern");
   }
 
@@ -104,14 +92,6 @@ export abstract class TableScene implements Scene {
 
   /** Height of the tallest thing the table puts on the cloth, above the deck row. */
   protected abstract tableHeight(): number;
-
-  /** Lay the screen out for the display's size. */
-  protected abstract layout(): void;
-
-  protected persist(): void {
-    storeTrade(this.game, "tavern", this.house);
-    this.game.save();
-  }
 
   protected say(text: string): void {
     this.note = text;
@@ -128,8 +108,7 @@ export abstract class TableScene implements Scene {
     this.deckY = h - 54;
     // On tall screens the table grows upward rather than leaving a bare wall.
     this.room.feltTop = Math.min(this.deckY - 16 - this.tableHeight() - 8, WALL_TOP + 140);
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "tavern");
+    this.resetButtons();
     if (this.signs) {
       signXs(this.game.display.w, TABLES.length, SIGN_W).forEach((x, k) => {
         this.ui.add(new Button(x, SIGN_Y, SIGN_W, SIGN_H, "", () => this.switchTo(TABLES[k]!), { style: "bare" }));

@@ -26,7 +26,6 @@ import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   UNDOS, VISIBLE, cannotTake, currentPlay, freeSlot, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
@@ -34,9 +33,10 @@ import {
 } from "./logic";
 import { prepare, preparedFor } from "./nextPicture";
 import { ballSprite } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
+import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
-import { CALM, Rewards } from "../rewards";
+import { CALM } from "../rewards";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 const CARD_Y = 22;
@@ -194,11 +194,9 @@ function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, la
   if (label !== null) g.text(label, x + w / 2, top + Math.floor((ch - 5) / 2), inkOn(c), { align: "center", small: true });
 }
 
-export class CroftScene implements Scene {
-  private cs: CroftState;
+export class CroftScene extends TradeScene<CroftState> {
   /** The real play state of the current picture. */
   private play: Play;
-  private ui = new ButtonGroup();
   private stuckUi = new ButtonGroup();
   private undoBtn: Button | null = null;
   private stuckUndoBtn: Button | null = null;
@@ -231,7 +229,6 @@ export class CroftScene implements Scene {
   private fx = new Particles();
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
   private downAt: Point | null = null;
-  private rewards: Rewards;
   private enterT = 10;
   private cardT = 10;
   private shake = 0;
@@ -239,25 +236,19 @@ export class CroftScene implements Scene {
   private refused: { col: number; t: number } | null = null;
   private stuckShownAt: number | null = null;
   private sheep: { x: number; ph: number; dir: 1 | -1 }[] = [];
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "croft", TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
-    this.cs = loadTrade(game, "croft", parseCroft, newCroft);
+  constructor(game: Game) {
+    super(game, "croft", loadTrade(game, "croft", parseCroft, newCroft), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     // A picture saved in its finished state is handed in right away.
-    if (isDone(currentPlay(this.cs))) {
-      const r = finishPuzzle(this.cs);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
-    this.play = currentPlay(this.cs);
+    if (isDone(currentPlay(this.s))) this.handIn(finishPuzzle(this.s));
+    this.play = currentPlay(this.s);
     this.view = this.freshView();
   }
 
   /** The shown state set straight to the real one. */
   private freshView(): CroftScene["view"] {
     return {
-      puzzle: this.cs.puzzle,
+      puzzle: this.s.puzzle,
       grid: [...this.play.grid],
       slots: this.play.slots.map((w) => (w ? { ...w } : null)),
       taken: [...this.play.taken],
@@ -265,23 +256,13 @@ export class CroftScene implements Scene {
   }
 
   enter(): void {
-    prepare(this.cs);
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    prepare(this.s);
+    super.enter();
     this.enterT = 0;
     this.cardT = 0;
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private persist(): void {
-    storeTrade(this.game, "croft", this.cs);
-    this.game.save();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     this.geoCache = null;
     this.ui.clear();
@@ -309,12 +290,12 @@ export class CroftScene implements Scene {
 
   private syncUndoLabel(): void {
     if (this.stuckUndoBtn) {
-      this.stuckUndoBtn.label = `Undo ${this.cs.undosLeft}`;
-      this.stuckUndoBtn.enabled = this.cs.undosLeft > 0;
+      this.stuckUndoBtn.label = `Undo ${this.s.undosLeft}`;
+      this.stuckUndoBtn.enabled = this.s.undosLeft > 0;
     }
     if (!this.undoBtn) return;
-    this.undoBtn.label = `Undo ${this.cs.undosLeft}`;
-    this.undoBtn.enabled = this.cs.undosLeft > 0 && this.cs.moves.length > 0;
+    this.undoBtn.label = `Undo ${this.s.undosLeft}`;
+    this.undoBtn.enabled = this.s.undosLeft > 0 && this.s.moves.length > 0;
   }
 
   // ---- geometry ----
@@ -436,7 +417,7 @@ export class CroftScene implements Scene {
 
   private tapColumn(col: number): void {
     // The winder as shown decides: a spool only goes where the last one has visibly left.
-    const why = cannotTake(this.cs.puzzle, this.play, col) ?? (this.slotBusy(freeSlot(this.play)) ? "full" : null);
+    const why = cannotTake(this.s.puzzle, this.play, col) ?? (this.slotBusy(freeSlot(this.play)) ? "full" : null);
     if (why) {
       if (why === "full") this.game.toasts.show("The winder is full");
       if (why !== "done") {
@@ -448,9 +429,9 @@ export class CroftScene implements Scene {
     const geo = this.geo();
     const from = this.colSpool(col, 0, geo);
     const depth = this.play.taken[col]!;
-    const src = this.cs.puzzle.columns[col]![depth]!;
+    const src = this.s.puzzle.columns[col]![depth]!;
     const spool: Wound = { c: src.c, n: src.n, got: 0, id: col * 100 + depth };
-    const r = tapColumn(this.cs, this.play, col)!;
+    const r = tapColumn(this.s, this.play, col)!;
     audio.sfx("pick");
     // The spool flies off now; its pulls follow once it has landed and the pulls before are shown.
     this.flights.push({ slot: r.slot, spool, from, t0: this.now });
@@ -509,11 +490,11 @@ export class CroftScene implements Scene {
   }
 
   private finish(wait: number): void {
-    const puzzle = this.cs.puzzle;
-    const reward = finishPuzzle(this.cs, preparedFor(this.cs))!;
-    prepare(this.cs);
+    const puzzle = this.s.puzzle;
+    const reward = finishPuzzle(this.s, preparedFor(this.s))!;
+    prepare(this.s);
     this.party = { puzzle, reward, wait, t: -wait, burst: false, leaving: null };
-    this.play = currentPlay(this.cs);
+    this.play = currentPlay(this.s);
     this.undoBtn = null;
     this.layout();
     // Pay now; the counters wait for the icons.
@@ -543,12 +524,12 @@ export class CroftScene implements Scene {
 
   private doUndo(): void {
     if (this.party) return;
-    if (this.cs.moves.length === 0) {
+    if (this.s.moves.length === 0) {
       this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
-    const play = undo(this.cs);
+    const play = undo(this.s);
     if (!play) {
       this.game.toasts.show(`No undos left - start again?`);
       audio.sfx("invalid");
@@ -562,8 +543,8 @@ export class CroftScene implements Scene {
   }
 
   private doRestart(): void {
-    if (this.party || this.cs.moves.length === 0) return;
-    this.play = restart(this.cs);
+    if (this.party || this.s.moves.length === 0) return;
+    this.play = restart(this.s);
     audio.sfx("slide");
     this.snap();
     // The picture is knitted back up: a quick ripple of sparkle over it.
@@ -673,7 +654,7 @@ export class CroftScene implements Scene {
       if (p.leaving !== null && p.t >= p.leaving + SLIDE_OUT) {
         // The next picture slides in.
         this.party = null;
-        this.play = currentPlay(this.cs);
+        this.play = currentPlay(this.s);
         this.snap();
         this.leavers = [];
         this.shifts = [];
@@ -1103,10 +1084,10 @@ export class CroftScene implements Scene {
     const p = this.party;
     let text: string;
     if (p) text = p.t >= 0 ? "Ready for the loom!" : "";
-    else if (this.cs.solved === 0 && this.cs.moves.length === 0) text = "Tap a spool to wind its colour";
-    else if (this.cs.solved < 2 && this.play.slots.some((s) => s && s.got < s.n) && this.settled()) text = "Spools wait till their colour is free";
-    else if (this.cs.solved < 3 && this.cs.moves.length < 3) text = "Yarn comes off from the edge in";
-    else text = `Picture ${this.cs.solved + 1}`;
+    else if (this.s.solved === 0 && this.s.moves.length === 0) text = "Tap a spool to wind its colour";
+    else if (this.s.solved < 2 && this.play.slots.some((s) => s && s.got < s.n) && this.settled()) text = "Spools wait till their colour is free";
+    else if (this.s.solved < 3 && this.s.moves.length < 3) text = "Yarn comes off from the edge in";
+    else text = `Picture ${this.s.solved + 1}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

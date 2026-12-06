@@ -9,16 +9,18 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      resume exactly. Add a `parse<Trade>(raw)` that validates saved data.
    - `sprites.ts`: the trade's sprites as text maps (`defineSprite`), using
      palette keys from `src/engine/palette.ts` only.
-   - `scene.ts`: a `Scene` that draws with `Gfx` and handles pointer input.
-     Use `src/trades/topbar.ts` for the top bar ("< TOWN", title, resource
-     counters and the MENU button that opens the game menu over the scene).
+   - `scene.ts`: a `TradeScene` (`src/trades/tradeScene.ts`) that draws
+     with `Gfx` and handles pointer input. The base class holds the state
+     (`this.s`), lays the screen out again on resize (`layout()`, which
+     starts with `resetButtons()` for the top bar's "< TOWN", title tap and
+     MENU), and saves (`persist()`); see `src/trades/topbar.ts` for the bar.
      Lay it out for any screen size, not just 180 x 320 (see "Canvas and
      palette" in `docs/art-style.md`), and check it with `npm run fit`.
      Build the screen as a room like the other trades: a textured backdrop
      in a `Layer`, cast shadows, and the status line on a dark foot (see
      "Trade screens" and "Interface" in `docs/art-style.md`).
-     Store state in `game.state.trades.<id>` and call `game.save()` after
-     changes. Pay out through a `Rewards` (`src/trades/rewards.ts`):
+     Call `persist()` after changes. Pay out through the scene's `Rewards`
+     (`this.rewards`, `src/trades/rewards.ts`):
      `rewards.pay(bundle, x, y)` grants the bundle with Cove Works perks
      added (`src/core/works.ts`), flies its icons up to the top bar's
      counters and returns what was actually granted. Draw the bar with
@@ -27,7 +29,7 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      not the number of puzzles played: puzzles only get harder, and pay
      more, when the player upgrades the building. Give the state an optional
      `stage`, let `new<Trade>(seed, stage)` and `parse<Trade>(raw, stage)` take
-     it, and load the state in the scene with
+     it, and load the state in the scene's constructor with
      `loadTrade(game, "<id>", parse<Trade>, new<Trade>)` (`src/trades/stage.ts`),
      which sets it from the building's stage. Export a `STAGE_AT` table and read the
      difficulty from `rampAt(STAGE_AT, s.stage)`, so the first stage is gentle

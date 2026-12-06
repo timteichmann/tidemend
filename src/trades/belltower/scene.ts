@@ -27,16 +27,14 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button } from "../../engine/ui";
 import {
   clearDraft, clearSlot, finishPuzzle, hint, isSolved, newBellTower, parseBellTower, place, ring, score, useHint,
   type BellState, type Puzzle,
 } from "./logic";
 import { BELL_H, BELL_INK, BELL_W, DOT } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 const SLIDE_OUT = 0.35;
@@ -81,9 +79,7 @@ interface Celebration {
   burst: boolean;
 }
 
-export class BellTowerScene implements Scene {
-  private bt: BellState;
-  private ui = new ButtonGroup();
+export class BellTowerScene extends TradeScene<BellState> {
   private time = 0;
   private calm = new CalmClock();
 
@@ -106,43 +102,30 @@ export class BellTowerScene implements Scene {
   /** The finished view waiting for its ringing to end before the party starts. */
   private pendingParty: Celebration | null = null;
   private party: Celebration | null = null;
-  private rewards: Rewards;
   private enterT = 10;
   private cardT = 10;
   private note: { text: string; t: number; warn: boolean } | null = null;
   private hintSlot: number | null = null;
   private wallLayer = new Layer();
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "belltower", TOP_RESOURCES);
-    this.bt = loadTrade(game, "belltower", parseBellTower, newBellTower);
+  constructor(game: Game) {
+    super(game, "belltower", loadTrade(game, "belltower", parseBellTower, newBellTower), TOP_RESOURCES);
     // A board saved in its finished state is handed in right away.
-    if (isSolved(this.bt)) {
-      const r = finishPuzzle(this.bt);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     this.beamY = h - 72;
     this.draftY = this.beamY - 34;
     this.boardTop = CARD_Y + CARD_H + 6;
     this.boardBottom = this.draftY - 8;
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "belltower");
+    this.resetButtons();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
@@ -151,17 +134,12 @@ export class BellTowerScene implements Scene {
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Ring", () => this.doRing(), { style: "primary" }));
   }
 
-  private persist(): void {
-    storeTrade(this.game, "belltower", this.bt);
-    this.game.save();
-  }
-
   // ---- geometry ----
 
   private view(): View {
     const p = this.party ?? this.pendingParty;
     if (p && p.t < THANKS + SLIDE_OUT) return p.view;
-    return this.bt;
+    return this.s;
   }
 
   /** Left edge of each bell on the beam, and the spacing. */
@@ -235,8 +213,8 @@ export class BellTowerScene implements Scene {
     audio.sfx("ping", b);
     if (this.busy()) return;
     this.hintSlot = null;
-    const slot = this.bt.draft.indexOf(-1);
-    const r = place(this.bt, b);
+    const slot = this.s.draft.indexOf(-1);
+    const r = place(this.s, b);
     if (r === "twice") return this.warn("Each bell rings once here");
     if (r === "full") return this.warn("Tap a place to empty it");
     this.note = null;
@@ -247,7 +225,7 @@ export class BellTowerScene implements Scene {
   private tapSocket(k: number): void {
     if (this.busy()) return;
     this.hintSlot = null;
-    if (!clearSlot(this.bt, k)) return;
+    if (!clearSlot(this.s, k)) return;
     audio.sfx("pick");
     this.persist();
   }
@@ -269,8 +247,8 @@ export class BellTowerScene implements Scene {
   private doClear(): void {
     if (this.busy()) return;
     this.hintSlot = null;
-    if (this.bt.draft.every((b) => b < 0)) return;
-    clearDraft(this.bt);
+    if (this.s.draft.every((b) => b < 0)) return;
+    clearDraft(this.s);
     audio.sfx("slide");
     this.note = null;
     this.persist();
@@ -278,9 +256,9 @@ export class BellTowerScene implements Scene {
 
   private doHint(): void {
     if (this.busy()) return;
-    const h = hint(this.bt);
+    const h = hint(this.s);
     if (!h) return;
-    useHint(this.bt, h);
+    useHint(this.s, h);
     audio.sfx("tick", 5);
     if (h.kind === "place") {
       this.hintSlot = h.slot;
@@ -292,7 +270,7 @@ export class BellTowerScene implements Scene {
       this.note = { text: `Proved: no bell ${h.bell + 1} in this peal`, t: 0, warn: false };
     } else {
       this.hintSlot = null;
-      this.bt.draft.forEach((_, i) => this.pops.set(i, -i * 0.05));
+      this.s.draft.forEach((_, i) => this.pops.set(i, -i * 0.05));
       this.note = { text: "This peal fits every answer", t: 0, warn: false };
     }
     this.persist();
@@ -300,22 +278,22 @@ export class BellTowerScene implements Scene {
 
   private doRing(): void {
     if (this.busy()) return;
-    const r = ring(this.bt);
+    const r = ring(this.s);
     if (r === "unfinished") return this.warn("Fill every place first");
     if (r === "again") return this.warn("Already rung that one");
     this.note = null;
     this.hintSlot = null;
-    const peal = this.bt.tries[this.bt.tries.length - 1]!;
-    const sc = score(this.bt.puzzle.peal, peal);
+    const peal = this.s.tries[this.s.tries.length - 1]!;
+    const sc = score(this.s.puzzle.peal, peal);
     const pegs: Ringing["pegs"] = [...Array<"gold">(sc.exact).fill("gold"), ...Array<"white">(sc.near).fill("white")];
     this.ringing = { t: 0, peal: [...peal], pegs, played: 0, shown: 0 };
-    if (isSolved(this.bt)) {
+    if (isSolved(this.s)) {
       const view: View = {
-        puzzle: this.bt.puzzle, tries: this.bt.tries.map((t) => [...t]), draft: [...this.bt.draft],
-        known: [...this.bt.known], ruled: [...this.bt.ruled],
+        puzzle: this.s.puzzle, tries: this.s.tries.map((t) => [...t]), draft: [...this.s.draft],
+        known: [...this.s.known], ruled: [...this.s.ruled],
       };
-      const who = this.bt.puzzle.who;
-      const reward = finishPuzzle(this.bt)!;
+      const who = this.s.puzzle.who;
+      const reward = finishPuzzle(this.s)!;
       this.pendingParty = { t: 0, view, who, burst: false };
       // Pay now; the counters wait for the icons.
       this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, this.ringLength(this.ringing) + 0.35);
@@ -504,7 +482,7 @@ export class BellTowerScene implements Scene {
     const w = g.w - 8;
     const h = CARD_H;
     let y = CARD_Y;
-    let puzzle = this.bt.puzzle;
+    let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < THANKS + SLIDE_OUT) {
       puzzle = p.view.puzzle;
@@ -696,7 +674,7 @@ export class BellTowerScene implements Scene {
 
   private drawInfo(g: Gfx): void {
     const y = g.h - FOOT + 9;
-    const s = this.bt;
+    const s = this.s;
     let text: string;
     let color: PaletteKey = "f";
     if (this.party) text = "The old peal, rung true!";

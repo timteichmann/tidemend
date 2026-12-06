@@ -22,7 +22,7 @@ describe.runIf(process.env.SHOTS)("smithy screenshots", () => {
       const scene = new SmithyScene(game);
       scenes.go(scene);
       const pos = (i: number) => (scene as unknown as { rivetPos(i: number): Point }).rivetPos(i);
-      const live = () => (scene as unknown as { sm: State }).sm;
+      const live = () => (scene as unknown as { s: State }).s;
       /** Drag from one rivet towards another. */
       const drag = (a: number, b: number, stop = true) => {
         const pa = pos(a);

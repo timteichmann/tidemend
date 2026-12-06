@@ -27,16 +27,14 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button } from "../../engine/ui";
 import {
   clamsLeft, counts, dig, digAround, finishPuzzle, hint, isSolved, newClams, parseClams, payFor, toggleMark,
   type ClamState, type DigResult, type Hint, type Puzzle,
 } from "./logic";
 import { NUMBER_INK, STAKE_H, STAKE_POLE, STAKE_S_H } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["fish"];
 const CARD_Y = 22;
@@ -83,9 +81,7 @@ interface Geo {
   rows: number;
 }
 
-export class ClamsScene implements Scene {
-  private cf: ClamState;
-  private ui = new ButtonGroup();
+export class ClamsScene extends TradeScene<ClamState> {
   private time = 0;
   private calm = new CalmClock();
   private tool: Tool = "dig";
@@ -110,48 +106,30 @@ export class ClamsScene implements Scene {
   private pendingParty: Celebration | null = null;
   /** Time since the tide turned, while it draws back off a fresh flat. */
   private ebbT = 10;
-  private rewards: Rewards;
   private cardT = 10;
   private note: { text: string; t: number; warn: boolean } | null = null;
   private shownHint: Hint | null = null;
   private sandLayer = new Layer();
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "clams", TOP_RESOURCES);
-    this.cf = loadTrade(game, "clams", parseClams, newClams);
+  constructor(game: Game) {
+    super(game, "clams", loadTrade(game, "clams", parseClams, newClams), TOP_RESOURCES);
     // A flat saved in its finished state is handed in right away.
-    if (isSolved(this.cf)) {
-      const r = finishPuzzle(this.cf);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.ebbT = 0;
     this.cardT = 0;
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "clams");
+    this.resetButtons();
     const by = h - 19;
     const tb = this.ui.add(new Button(Math.round(w / 2) - 66, by, 72, 14, "", () => this.toggleTool()));
     tb.icon = (g) => this.drawToggle(g, tb);
     this.ui.add(new Button(Math.round(w / 2) + 10, by, 54, 14, "Hint", () => this.doHint(), { style: "primary" }));
-  }
-
-  private persist(): void {
-    storeTrade(this.game, "clams", this.cf);
-    this.game.save();
   }
 
   // ---- geometry ----
@@ -159,7 +137,7 @@ export class ClamsScene implements Scene {
   private view(): View {
     const p = this.party ?? this.pendingParty;
     if (p && !p.turned) return p.view;
-    return this.cf;
+    return this.s;
   }
 
   private geo(v = this.view()): Geo {
@@ -232,7 +210,7 @@ export class ClamsScene implements Scene {
   /** Dig or mark a covered square; on an open number, dig round it. */
   private tapCell(i: number, tool: Tool): void {
     if (this.busy()) return;
-    const s = this.cf;
+    const s = this.s;
     if (s.dug[i]) return this.chord(i);
     if (s.escaped.includes(i)) return;
     if (tool === "mark") {
@@ -249,7 +227,7 @@ export class ClamsScene implements Scene {
 
   /** Dig round an open number whose clams are all marked. */
   private chord(i: number): void {
-    const s = this.cf;
+    const s = this.s;
     const n = counts(s.puzzle)[i]!;
     if (n === 0) return;
     const results = digAround(s, i);
@@ -258,7 +236,7 @@ export class ClamsScene implements Scene {
   }
 
   private applyDigs(results: DigResult[], from: number): void {
-    const s = this.cf;
+    const s = this.s;
     let opened = 0;
     for (const r of results) {
       if (r.kind === "opened") {
@@ -280,7 +258,7 @@ export class ClamsScene implements Scene {
 
   /** Newly dug holes open in rings out from where the digging started. */
   private queueReveals(cells: number[], from: number): void {
-    const cols = this.cf.puzzle.cols;
+    const cols = this.s.puzzle.cols;
     const fr = Math.floor(from / cols);
     const fc = from % cols;
     for (const k of cells) {
@@ -318,7 +296,7 @@ export class ClamsScene implements Scene {
 
   private doHint(): void {
     if (this.busy()) return;
-    const h = hint(this.cf);
+    const h = hint(this.s);
     if (!h) return;
     this.shownHint = h;
     audio.sfx("tick", 5);
@@ -327,7 +305,7 @@ export class ClamsScene implements Scene {
   }
 
   private finish(): void {
-    const s = this.cf;
+    const s = this.s;
     const view: View = { puzzle: s.puzzle, dug: [...s.dug], marks: [...s.marks], escaped: [...s.escaped] };
     const who = s.puzzle.who;
     const reward = finishPuzzle(s)!;
@@ -356,7 +334,7 @@ export class ClamsScene implements Scene {
       if (this.heldT >= HOLD) {
         this.held = true;
         const i = this.downCell;
-        if (!this.cf.dug[i]) this.tapCell(i, this.tool === "dig" ? "mark" : "dig");
+        if (!this.s.dug[i]) this.tapCell(i, this.tool === "dig" ? "mark" : "dig");
       }
     }
 
@@ -713,8 +691,8 @@ export class ClamsScene implements Scene {
     const w = g.w - 8;
     const h = CARD_H;
     let y = CARD_Y;
-    let puzzle = this.cf.puzzle;
-    let escaped = this.cf.escaped.length;
+    let puzzle = this.s.puzzle;
+    let escaped = this.s.escaped.length;
     let thanks = false;
     if (p && !p.turned) {
       puzzle = p.view.puzzle;
@@ -752,7 +730,7 @@ export class ClamsScene implements Scene {
 
   private drawInfo(g: Gfx): void {
     const y = g.h - FOOT + 6;
-    const s = this.cf;
+    const s = this.s;
     let text: string;
     let color: PaletteKey = "a";
     if (this.party) text = "The tide comes in";

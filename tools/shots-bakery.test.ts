@@ -25,10 +25,10 @@ describe.runIf(process.env.SHOTS)("bakery screenshots", () => {
       const scene = new BakeryScene(game);
       scenes.go(scene);
       const sc = scene as unknown as {
-        bk: State;
+        s: State;
         home(i: number, s: Spot): { x: number; y: number; s: number };
       };
-      const live = () => sc.bk;
+      const live = () => sc.s;
       /** Centre of a piece's first cell where it lies now. */
       const at = (i: number) => {
         const sp = live().spots[i]!;

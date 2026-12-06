@@ -23,7 +23,7 @@ describe.runIf(process.env.SHOTS)("wool croft screenshots", () => {
       scenes.go(scene);
       const tap = (col: number) => { const p = scene.columnCenter(col); scenes.pointerDown(p); scenes.pointerUp(p); };
       const press = (x: number, y: number) => { scenes.pointerDown({ x, y }); scenes.pointerUp({ x, y }); };
-      const live = () => (scene as unknown as { cs: State }).cs;
+      const live = () => (scene as unknown as { s: State }).s;
       return { game, scenes, scene, canvas, step, render, tap, press, live, h };
     }
 

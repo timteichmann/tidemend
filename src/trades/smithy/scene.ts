@@ -25,16 +25,14 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   blockers, finishPuzzle, held, hint, isSolved, newSmithy, parseSmithy, pieces, restart, spansOf, undo, work,
   type Hint, type Puzzle, type SmithyState, type Span,
 } from "./logic";
 import { RIVET } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["iron"];
 const SLIDE_OUT = 0.35;
@@ -66,10 +64,8 @@ interface Celebration {
   burst: boolean;
 }
 
-export class SmithyScene implements Scene {
-  private sm: SmithyState;
+export class SmithyScene extends TradeScene<SmithyState> {
   private spans: Span[] = [];
-  private ui = new ButtonGroup();
   private time = 0;
   private calm = new CalmClock();
 
@@ -93,7 +89,6 @@ export class SmithyScene implements Scene {
   private hops = new Map<number, number>();
   /** Rivets shown as done, with the time since they cooled (for the puff). */
   private cooled = new Map<number, number>();
-  private rewards: Rewards;
   private party: Celebration | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -106,36 +101,25 @@ export class SmithyScene implements Scene {
   /** The peg rail above the plate and what hangs on it, when there is room. */
   private rail: number | null = null;
   private tools: { x: number; sprite: string }[] = [];
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "smithy", TOP_RESOURCES);
-    this.sm = loadTrade(game, "smithy", parseSmithy, newSmithy);
+  constructor(game: Game) {
+    super(game, "smithy", loadTrade(game, "smithy", parseSmithy, newSmithy), TOP_RESOURCES);
     // A plate saved in its finished state is handed in right away.
-    if (isSolved(this.sm)) {
-      const r = finishPuzzle(this.sm);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
     this.refresh();
     this.markCooled(true);
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
   private refresh(): void {
-    this.spans = spansOf(this.sm.puzzle);
+    this.spans = spansOf(this.s.puzzle);
   }
 
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     const p = this.view().puzzle;
     const top = CARD_Y + CARD_H + 12;
@@ -147,8 +131,7 @@ export class SmithyScene implements Scene {
     // On tall screens the plate sits a little high, leaving room for the hearth.
     const room = bottom - top - bh;
     this.by = top + Math.max(6, Math.floor(room * (room > 70 ? 0.3 : 0.5)));
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "smithy");
+    this.resetButtons();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
@@ -169,17 +152,12 @@ export class SmithyScene implements Scene {
     ];
   }
 
-  private persist(): void {
-    storeTrade(this.game, "smithy", this.sm);
-    this.game.save();
-  }
-
   // ---- geometry ----
 
   private view(): View {
     const p = this.party;
     if (p && p.t < COOL + THANKS + SLIDE_OUT) return p.view;
-    return { puzzle: this.sm.puzzle, spans: this.spans, links: this.sm.links };
+    return { puzzle: this.s.puzzle, spans: this.spans, links: this.s.links };
   }
 
   /** Centre of a rivet. */
@@ -230,7 +208,7 @@ export class SmithyScene implements Scene {
       if (s.horiz ? cy === a.y && cx > a.x && cx < b.x : cx === a.x && cy > a.y && cy < b.y) found.push(k);
     });
     if (found.length <= 1) return found[0] ?? null;
-    const chained = found.filter((k) => this.sm.links[k]! > 0);
+    const chained = found.filter((k) => this.s.links[k]! > 0);
     if (chained.length === 1) return chained[0]!;
     const mx = this.bx + cx * cs + cs / 2;
     const my = this.by + cy * cs + cs / 2;
@@ -340,16 +318,16 @@ export class SmithyScene implements Scene {
   /** Add a link to a span, or explain why it can't go there. */
   private apply(span: number): void {
     this.hinted = null;
-    const block = blockers(this.sm, span);
+    const block = blockers(this.s, span);
     if (block.length > 0) {
       for (const k of block) this.shakes.set(k, 0);
       audio.sfx("invalid");
       this.note = { text: "Chains can't cross", t: 0 };
       return;
     }
-    const before = held(this.sm.puzzle, this.spans, this.sm.links);
-    work(this.sm, span);
-    const n = this.sm.links[span]!;
+    const before = held(this.s.puzzle, this.spans, this.s.links);
+    work(this.s, span);
+    const n = this.s.links[span]!;
     if (n > 0) {
       audio.sfx("clang", n - 1);
       this.heat.set(span, 0);
@@ -365,9 +343,9 @@ export class SmithyScene implements Scene {
   /** After the links changed: rivets that now hold their number cool off with a puff. */
   private changed(before: number[]): void {
     this.note = null;
-    const after = held(this.sm.puzzle, this.spans, this.sm.links);
+    const after = held(this.s.puzzle, this.spans, this.s.links);
     let cooled = 0;
-    this.sm.puzzle.rivets.forEach((r, i) => {
+    this.s.puzzle.rivets.forEach((r, i) => {
       if (after[i] === r.n && before[i] !== r.n) {
         this.cooled.set(i, 0);
         this.puff(i);
@@ -375,23 +353,23 @@ export class SmithyScene implements Scene {
       } else if (after[i] !== r.n) this.cooled.delete(i);
     });
     // Each rivet that cools rings a little higher, the fuller the plate.
-    if (cooled > 0 && !isSolved(this.sm)) audio.sfx("ping", Math.min(6, Math.floor((this.cooled.size / this.sm.puzzle.rivets.length) * 6)));
-    if (isSolved(this.sm)) this.solved();
+    if (cooled > 0 && !isSolved(this.s)) audio.sfx("ping", Math.min(6, Math.floor((this.cooled.size / this.s.puzzle.rivets.length) * 6)));
+    if (isSolved(this.s)) this.solved();
   }
 
   /** Every rivet already holding its number shows cool. */
   private markCooled(clear: boolean): void {
     if (clear) this.cooled.clear();
-    const h = held(this.sm.puzzle, this.spans, this.sm.links);
-    this.sm.puzzle.rivets.forEach((r, i) => {
+    const h = held(this.s.puzzle, this.spans, this.s.links);
+    this.s.puzzle.rivets.forEach((r, i) => {
       if (h[i] === r.n) this.cooled.set(i, 1);
     });
   }
 
   private solved(): void {
-    const view = { puzzle: this.sm.puzzle, spans: this.spans, links: [...this.sm.links] };
-    const who = this.sm.puzzle.who;
-    const reward = finishPuzzle(this.sm)!;
+    const view = { puzzle: this.s.puzzle, spans: this.spans, links: [...this.s.links] };
+    const who = this.s.puzzle.who;
+    const reward = finishPuzzle(this.s)!;
     this.party = { t: 0, view, who, burst: false };
     this.picked = null;
     // Pay now; the counters wait for the icons.
@@ -402,15 +380,15 @@ export class SmithyScene implements Scene {
     if (this.busy()) return;
     this.hinted = null;
     this.picked = null;
-    const before = held(this.sm.puzzle, this.spans, this.sm.links);
-    const span = undo(this.sm);
+    const before = held(this.s.puzzle, this.spans, this.s.links);
+    const span = undo(this.s);
     if (span === null) {
       this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
       return;
     }
     audio.sfx("undo");
-    if (this.sm.links[span]! > 0) this.heat.set(span, HEAT * 0.5);
+    if (this.s.links[span]! > 0) this.heat.set(span, HEAT * 0.5);
     this.changed(before);
     this.persist();
   }
@@ -419,12 +397,12 @@ export class SmithyScene implements Scene {
     if (this.busy()) return;
     this.hinted = null;
     this.picked = null;
-    if (this.sm.moves.length === 0) return;
+    if (this.s.moves.length === 0) return;
     // Chains clatter off the plate.
     this.spans.forEach((_, k) => {
-      if (this.sm.links[k]! > 0) this.sparks(k, ["8", "9", "u"], 0.5);
+      if (this.s.links[k]! > 0) this.sparks(k, ["8", "9", "u"], 0.5);
     });
-    restart(this.sm);
+    restart(this.s);
     audio.sfx("slide");
     this.heat.clear();
     this.cooled.clear();
@@ -435,7 +413,7 @@ export class SmithyScene implements Scene {
 
   private doHint(): void {
     if (this.busy()) return;
-    const h = hint(this.sm);
+    const h = hint(this.s);
     if (!h) return;
     audio.sfx("tick", 5);
     this.hinted = h;
@@ -696,7 +674,7 @@ export class SmithyScene implements Scene {
     const w = g.w - 8;
     const h = CARD_H;
     let y = CARD_Y;
-    let puzzle = this.sm.puzzle;
+    let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < COOL + THANKS + SLIDE_OUT) {
       puzzle = p.view.puzzle;
@@ -847,7 +825,7 @@ export class SmithyScene implements Scene {
     if (this.downRivet === null || !this.dragAt || this.party) return;
     const k = this.dragSpan(this.downRivet, this.dragAt);
     if (k === null) return;
-    this.drawChain(g, v, k, this.sm.links[k] === 1 ? 2 : 1, 0.5);
+    this.drawChain(g, v, k, this.s.links[k] === 1 ? 2 : 1, 0.5);
   }
 
   private drawHint(g: Gfx, v: View, h: Hint): void {
@@ -898,7 +876,7 @@ export class SmithyScene implements Scene {
 
   private drawInfo(g: Gfx): void {
     const y = g.h - FOOT + 9;
-    const s = this.sm;
+    const s = this.s;
     const v = this.view();
     const h = held(v.puzzle, v.spans, v.links);
     const done = v.puzzle.rivets.filter((r, i) => h[i] === r.n).length;

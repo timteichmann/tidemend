@@ -22,18 +22,16 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { getSprite } from "../../engine/sprites";
-import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   extent, finishBatch, fits, hint, isSolved, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
   turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
 } from "./logic";
 import { pastrySprite } from "./pastry";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 /** Tin rim around the tray cells. */
@@ -131,9 +129,7 @@ function packTowel(b: Batch, mini: number, width: number): { boxes: Box[]; h: nu
   return { boxes, h: y };
 }
 
-export class BakeryScene implements Scene {
-  private bk: BakeryState;
-  private ui = new ButtonGroup();
+export class BakeryScene extends TradeScene<BakeryState> {
   private time = 0;
   private calm = new CalmClock();
   private lay!: Layout;
@@ -147,7 +143,6 @@ export class BakeryScene implements Scene {
   private glides = new Map<number, Glide>();
   private squash = new Map<number, number>();
   private shakes = new Map<number, number>();
-  private rewards: Rewards;
   private party: Celebration | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -155,32 +150,16 @@ export class BakeryScene implements Scene {
   private shine = -1;
   private shake = 0;
   private motes: { x: number; y: number; ph: number }[] = [];
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "bakery", TOP_RESOURCES);
-    this.bk = loadTrade(game, "bakery", parseBakery, newBakery);
+  constructor(game: Game) {
+    super(game, "bakery", loadTrade(game, "bakery", parseBakery, newBakery), TOP_RESOURCES);
     // A tray saved full is handed in right away.
-    if (isSolved(this.bk)) {
-      const r = finishBatch(this.bk);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s)) this.handIn(finishBatch(this.s));
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
-  }
-
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private persist(): void {
-    storeTrade(this.game, "bakery", this.bk);
-    this.game.save();
   }
 
   // ---- layout ----
@@ -189,11 +168,10 @@ export class BakeryScene implements Scene {
     return this.game.display.h < 360 ? 32 : 36;
   }
 
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     this.lay = this.fit(this.view().batch, w, h);
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "bakery");
+    this.resetButtons();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
@@ -248,7 +226,7 @@ export class BakeryScene implements Scene {
   private view(): { batch: Batch; spots: Spot[] } {
     const p = this.party;
     if (p && p.t < p.at + THANKS + SLIDE_OUT) return { batch: p.batch, spots: p.spots };
-    return { batch: this.bk.batch, spots: this.bk.spots };
+    return { batch: this.s.batch, spots: this.s.spots };
   }
 
   private cellsOf(i: number, rot: number) {
@@ -268,7 +246,7 @@ export class BakeryScene implements Scene {
 
   private trayCellAt(p: Point): [number, number] | null {
     const L = this.lay;
-    const b = this.bk.batch;
+    const b = this.s.batch;
     const x = Math.floor((p.x - L.trayX) / L.cell);
     const y = Math.floor((p.y - L.trayY) / L.cell);
     return x >= 0 && y >= 0 && x < b.cols && y < b.rows ? [x, y] : null;
@@ -277,11 +255,11 @@ export class BakeryScene implements Scene {
   private pieceAt(p: Point): number | null {
     const c = this.trayCellAt(p);
     if (c) {
-      const o = occupancy(this.bk.batch, this.bk.spots)[c[1] * this.bk.batch.cols + c[0]]!;
+      const o = occupancy(this.s.batch, this.s.spots)[c[1] * this.s.batch.cols + c[0]]!;
       return o >= 0 ? o : null;
     }
-    for (let i = 0; i < this.bk.spots.length; i++) {
-      if (onTray(this.bk.spots[i]!)) continue;
+    for (let i = 0; i < this.s.spots.length; i++) {
+      if (onTray(this.s.spots[i]!)) continue;
       const r = this.lay.boxes[i];
       if (r && p.x >= r.x && p.x < r.x + r.size && p.y >= r.y && p.y < r.y + r.size) return i;
     }
@@ -349,7 +327,7 @@ export class BakeryScene implements Scene {
   }
 
   private startDrag(i: number, at: Point, p: Point): void {
-    const h = this.home(i, this.bk.spots[i]!);
+    const h = this.home(i, this.s.spots[i]!);
     this.hintShown = null;
     audio.sfx("pick");
     this.drag = { i, gx: (at.x - h.x) / h.s, gy: (at.y - h.y) / h.s, p, s: h.s, vx: 0 };
@@ -362,8 +340,8 @@ export class BakeryScene implements Scene {
   /** Tray spot the dragged piece would snap to, or null if it isn't over a place where it fits. */
   private snapSpot(d: Drag): Spot | null {
     const L = this.lay;
-    const b = this.bk.batch;
-    const rot = this.bk.spots[d.i]![0];
+    const b = this.s.batch;
+    const rot = this.s.spots[d.i]![0];
     const tl = this.dragTopLeft(d);
     // Measured at the tray's cell size, wherever the shown size has got to.
     const fx = (d.p.x - d.gx * L.cell - L.trayX) / L.cell;
@@ -379,7 +357,7 @@ export class BakeryScene implements Scene {
       if (dist > 1.1) break;
       if (x < 0 || y < 0) continue;
       const spot: Spot = [rot, x, y];
-      if (fits(b, this.bk.spots, d.i, spot)) return spot;
+      if (fits(b, this.s.spots, d.i, spot)) return spot;
     }
     return null;
   }
@@ -387,9 +365,9 @@ export class BakeryScene implements Scene {
   private drop(d: Drag): void {
     const spot = this.snapSpot(d);
     const from = this.dragTopLeft(d);
-    const before = this.bk.spots[d.i]!;
+    const before = this.s.spots[d.i]!;
     if (spot) {
-      const moved = place(this.bk, d.i, spot);
+      const moved = place(this.s, d.i, spot);
       this.glideHome(d.i, from, d.s, true, 0.09);
       if (moved) this.afterMove();
       return;
@@ -397,7 +375,7 @@ export class BakeryScene implements Scene {
     // Over the tray but nowhere it fits: a soft "no" as it goes back.
     if (this.overTray(d)) audio.sfx("invalid");
     if (onTray(before)) {
-      place(this.bk, d.i, [before[0], -1, -1]);
+      place(this.s, d.i, [before[0], -1, -1]);
       this.persist();
     }
     this.glideHome(d.i, from, d.s, false);
@@ -405,19 +383,19 @@ export class BakeryScene implements Scene {
 
   private tapPiece(i: number, p: Point): void {
     this.hintShown = null;
-    const spot = this.bk.spots[i]!;
+    const spot = this.s.spots[i]!;
     if (!onTray(spot)) {
-      turn(this.bk, i);
+      turn(this.s, i);
       audio.sfx("tick");
       this.squash.set(i, 0);
       this.persist();
       return;
     }
     const c = this.trayCellAt(p)!;
-    if (turnOnTray(this.bk, i, c)) {
+    if (turnOnTray(this.s, i, c)) {
       audio.sfx("tick", 2);
       this.squash.set(i, 0);
-      const h = this.home(i, this.bk.spots[i]!);
+      const h = this.home(i, this.s.spots[i]!);
       this.puff(h.x + h.s, h.y + h.s, ["6", "f"], 3);
       this.afterMove();
     } else {
@@ -428,7 +406,7 @@ export class BakeryScene implements Scene {
   }
 
   private afterMove(): void {
-    if (isSolved(this.bk)) this.solved();
+    if (isSolved(this.s)) this.solved();
     this.persist();
   }
 
@@ -437,9 +415,9 @@ export class BakeryScene implements Scene {
   }
 
   private solved(): void {
-    const spots = this.bk.spots.map((s) => [...s] as Spot);
-    const batch = this.bk.batch;
-    const reward = finishBatch(this.bk)!;
+    const spots = this.s.spots.map((s) => [...s] as Spot);
+    const batch = this.s.batch;
+    const reward = finishBatch(this.s)!;
     const at = 0.45;
     this.party = { t: 0, at, batch, spots, reward, burst: false };
     this.rewards.pay(reward, this.game.display.w - 30, 40, at + 0.35);
@@ -448,8 +426,8 @@ export class BakeryScene implements Scene {
   private doUndo(): void {
     if (this.busy()) return;
     this.hintShown = null;
-    const before = this.bk.spots.map((s) => [...s] as Spot);
-    const i = undo(this.bk);
+    const before = this.s.spots.map((s) => [...s] as Spot);
+    const i = undo(this.s);
     if (i === null) {
       this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
@@ -457,7 +435,7 @@ export class BakeryScene implements Scene {
     }
     audio.sfx("undo");
     const was = this.home(i, before[i]!);
-    this.glideHome(i, was, was.s, onTray(this.bk.spots[i]!), 0.2);
+    this.glideHome(i, was, was.s, onTray(this.s.spots[i]!), 0.2);
     this.puff(was.x + was.s, was.y + was.s / 2, ["6", "f"], 4);
     this.persist();
   }
@@ -465,14 +443,14 @@ export class BakeryScene implements Scene {
   private doRestart(): void {
     if (this.busy()) return;
     this.hintShown = null;
-    if (this.bk.moves.length === 0) return;
-    const before = this.bk.spots.map((s) => [...s] as Spot);
-    restart(this.bk);
+    if (this.s.moves.length === 0) return;
+    const before = this.s.spots.map((s) => [...s] as Spot);
+    restart(this.s);
     audio.sfx("slide");
     let k = 0;
     before.forEach((sp, i) => {
       const was = this.home(i, sp);
-      const now = this.home(i, this.bk.spots[i]!);
+      const now = this.home(i, this.s.spots[i]!);
       if (was.x !== now.x || was.y !== now.y || was.s !== now.s) this.glideHome(i, was, was.s, false, 0.25, k++ * 0.04);
     });
     this.persist();
@@ -480,7 +458,7 @@ export class BakeryScene implements Scene {
 
   private doHint(): void {
     if (this.busy()) return;
-    const h = hint(this.bk);
+    const h = hint(this.s);
     if (!h) return;
     audio.sfx("ping", 2);
     this.hintShown = { h, t: 0 };
@@ -588,7 +566,7 @@ export class BakeryScene implements Scene {
   /** The dragged piece is roughly over the tray (so it shows at tray size). */
   private overTray(d: Drag): boolean {
     const L = this.lay;
-    const b = this.bk.batch;
+    const b = this.s.batch;
     return d.p.x > L.trayX - 6 && d.p.x < L.trayX + b.cols * L.cell + 6 && d.p.y > L.trayY - 6 && d.p.y < L.trayY + b.rows * L.cell + 12;
   }
 
@@ -877,8 +855,8 @@ export class BakeryScene implements Scene {
   private drawDragged(g: Gfx): void {
     const d = this.drag;
     if (!d) return;
-    const b = this.bk.batch;
-    const rot = this.bk.spots[d.i]![0];
+    const b = this.s.batch;
+    const rot = this.s.spots[d.i]![0];
     const s = Math.round(d.s);
     const tl = this.dragTopLeft(d);
     const name = pastrySprite(this.cellsOf(d.i, rot), b.pieces[d.i]!.kind, s);
@@ -977,7 +955,7 @@ export class BakeryScene implements Scene {
     const w = g.w - 8;
     const h = this.cardH();
     let y = 21;
-    let batch = this.bk.batch;
+    let batch = this.s.batch;
     let thanks = false;
     if (p && p.t < p.at + THANKS + SLIDE_OUT) {
       batch = p.batch;
@@ -1015,7 +993,7 @@ export class BakeryScene implements Scene {
 
   private drawInfo(g: Gfx): void {
     const y = g.h - FOOT + 9;
-    const left = this.bk.spots.filter((s) => !onTray(s)).length;
+    const left = this.s.spots.filter((s) => !onTray(s)).length;
     let text: string;
     const p = this.party;
     if (p && p.t >= p.at && p.t < p.at + THANKS + SLIDE_OUT) text = "Fresh from the oven!";
@@ -1023,11 +1001,11 @@ export class BakeryScene implements Scene {
     else if (this.drag) text = "Drop it on the tray";
     else if (this.hintShown?.h.kind === "place") {
       const hp = this.hintShown.h;
-      text = this.bk.spots[hp.piece]![0] === hp.spot[0] ? "It goes where it glows" : "Tap to turn it, then place it";
+      text = this.s.spots[hp.piece]![0] === hp.spot[0] ? "It goes where it glows" : "Tap to turn it, then place it";
     }
-    else if (this.bk.moves.length === 0 && this.bk.baked < 2) text = "Drag pastries onto the tray";
-    else if (this.bk.baked < 2 && left > 0 && this.bk.moves.length < 6) text = "Tap a pastry to turn it";
-    else text = `Batch ${this.bk.baked + 1}   Left ${left}`;
+    else if (this.s.moves.length === 0 && this.s.baked < 2) text = "Drag pastries onto the tray";
+    else if (this.s.baked < 2 && left > 0 && this.s.moves.length < 6) text = "Tap a pastry to turn it";
+    else text = `Batch ${this.s.baked + 1}   Left ${left}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }

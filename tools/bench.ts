@@ -109,11 +109,11 @@ async function event(page: Page, label: string, action: string): Promise<void> {
 const cur = `window.__game.scenes.current`;
 const SOLVE: Record<string, string> = {
   nets: `(() => { const sc = ${cur}; sc.s.paths = sc.s.net.solution.map((p) => [...p]); })()`,
-  bakery: `(async () => { const m = await import("/src/trades/bakery/logic.ts"); const sc = ${cur}; sc.bk.spots = m.solve(sc.bk.batch).first; })()`,
+  bakery: `(async () => { const m = await import("/src/trades/bakery/logic.ts"); const sc = ${cur}; sc.s.spots = m.solve(sc.s.batch).first; })()`,
   lighthouse: `(async () => { const m = await import("/src/trades/lighthouse/logic.ts"); const sc = ${cur};
-    const o = m.solve(sc.lh.puzzle, 1).list[0]; sc.lh.orient = [...o].map((v, i) => (v < 0 ? sc.lh.orient[i] : v)); })()`,
-  sailloft: `(async () => { const m = await import("/src/trades/sailloft/logic.ts"); const sc = ${cur}; const rows = sc.sl.puzzle.rows;
-    sc.sl.cells = rows.flatMap((row) => [...row].map((ch) => (ch === "." ? 0 : m.FILL))); })()`,
+    const o = m.solve(sc.s.puzzle, 1).list[0]; sc.s.orient = [...o].map((v, i) => (v < 0 ? sc.s.orient[i] : v)); })()`,
+  sailloft: `(async () => { const m = await import("/src/trades/sailloft/logic.ts"); const sc = ${cur}; const rows = sc.s.puzzle.rows;
+    sc.s.cells = rows.flatMap((row) => [...row].map((ch) => (ch === "." ? 0 : m.FILL))); })()`,
 };
 
 await withGame(async (browser, url) => {

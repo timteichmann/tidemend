@@ -22,18 +22,16 @@ import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBa
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import type { Scene } from "../../engine/scene";
 import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
-import { ButtonGroup } from "../../engine/ui";
 import {
   BASKET_SLOTS, COLS, KIND_DEFS, ROWS, TASK_DEFS, adjacent, findMove, fixed, goalSprite, isTask, newOrchard, parseOrchard, spriteFor, trySwap, xy,
   type Basket, type Goal, type Kind, type Task, type Want, type MoveResult, type OrchardState, type Step, type Tile,
 } from "./logic";
 import "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { LIVELY, Rewards, flyerPos, stepFlyers, type Flyer } from "../rewards";
+import { loadTrade } from "../stage";
+import { LIVELY, flyerPos, stepFlyers, type Flyer } from "../rewards";
+import { TradeScene } from "../tradeScene";
 
 const CELL = 22;
 /** Pointer travel (px) that turns a press into a swipe. */
@@ -115,9 +113,7 @@ interface Nudge {
   dur: number;
 }
 
-export class OrchardScene implements Scene {
-  private os: OrchardState;
-  private ui = new ButtonGroup();
+export class OrchardScene extends TradeScene<OrchardState> {
   private time = 0;
   private calm = new CalmClock();
   private bx = 0;
@@ -136,7 +132,6 @@ export class OrchardScene implements Scene {
   /** Hares and butterflies in the meadow, when it is tapped (art/critters.ts). */
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
   private flyers: OrchardFlyer[] = [];
-  private rewards: Rewards;
   private anims = new Map<number, CellAnim>();
   private nudges = new Map<number, Nudge>();
   private cards = new Map<number, CardAnim>();
@@ -151,43 +146,30 @@ export class OrchardScene implements Scene {
   /** Static parts, painted once (see engine/layer.ts). */
   private backLayer = new Layer();
   private boardLayer = new Layer();
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "orchard", TOP_RESOURCES, LIVELY);
-    this.os = loadTrade(game, "orchard", parseOrchard, newOrchard);
+  constructor(game: Game) {
+    super(game, "orchard", loadTrade(game, "orchard", parseOrchard, newOrchard), TOP_RESOURCES, LIVELY);
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     // Produce drops onto the board when the orchard opens, bottom rows first.
-    this.view = this.os.tiles.map((tile, i) => {
+    this.view = this.s.tiles.map((tile, i) => {
       const { x, y } = xy(i);
       return { tile, ox: 0, oy: -(ROWS + 1) * CELL * 0.5 - (ROWS - y) * 4, t: 0, dur: 0.42, delay: (ROWS - 1 - y) * 0.05 + x * 0.02, ease: "fall", arc: 0, land: true };
     });
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     const extra = h - 320;
     this.bx = Math.floor((w - COLS * CELL) / 2);
     this.by = 76 + Math.floor(extra / 2);
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "orchard");
+    this.resetButtons();
     // Grass tufts and wild flowers for the meadow backdrop.
     this.tufts = Array.from({ length: Math.floor((w * h) / 260) }, () => ({
       x: Math.floor(rand(0, w)), y: Math.floor(rand(18, h)), c: chance(0.06) ? pickOne<PaletteKey>(["k", "6", "g", "5"]) : chance(0.5) ? "o" : "p", h: chance(0.5) ? 2 : 3,
     }));
-  }
-
-  private persist(): void {
-    storeTrade(this.game, "orchard", this.os);
-    this.game.save();
   }
 
   // ---- geometry ----
@@ -225,7 +207,7 @@ export class OrchardScene implements Scene {
   /** The basket a card currently shows (the old one while it is being delivered). */
   private shownBasket(slot: number): Basket | undefined {
     const c = this.cards.get(slot);
-    return c && c.t < 0.6 ? c.old : this.os.baskets[slot];
+    return c && c.t < 0.6 ? c.old : this.s.baskets[slot];
   }
 
   private wantPos(slot: number, k: number, n: number): Point {
@@ -307,8 +289,8 @@ export class OrchardScene implements Scene {
 
   /** Cleared produce fills this basket first. */
   private focusCard(slot: number): void {
-    if (this.os.focus === slot) return;
-    this.os.focus = slot;
+    if (this.s.focus === slot) return;
+    this.s.focus = slot;
     this.cardBump.set(slot, 0.12);
     audio.sfx("tick");
     this.persist();
@@ -332,8 +314,8 @@ export class OrchardScene implements Scene {
     const vb = this.view[b];
     if (!va || !vb) return;
     // Remember the cards before the rules replace delivered baskets.
-    const before = this.os.baskets.map((bk) => ({ ...bk, wants: bk.wants.map((w) => ({ ...w })) }));
-    const res = trySwap(this.os, a, b);
+    const before = this.s.baskets.map((bk) => ({ ...bk, wants: bk.wants.map((w) => ({ ...w })) }));
+    const res = trySwap(this.s, a, b);
     const pa = this.cellPos(a);
     const pb = this.cellPos(b);
     if (!res) {
@@ -541,7 +523,7 @@ export class OrchardScene implements Scene {
 
   /** Make the view match the rules exactly (after a move or a shuffle). */
   private sync(skip: ReadonlySet<number> = new Set()): void {
-    this.os.tiles.forEach((tile, i) => {
+    this.s.tiles.forEach((tile, i) => {
       if (this.view[i]?.tile !== tile && !skip.has(i)) this.place(i, tile);
     });
   }
@@ -549,7 +531,7 @@ export class OrchardScene implements Scene {
   /** Brambles creep over produce and stones thump down, after a delivery. */
   private sproutIn(cells: number[]): void {
     cells.forEach((i, k) => {
-      const tile = this.os.tiles[i]!;
+      const tile = this.s.tiles[i]!;
       if (tile.stone) {
         this.at(0.25 + k * 0.12, () => {
           // The stone drops onto the produce, which pops away as it lands.
@@ -584,7 +566,7 @@ export class OrchardScene implements Scene {
       if (skip.has(to)) return;
       const a = this.cellPos(from);
       const b = this.cellPos(to);
-      this.place(to, this.os.tiles[to]!, { ox: a.x - b.x, oy: a.y - b.y, dur: 0.55, delay: rand(0, 0.12), arc: 10, land: true });
+      this.place(to, this.s.tiles[to]!, { ox: a.x - b.x, oy: a.y - b.y, dur: 0.55, delay: rand(0, 0.12), arc: 10, land: true });
     });
   }
 
@@ -854,7 +836,7 @@ export class OrchardScene implements Scene {
     const anim = this.cards.get(slot);
     const r = this.cardRect(slot);
     // While delivering: the old card fills up, thanks you and hops away, then a new one drops in.
-    let basket = this.os.baskets[slot];
+    let basket = this.s.baskets[slot];
     let dy = 0;
     let thanks = false;
     if (anim && anim.t < 0) {
@@ -872,7 +854,7 @@ export class OrchardScene implements Scene {
     const bump = this.cardBump.has(slot) ? -1 : 0;
     const y = r.y + dy + bump;
     if (dy === 0) g.shadow(r.x, r.y, r.w, r.h);
-    if (slot === this.os.focus && !thanks) this.drawSelection(g, r.x - 2, y - 1, r.w + 4, r.h + 3, "g");
+    if (slot === this.s.focus && !thanks) this.drawSelection(g, r.x - 2, y - 1, r.w + 4, r.h + 3, "g");
     const total = basket.wants.reduce((a, w) => a + weight(w, w.n), 0);
     const have = basket.wants.reduce((a, w) => a + weight(w, Math.max(0, this.shownHave(slot, w.kind, w.have))), 0);
     const full = have >= total;
@@ -970,7 +952,7 @@ export class OrchardScene implements Scene {
       this.drawSelection(g, p.x, p.y, CELL, CELL);
     }
 
-    const hint = this.idle > HINT_AFTER && !this.busy ? findMove(this.os.tiles) : null;
+    const hint = this.idle > HINT_AFTER && !this.busy ? findMove(this.s.tiles) : null;
     const hintPhase = (this.idle - HINT_AFTER) % 3;
     // Movable tiles first: falling produce slips behind brambles and stones.
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < COLS * ROWS; i++) {
@@ -1083,7 +1065,7 @@ export class OrchardScene implements Scene {
 
     const tx = x0 + 70;
     const tw = this.bx + COLS * CELL - tx;
-    const sel = this.selected !== null ? this.os.tiles[this.selected] : null;
+    const sel = this.selected !== null ? this.s.tiles[this.selected] : null;
     let lines: string[];
     if (sel?.stone) {
       lines = ["Stone", ...wrapText(`Match next to it or send a bee over. ${sel.stone > 1 ? "Two hits" : "One more hit"} to break.`, tw)];
@@ -1095,7 +1077,7 @@ export class OrchardScene implements Scene {
           ...(sel.special ? wrapText(`Bee: clears its ${sel.special === "row" ? "row" : "column"}`, tw) : [])];
       lines = what;
     } else {
-      lines = [...wrapText("Swap neighbours to line up 3 or more.", tw), ...wrapText("Tap a basket to fill it first.", tw), `Baskets: ${this.os.delivered}`];
+      lines = [...wrapText("Swap neighbours to line up 3 or more.", tw), ...wrapText("Tap a basket to fill it first.", tw), `Baskets: ${this.s.delivered}`];
     }
     lines.slice(0, 5).forEach((l, k) => g.text(l, tx, y0 - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
   }

@@ -29,7 +29,7 @@ describe.runIf(process.env.SHOTS)("sail loft screenshots", () => {
       const drag = (a: number, b: number) => { scenes.pointerDown(at(a)); scenes.pointerMove(at(b)); };
       const up = (b: number) => scenes.pointerUp(at(b));
       const press = (x: number, y: number) => { scenes.pointerDown({ x, y }); scenes.pointerUp({ x, y }); };
-      const live = () => (scene as unknown as { sl: State }).sl;
+      const live = () => (scene as unknown as { s: State }).s;
       return { game, scenes, scene, canvas, step, render, tap, drag, up, press, live, h };
     }
 

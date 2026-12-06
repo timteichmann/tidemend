@@ -25,16 +25,14 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   finishPuzzle, hint, isFloor, isSolved, move, newCider, parseCider, restart, step, undo, walkTo,
   type CiderState, type Dir, type Hint, type Puzzle,
 } from "./logic";
 import { CELLS, HAND_H, HAND_W, type CellSize } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 const TOP_RESOURCES: ResourceId[] = ["fruit"];
 const CARD_Y = 22;
@@ -69,9 +67,7 @@ interface Celebration {
   burst: boolean;
 }
 
-export class CiderScene implements Scene {
-  private cs: CiderState;
-  private ui = new ButtonGroup();
+export class CiderScene extends TradeScene<CiderState> {
   private time = 0;
   private calm = new CalmClock();
 
@@ -92,42 +88,29 @@ export class CiderScene implements Scene {
   /** Which way the hand faces: 1 right, -1 left. */
   private facing: 1 | -1 = 1;
   private party: Celebration | null = null;
-  private rewards: Rewards;
   private enterT = 10;
   private cardT = 10;
   private note: { text: string; t: number; warn: boolean } | null = null;
   private shownHint: Hint | null = null;
   private wallLayer = new Layer();
   private floorLayer = new Layer();
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "cider", TOP_RESOURCES);
-    this.cs = loadTrade(game, "cider", parseCider, newCider);
+  constructor(game: Game) {
+    super(game, "cider", loadTrade(game, "cider", parseCider, newCider), TOP_RESOURCES);
     // A cellar saved in its finished state is handed in right away.
-    if (isSolved(this.cs)) {
-      const r = finishPuzzle(this.cs);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
-    this.shownWorker = this.cs.worker;
+    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
+    this.shownWorker = this.s.worker;
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
     this.cardT = 0;
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "cider");
+    this.resetButtons();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
@@ -136,17 +119,12 @@ export class CiderScene implements Scene {
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
   }
 
-  private persist(): void {
-    storeTrade(this.game, "cider", this.cs);
-    this.game.save();
-  }
-
   // ---- geometry ----
 
   private view(): View {
     const p = this.party;
     if (p && p.t < THANKS + SLIDE_OUT) return p.view;
-    return this.cs;
+    return this.s;
   }
 
   /** Room for the cellar: below the card, above the foot (and the press, when it shows). */
@@ -234,7 +212,7 @@ export class CiderScene implements Scene {
 
   private tapCell(i: number): void {
     if (this.busy()) return;
-    const s = this.cs;
+    const s = this.s;
     const p = s.puzzle;
     if (s.crates.includes(i)) {
       const d = ([0, 1, 2, 3] as Dir[]).find((d) => step(p, s.worker, d) === i);
@@ -261,7 +239,7 @@ export class CiderScene implements Scene {
 
   private doMove(d: Dir): void {
     if (this.busy()) return;
-    const s = this.cs;
+    const s = this.s;
     const from = s.worker;
     const r = move(s, d);
     if (r.kind === "blocked") {
@@ -288,7 +266,7 @@ export class CiderScene implements Scene {
   }
 
   private startWalk(from: number, route: Dir[]): void {
-    const p = this.cs.puzzle;
+    const p = this.s.puzzle;
     const cells: number[] = [];
     let at = from;
     for (const d of route) {
@@ -305,7 +283,7 @@ export class CiderScene implements Scene {
   /** Snap any walk still showing to where the rules already are. */
   private finishAnimation(): void {
     this.route = [];
-    this.shownWorker = this.cs.worker;
+    this.shownWorker = this.s.worker;
     this.slides.clear();
   }
 
@@ -326,7 +304,7 @@ export class CiderScene implements Scene {
 
   private doUndo(): void {
     if (this.busy()) return;
-    if (!undo(this.cs)) return;
+    if (!undo(this.s)) return;
     this.finishAnimation();
     this.shownHint = null;
     audio.sfx("undo");
@@ -336,7 +314,7 @@ export class CiderScene implements Scene {
 
   private doRestart(): void {
     if (this.busy()) return;
-    if (!restart(this.cs)) return;
+    if (!restart(this.s)) return;
     this.finishAnimation();
     this.shownHint = null;
     audio.sfx("slide");
@@ -346,7 +324,7 @@ export class CiderScene implements Scene {
 
   private doHint(): void {
     if (this.busy()) return;
-    const h = hint(this.cs);
+    const h = hint(this.s);
     if (!h) return;
     this.shownHint = h;
     audio.sfx("tick", 5);
@@ -355,7 +333,7 @@ export class CiderScene implements Scene {
   }
 
   private finish(): void {
-    const s = this.cs;
+    const s = this.s;
     const view: View = { puzzle: s.puzzle, worker: s.worker, crates: [...s.crates] };
     const who = s.puzzle.who;
     const reward = finishPuzzle(s)!;
@@ -683,7 +661,7 @@ export class CiderScene implements Scene {
     const p = v.puzzle;
     const o = this.origin(v);
     const S = this.cell(v);
-    const live = v === this.cs;
+    const live = v === this.s;
     const done = (c: number) => p.goals.includes(c);
     // Where each piece is drawn this frame.
     const crateAt = v.crates.map((c, k) => {
@@ -766,7 +744,7 @@ export class CiderScene implements Scene {
     const w = g.w - 8;
     const h = CARD_H;
     let y = CARD_Y;
-    let puzzle = this.cs.puzzle;
+    let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < THANKS + SLIDE_OUT) {
       puzzle = p.view.puzzle;
@@ -801,7 +779,7 @@ export class CiderScene implements Scene {
 
   private drawInfo(g: Gfx): void {
     const y = g.h - FOOT + 6;
-    const s = this.cs;
+    const s = this.s;
     let text: string;
     let color: PaletteKey = "f";
     if (this.party) text = "Pressed! The cider runs";

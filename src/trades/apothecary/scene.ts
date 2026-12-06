@@ -23,16 +23,14 @@ import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, undoIcon } from "../../engine/ui";
 import {
   cloneShelf, finishBrew, hasMoves, hint, isComplete, isSolved, newApothecary, parseApothecary, pour,
   restart, undo, type ApothecaryState, type Bottle, type Brew, type Move,
 } from "./logic";
 import { LIQUIDS } from "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { Rewards } from "../rewards";
+import { loadTrade } from "../stage";
+import { TradeScene } from "../tradeScene";
 
 // ---- bottle geometry ----
 
@@ -282,9 +280,7 @@ function animTimes(a: PourAnim) {
   return { flowStart, flowEnd, end: flowEnd + TIP + BACK };
 }
 
-export class ApothecaryScene implements Scene {
-  private ap: ApothecaryState;
-  private ui = new ButtonGroup();
+export class ApothecaryScene extends TradeScene<ApothecaryState> {
   private time = 0;
   private calm = new CalmClock();
   private selected: number | null = null;
@@ -302,7 +298,6 @@ export class ApothecaryScene implements Scene {
   private hops = new Map<number, number>();
   private corks = new Map<number, number>();
   private bubbles: Bubble[] = [];
-  private rewards: Rewards;
   private party: Celebration | null = null;
   /** Time since the current shelf started sliding in (for the entrance). */
   private enterT = 10;
@@ -312,36 +307,24 @@ export class ApothecaryScene implements Scene {
   private shake = 0;
   private dust: { x: number; y: number; ph: number }[] = [];
   private wallLayer = new CachedLayer();
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "apothecary", TOP_RESOURCES);
-    this.ap = loadTrade(game, "apothecary", parseApothecary, newApothecary);
+  constructor(game: Game) {
+    super(game, "apothecary", loadTrade(game, "apothecary", parseApothecary, newApothecary), TOP_RESOURCES);
     // A shelf saved in its solved state is handed in right away.
-    if (isSolved(this.ap.bottles)) {
-      const r = finishBrew(this.ap);
-      if (r) this.game.grant(r);
-      this.persist();
-    }
+    if (isSolved(this.s.bottles)) this.handIn(finishBrew(this.s));
   }
 
   enter(): void {
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    super.enter();
     this.enterT = 0;
     this.syncCorks();
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     // Always two shelves, centred between the herbs and the buttons; a small brew uses the lower one and props fill the upper.
     this.shelfTop = Math.max(96, Math.floor((h + 46) / 2) - Math.floor((ROW_H + BH) / 2));
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "apothecary");
+    this.resetButtons();
     const by = h - 19;
     const bw = 52;
     const gap = Math.floor((w - 3 * bw) / 4);
@@ -349,11 +332,6 @@ export class ApothecaryScene implements Scene {
     this.ui.add(new Button(gap * 2 + bw, by, bw, 14, "Restart", () => this.doRestart()));
     this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, "Hint", () => this.doHint(), { style: "primary" }));
     this.dust = Array.from({ length: 10 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
-  }
-
-  private persist(): void {
-    storeTrade(this.game, "apothecary", this.ap);
-    this.game.save();
   }
 
   // ---- geometry ----
@@ -364,7 +342,7 @@ export class ApothecaryScene implements Scene {
 
   /** The shelf being shown: the solved one while it is still celebrating, otherwise the live one. */
   private view(): Bottle[] {
-    return this.party && this.party.t < this.party.at + THANKS + SLIDE_OUT ? this.party.shelf : this.ap.bottles;
+    return this.party && this.party.t < this.party.at + THANKS + SLIDE_OUT ? this.party.shelf : this.s.bottles;
   }
 
   /** Bottles on each working shelf, upper first. */
@@ -432,7 +410,7 @@ export class ApothecaryScene implements Scene {
   private tapBottle(i: number): void {
     this.skipPour();
     this.hintMove = null;
-    const b = this.ap.bottles;
+    const b = this.s.bottles;
     if (this.selected === null) {
       if (b[i]!.length === 0 || isComplete(b[i]!)) {
         this.hops.set(i, 0);
@@ -450,7 +428,7 @@ export class ApothecaryScene implements Scene {
       return;
     }
     const color = b[from]![b[from]!.length - 1]!;
-    const n = pour(this.ap, from, i);
+    const n = pour(this.s, from, i);
     if (n === 0) {
       // A soft "no": the lifted bottle shakes its head and settles.
       this.shakes.set(from, 0);
@@ -459,8 +437,8 @@ export class ApothecaryScene implements Scene {
     }
     const dir = this.home(i).x >= this.home(from).x ? 1 : -1;
     this.pourAnim = { src: from, dst: i, color, n, t: 0, dir, moving: true };
-    if (isSolved(this.ap.bottles)) this.solved();
-    else if (!hasMoves(this.ap.bottles)) this.game.toasts.show("Stuck? Try undo or restart");
+    if (isSolved(this.s.bottles)) this.solved();
+    else if (!hasMoves(this.s.bottles)) this.game.toasts.show("Stuck? Try undo or restart");
     this.persist();
   }
 
@@ -489,9 +467,9 @@ export class ApothecaryScene implements Scene {
 
   private solved(): void {
     const a = this.pourAnim!;
-    const shelf = cloneShelf(this.ap.bottles);
-    const brew = this.ap.brew;
-    const reward = finishBrew(this.ap)!;
+    const shelf = cloneShelf(this.s.bottles);
+    const brew = this.s.brew;
+    const reward = finishBrew(this.s)!;
     const at = animTimes(a).end + 0.55;
     this.party = { t: 0, at, shelf, brew, reward, burst: false };
     // Pay now; the counters wait for the icons.
@@ -503,7 +481,7 @@ export class ApothecaryScene implements Scene {
     this.skipPour();
     this.hintMove = null;
     this.selected = null;
-    const m = undo(this.ap);
+    const m = undo(this.s);
     if (!m) {
       this.game.toasts.show("Nothing to undo");
       audio.sfx("invalid");
@@ -511,7 +489,7 @@ export class ApothecaryScene implements Scene {
     }
     audio.sfx("undo");
     const [from, to, n] = m;
-    const b = this.ap.bottles[from]!;
+    const b = this.s.bottles[from]!;
     // The liquid flows back: out of `to`, into `from`.
     this.pourAnim = { src: to, dst: from, color: b[b.length - 1]!, n, t: 0, dir: 1, moving: false };
     this.syncCorks();
@@ -525,12 +503,12 @@ export class ApothecaryScene implements Scene {
     this.pourAnim = null;
     this.hintMove = null;
     this.selected = null;
-    if (this.ap.moves.length === 0) return;
-    restart(this.ap);
+    if (this.s.moves.length === 0) return;
+    restart(this.s);
     audio.sfx("slide");
     this.syncCorks();
     this.bubbles = [];
-    this.ap.bottles.forEach((_, i) => this.hops.set(i, -i * 0.04));
+    this.s.bottles.forEach((_, i) => this.hops.set(i, -i * 0.04));
     this.persist();
   }
 
@@ -538,7 +516,7 @@ export class ApothecaryScene implements Scene {
     if (this.busy()) return;
     this.skipPour();
     this.selected = null;
-    const m = hint(this.ap);
+    const m = hint(this.s);
     if (!m) {
       this.game.toasts.show("No way on from here - try undo");
       audio.sfx("invalid");
@@ -823,7 +801,7 @@ export class ApothecaryScene implements Scene {
     const w = g.w - 8;
     const h = 36;
     let y = 22;
-    let brew = this.ap.brew;
+    let brew = this.s.brew;
     let thanks = false;
     if (p && p.t < p.at + THANKS + SLIDE_OUT) {
       brew = p.brew;
@@ -1133,13 +1111,13 @@ export class ApothecaryScene implements Scene {
 
   private drawInfo(g: Gfx): void {
     const y = g.h - FOOT + 9;
-    const brewNo = this.ap.brewed + 1;
-    const pours = this.ap.moves.length;
+    const brewNo = this.s.brewed + 1;
+    const pours = this.s.moves.length;
     let text: string;
     if (this.party && this.party.t >= this.party.at) text = "Brewed to perfection!";
     else if (this.party) text = "";
     else if (this.selected !== null) text = "Now tap where to pour";
-    else if (pours === 0 && this.ap.brewed < 2) text = "Tap a bottle, then another";
+    else if (pours === 0 && this.s.brewed < 2) text = "Tap a bottle, then another";
     else text = `Brew ${brewNo}   Pours ${pours}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }

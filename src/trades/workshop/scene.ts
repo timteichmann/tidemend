@@ -19,19 +19,17 @@ import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import type { Scene } from "../../engine/scene";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
-import { ButtonGroup } from "../../engine/ui";
 import {
   CHAIN_DEFS, COLS, HAUL, ORDER_SLOTS, RARE, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems, itemName,
   maxLevel, neighbours, newWorkshop, packItem, parseWorkshop, placeGenerators, spawnFrom, spriteFor, washIn, encrust, type ChainId, type Order,
   type WorkshopState,
 } from "./logic";
 import "./sprites";
-import { loadTrade, storeTrade } from "../stage";
-import * as topBar from "../topbar";
-import { LIVELY, Rewards, drawFlyer, stepFlyers, type Flyer } from "../rewards";
+import { loadTrade } from "../stage";
+import { LIVELY, drawFlyer, stepFlyers, type Flyer } from "../rewards";
+import { TradeScene } from "../tradeScene";
 
 const CELL = 24;
 /** Height of the band that shows what an order pays: room for two rows of icons. */
@@ -76,9 +74,7 @@ interface CardAnim {
   t: number;
 }
 
-export class WorkshopScene implements Scene {
-  private ws: WorkshopState;
-  private ui = new ButtonGroup();
+export class WorkshopScene extends TradeScene<WorkshopState> {
   private time = 0;
   private calm = new CalmClock();
   private bx = 0;
@@ -98,7 +94,6 @@ export class WorkshopScene implements Scene {
   /** Mice that scurry off when the bench is tapped (art/critters.ts). */
   private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
   private flyers: Flyer[] = [];
-  private rewards: Rewards;
   private anims = new Map<number, CellAnim>();
   /** Cells whose item is still on its way there. */
   private hidden = new Map<number, number>();
@@ -117,44 +112,31 @@ export class WorkshopScene implements Scene {
   /** Static parts, painted once (see engine/layer.ts). */
   private backLayer = new Layer();
   private boardLayer = new Layer();
-  private unsubscribe: (() => void) | null = null;
 
-  constructor(private game: Game) {
-    this.rewards = new Rewards(game, "workshop", TOP_RESOURCES, LIVELY);
-    this.ws = loadTrade(game, "workshop", parseWorkshop, newWorkshop);
+  constructor(game: Game) {
+    super(game, "workshop", loadTrade(game, "workshop", parseWorkshop, newWorkshop), TOP_RESOURCES, LIVELY);
   }
 
   enter(): void {
-    placeGenerators(this.ws);
-    this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+    placeGenerators(this.s);
+    super.enter();
     // Items tumble onto the board when the workshop opens.
-    this.ws.cells.forEach((c, i) => {
+    this.s.cells.forEach((c, i) => {
       if (c) this.anims.set(i, { t: -((i % COLS) + Math.floor(i / COLS)) * 0.025, dur: 0.4, amount: 0.1 });
     });
   }
 
-  exit(): void {
-    this.unsubscribe?.();
-  }
-
-  private layout(): void {
+  protected layout(): void {
     const { w, h } = this.game.display;
     const extra = h - 320;
     this.bx = Math.floor((w - COLS * CELL) / 2);
     this.by = BOARD_Y + Math.floor(extra / 2);
     this.crate.x = this.bx;
     this.crate.y = this.by + ROWS * CELL + 6;
-    this.ui.clear();
-    topBar.addButtons(this.ui, this.game, "workshop");
+    this.resetButtons();
     // Random knots and grain streaks for the workbench backdrop.
     this.grain = Array.from({ length: Math.floor(h / 4) }, () => ({ x: rand(0, w), y: rand(0, h), w: rand(4, 20) }));
     this.backLayer.invalidate();
-  }
-
-  private persist(): void {
-    storeTrade(this.game, "workshop", this.ws);
-    this.game.save();
   }
 
   // ---- geometry ----
@@ -208,7 +190,7 @@ export class WorkshopScene implements Scene {
     this.dragPos = p;
     this.dragging = false;
     const i = this.cellAt(p);
-    this.downCell = i !== null && this.ws.cells[i] && !this.hidden.has(i) && !this.unlocking.has(i) ? i : null;
+    this.downCell = i !== null && this.s.cells[i] && !this.hidden.has(i) && !this.unlocking.has(i) ? i : null;
     this.downOrder = this.orderAt(p);
   }
 
@@ -218,7 +200,7 @@ export class WorkshopScene implements Scene {
     this.dragVel = lerp(this.dragVel, p.x - this.dragPos.x, 0.5);
     this.dragPos = p;
     if (!this.dragging && this.downCell !== null && Math.hypot(p.x - this.downAt.x, p.y - this.downAt.y) > DRAG_START) {
-      const c = this.ws.cells[this.downCell];
+      const c = this.s.cells[this.downCell];
       if (c?.kind === "item" && !c.stuck) {
         this.dragging = true;
         this.selected = this.downCell;
@@ -236,7 +218,7 @@ export class WorkshopScene implements Scene {
     else if (this.downOrder !== null && this.orderAt(p) === this.downOrder) this.tapOrder(this.downOrder);
     else if (!this.dragging && this.downAt) {
       const i = this.cellAt(p);
-      if (i !== null && this.ws.dust[i] && i === this.cellAt(this.downAt)) {
+      if (i !== null && this.s.dust[i] && i === this.cellAt(this.downAt)) {
         this.game.toasts.show("Merge next to a dust sheet");
         audio.sfx("invalid");
         this.squash(i, 0.3, 0.05);
@@ -258,7 +240,7 @@ export class WorkshopScene implements Scene {
 
   /** Send the item in cell `i` flying from `from` back into its cell. */
   private flyInto(i: number, from: Point, dur: number, arc: number, land?: () => void): void {
-    const c = this.ws.cells[i];
+    const c = this.s.cells[i];
     if (!c) return;
     this.hidden.set(i, (this.hidden.get(i) ?? 0) + 1);
     const to = this.cellCenter(i);
@@ -276,8 +258,8 @@ export class WorkshopScene implements Scene {
   private finishDrag(from: number, p: Point): void {
     const lifted = { x: p.x, y: p.y - 8 };
     if (this.inCrate(p)) {
-      const c = this.ws.cells[from];
-      const refund = packItem(this.ws, from);
+      const c = this.s.cells[from];
+      const refund = packItem(this.s, from);
       if (refund === null) return;
       audio.sfx("drop");
       const cr = this.crate;
@@ -298,10 +280,10 @@ export class WorkshopScene implements Scene {
       return;
     }
     const to = this.cellAt(p);
-    const dustBefore = this.ws.dust.slice();
-    const cellsBefore = this.ws.cells.slice();
+    const dustBefore = this.s.dust.slice();
+    const cellsBefore = this.s.cells.slice();
     const scraped = to !== null && cellsBefore[to]?.kind === "item" && (cellsBefore[to] as { stuck?: true }).stuck === true;
-    const r = to === null || this.hidden.has(to) ? "none" : drop(this.ws, from, to);
+    const r = to === null || this.hidden.has(to) ? "none" : drop(this.s, from, to);
     if (to === null || r === "none") {
       // Snap back home; a refused drop onto another cell gets a soft "no".
       if (to !== null && to !== from) audio.sfx("invalid");
@@ -310,15 +292,15 @@ export class WorkshopScene implements Scene {
     }
     this.selected = to;
     if (r === "merge") {
-      const uncovered = dustBefore.flatMap((d, i) => (d && !this.ws.dust[i] ? [i] : []));
+      const uncovered = dustBefore.flatMap((d, i) => (d && !this.s.dust[i] ? [i] : []));
       // Sheets stay put (and finds stay hidden) until the merge lands.
       for (const i of uncovered) {
         this.sheetsOff.set(i, -0.1);
-        if (this.ws.cells[i]) this.anims.set(i, { t: -0.3, dur: 0.4, amount: 0.12, flash: 0.06 });
+        if (this.s.cells[i]) this.anims.set(i, { t: -0.3, dur: 0.4, amount: 0.12, flash: 0.06 });
       }
       // Crates next to the merge take a knock; one that breaks may hold a find.
       const knocked = neighbours(to).filter((i) => cellsBefore[i]?.kind === "flotsam");
-      for (const i of knocked) if (this.ws.cells[i]?.kind === "item") this.anims.set(i, { t: -0.25, dur: 0.4, amount: 0.12, flash: 0.06 });
+      for (const i of knocked) if (this.s.cells[i]?.kind === "item") this.anims.set(i, { t: -0.25, dur: 0.4, amount: 0.12, flash: 0.06 });
       this.flyInto(to, lifted, 0.07, 0, () => {
         this.mergeFx(to);
         if (scraped) this.scrapeFx(to);
@@ -342,7 +324,7 @@ export class WorkshopScene implements Scene {
   }
 
   private mergeFx(i: number): void {
-    const c = this.ws.cells[i];
+    const c = this.s.cells[i];
     if (!c || c.kind !== "item") return;
     this.combo = this.comboT > 0 ? this.combo + 1 : 1;
     this.comboT = 1.6;
@@ -385,7 +367,7 @@ export class WorkshopScene implements Scene {
     for (let k = 0; k < 7; k++) {
       this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(4, CELL - 4), vx: rand(-12, 12), vy: rand(-20, -6), drag: 0.1, life: rand(0.5, 0.9), color: pickOne<PaletteKey>(["7", "8", "s"]), size: 2 });
     }
-    if (this.ws.cells[i]) {
+    if (this.s.cells[i]) {
       this.anims.set(i, { t: -0.2, dur: 0.4, amount: 0.12, flash: 0.06 });
       const c = this.cellCenter(i);
       this.fx.burst(c.x, c.y, 8, 30, { life: 0.6, twinkle: true, drag: 0.05 }, ["6", "g"]);
@@ -395,7 +377,7 @@ export class WorkshopScene implements Scene {
   /** A crate takes a knock: its bands spring off, or it bursts into splinters. */
   private knockFx(i: number): void {
     const p = this.cellCenter(i);
-    const c = this.ws.cells[i];
+    const c = this.s.cells[i];
     if (c?.kind === "flotsam") {
       audio.sfx("tick", 2);
       this.squash(i, 0.35, 0.14, 0.06);
@@ -447,11 +429,11 @@ export class WorkshopScene implements Scene {
   }
 
   private tapCell(i: number): void {
-    const c = this.ws.cells[i];
+    const c = this.s.cells[i];
     if (!c) return;
     // (Dusty cells are always empty, see logic.ts.)
     if (c.kind === "gen") {
-      const at = spawnFrom(this.ws, i);
+      const at = spawnFrom(this.s, i);
       this.squash(i, 0.3, 0.12);
       if (at === null) {
         this.game.toasts.show("Board full - merge or pack items");
@@ -459,7 +441,7 @@ export class WorkshopScene implements Scene {
         return;
       }
       const g = this.cellCenter(i);
-      const rare = this.ws.cells[at]?.kind === "item" && (this.ws.cells[at] as { chain: ChainId }).chain === RARE;
+      const rare = this.s.cells[at]?.kind === "item" && (this.s.cells[at] as { chain: ChainId }).chain === RARE;
       audio.sfx("pick");
       this.puff(g.x, g.y + 6, CHAIN_FX[c.chain].colors, 5);
       const d = Math.hypot(this.cellCenter(at).x - g.x, this.cellCenter(at).y - g.y);
@@ -478,9 +460,9 @@ export class WorkshopScene implements Scene {
         this.puff(p.x, p.y + 7, ["f", "e"], 3);
       });
       if (rare) this.selected = at;
-      const box = washIn(this.ws);
+      const box = washIn(this.s);
       if (box !== null) this.washInFx(box);
-      const crusted = encrust(this.ws, at);
+      const crusted = encrust(this.s, at);
       if (crusted !== null) this.encrustFx(crusted);
       this.persist();
       if (rare) return;
@@ -500,17 +482,17 @@ export class WorkshopScene implements Scene {
   }
 
   private tapOrder(slot: number): void {
-    const order = this.ws.orders[slot];
+    const order = this.s.orders[slot];
     if (!order || this.cards.has(slot)) return;
-    const cells = findOrderItems(this.ws, order);
+    const cells = findOrderItems(this.s, order);
     if (!cells) {
       this.game.toasts.show(`${order.patron} is still waiting`);
       audio.sfx("invalid");
       return;
     }
     // Capture the items before the rules remove them.
-    const leaving = cells.map((i) => ({ sprite: spriteFor(this.ws.cells[i]!), from: this.cellCenter(i) }));
-    const reward = deliver(this.ws, slot)!;
+    const leaving = cells.map((i) => ({ sprite: spriteFor(this.s.cells[i]!), from: this.cellCenter(i) }));
+    const reward = deliver(this.s, slot)!;
     const r = this.orderRect(slot);
     const target = { x: r.x + r.w / 2, y: r.y + 19 };
     // The card thanks you once the last item lands.
@@ -537,7 +519,7 @@ export class WorkshopScene implements Scene {
    * They pop up after `delay` seconds; an item standing on the spot hops aside.
    */
   private unlockGenerators(delay = 0.2): void {
-    for (const p of placeGenerators(this.ws)) {
+    for (const p of placeGenerators(this.s)) {
       if (p.moved !== undefined) this.flyInto(p.moved, this.cellCenter(p.at), 0.3, 12, () => this.squash(p.moved!, 0.3, 0.1));
       this.anims.set(p.at, { t: -delay, dur: 0.6, amount: 0.25, flash: 0.1 });
       this.unlocking.set(p.at, delay);
@@ -566,7 +548,7 @@ export class WorkshopScene implements Scene {
         continue;
       }
       this.unlocking.delete(k);
-      const c = this.ws.cells[k];
+      const c = this.s.cells[k];
       if (c?.kind !== "gen") continue;
       const p = this.cellCenter(k);
       audio.sfx("reward");
@@ -590,7 +572,7 @@ export class WorkshopScene implements Scene {
   /** Little bits of life: sparkles on finished items, hints when idle. */
   private ambient(dt: number): void {
     // Rates per second, so a fast screen doesn't sparkle more.
-    this.ws.cells.forEach((c, i) => {
+    this.s.cells.forEach((c, i) => {
       if (c?.kind !== "item" || this.hidden.has(i)) return;
       // Finished items and beach finds glint now and then.
       const rate = c.level === maxLevel(c.chain) ? 0.5 : c.chain === RARE ? 0.35 : 0;
@@ -600,13 +582,13 @@ export class WorkshopScene implements Scene {
       }
     });
     // Dust motes drift up from the sheets now and then.
-    this.ws.dust.forEach((d, i) => {
+    this.s.dust.forEach((d, i) => {
       if (!d || !chance(dt * 0.06)) return;
       const p = this.cellPos(i);
       this.fx.add({ x: p.x + rand(2, CELL - 2), y: p.y + rand(2, CELL - 6), vx: rand(-3, 3), vy: rand(-8, -4), life: rand(1, 1.8), color: "7", twinkle: true, calm: true });
     });
     if (this.idle > HINT_AFTER && !this.dragging) {
-      const pair = findMergePair(this.ws);
+      const pair = findMergePair(this.s);
       if (pair && Math.floor(this.idle * 10) % 60 === 0 && !this.anims.has(pair[0])) {
         for (const i of pair) this.squash(i, 0.8, 0.08);
       }
@@ -693,7 +675,7 @@ export class WorkshopScene implements Scene {
     const anim = this.cards.get(slot);
     const r = this.orderRect(slot);
     // While animating: the old card says thanks and hops away, then the new one drops in.
-    let order = this.ws.orders[slot];
+    let order = this.s.orders[slot];
     let dy = 0;
     let thanks = false;
     if (anim && anim.t < 0) {
@@ -708,7 +690,7 @@ export class WorkshopScene implements Scene {
       }
     }
     if (!order) return;
-    const ready = !thanks && (anim !== undefined || findOrderItems(this.ws, order) !== null);
+    const ready = !thanks && (anim !== undefined || findOrderItems(this.s, order) !== null);
     const pressed = this.downOrder === slot && !this.dragging;
     const bob = ready ? Math.round(Math.sin(this.time * 2.2 + slot) * 1) : 0;
     const off = (pressed ? 1 : 0) + dy + bob;
@@ -765,7 +747,7 @@ export class WorkshopScene implements Scene {
       const cx = Math.round(x + (w * (k + 1)) / (n + 1));
       g.panel(cx - 10, y, 20, 19, "e", "d", null);
       g.sprite(spriteFor({ kind: "item", ...want }), cx, y + 9, { center: true });
-      const i = this.ws.cells.findIndex((c, i) => !have.has(i) && c?.kind === "item" && !c.stuck && c.chain === want.chain && c.level === want.level);
+      const i = this.s.cells.findIndex((c, i) => !have.has(i) && c?.kind === "item" && !c.stuck && c.chain === want.chain && c.level === want.level);
       if (i >= 0) {
         have.add(i);
         g.sprite("ui_check", cx + 4, y + 13);
@@ -784,7 +766,7 @@ export class WorkshopScene implements Scene {
       return !!a && a.t >= 0;
     };
     let dust = "";
-    for (let i = 0; i < COLS * ROWS; i++) dust += this.ws.dust[i] ? (wobbles(i) ? "w" : "d") : ".";
+    for (let i = 0; i < COLS * ROWS; i++) dust += this.s.dust[i] ? (wobbles(i) ? "w" : "d") : ".";
     this.boardLayer.draw(g, `${this.bx},${this.by},${dust}`, (lg) => {
       // A tray of oak: grain along its sides, lit on its top and left edges, in shade on the others.
       const fx = this.bx - 4;
@@ -819,13 +801,13 @@ export class WorkshopScene implements Scene {
       }
     });
     const dragged = this.dragging ? this.downCell : null;
-    const draggedCell = dragged !== null ? this.ws.cells[dragged] ?? null : null;
+    const draggedCell = dragged !== null ? this.s.cells[dragged] ?? null : null;
     const hover = this.dragging ? this.cellAt(this.dragPos) : null;
 
     for (let i = 0; i < COLS * ROWS; i++) {
       const p = this.cellPos(i);
-      const c = this.ws.cells[i];
-      if (this.ws.dust[i]) {
+      const c = this.s.cells[i];
+      if (this.s.dust[i]) {
         if (dust[i] === "w") this.drawSheet(g, p.x, p.y, i, 0);
         continue;
       }
@@ -843,7 +825,7 @@ export class WorkshopScene implements Scene {
 
     // Items in a second pass so stretched sprites can overlap tile edges.
     for (let i = 0; i < COLS * ROWS; i++) {
-      const c = this.ws.cells[i];
+      const c = this.s.cells[i];
       if (!c || i === dragged || this.hidden.has(i)) continue;
       const p = this.cellPos(i);
       const cx = p.x + CELL / 2;
@@ -937,7 +919,7 @@ export class WorkshopScene implements Scene {
 
     const tx = c.x + c.w + 6;
     const tw = this.bx + COLS * CELL - tx;
-    const sel = this.selected !== null ? this.ws.cells[this.selected] : null;
+    const sel = this.selected !== null ? this.s.cells[this.selected] : null;
     let lines: string[];
     if (sel?.kind === "item") {
       const top = maxLevel(sel.chain);
@@ -962,7 +944,7 @@ export class WorkshopScene implements Scene {
 
   private drawDragged(g: Gfx): void {
     if (!this.dragging || this.downCell === null) return;
-    const c = this.ws.cells[this.downCell];
+    const c = this.s.cells[this.downCell];
     if (!c) return;
     const lean = Math.max(-0.08, Math.min(0.08, this.dragVel * 0.015));
     g.ellipse(this.dragPos.x + 2, this.dragPos.y + 4, 7, 2, "0", 0.3);

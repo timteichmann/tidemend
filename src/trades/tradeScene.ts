@@ -1,0 +1,58 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * What every trade's screen shares: its saved state, the buttons (the top
+ * bar's first), the reward icons and counters, laying out again when the
+ * display is resized, and saving.
+ */
+import type { Game } from "../core/game";
+import type { Bundle, ResourceId } from "../core/resources";
+import type { Gfx } from "../engine/gfx";
+import type { Scene } from "../engine/scene";
+import { ButtonGroup } from "../engine/ui";
+import { Rewards, type RewardStyle } from "./rewards";
+import { storeTrade } from "./stage";
+import * as topBar from "./topbar";
+
+export abstract class TradeScene<S> implements Scene {
+  protected ui = new ButtonGroup();
+  protected rewards: Rewards;
+  private unsubscribe: (() => void) | null = null;
+
+  /** `s`: the trade's state (see loadTrade); `shown`: the resources the top bar counts. */
+  constructor(protected game: Game, protected readonly tradeId: string, protected s: S, shown: readonly ResourceId[], style?: RewardStyle) {
+    this.rewards = new Rewards(game, tradeId, shown, style);
+  }
+
+  enter(): void {
+    this.layout();
+    this.unsubscribe = this.game.display.onResize(() => this.layout());
+  }
+
+  exit(): void {
+    this.unsubscribe?.();
+  }
+
+  abstract update(dt: number): void;
+  abstract draw(g: Gfx): void;
+
+  /** Lay the screen out for the display's size. */
+  protected abstract layout(): void;
+
+  /** Take the buttons away but the top bar's: call first when laying out. */
+  protected resetButtons(): void {
+    this.ui.clear();
+    topBar.addButtons(this.ui, this.game, this.tradeId);
+  }
+
+  protected persist(): void {
+    storeTrade(this.game, this.tradeId, this.s);
+    this.game.save();
+  }
+
+  /** Grant the reward of a puzzle that was saved finished, and save its next one. */
+  protected handIn(reward: Bundle | null): void {
+    if (reward) this.game.grant(reward);
+    this.persist();
+  }
+}
