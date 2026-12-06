@@ -110,5 +110,27 @@ describe.runIf(process.env.SHOTS)("wool croft screenshots", () => {
       s.tap(sol[sol.length - 1]!);
       strip("croft_win", s, 12, 0.2);
     }
+
+    // Colour-blind mode: a mark per wool on the stitches and spools. Last, so the shots above keep their pixels.
+    const { setColourBlind } = await import("../src/engine/colourblind");
+    setColourBlind(true);
+    try {
+      logic.STAGE_AT.forEach((_, k) => {
+        for (const h of [320, H]) {
+          const s = setup(logic.newCroft(5, k + 1), h);
+          s.step(1);
+          s.render();
+          save(`croft_colourblind${k + 1}_${h}`, s.canvas);
+        }
+      });
+      const s = setup(at(6));
+      s.step(1);
+      const sol = s.live().puzzle.solution;
+      s.tap(sol[0]!);
+      s.tap(sol[1]!);
+      strip("croft_colourblind_wind", s, 8, 0.1);
+    } finally {
+      setColourBlind(false);
+    }
   });
 });

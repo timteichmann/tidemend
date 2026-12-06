@@ -27,8 +27,9 @@ import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { assignMarks, colourBlindOn, drawMark } from "../../engine/colourblind";
 import {
-  UNDOS, VISIBLE, cannotTake, currentPlay, freeSlot, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
+  UNDOS, VISIBLE, cannotTake, colorCounts, currentPlay, freeSlot, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
   undo, type CroftState, type Play, type Puzzle, type WindStep, type Wound,
 } from "./logic";
 import { prepare, preparedFor } from "./nextPicture";
@@ -138,12 +139,26 @@ const inkOn = (c: PaletteKey): PaletteKey => (LIGHT_YARN.has(c) ? "0" : "6");
 
 const stitchCache = new Map<string, Baked>();
 
+/** Colour-blind marks of a picture's wools (see colourblind.ts), worked out once per picture. */
+const markCache = new WeakMap<Puzzle, Map<PaletteKey, number>>();
+function marksOf(pz: Puzzle): Map<PaletteKey, number> {
+  let m = markCache.get(pz);
+  if (!m) {
+    m = assignMarks(colorCounts(pz.rows));
+    markCache.set(pz, m);
+  }
+  return m;
+}
+
+/** Pixels per pixel of a mark on a stitch `s` pixels square: double where it fits, else single. */
+const markScale = (s: number): number => (s >= 10 ? 2 : 1);
+
 /**
  * One knitted stitch, `s` pixels square: two slanted legs of yarn leaning
  * together into a V, with the dark of the gaps between them. The left leg
  * catches the light.
  */
-function paintStitch(g: Gfx, x: number, y: number, s: number, c: PaletteKey): void {
+function paintStitch(g: Gfx, x: number, y: number, s: number, c: PaletteKey, mark: number | null = null): void {
   const hi = LIGHT[c];
   const dark = DARK[c];
   g.rect(x, y, s, s, dark);
@@ -156,13 +171,18 @@ function paintStitch(g: Gfx, x: number, y: number, s: number, c: PaletteKey): vo
     g.rect(x + s - a - lw, y + j, lw, 1, c);
     if (s >= 8) g.pixel(x + a, y + j, hi);
   }
+  if (mark !== null && s >= 4) {
+    const k = markScale(s);
+    const off = Math.floor((s - 3 * k) / 2);
+    drawMark(g, mark, x + off, y + off, inkOn(c), k);
+  }
 }
 
-function stitchImage(c: PaletteKey, s: number): Baked {
-  const key = `${c}|${s}`;
+function stitchImage(c: PaletteKey, s: number, mark: number | null): Baked {
+  const key = `${c}|${s}|${mark}`;
   let img = stitchCache.get(key);
   if (!img) {
-    img = bake(s, s, (ctx) => paintStitch(new Gfx(ctx, s, s), 0, 0, s, c));
+    img = bake(s, s, (ctx) => paintStitch(new Gfx(ctx, s, s), 0, 0, s, c, mark));
     stitchCache.set(key, img);
   }
   return img;
@@ -171,9 +191,10 @@ function stitchImage(c: PaletteKey, s: number): Baked {
 /**
  * A wooden spool: flanges top and bottom, yarn of colour `c` round the core.
  * `fill` 0..1 is how much is wound; an empty spool shows a first band of its
- * colour so it can be told apart. `label` is printed on the yarn.
+ * colour so it can be told apart. `label` is printed on the yarn, and under it
+ * the colour's `mark` in colour-blind mode.
  */
-function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null): void {
+function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null, mark: number | null = null): void {
   const w = SPOOL_W;
   const h = SPOOL_H;
   // Flanges.
@@ -194,7 +215,15 @@ function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, la
   g.rect(yx, top, 1, ch, LIGHT[c]);
   g.rect(yx + yw - 1, top, 1, ch, DARK[c]);
   for (let r = top + 1; r < top + ch; r += 2) g.pixel(yx + 1 + ((r >> 1) % (yw - 2)), r, DARK[c]);
-  if (label !== null) g.text(label, x + w / 2, top + Math.floor((ch - 5) / 2), inkOn(c), { align: "center", small: true });
+  if (mark === null) {
+    if (label !== null) g.text(label, x + w / 2, top + Math.floor((ch - 5) / 2), inkOn(c), { align: "center", small: true });
+    return;
+  }
+  // The number up top, the mark at double size below it; or the mark alone in the middle.
+  const mx = x + Math.floor((w - 6) / 2);
+  if (label === null) return drawMark(g, mark, mx, top + Math.floor((ch - 6) / 2), inkOn(c), 2);
+  g.text(label, x + w / 2, top + 1, inkOn(c), { align: "center", small: true });
+  drawMark(g, mark, mx, top + 7, inkOn(c), 2);
 }
 
 export class CroftScene extends TradeScene<CroftState> {
@@ -962,6 +991,7 @@ export class CroftScene extends TradeScene<CroftState> {
     g.rect(px, py, size, size, "a");
     for (let k = 2; k < size; k += 4) g.rect(px, py + k, size, 1, "b");
     const grid = this.view.grid;
+    const marks = colourBlindOn() ? marksOf(this.view.puzzle) : null;
     for (let i = 0; i < n * n; i++) {
       const c = grid[i];
       const x = px + (i % n) * cell;
@@ -972,8 +1002,9 @@ export class CroftScene extends TradeScene<CroftState> {
         if (at !== undefined && this.now - at < 0.08) g.rect(x, y, cell, cell, "6");
         continue;
       }
-      if (Layer.enabled) g.ctx.drawImage(stitchImage(c, cell), x, y);
-      else paintStitch(g, x, y, cell, c);
+      const mark = marks?.get(c) ?? null;
+      if (Layer.enabled) g.ctx.drawImage(stitchImage(c, cell, mark), x, y);
+      else paintStitch(g, x, y, cell, c, mark);
     }
     const p = this.party;
     if (p && p.t >= 0) {
@@ -1021,6 +1052,11 @@ export class CroftScene extends TradeScene<CroftState> {
     g.text(short, x + w / 2, y + 3, "6", { align: "center", shadow: "j" });
   }
 
+  /** The colour-blind mark of wool `c` in the picture on show, or null with the mode off. */
+  private markOf(c: PaletteKey): number | null {
+    return colourBlindOn() ? (marksOf(this.view.puzzle).get(c) ?? null) : null;
+  }
+
   /** The winder: a wooden rail with a peg per slot. */
   private drawWinder(g: Gfx): void {
     const geo = this.geo();
@@ -1045,7 +1081,7 @@ export class CroftScene extends TradeScene<CroftState> {
       // A full-ish spool wobbles as it turns.
       const turning = this.strands.some((s) => s.slot === k);
       const dy = turning && Math.floor(this.now * 20) % 2 === 0 ? -1 : 0;
-      drawSpool(g, pos.x, pos.y + dy, sp.c, sp.got / sp.n, String(sp.n - sp.got));
+      drawSpool(g, pos.x, pos.y + dy, sp.c, sp.got / sp.n, String(sp.n - sp.got), this.markOf(sp.c));
     });
   }
 
@@ -1087,7 +1123,7 @@ export class CroftScene extends TradeScene<CroftState> {
         const pos = this.colSpool(k, d, geo);
         // The spool coming into view from the back pops in once there is room.
         if (pos.y + lift + SPOOL_H > geo.colY + PITCH * VISIBLE - 1) continue;
-        drawSpool(g, pos.x + dx, pos.y + lift, sp.c, 0, String(sp.n));
+        drawSpool(g, pos.x + dx, pos.y + lift, sp.c, 0, String(sp.n), this.markOf(sp.c));
         // Spools behind the front one are in shadow.
         if (d > 0) g.rectA(pos.x + dx, pos.y + lift, SPOOL_W, SPOOL_H, "0", 0.18 * d);
       }
@@ -1107,7 +1143,7 @@ export class CroftScene extends TradeScene<CroftState> {
       if (t >= 1 && this.view.slots[f.slot]) to.y -= 6;
       const x = lerp(f.from.x, to.x, easeInOut(t));
       const y = lerp(f.from.y, to.y, easeInOut(t)) - Math.sin(t * Math.PI) * 8;
-      drawSpool(g, Math.round(x), Math.round(y), f.spool.c, 0, String(f.spool.n));
+      drawSpool(g, Math.round(x), Math.round(y), f.spool.c, 0, String(f.spool.n), this.markOf(f.spool.c));
     }
     for (const s of this.strands) {
       const to = this.slotSpool(s.slot, geo);
@@ -1127,7 +1163,7 @@ export class CroftScene extends TradeScene<CroftState> {
       const t = clamp01(l.t / 0.6);
       const x = l.from.x + Math.round(easeInQuad(t) * 50);
       const y = l.from.y - Math.round(Math.sin(t * Math.PI) * 14);
-      if (t < 0.5) drawSpool(g, x, y, l.spool.c, 1, null);
+      if (t < 0.5) drawSpool(g, x, y, l.spool.c, 1, null, this.markOf(l.spool.c));
       else {
         const r = 4;
         g.ellipse(x + 7, y + 10, r, r, "0");
