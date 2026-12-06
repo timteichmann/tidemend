@@ -24,6 +24,7 @@ import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { undoIcon } from "../../engine/ui";
@@ -465,19 +466,19 @@ export class TideMillScene extends TradeScene<TideMillState> {
   }
 
   draw(g: Gfx): void {
-    this.roomLayer.draw(g, "mill", (lg) => this.paintRoom(lg));
+    const v = this.view();
+    const geo = this.geo(v);
+    const p = v.puzzle;
+    const fw = p.cols * geo.S + 2 * FRAME;
+    const fh = p.rows * geo.S + (geo.y - geo.pondY) + FRAME;
+    this.roomLayer.draw(g, `mill|${geo.pondY},${geo.pondY + fh}`, (lg) => this.paintRoom(lg, geo.pondY, geo.pondY + fh));
     this.critters.draw(g);
     const off = this.boardOff();
     if (off) {
       g.ctx.save();
       g.ctx.translate(off, 0);
     }
-    const v = this.view();
-    const geo = this.geo(v);
-    const p = v.puzzle;
-    const fw = p.cols * geo.S + 2 * FRAME;
-    const fh = p.rows * geo.S + (geo.y - geo.pondY) + FRAME;
-    g.rectA(geo.x - FRAME + 3, geo.pondY + 3, fw, fh, "0", 0.3);
+    boardShadow(g, geo.x - FRAME, geo.pondY, fw, fh, 3, 0.32);
     this.floorLayer.draw(g, `${p.cols}x${p.rows}|${p.rocks.join()}|${p.sluice}|${geo.x},${geo.y},${geo.S},${geo.pondY}`, (lg) => this.paintFloor(lg, v, geo));
     this.drawPond(g, v, geo);
     this.drawFlumes(g, v, geo);
@@ -493,11 +494,14 @@ export class TideMillScene extends TradeScene<TideMillState> {
 
   /**
    * Inside the mill: a wall of tarred weatherboards with a timber frame,
-   * a lamp warming the top left, a rack of saws under the card, the saw
-   * bench below the floor on tall screens, and dark tarred timbers along
-   * the foot. Painted once.
+   * a rack of saws under the card, the saw bench below the floor on tall
+   * screens, and dark tarred timbers along the foot. Daylight comes in at a
+   * window over the estuary, throwing the water's ripples on the boards; a
+   * lantern warms the other side. `top` and `bottom` bound the pond and
+   * floor, so the window and clutter go where they show. Painted once per
+   * layout.
    */
-  private paintRoom(g: Gfx): void {
+  private paintRoom(g: Gfx, top: number, bottom: number): void {
     const { w, h } = g;
     const foot = h - FOOT;
     g.clear("b");
@@ -528,11 +532,6 @@ export class TideMillScene extends TradeScene<TideMillState> {
         g.pixel(x + 2, y + 1, "a");
       }
     }
-    // A lamp's warmth from the top left.
-    for (let y = 18; y < 110; y += 2) {
-      const a = 0.12 * (1 - (y - 18) / 92);
-      g.rectA(0, y, Math.round(w * 0.7), 2, "g", a);
-    }
     // A rack of saws under the card: a peg rail with a bow saw and a pit saw hanging.
     const ry = CARD_Y + CARD_H + 10;
     g.rectA(4, ry + 3, w - 8, 2, "0", 0.25);
@@ -543,6 +542,43 @@ export class TideMillScene extends TradeScene<TideMillState> {
       else this.paintPitSaw(g, x, ry + 3);
     }
     if (h >= SAW_MIN_H) this.paintBench(g, Math.floor(w / 2), foot - 3);
+    // Above the pond, where there is room: a window over the estuary; below
+    // the floor, a spare cog leaning on the wall and sacks of meal.
+    const above = top - (ry + 22);
+    const win = above >= 40 ? { x: 16, y: ry + 22 + Math.round((above - 32) / 2), w: 30, h: 26 } : null;
+    if (win) estuaryWindow(g, win.x, win.y, win.w, win.h);
+    const below = foot - (h >= SAW_MIN_H ? SAW_H : 0) - bottom;
+    if (below >= 40) {
+      spareCog(g, w - 34, foot - 3 - (h >= SAW_MIN_H ? 0 : 0));
+      mealSacks(g, 10, foot - 2);
+    }
+    // The lantern hangs between the third and fourth saws.
+    const lantern = { x: 14 + 34 * 2 + 17 - 3, y: ry + 24 };
+    hangingLantern(g, lantern.x, lantern.y);
+    // The light: daylight from the window (or the top left), the lantern's
+    // warmth, the low corners in shade. Board by board, so the steps follow them.
+    const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h / 2 } : { x: -10, y: 18 };
+    const reach = Math.hypot(w, foot - 18);
+    lightMap(g, 0, 18, w, foot - 18, MILL_LIGHT, (x, py) => {
+      const y = 18 + Math.floor((py - 18) / 9) * 9 + 4;
+      return 0.6 + 2.8 * falloff(x, y, sun.x, sun.y, reach * 0.85, 1.1) + 1.4 * falloff(x, y, lantern.x + 3, lantern.y + 6, 50, 0.8);
+    }, 0.15);
+    if (win) {
+      // Ripples of light thrown up off the water, wavering across the boards.
+      for (let k = 0; k < 9; k++) {
+        const hsh = hash2(k, 59);
+        const rx = win.x + win.w + 6 + (hsh % 60);
+        const rw = 5 + ((hsh >>> 4) % 8);
+        const yy = win.y + 2 + ((hsh >>> 8) % (win.h + 30));
+        g.rectA(rx, yy, rw, 1, "5", 0.22);
+        g.rectA(rx + 2, yy + 1, rw - 3, 1, "5", 0.14);
+      }
+      sunbeam(g, win.x + 4, win.y + win.h + 3, win.w - 8, Math.min(140, Math.max(20, foot - win.y - win.h - 3)), 0.55, "f", 0.08);
+    }
+    lightPool(g, lantern.x + 3, lantern.y + 7, 26, "g", 0.08);
+    ceilingShade(g, 18, 6);
+    floorShade(g, foot, 6);
+    edgeShade(g, 18, foot - 18);
     // Tarred timbers along the foot, dark enough for the status line to read on.
     g.rect(0, foot, w, h - foot, "1");
     g.rect(0, foot, w, 1, "0");
@@ -870,4 +906,87 @@ export class TideMillScene extends TradeScene<TideMillState> {
     }
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
+}
+
+/** Light in the mill: deep shade in the corners, daylight from the window, warm by the lantern. */
+const MILL_LIGHT: readonly Wash[] = [["0", 0.36], ["0", 0.22], ["0", 0.1], ["0", 0], ["g", 0.08]];
+
+/** A window over the estuary: sky, a far shore and bright water, in a deep timber reveal. */
+function estuaryWindow(g: Gfx, x: number, y: number, w: number, h: number): void {
+  g.rectA(x + w + 2, y + 2, 3, h + 2, "0", 0.3);
+  g.rect(x - 2, y - 2, w + 4, h + 4, "0");
+  g.rect(x - 1, y - 1, w + 2, h + 2, "c");
+  g.rect(x - 1, y - 1, w + 2, 1, "d");
+  g.rect(x, y, w, h, "5");
+  g.rect(x, y, w, 4, "4");
+  // The far shore and the bright water.
+  g.rect(x, y + 10, w, 3, "o");
+  g.rect(x, y + 10, w, 1, "p");
+  g.rect(x, y + 13, w, h - 13, "4");
+  for (let k = 0; k < 5; k++) g.rect(x + 2 + ((k * 11) % (w - 6)), y + 15 + k * 2, 4, 1, k % 2 ? "6" : "5");
+  // Glazing bars, the reveal's shade inside its top and left, and the sill.
+  g.rect(x + Math.floor(w / 2), y, 1, h, "b");
+  g.rect(x, y + Math.floor(h / 2), w, 1, "b");
+  g.rectA(x, y, w, 2, "0", 0.3);
+  g.rectA(x, y + 2, 2, h - 2, "0", 0.3);
+  g.rect(x - 4, y + h + 1, w + 8, 3, "0");
+  g.rect(x - 3, y + h + 1, w + 6, 1, "e");
+  g.rect(x - 3, y + h + 2, w + 6, 1, "d");
+}
+
+/** A lantern hung from the saw rack on a short chain. */
+function hangingLantern(g: Gfx, x: number, y: number): void {
+  for (let k = 0; k < 6; k += 2) g.pixel(x + 3, y - 7 + k, "t");
+  g.rect(x + 1, y - 1, 5, 1, "0");
+  g.rect(x, y, 7, 2, "0");
+  g.rect(x + 1, y + 2, 5, 7, "0");
+  g.rect(x + 2, y + 3, 3, 5, "g");
+  g.pixel(x + 2, y + 3, "6");
+  g.rect(x + 3, y + 4, 1, 3, "f");
+  g.rect(x, y + 9, 7, 2, "0");
+  g.rectA(x + 7, y + 3, 2, 9, "0", 0.3);
+}
+
+/** A spare wooden cog for the wheel, leaning on the wall: a rim of teeth round spokes. */
+function spareCog(g: Gfx, x: number, base: number): void {
+  const r = 13;
+  const cx = x + r;
+  const cy = base - r;
+  g.ellipse(cx + 4, base, r + 2, 2, "0", 0.35);
+  g.ellipse(cx + 3, cy + 3, r + 2, r + 2, "0", 0.25);
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    const tx = Math.round(cx + Math.cos(a) * (r + 1));
+    const ty = Math.round(cy + Math.sin(a) * (r + 1));
+    g.rect(tx - 2, ty - 2, 4, 4, "0");
+    g.rect(tx - 1, ty - 1, 2, 2, "d");
+  }
+  g.ellipse(cx, cy, r, r, "0");
+  g.ellipse(cx, cy, r - 1, r - 1, "c");
+  g.ellipse(cx - 1, cy - 1, r - 3, r - 3, "d");
+  g.ellipse(cx, cy, r - 4, r - 4, "0");
+  g.ellipse(cx, cy, r - 5, r - 5, "a");
+  for (const [dx, dy] of [[1, 0], [0, 1], [0.7, 0.7], [0.7, -0.7]] as const) {
+    for (let t = -(r - 5); t <= r - 5; t++) g.pixel(Math.round(cx + dx * t), Math.round(cy + dy * t), "c");
+  }
+  g.ellipse(cx, cy, 2, 2, "0");
+  g.pixel(cx, cy, "t");
+}
+
+/** Sacks of meal slumped against the wall, one tied, one open with a scoop. */
+function mealSacks(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 14, base, 16, 0.35);
+  for (const [sx, hh] of [[0, 16], [14, 13]] as const) {
+    g.ellipse(x + sx + 7, base - hh / 2, 8, hh / 2 + 1, "0");
+    g.ellipse(x + sx + 7, base - hh / 2, 7, hh / 2, "d");
+    g.ellipse(x + sx + 5, base - hh / 2 - 2, 3, hh / 2 - 3, "e");
+    g.rect(x + sx + 9, base - hh + 3, 1, hh - 5, "c");
+    g.rect(x + sx + 3, base - hh / 2, 6, 1, "i");
+  }
+  g.rect(x + 5, base - 19, 5, 3, "0");
+  g.rect(x + 6, base - 18, 3, 1, "c");
+  // Meal spilling from the open one.
+  g.rect(x + 17, base - 14, 7, 2, "f");
+  g.rect(x + 20, base - 16, 5, 2, "0");
+  g.rect(x + 21, base - 15, 3, 1, "u");
 }
