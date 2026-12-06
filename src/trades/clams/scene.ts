@@ -24,6 +24,7 @@ import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { Button } from "../../engine/ui";
@@ -399,7 +400,8 @@ export class ClamsScene extends TradeScene<ClamState> {
   // ---- drawing ----
 
   draw(g: Gfx): void {
-    this.sandLayer.draw(g, "flats", (lg) => this.paintFlats(lg));
+    const fg = this.geo();
+    this.sandLayer.draw(g, `${fg.x0},${fg.y0},${fg.cs * fg.cols},${fg.cs * fg.rows}`, (lg) => this.paintFlats(lg, fg));
     this.drawSea(g);
     this.critters.draw(g);
     this.drawFlat(g);
@@ -414,9 +416,13 @@ export class ClamsScene extends TradeScene<ClamState> {
   }
 
   /** Wet sand in ripples down the screen, shells, weed and tide pools, dry sand along the foot. Painted once. */
-  private paintFlats(g: Gfx): void {
+  private paintFlats(g: Gfx, geo: Geo): void {
     const { w, h } = g;
     const foot = h - FOOT;
+    const fx = geo.x0 - ROPE;
+    const fy = geo.y0 - ROPE;
+    const fw = geo.cs * geo.cols + 2 * ROPE;
+    const fh = geo.cs * geo.rows + 2 * ROPE;
     g.clear("d");
     // Ripples left by the tide: short wavy dashes in loose rows, lit on their crest.
     for (let y = 22, row = 0; y < foot; y += 7, row++) {
@@ -467,6 +473,40 @@ export class ClamsScene extends TradeScene<ClamState> {
       g.pixel(sx + 1, y - 1, "c");
       g.pixel(sx, y - 2, "c");
     }
+    // Between the sea and the flat, and below it, where they leave room: a
+    // beached dinghy, rocks with weed, a basket of clams and a rake, a log
+    // of driftwood and boot prints coming up from the foot.
+    const seaEdge = CARD_Y + CARD_H + 6;
+    const above = fy - 4 - seaEdge;
+    const below = foot - 4 - (fy + fh);
+    if (above >= 44) dinghy(g, w - 70, seaEdge + Math.round(above * 0.55));
+    if (above >= 22) shoreRocks(g, 14, seaEdge + Math.round(above * 0.6));
+    if (below >= 20) {
+      clamBasket(g, 14, foot - 6);
+      clamRake(g, 34, foot - 4);
+      driftwood(g, w - 52, fy + fh + Math.round(below * 0.5) + 4);
+    }
+    if (below >= 34) {
+      for (let k = 0, y = foot - 6; y > fy + fh + 6; k++, y -= 7) {
+        const x = Math.round(w / 2) + 10 + (k % 2 ? 4 : -2) + Math.round(Math.sin(k * 0.7) * 3);
+        g.rect(x, y, 2, 3, "c");
+        g.pixel(x, y - 1, "c");
+        g.pixel(x + 1, y + 3, "e");
+      }
+    }
+    // The light on the beach: wet and glistening by the sea, drying paler
+    // towards the foot, puddled patches holding the sky.
+    const wet = Array.from({ length: Math.round((w * foot) / 4000) }, (_, n) => {
+      const hsh = hash2(n, 233);
+      return { x: hsh % w, y: seaEdge + ((hsh >>> 8) % Math.max(1, foot - seaEdge)), r: 12 + ((hsh >>> 4) % 18) };
+    });
+    lightMap(g, 0, seaEdge - 6, w, foot - seaEdge + 6, BEACH_LIGHT, (x, y) => {
+      let l = 0.6 + 3.6 * Math.min(1, (y - seaEdge + 6) / Math.max(60, (foot - seaEdge) * 0.9));
+      for (const p of wet) l -= 1.1 * falloff(x, y, p.x, p.y, p.r, 0.45);
+      return l;
+    });
+    // The flat's frame of pegs and rope casts its shadow on the sand.
+    boardShadow(g, fx, fy, fw, fh, 3, 0.28);
     // Dry sand along the foot, where the status line and buttons sit.
     g.rect(0, foot, w, h - foot, "e");
     for (let x = 0; x < w; x++) {
@@ -737,4 +777,84 @@ export class ClamsScene extends TradeScene<ClamState> {
     // Dark ink on the dry sand, with a lit edge under it.
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "f" });
   }
+}
+
+/** Light on the beach: wet sand by the sea holding the sky, drying paler up the beach. */
+const BEACH_LIGHT: readonly Wash[] = [["3", 0.2], ["0", 0.12], ["0", 0.05], ["0", 0], ["e", 0.18]];
+
+/** A dinghy hauled up on the sand, leaning a little, oars shipped and its painter trailing. */
+function dinghy(g: Gfx, x: number, y: number): void {
+  const len = 50;
+  g.ellipse(x + 28, y + 2, 28, 3, "0", 0.3);
+  for (let t = 0; t < len; t++) {
+    // The hull's depth below the gunwale: full amidships, rising to bow and stern.
+    const k = Math.sin((t / (len - 1)) * Math.PI);
+    const depth = Math.round(8 * k ** 0.5);
+    const sheer = Math.round((1 - k) * 3);
+    const top = y - 10 - sheer;
+    g.rect(x + t, top, 1, depth + 4 + sheer, "0");
+    if (depth < 2) continue;
+    // Inside: dark boards, a thwart across.
+    g.rect(x + t, top + 1, 1, 2, t === 16 || t === 33 || t === 34 ? "d" : "b");
+    // Outside: a blue strake under the gunwale, white paint below, lit top.
+    g.pixel(x + t, top + 3, "4");
+    g.rect(x + t, top + 4, 1, depth + sheer - 2, "6");
+    g.pixel(x + t, top + depth + sheer + 1, "7");
+    g.pixel(x + t, top, "c");
+  }
+  // Oars laid across the thwarts, blades over the side.
+  g.rect(x + 6, y - 13, 40, 1, "d");
+  g.rect(x + 44, y - 14, 6, 3, "0");
+  g.rect(x + 45, y - 13, 4, 1, "e");
+  // The painter rope trailing off the bow.
+  for (let k = 0; k < 14; k++) g.pixel(x - 2 - k, y - 9 + Math.round(k * 0.5 + Math.sin(k / 2) * 1.2), "s");
+}
+
+/** A few rocks bedded in the sand, barnacled and draped with weed. */
+function shoreRocks(g: Gfx, x: number, y: number): void {
+  for (const [dx, dy, r] of [[0, 0, 6], [10, 2, 4], [-6, 3, 3]] as const) {
+    g.ellipse(x + dx + 2, y + dy + 3, r + 2, 2, "0", 0.3);
+    g.ellipse(x + dx, y + dy, r + 1, r, "0");
+    g.ellipse(x + dx, y + dy, r, r - 1, "9");
+    g.ellipse(x + dx - 1, y + dy - 1, r - 2, r - 2, "8");
+    g.pixel(x + dx - 2, y + dy - r + 2, "7");
+    g.rect(x + dx - r + 1, y + dy + r - 2, r * 2 - 2, 1, "n");
+    g.pixel(x + dx + 1, y + dy - 1, "6");
+  }
+}
+
+/** A wicker basket of clams on the dry sand. */
+function clamBasket(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 7, base, 9, 0.3);
+  g.rect(x, base - 8, 14, 8, "0");
+  g.rect(x + 1, base - 7, 12, 6, "c");
+  for (let k = 0; k < 12; k += 2) g.rect(x + 1 + k, base - 7 + (k % 4 ? 1 : 0), 1, 5, "d");
+  g.rect(x + 1, base - 7, 12, 1, "e");
+  for (const ax of [1, 4, 7, 10]) {
+    g.rect(x + ax, base - 10, 3, 2, "0");
+    g.rect(x + ax, base - 10, 3, 1, "r");
+    g.pixel(x + ax + 1, base - 10, "6");
+  }
+}
+
+/** A clam rake lying on the sand, its tines towards the sea. */
+function clamRake(g: Gfx, x: number, base: number): void {
+  g.rectA(x + 1, base + 1, 24, 1, "0", 0.25);
+  g.rect(x, base, 22, 1, "d");
+  g.rect(x + 22, base - 3, 2, 7, "t");
+  for (let k = 0; k < 4; k++) g.pixel(x + 24, base - 3 + k * 2, "u");
+}
+
+/** A silvered log of driftwood half sunk in the sand. */
+function driftwood(g: Gfx, x: number, y: number): void {
+  g.ellipse(x + 18, y + 3, 20, 2, "0", 0.3);
+  g.rect(x, y - 3, 36, 5, "0");
+  g.rect(x + 1, y - 2, 34, 3, "r");
+  g.rect(x + 1, y - 2, 34, 1, "s");
+  g.rect(x + 1, y, 34, 1, "8");
+  for (let k = 4; k < 32; k += 7) g.rect(x + k, y - 1, 4, 1, "8");
+  // A stub of branch and a knot.
+  g.rect(x + 26, y - 7, 2, 4, "0");
+  g.pixel(x + 26, y - 6, "s");
+  g.rect(x + 10, y - 1, 2, 1, "9");
 }
