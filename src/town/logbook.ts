@@ -18,6 +18,7 @@ import { MAX_HEARTS, storiesOf } from "../core/favours";
 import type { Game } from "../core/game";
 import { LINE_H, textWidth, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
+import { Stamps } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
 import { Button, drawRule, drawSunk, type ButtonGroup } from "../engine/ui";
 import { drawPortrait } from "../art/portraits";
@@ -28,6 +29,9 @@ import { FINDS, findCount } from "../trades/finds";
 import { CATCHES } from "../trades/nets/catches";
 import "../trades/nets/catchArt";
 import { buildingOf } from "../trades/stage";
+
+/** The heirlooms' pictures (see drawFinds). */
+const heirloomStamps = new Stamps();
 
 type LogTab = "keepsakes" | "friends" | "tides" | "finds";
 
@@ -302,7 +306,9 @@ export class Logbook {
       const px = Math.floor((w - 4) / n);
       const ox = x + Math.floor((w - px * n) / 2);
       const oy = y + Math.floor((w - px * n) / 2);
-      h.rows.forEach((row, rr) => [...row].forEach((ch, c) => ch !== "." && g.rect(ox + c * px, oy + rr * px, px, px, ch as PaletteKey)));
+      // Opaque squares, painted once per heirloom and size rather than a rect per square each frame.
+      heirloomStamps.draw(g, `${h.id}:${px}`, ox, oy, px * n, px * n, (g, ox, oy) =>
+        h.rows.forEach((row, rr) => [...row].forEach((ch, c) => ch !== "." && g.rect(ox + c * px, oy + rr * px, px, px, ch as PaletteKey))));
     });
     // The catch log: what mended nets have brought up.
     const log = this.game.state.catches;
