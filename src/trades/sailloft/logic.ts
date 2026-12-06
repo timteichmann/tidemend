@@ -19,6 +19,7 @@ import { isPaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { MOTIFS, type Motif } from "./motifs";
+import { countOf } from "../saved";
 
 /** Cell states in the player's grid. */
 export const BLANK = 0;
@@ -487,7 +488,7 @@ export function parseSailloft(raw: unknown, stage = 1): SailloftState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
-  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const solved = countOf(r, "solved");
   const recent = Array.isArray(r.recent) ? r.recent.filter((id): id is string => shortString(id, 24)).slice(-RECENT) : [];
   const s = { rngState: r.rngState | 0, stage, solved, cells: [], history: [], recent } as unknown as SailloftState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;

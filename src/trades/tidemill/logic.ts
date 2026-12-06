@@ -22,6 +22,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
+import { countOf, isInt } from "../saved";
 
 /** Open sides of a flume, as bits: up, right, down, left. */
 export const N = 1;
@@ -605,19 +606,18 @@ export function finishPuzzle(s: TideMillState): Bundle | null {
 
 // ---- Validation of saved data ----
 
-const int = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
 
 /** Squares of the grid in strictly ascending order, each passing `ok`. */
 function cellList(x: unknown, n: number, ok: (i: number) => boolean): number[] | null {
   if (!Array.isArray(x) || x.length > n) return null;
-  if (!x.every((i, k) => int(i, 0, n - 1) && ok(i) && (k === 0 || i > (x[k - 1] as number)))) return null;
+  if (!x.every((i, k) => isInt(i, 0, n - 1) && ok(i) && (k === 0 || i > (x[k - 1] as number)))) return null;
   return [...(x as number[])];
 }
 
 /** Flumes for every square: rock 0, every other a turning of the solution's. */
 function validTiles(p: Pick<Puzzle, "rocks" | "solution">, x: unknown): x is number[] {
   if (!Array.isArray(x) || x.length !== p.solution.length) return false;
-  return x.every((m, i) => (isRock(p, i) ? m === 0 : int(m, 1, 15) && turnings(p.solution[i]!).includes(m)));
+  return x.every((m, i) => (isRock(p, i) ? m === 0 : isInt(m, 1, 15) && turnings(p.solution[i]!).includes(m)));
 }
 
 /**
@@ -629,15 +629,15 @@ export function parseTideMill(raw: unknown, stage = 1): TideMillState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
-  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, stage, solved } as unknown as TideMillState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const { cols, rows, sluice } = p;
-  const shape = int(cols, 2, 12) && int(rows, 2, 12) && int(sluice, 0, (cols as number) - 1);
+  const shape = isInt(cols, 2, 12) && isInt(rows, 2, 12) && isInt(sluice, 0, (cols as number) - 1);
   const n = shape ? (cols as number) * (rows as number) : 0;
   const rocks = shape ? cellList(p.rocks, n, (i) => i !== sluice) : null;
   const solution = Array.isArray(p.solution) && p.solution.length === n && rocks
-    ? (p.solution as unknown[]).map((m, i) => (rocks.includes(i) ? (m === 0 ? 0 : -1) : int(m, 1, 15) && ends(m) <= 3 ? m : -1))
+    ? (p.solution as unknown[]).map((m, i) => (rocks.includes(i) ? (m === 0 ? 0 : -1) : isInt(m, 1, 15) && ends(m) <= 3 ? m : -1))
     : null;
   const base = shape && rocks && solution && !solution.includes(-1) ? { cols: cols as number, rows: rows as number, rocks, sluice: sluice as number, solution } : null;
   const nailed = base ? cellList(p.nailed, n, (i) => !base.rocks.includes(i)) : null;
@@ -645,7 +645,7 @@ export function parseTideMill(raw: unknown, stage = 1): TideMillState | null {
     makePuzzle(s);
     return s;
   }
-  const tier = int(p.tier, 0, MAX_TIER) ? p.tier : 0;
+  const tier = isInt(p.tier, 0, MAX_TIER) ? p.tier : 0;
   s.puzzle = {
     ...base, nailed, start: [...(p.start as number[])], tier,
     who: typeof p.who === "string" && p.who.length <= 24 ? p.who : pick(s, FOLK),
@@ -664,10 +664,10 @@ export function parseTideMill(raw: unknown, stage = 1): TideMillState | null {
       const pins = cellList(o.pins, n, (i) => !base.rocks.includes(i) && !nailed.includes(i));
       if (!cells || !pins || !Array.isArray(o.masks) || o.masks.length !== cells.length) return [];
       const masks = o.masks as unknown[];
-      if (!cells.every((c, k) => int(masks[k], 1, 15) && turnings(base.solution[c]!).includes(masks[k] as number))) return [];
-      return [{ cells, masks: masks as number[], pins, turns: int(o.turns, 0, 1_000_000) ? o.turns : 0 }];
+      if (!cells.every((c, k) => isInt(masks[k], 1, 15) && turnings(base.solution[c]!).includes(masks[k] as number))) return [];
+      return [{ cells, masks: masks as number[], pins, turns: isInt(o.turns, 0, 1_000_000) ? o.turns : 0 }];
     })
     : [];
-  s.turns = int(r.turns, 0, 1_000_000) ? r.turns : 0;
+  s.turns = isInt(r.turns, 0, 1_000_000) ? r.turns : 0;
   return s;
 }

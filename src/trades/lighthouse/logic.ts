@@ -19,6 +19,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { orderTier, tierPay } from "../orders";
+import { countOf, isInt } from "../saved";
 
 /** 0 up, 1 right, 2 down, 3 left. */
 export type Dir = 0 | 1 | 2 | 3;
@@ -585,8 +586,7 @@ export function finishPuzzle(s: LighthouseState): Bundle | null {
 
 function parseBay(v: Record<string, unknown>): Bay | null {
   const { rows, cols, cells, lampDir, start } = v;
-  const int = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
-  if (!int(rows, 3, 12) || !int(cols, 3, 10) || !int(lampDir, 0, 3)) return null;
+  if (!isInt(rows, 3, 12) || !isInt(cols, 3, 10) || !isInt(lampDir, 0, 3)) return null;
   const n = rows * cols;
   if (typeof cells !== "string" || cells.length !== n) return null;
   for (const k of cells) if (!KINDS.has(k)) return null;
@@ -604,7 +604,7 @@ export function parseLighthouse(raw: unknown, stage = 1): LighthouseState | null
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
-  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, stage, solved, moves: [], orient: [] } as unknown as LighthouseState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const bay = parseBay(p);

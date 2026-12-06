@@ -19,6 +19,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
+import { countOf } from "../saved";
 
 export const MIN_SIZE = 5;
 export const MAX_SIZE = 9;
@@ -660,7 +661,7 @@ export function parseNets(raw: unknown, stage = 1): NetsState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
-  const mended = typeof r.mended === "number" && Number.isFinite(r.mended) && r.mended >= 0 ? Math.floor(r.mended) : 0;
+  const mended = countOf(r, "mended");
   const s = { rngState: r.rngState | 0, stage, mended, paths: [], history: [] } as unknown as NetsState;
   const net = parseNet(r.net);
   if (!net) {

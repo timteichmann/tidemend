@@ -19,6 +19,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
+import { isInt } from "../saved";
 
 export const SIZE = 6;
 /** Column of the harbor mouth (on the top edge), and of the barge. */
@@ -583,7 +584,6 @@ export function finishCharter(s: HarborState, plan: Plan | null = null): Bundle 
 
 // ---- Validation of saved data ----
 
-const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 
 function parseBoats(v: unknown): Boat[] | null {
   if (!Array.isArray(v) || v.length < 1 || v.length > MAX_BOATS) return null;

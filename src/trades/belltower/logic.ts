@@ -17,6 +17,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
+import { countOf, isInt } from "../saved";
 
 export interface Puzzle {
   /** Places in the peal. */
@@ -285,7 +286,6 @@ export function finishPuzzle(s: BellState): Bundle | null {
 
 // ---- Validation of saved data ----
 
-const int = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
 
 /**
  * Restore saved bell tower state, or null if it is unusable. A broken peal is
@@ -296,18 +296,18 @@ export function parseBellTower(raw: unknown, stage = 1): BellState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
-  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, stage, solved } as unknown as BellState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const { slots, bells, repeats, peal } = p;
-  const bell = (b: unknown): b is number => int(b, 0, (bells as number) - 1);
-  const ok = int(slots, 2, 6) && int(bells, 2, 8) && typeof repeats === "boolean" && Array.isArray(peal) && peal.length === slots &&
+  const bell = (b: unknown): b is number => isInt(b, 0, (bells as number) - 1);
+  const ok = isInt(slots, 2, 6) && isInt(bells, 2, 8) && typeof repeats === "boolean" && Array.isArray(peal) && peal.length === slots &&
     peal.every(bell) && (repeats || new Set(peal).size === slots);
   if (!ok) {
     makePuzzle(s);
     return s;
   }
-  const tier = int(p.tier, 0, MAX_TIER) ? p.tier : 0;
+  const tier = isInt(p.tier, 0, MAX_TIER) ? p.tier : 0;
   s.puzzle = {
     slots, bells, repeats, peal: [...(peal as number[])], tier,
     who: typeof p.who === "string" && p.who.length <= 24 ? p.who : pick(s, FOLK),

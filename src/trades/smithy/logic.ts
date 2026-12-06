@@ -17,6 +17,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
+import { countOf, isInt } from "../saved";
 
 export interface Rivet {
   x: number;
@@ -626,17 +627,16 @@ export function finishPuzzle(s: SmithyState): Bundle | null {
 
 // ---- Validation of saved data ----
 
-const int = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
 
 function parsePlate(v: Record<string, unknown>): Plate | null {
   const { rows, cols, rivets } = v;
-  if (!int(rows, 3, 12) || !int(cols, 3, 10) || !Array.isArray(rivets) || rivets.length < 2 || rivets.length > 40) return null;
+  if (!isInt(rows, 3, 12) || !isInt(cols, 3, 10) || !Array.isArray(rivets) || rivets.length < 2 || rivets.length > 40) return null;
   const seen = new Set<number>();
   const out: Rivet[] = [];
   for (const r of rivets as unknown[]) {
     if (typeof r !== "object" || r === null) return null;
     const { x, y, n } = r as Record<string, unknown>;
-    if (!int(x, 0, cols - 1) || !int(y, 0, rows - 1) || !int(n, 1, 8) || seen.has(y * cols + x)) return null;
+    if (!isInt(x, 0, cols - 1) || !isInt(y, 0, rows - 1) || !isInt(n, 1, 8) || seen.has(y * cols + x)) return null;
     seen.add(y * cols + x);
     out.push({ x, y, n });
   }
@@ -652,7 +652,7 @@ export function parseSmithy(raw: unknown, stage = 1): SmithyState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
-  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, stage, solved, moves: [], links: [] } as unknown as SmithyState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const plate = parsePlate(p);
@@ -660,7 +660,7 @@ export function parseSmithy(raw: unknown, stage = 1): SmithyState | null {
     makePuzzle(s);
     return s;
   }
-  const tier = int(p.tier, 0, MAX_TIER) ? p.tier : 0;
+  const tier = isInt(p.tier, 0, MAX_TIER) ? p.tier : 0;
   s.puzzle = {
     ...plate,
     tier,
@@ -673,7 +673,7 @@ export function parseSmithy(raw: unknown, stage = 1): SmithyState | null {
   s.links = new Array<number>(n).fill(0);
   // Replay the move history; it must only name real spans and end at the saved links.
   const moves = r.moves;
-  if (Array.isArray(moves) && moves.every((m) => int(m, 0, n - 1))) {
+  if (Array.isArray(moves) && moves.every((m) => isInt(m, 0, n - 1))) {
     for (const m of moves as number[]) {
       if (!work(s, m)) {
         restart(s);

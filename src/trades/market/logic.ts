@@ -44,6 +44,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
+import { isInt } from "../saved";
 
 /** Heap grid size in half tiles (8 x 7 tiles). */
 export const GW = 16;
@@ -727,7 +728,6 @@ export function shuffle(s: MarketState): number[] | null {
 
 // ---- validation of saved data ----
 
-const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 
 function parseTile(v: unknown): Tile | null {
   if (typeof v !== "object" || v === null) return null;

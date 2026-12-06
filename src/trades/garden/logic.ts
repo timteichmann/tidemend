@@ -18,6 +18,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
+import { countOf } from "../saved";
 
 export const SIZES = [4, 6, 9] as const;
 export type Size = (typeof SIZES)[number];
@@ -651,7 +652,7 @@ export function parseGarden(raw: unknown, stage = 1): GardenState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
-  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, solved, stage, cells: [], notes: [], history: [], numbers: r.numbers === true } as unknown as GardenState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const size = p.size;

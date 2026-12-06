@@ -18,6 +18,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
+import { countOf, isInt } from "../saved";
 
 export interface Puzzle {
   cols: number;
@@ -409,7 +410,6 @@ export function finishPuzzle(s: ClamState): Bundle | null {
 
 // ---- Validation of saved data ----
 
-const int = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
 
 /** Ascending unique squares of a list, keeping only those `ok` allows. */
 function cellList(v: unknown, ok: (i: number) => boolean): number[] {
@@ -426,19 +426,19 @@ export function parseClams(raw: unknown, stage = 1): ClamState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
-  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, stage, solved } as unknown as ClamState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const { cols, rows, start } = p;
-  const ok = int(cols, 3, 16) && int(rows, 3, 16) && int(start, 0, cols * rows - 1) && Array.isArray(p.clams);
+  const ok = isInt(cols, 3, 16) && isInt(rows, 3, 16) && isInt(start, 0, cols * rows - 1) && Array.isArray(p.clams);
   const n = ok ? (cols as number) * (rows as number) : 0;
-  const clams = ok ? cellList(p.clams, (i) => int(i, 0, n - 1)) : [];
+  const clams = ok ? cellList(p.clams, (i) => isInt(i, 0, n - 1)) : [];
   const keep = ok ? new Set([start as number, ...around(cols as number, rows as number, start as number)]) : new Set<number>();
   if (!ok || clams.length === 0 || clams.length !== (p.clams as unknown[]).length || clams.some((i) => keep.has(i))) {
     makePuzzle(s);
     return s;
   }
-  const tier = int(p.tier, 0, MAX_TIER) ? p.tier : 0;
+  const tier = isInt(p.tier, 0, MAX_TIER) ? p.tier : 0;
   s.puzzle = {
     cols: cols as number, rows: rows as number, clams, start: start as number, tier,
     who: typeof p.who === "string" && p.who.length <= 24 ? p.who : pick(s, FOLK),
@@ -456,6 +456,6 @@ export function parseClams(raw: unknown, stage = 1): ClamState | null {
     open(s.puzzle, s.dug, s.puzzle.start);
   }
   s.escaped = cellList(r.escaped, (i) => clams.includes(i));
-  s.marks = cellList(r.marks, (i) => int(i, 0, n - 1) && !s.dug[i] && !s.escaped.includes(i));
+  s.marks = cellList(r.marks, (i) => isInt(i, 0, n - 1) && !s.dug[i] && !s.escaped.includes(i));
   return s;
 }

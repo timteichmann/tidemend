@@ -17,6 +17,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { clampStage } from "../../core/stages";
+import { countOf } from "../saved";
 
 export const CAPACITY = 4;
 export const MIN_COLORS = 3;
@@ -398,7 +399,7 @@ export function parseApothecary(raw: unknown, stage = 1): ApothecaryState | null
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
-  const brewed = typeof r.brewed === "number" && Number.isFinite(r.brewed) && r.brewed >= 0 ? Math.floor(r.brewed) : 0;
+  const brewed = countOf(r, "brewed");
   const s = { rngState: r.rngState | 0, stage, brewed, moves: [], bottles: [] } as unknown as ApothecaryState;
   const b = (typeof r.brew === "object" && r.brew !== null ? r.brew : {}) as Record<string, unknown>;
   const colors = b.colors;

@@ -24,6 +24,7 @@ import { addBundle } from "../../core/economy";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
+import { countOf } from "../saved";
 
 export const COLS = 7;
 export const ROWS = 8;
@@ -721,7 +722,7 @@ export function parseOrchard(raw: unknown, stage = 1): OrchardState | null {
     tiles: tiles as Tile[],
     baskets: [],
     nextBasketId: typeof r.nextBasketId === "number" && Number.isFinite(r.nextBasketId) ? r.nextBasketId : 1,
-    delivered: typeof r.delivered === "number" && Number.isFinite(r.delivered) && r.delivered >= 0 ? Math.floor(r.delivered) : 0,
+    delivered: countOf(r, "delivered"),
     stage,
     focus: typeof r.focus === "number" && r.focus >= 0 && r.focus < BASKET_SLOTS ? Math.floor(r.focus) : 0,
     rngState: typeof r.rngState === "number" ? r.rngState | 0 : 1,

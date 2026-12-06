@@ -17,6 +17,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
+import { countOf, isInt } from "../saved";
 
 /** Up, right, down, left. */
 export type Dir = 0 | 1 | 2 | 3;
@@ -481,13 +482,12 @@ export function finishPuzzle(s: CiderState): Bundle | null {
 
 // ---- Validation of saved data ----
 
-const int = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
 
 /** A pose that fits the cellar: the hand and every crate on floor, no two on one square. */
 function validPose(p: Pick<Puzzle, "map" | "cols" | "rows">, n: number, worker: unknown, crates: unknown): crates is number[] {
-  if (!int(worker, 0, p.map.length - 1) || !isFloor(p, worker)) return false;
+  if (!isInt(worker, 0, p.map.length - 1) || !isFloor(p, worker)) return false;
   if (!Array.isArray(crates) || crates.length !== n) return false;
-  if (!crates.every((c) => int(c, 0, p.map.length - 1) && isFloor(p, c) && c !== worker)) return false;
+  if (!crates.every((c) => isInt(c, 0, p.map.length - 1) && isFloor(p, c) && c !== worker)) return false;
   return new Set(crates).size === n;
 }
 
@@ -500,23 +500,23 @@ export function parseCider(raw: unknown, stage = 1): CiderState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number") return null;
-  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, stage, solved } as unknown as CiderState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const { cols, rows, map, goals } = p;
-  const shape = int(cols, 3, 16) && int(rows, 3, 16) && typeof map === "string" && map.length === cols * rows && /^[#.]+$/.test(map);
+  const shape = isInt(cols, 3, 16) && isInt(rows, 3, 16) && typeof map === "string" && map.length === cols * rows && /^[#.]+$/.test(map);
   const room = shape ? { cols: cols as number, rows: rows as number, map: map as string } : null;
   const goalsOk = room && Array.isArray(goals) && goals.length >= 1 && goals.length <= 8 &&
-    goals.every((g) => int(g, 0, room.map.length - 1) && isFloor(room, g)) && new Set(goals).size === goals.length;
+    goals.every((g) => isInt(g, 0, room.map.length - 1) && isFloor(room, g)) && new Set(goals).size === goals.length;
   if (!room || !goalsOk || !validPose(room, (goals as number[]).length, p.worker, p.crates)) {
     makePuzzle(s);
     return s;
   }
   const n = (goals as number[]).length;
-  const tier = int(p.tier, 0, MAX_TIER) ? p.tier : 0;
+  const tier = isInt(p.tier, 0, MAX_TIER) ? p.tier : 0;
   s.puzzle = {
     ...room, goals: [...(goals as number[])].sort((a, b) => a - b), crates: [...(p.crates as number[])], worker: p.worker as number,
-    pushes: int(p.pushes, 0, 10_000) ? p.pushes : 0, tier,
+    pushes: isInt(p.pushes, 0, 10_000) ? p.pushes : 0, tier,
     who: typeof p.who === "string" && p.who.length <= 24 ? p.who : pick(s, FOLK),
     ask: typeof p.ask === "string" && p.ask.length <= 48 ? p.ask : pick(s, ASKS),
     reward: parseBundle(p.reward),
@@ -532,9 +532,9 @@ export function parseCider(raw: unknown, stage = 1): CiderState | null {
   s.history = Array.isArray(r.history)
     ? (r.history as unknown[]).slice(-HISTORY).filter((h): h is Step => {
       const o = (typeof h === "object" && h !== null ? h : {}) as Record<string, unknown>;
-      return validPose(room, n, o.worker, o.crates) && int(o.pushes, 0, 100_000);
+      return validPose(room, n, o.worker, o.crates) && isInt(o.pushes, 0, 100_000);
     }).map((h) => ({ ...pose(h), pushes: h.pushes }))
     : [];
-  s.pushes = int(r.pushes, 0, 100_000) ? r.pushes : 0;
+  s.pushes = isInt(r.pushes, 0, 100_000) ? r.pushes : 0;
   return s;
 }

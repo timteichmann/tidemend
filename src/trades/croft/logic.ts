@@ -41,6 +41,7 @@ import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
 import { MOTIFS, type Motif } from "../sailloft/motifs";
+import { countOf } from "../saved";
 
 export const MIN_SIZE = 7;
 export const MAX_SIZE = 24;
@@ -927,7 +928,7 @@ export function parseCroft(raw: unknown, stage = 1): CroftState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
-  const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.floor(r.solved) : 0;
+  const solved = countOf(r, "solved");
   const recent = Array.isArray(r.recent) ? r.recent.filter((id): id is string => shortString(id, 24)).slice(-RECENT) : [];
   const s = { rngState: r.rngState | 0, stage, solved, moves: [], undosLeft: UNDOS, recent } as unknown as CroftState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;

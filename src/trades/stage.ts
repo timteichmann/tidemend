@@ -35,13 +35,6 @@ export function stageReached(at: readonly number[], count: number): number {
   return s;
 }
 
-/** A non-negative count field of raw saved trade data, 0 if missing. */
-export function countOf(raw: unknown, key: string): number {
-  if (typeof raw !== "object" || raw === null) return 0;
-  const n = (raw as Record<string, unknown>)[key];
-  return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-}
-
 /** The building that houses a trade. */
 export function buildingOf(tradeId: string): string {
   return BUILDINGS.find((b) => b.unlocksTrade === tradeId)?.id ?? tradeId;

@@ -17,6 +17,7 @@
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
+import { isInt } from "../saved";
 
 export const MIN_SIZE = 2;
 export const MAX_SIZE = 5;
@@ -616,7 +617,6 @@ export function finishBatch(s: BakeryState): Bundle | null {
 
 // ---- Validation of saved data ----
 
-const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 
 function parsePiece(v: unknown): Piece | null {
   if (typeof v !== "object" || v === null) return null;

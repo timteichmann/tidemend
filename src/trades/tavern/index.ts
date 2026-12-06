@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Game } from "../../core/game";
 import type { Scene } from "../../engine/scene";
-import { countOf, stageReached } from "../stage";
+import { countOf } from "../saved";
+import { stageReached } from "../stage";
 import type { TradeDef } from "../types";
 import { tideturnRaw, type HouseState } from "./house";
 import { INTRO, TOPICS } from "./intro";
