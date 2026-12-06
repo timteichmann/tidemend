@@ -154,6 +154,30 @@ function mouthAt(a: number): Point {
   return { x, y };
 }
 
+/** A bottle's pixel grid, with what drawGrid needs to draw it upright: made once per distinct content. */
+interface BottleArt {
+  grid: Cell[];
+  /** The opaque cells as one image (see opaqueImage). */
+  opaque?: Baked;
+  /** Runs of see-through glass, drawn live so they blend exactly: x, y, width, cell, repeated. */
+  glass?: (number | Cell)[];
+}
+
+/** Bottles by their liquid layers; pours animate the levels, so many short-lived ones pass through. */
+const bottleCache = new Map<string, BottleArt>();
+
+function bottleOf(layers: readonly Layer[]): BottleArt {
+  let key = "";
+  for (const l of layers) key += `${l.c}:${l.units},`;
+  let b = bottleCache.get(key);
+  if (!b) {
+    if (bottleCache.size >= 64) bottleCache.clear();
+    b = { grid: bottleGrid(layers) };
+    bottleCache.set(key, b);
+  }
+  return b;
+}
+
 /** Opaque pixels of upright bottles, cached by their contents (see drawGrid). */
 const opaqueCache = new Map<string, Baked>();
 
@@ -182,7 +206,8 @@ function opaqueImage(grid: readonly Cell[]): Baked {
   return img;
 }
 
-function drawGrid(g: Gfx, grid: readonly Cell[], x: number, y: number, angle = 0): void {
+function drawGrid(g: Gfx, bottle: BottleArt, x: number, y: number, angle = 0): void {
+  const grid = bottle.grid;
   const cell = (c: Cell, px: number, py: number, w: number) => {
     if (c === "~") g.rectA(px, py, w, 1, "5", 0.3);
     else if (c === "=") g.rectA(px, py, w, 1, "0", 0.22);
@@ -190,17 +215,22 @@ function drawGrid(g: Gfx, grid: readonly Cell[], x: number, y: number, angle = 0
   };
   if (angle === 0 && CachedLayer.enabled) {
     // Opaque cells from the cache in one copy; the see-through glass is drawn live so it blends exactly.
-    g.ctx.drawImage(opaqueImage(grid), Math.round(x), Math.round(y));
-    for (let r = 0; r < BH; r++) {
-      let start = 0;
-      for (let c = 1; c <= BW; c++) {
-        if (c === BW || grid[r * BW + c] !== grid[r * BW + start]) {
-          const v = grid[r * BW + start]!;
-          if (v === "~" || v === "=") cell(v, x + start, y + r, c - start);
-          start = c;
+    g.ctx.drawImage((bottle.opaque ??= opaqueImage(grid)), Math.round(x), Math.round(y));
+    if (!bottle.glass) {
+      const runs: (number | Cell)[] = (bottle.glass = []);
+      for (let r = 0; r < BH; r++) {
+        let start = 0;
+        for (let c = 1; c <= BW; c++) {
+          if (c === BW || grid[r * BW + c] !== grid[r * BW + start]) {
+            const v = grid[r * BW + start]!;
+            if (v === "~" || v === "=") runs.push(start, r, c - start, v);
+            start = c;
+          }
         }
       }
     }
+    const runs = bottle.glass;
+    for (let i = 0; i < runs.length; i += 4) cell(runs[i + 3] as Cell, x + (runs[i] as number), y + (runs[i + 1] as number), runs[i + 2] as number);
     return;
   }
   if (angle === 0) {
@@ -1023,7 +1053,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     let x = h.x + off;
     let y = h.y;
     const layers = this.shownLayers(i);
-    const grid = bottleGrid(layers);
+    const grid = bottleOf(layers);
     const a = this.pourAnim;
     const lift = easeOutQuad(this.lift[i] ?? 0);
     const shake = this.shakes.get(i);
@@ -1108,7 +1138,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   /** The source bottle of a pour: glides over the target, tips, pours, and comes home. */
-  private drawPouring(g: Gfx, a: PourAnim, grid: Cell[], x: number, y: number): void {
+  private drawPouring(g: Gfx, a: PourAnim, grid: BottleArt, x: number, y: number): void {
     const tm = animTimes(a);
     const t = a.t;
     const th = this.home(a.dst);
