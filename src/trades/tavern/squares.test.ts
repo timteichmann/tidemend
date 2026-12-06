@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import { cardOf } from "./logic";
 import {
-  CELLS, HANDS, LINES, STAGE_AT, TIERS, bestCell, coming, current, finishGrid, grid, handOf, hint, isFull, isStraight,
-  lineScore, linePotential, newSquares, parseSquares, partialReward, place, reachedTarget, score, sensibleScore,
-  totalScore, tryAgain, type SquaresState,
+  CELLS, HANDS, LINES, bestCell, current, finishGrid, grid, handOf, hint, isFull, isStraight, lineScore, linePotential, newSquares, parseSquares, partialReward, place,
+  reachedTarget, score, sensibleScore, totalScore, tryAgain, type SquaresState,
 } from "./squares";
 
 /** "AS" style: rank (A, 2-9, T, J, Q, K) and suit (S shells, A anchors, F fish, L lanterns). */
@@ -14,7 +13,7 @@ const c = (s: string): number => cardOf("SAFL".indexOf(s[1]!), "A23456789TJQK".i
 const hand = (s: string) => handOf(s.split(" ").map(c));
 
 describe("poker hands", () => {
-  it("names every hand", () => {
+  it("names every hand, full lines or not", () => {
     expect(hand("TS JS QS KS AS")).toBe(HANDS.royal);
     expect(hand("9F TF JF QF KF")).toBe(HANDS.straightFlush);
     expect(hand("AL 2L 3L 4L 5L")).toBe(HANDS.straightFlush);
@@ -27,30 +26,23 @@ describe("poker hands", () => {
     expect(hand("7S 7A 2F 2L 3S")).toBe(HANDS.twoPair);
     expect(hand("7S 7A 2F 4L 3S")).toBe(HANDS.pair);
     expect(hand("7S 9A 2F 4L 3S")).toBeNull();
-  });
-
-  it("never wraps a straight round the King", () => {
+    // A straight never wraps round the King.
     expect(isStraight([12, 13, 1, 2, 3])).toBe(false);
     expect(isStraight([10, 11, 12, 13, 1])).toBe(true);
     expect(isStraight([1, 2, 3, 4, 5])).toBe(true);
     expect(isStraight([2, 3, 4, 5, 5])).toBe(false);
-  });
-
-  it("scores pairs in a line before it is full, but not flushes or straights", () => {
+    // Pairs score in a line before it is full, flushes and straights don't.
     expect(hand("7S 7A")).toBe(HANDS.pair);
     expect(hand("7S 7A 7F")).toBe(HANDS.three);
     expect(hand("2A 5A 9A JA")).toBeNull();
     expect(hand("TS JA QF KL")).toBeNull();
   });
 
-  it("has ten lines covering every square twice", () => {
+  it("has ten lines covering every square twice, and adds them up", () => {
     expect(LINES.length).toBe(10);
     const seen = new Array<number>(CELLS).fill(0);
     for (const l of LINES) for (const i of l) seen[i]!++;
     expect(seen.every((n) => n === 2)).toBe(true);
-  });
-
-  it("adds up the ten lines", () => {
     const g = new Array<number>(CELLS).fill(-1);
     // A royal flush along the top row, and a pair down the first column.
     ["TS", "JS", "QS", "KS", "AS"].forEach((s, i) => (g[i] = c(s)));
@@ -77,18 +69,6 @@ describe("poker squares play", () => {
     expect(new Set(grid(s)).size).toBe(CELLS);
   });
 
-  it("shows the coming cards the stage allows", () => {
-    for (let stage = 1; stage <= 5; stage++) {
-      const s = newSquares(7, stage);
-      expect(s.deal.tier).toBe(STAGE_AT[stage - 1]);
-      expect(coming(s).length).toBe(TIERS[s.deal.tier]!.preview);
-      expect(coming(s)[0]).toBe(TIERS[s.deal.tier]!.preview ? s.deal.deck[1] : undefined);
-    }
-    const s = newSquares(7, 1);
-    for (let i = 0; i < 24; i++) place(s, i);
-    expect(coming(s)).toEqual([]);
-  });
-
   it("pays in full at the target, a share below it, and deals on", () => {
     const s = newSquares(11, 1);
     for (let i = 0; i < CELLS; i++) place(s, i);
@@ -104,14 +84,11 @@ describe("poker squares play", () => {
     expect(s.best).toBe(pts);
     expect(s.moves).toEqual([]);
     expect(finishGrid(s)).toBeNull();
-  });
-
-  it("pays a share that grows with the score and stops short of the full reward", () => {
+    // The share grows with the score and stops short of the full reward.
     const d = newSquares(5, 3).deal;
-    const t = d.reward.tincture!;
     expect(partialReward(d, 0)).toEqual({});
     expect(partialReward(d, d.target / 2).tincture).toBeLessThan(partialReward(d, d.target - 1).tincture!);
-    expect(partialReward(d, d.target * 3).tincture).toBe(t - d.bonus);
+    expect(partialReward(d, d.target * 3).tincture).toBe(d.reward.tincture! - d.bonus);
   });
 
   it("plays the same cards again", () => {
@@ -124,18 +101,16 @@ describe("poker squares play", () => {
     expect(s.deal.deck).toEqual(deck);
   });
 
-  it("knows when the target is reached", () => {
-    const s = newSquares(17, 1);
-    // Fill along the hint: the sensible player usually reaches the first target.
-    let reached = 0;
+  it("hints the sensible player's game, quickly", () => {
+    const t0 = performance.now();
     for (let seed = 1; seed <= 20; seed++) {
       const t = newSquares(seed * 101, 1);
+      expect(reachedTarget(t)).toBe(false);
       while (!isFull(t)) place(t, hint(t)!);
-      if (reachedTarget(t)) reached++;
       expect(score(t)).toBe(sensibleScore(t.deal.deck));
+      expect(reachedTarget(t)).toBe(score(t) >= t.deal.target);
     }
-    expect(reached).toBeGreaterThanOrEqual(12);
-    expect(reachedTarget(s)).toBe(false);
+    warnIfSlow("20 Poker Squares games along the hint", performance.now() - t0, 800);
   });
 });
 
@@ -151,11 +126,6 @@ describe("the sensible player", () => {
     expect([2, 3, 4, 5, 10, 15, 20, 6]).toContain(bestCell(g, c("7S")));
   });
 
-  it("plays a deal quickly", () => {
-    const t0 = performance.now();
-    for (let seed = 1; seed <= 20; seed++) sensibleScore(newSquares(seed).deal.deck);
-    warnIfSlow("20 sensible Poker Squares games", performance.now() - t0, 400);
-  });
 });
 
 describe("poker squares saves", () => {

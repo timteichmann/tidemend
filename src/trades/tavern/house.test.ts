@@ -17,7 +17,7 @@ describe("tavern house", () => {
     expect(tideturnRaw(old)).toBe(old);
   });
 
-  it("keeps every table's own state and the one on show", () => {
+  it("keeps every table's own state and the one on show, at the house's stage", () => {
     const h = newHouse(1, 2);
     expect(h.table).toBe("tideturn");
     const p = openTable(h, "pyramid", () => 9);
@@ -30,6 +30,8 @@ describe("tavern house", () => {
     expect(back.tideturn!.deal).toEqual(h.tideturn!.deal);
     expect(back.squares).toBeUndefined();
     expect(tideturnRaw(JSON.parse(JSON.stringify(h)))).toEqual(JSON.parse(JSON.stringify(h.tideturn)));
+    // A table opened later plays at the house's stage.
+    expect(openTable({ ...newHouse(1), pyramid: newPyramid(3, 1), stage: 5 }, "pyramid", () => 0).stage).toBe(5);
   });
 
   it("opens a table without a state yet from a seed, and only then asks for one", () => {
@@ -40,11 +42,6 @@ describe("tavern house", () => {
     openTable(h, "squares", () => ++asked);
     expect(asked).toBe(1);
     expect(h.squares!.deal.deck.length).toBe(25);
-  });
-
-  it("passes the house's stage on to its tables", () => {
-    const h = { ...newHouse(1), pyramid: newPyramid(3, 1), stage: 5 };
-    expect(openTable(h, "pyramid", () => 0).stage).toBe(5);
   });
 
   it("drops damaged tables and unknown table names", () => {

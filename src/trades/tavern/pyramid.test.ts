@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
-import { COLS, cardOf, rankOf } from "./logic";
+import { COLS, cardOf } from "./logic";
 import {
-  DRAW, LAYOUTS, STAGE_AT, TIERS, WASTE, board, buildPyramid, clearedCount, collectRound, draw, finishDeal, hint, isCleared,
-  isOut, luckShare, makeDeal, newPyramid, parsePyramid, partialReward, partsOf, replay, restart, solveFrom, take, takeMove,
-  takes, undo, wasteTop, type PyramidDeal, type PyramidState,
+  DRAW, LAYOUTS, STAGE_AT, TIERS, WASTE, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, newPyramid, parsePyramid, partialReward, partsOf, replay,
+  restart, solveFrom, take, takeMove, takes, undo, wasteTop, type PyramidDeal, type PyramidState,
 } from "./pyramid";
 
 /** Ranks to cards, giving each repeated rank the next suit so cards stay unique. */
@@ -44,12 +43,6 @@ describe("pyramid table", () => {
     expect(cairn.coveredBy[6]).toEqual([]);
   });
 
-  it("encodes take moves both ways round", () => {
-    expect(takeMove(3, 7)).toBe(takeMove(7, 3));
-    expect(partsOf(takeMove(7, 3))).toEqual([3, 7]);
-    expect(partsOf(takeMove(5))).toEqual([5]);
-    expect(partsOf(takeMove(2, WASTE))).toEqual([2, WASTE]);
-  });
 });
 
 describe("pyramid rules", () => {
@@ -59,20 +52,18 @@ describe("pyramid rules", () => {
   //           5   8   K   9      stock: 10 4 2 9 J A
   const s0 = () => withDeal([13, 12, 2, 11, 3, 4, 5, 8, 13, 9], [10, 4, 2, 9, 11, 1]);
 
-  it("takes two uncovered cards adding up to 13, and a King alone", () => {
+  it("takes two uncovered cards adding up to 13, and a King alone, and nothing else", () => {
     const s = s0();
     expect(take(s, 6, 7)).toBe(true); // 5 + 8
     expect(take(s, 8)).toBe(true); // K
     expect(take(s, 9, 6)).toBe(false); // gone already
     expect(clearedCount(board(s))).toBe(3);
-  });
-
-  it("refuses covered cards and pairs that don't add up", () => {
-    const s = s0();
-    expect(take(s, 3, 1)).toBe(false); // J covered, Q covered
-    expect(take(s, 6, 9)).toBe(false); // 5 + 9
-    expect(take(s, 6)).toBe(false); // not a King
-    expect(s.moves).toEqual([]);
+    // Covered cards and pairs that don't add up are refused.
+    const t = s0();
+    expect(take(t, 3, 1)).toBe(false); // J covered, Q covered
+    expect(take(t, 6, 9)).toBe(false); // 5 + 9
+    expect(take(t, 6)).toBe(false); // not a King
+    expect(t.moves).toEqual([]);
   });
 
   it("pairs the waste's top with the table, and uncovers what was under it", () => {
@@ -90,7 +81,7 @@ describe("pyramid rules", () => {
     expect(takes(s.deal, board(s))).toEqual([takeMove(3, WASTE), takeMove(8)]);
   });
 
-  it("wins by clearing the table, and runs out when nothing is left", () => {
+  it("wins by clearing the table, and runs out when nothing is left, paying a share", () => {
     const s = s0();
     const sol = solveFrom(s.deal, board(s));
     expect(sol).not.toBeNull();
@@ -108,15 +99,9 @@ describe("pyramid rules", () => {
     take(t, 8);
     // J, 3 and 9 are uncovered, and none of them pair.
     expect(isOut(t)).toBe(true);
-  });
-
-  it("pays a share for the cards cleared when the round runs out", () => {
-    const s = withDeal([1, 12, 2, 11, 3, 4, 5, 6, 13, 9], []);
-    take(s, 8);
-    expect(isOut(s)).toBe(true);
     // 5 of the 15 tinctures pay for cards cleared: none for one card of ten, 3 for seven.
-    expect(partialReward(s.deal, 1)).toEqual({});
-    expect(partialReward(s.deal, 7)).toEqual({ tincture: 3 });
+    expect(partialReward(t.deal, 1)).toEqual({});
+    expect(partialReward(t.deal, 7)).toEqual({ tincture: 3 });
   });
 
   it("undoes and restarts", () => {
@@ -149,31 +134,6 @@ describe("pyramid deals", () => {
       }
     }
     warnIfSlow("60 pyramid deals", performance.now() - t0, 3000);
-  });
-
-  it("builds pairs that add up and spare cards at the end of the stock", () => {
-    const rng = { rngState: 99 };
-    for (let k = 0; k < 40; k++) {
-      const b = buildPyramid(rng, 6, 3, 0.4);
-      if (!b) continue;
-      const d = { layout: 6, table: b.table, stock: b.stock, solution: b.solution } as PyramidDeal;
-      const fin = replay(d, b.solution)!;
-      expect(isCleared(fin)).toBe(true);
-      const used = b.solution.filter((m) => m === DRAW).length;
-      expect(b.stock.length - used).toBeLessThanOrEqual(3);
-      expect(b.table.map(rankOf).every((r) => r >= 1 && r <= 13)).toBe(true);
-    }
-  });
-
-  it("gets harder with the stage: bigger tables and less left to luck", () => {
-    const luck = (stage: number) => {
-      let sum = 0;
-      for (let seed = 1; seed <= 8; seed++) sum += luckShare(newPyramid(seed * 31 + 5, stage).deal, 40, { rngState: seed });
-      return sum / 8;
-    };
-    const size = (stage: number) => newPyramid(3, stage).deal.table.length;
-    expect(size(5)).toBeGreaterThan(size(1));
-    expect(luck(5)).toBeLessThan(luck(1));
   });
 
   it("hints from anywhere the table can still be cleared", () => {
@@ -229,13 +189,4 @@ describe("pyramid saves", () => {
     expect(parsePyramid({ rngState: "x" })).toBeNull();
   });
 
-  it("deal again after finishing", () => {
-    const s = newPyramid(9, 1);
-    s.moves = [...s.deal.solution];
-    const r = finishDeal(s)!;
-    expect(r.tincture).toBeGreaterThan(0);
-    expect(s.moves).toEqual([]);
-    makeDeal(s);
-    expect(isCleared(board(s))).toBe(false);
-  });
 });

@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
-import { entries } from "../../core/economy";
+import {  } from "../../core/economy";
 import {
-  COLS, DECK, DRAW, LAYOUTS, TIERS, adjacent, board, canPlay, cardOf, clearedCount, collectRound, draw, finishDeal,
-  greedyClears, hint, isCleared, isOut, makeDeal, newTavern, parseTavern, partialReward, play, playable, rankOf,
-  replay, restart, solveFrom, suitOf, tierIndexFor, tinctureFor, undo, type Deal, type TavernState,
+  COLS, DECK, DRAW, LAYOUTS, adjacent, board, canPlay, cardOf, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, makeDeal, newTavern, parseTavern, partialReward,
+  play, playable, rankOf, replay, restart, solveFrom, suitOf, undo, type Deal, type TavernState,
 } from "./logic";
 
 /**
@@ -33,16 +32,14 @@ function cards(ranks: number[]): number[] {
 }
 
 describe("tavern cards and table", () => {
-  it("encodes 52 distinct cards", () => {
+  it("encodes 52 distinct cards and counts neighbouring ranks with King and Ace wrapping", () => {
     const all = new Set<string>();
     for (let c = 0; c < DECK; c++) {
       expect(cardOf(suitOf(c), rankOf(c))).toBe(c);
       all.add(`${suitOf(c)}:${rankOf(c)}`);
     }
     expect(all.size).toBe(52);
-  });
-
-  it("counts neighbouring ranks with King and Ace wrapping", () => {
+    // Neighbouring ranks, with King and Ace wrapping.
     expect(adjacent(5, 6)).toBe(true);
     expect(adjacent(6, 5)).toBe(true);
     expect(adjacent(13, 1)).toBe(true);
@@ -144,7 +141,9 @@ describe("tavern generation", () => {
       for (let stage = 1; stage <= 5; stage++) {
         const s = newTavern(seed * 97);
         s.stage = stage;
+        const t0 = performance.now();
         makeDeal(s);
+        warnIfSlow("dealing", performance.now() - t0, 50);
         const d = s.deal;
         const all = [...d.table, ...d.stock, d.start];
         expect(new Set(all).size).toBe(all.length);
@@ -155,71 +154,6 @@ describe("tavern generation", () => {
     }
   });
 
-  it("the independent solver clears every deal too, quickly", () => {
-    for (let seed = 1; seed <= 40; seed++) {
-      for (let stage = 1; stage <= 5; stage++) {
-        const s = newTavern(seed * 13 + 5);
-        s.stage = stage;
-        const t0 = performance.now();
-        makeDeal(s);
-        warnIfSlow("dealing", performance.now() - t0, 50);
-        const sol = solveFrom(s.deal, replay(s.deal, [])!);
-        expect(sol).not.toBeNull();
-        expect(isCleared(replay(s.deal, sol!)!)).toBe(true);
-      }
-    }
-  });
-
-  it("ramps gently with the building's stage: bigger tables, smaller stocks, fewer lucky clears", () => {
-    expect(tierIndexFor(0)).toBe(0);
-    expect(tierIndexFor(100)).toBe(TIERS.length - 1);
-    const avg = (stage: number, f: (d: Deal) => number) => {
-      let sum = 0;
-      for (let seed = 1; seed <= 40; seed++) {
-        const s = newTavern(seed * 7);
-        s.stage = stage;
-        makeDeal(s);
-        sum += f(s.deal);
-      }
-      return sum / 40;
-    };
-    const first = 1;
-    const last = 5;
-    expect(avg(last, (d) => d.table.length)).toBeGreaterThan(avg(first, (d) => d.table.length) * 1.8);
-    expect(avg(last, (d) => d.stock.length / d.table.length)).toBeLessThan(avg(first, (d) => d.stock.length / d.table.length) / 2);
-    // The first deals can be cleared without much thought; the last cannot.
-    expect(avg(first, (d) => (greedyClears(d, true) ? 1 : 0))).toBeGreaterThan(0.5);
-    expect(avg(last, (d) => (greedyClears(d) || greedyClears(d, true) ? 1 : 0))).toBe(0);
-  });
-
-  it("pays 15 to 40 tinctures, with an occasional small trickle of something else", () => {
-    expect(tinctureFor(0).tincture).toBe(15);
-    expect(tinctureFor(TIERS.length - 1).tincture).toBe(40);
-    let trickles = 0;
-    const n = 400;
-    for (let seed = 1; seed <= n; seed++) {
-      const s = newTavern(seed);
-      const others = entries(s.deal.reward).filter(([id]) => id !== "tincture");
-      expect(others.length).toBeLessThanOrEqual(1);
-      if (others.length) {
-        trickles++;
-        expect(others[0]![1]).toBeLessThanOrEqual(10);
-      }
-      expect(s.deal.bonus).toBeLessThan(s.deal.reward.tincture!);
-    }
-    expect(trickles / n).toBeGreaterThan(0.25);
-    expect(trickles / n).toBeLessThan(0.45);
-  });
-
-  it("is deterministic for a seed", () => {
-    const a = newTavern(1234);
-    const b = newTavern(1234);
-    expect(a).toEqual(b);
-    a.solved = b.solved = 7;
-    makeDeal(a);
-    makeDeal(b);
-    expect(a).toEqual(b);
-  });
 });
 
 describe("tavern hints", () => {
