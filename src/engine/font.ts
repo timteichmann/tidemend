@@ -181,8 +181,26 @@ export function shortCount(n: number): string {
   return `${Math.min(999, Math.floor(n / 1e6))}M`;
 }
 
-/** Greedy word wrap; words wider than a line are broken where they overflow. */
+/** Wrapped text by width and text (see wrapText). */
+const wrapped = new Map<string, readonly string[]>();
+
+/**
+ * Greedy word wrap; words wider than a line are broken where they overflow.
+ * Cards and panels ask for the same text every frame, so the lines are kept,
+ * frozen, as every caller shares them.
+ */
 export function wrapText(text: string, maxWidth: number): string[] {
+  const key = `${maxWidth}|${text}`;
+  let lines = wrapped.get(key);
+  if (!lines) {
+    if (wrapped.size >= 256) wrapped.clear();
+    lines = Object.freeze(wrapLines(text, maxWidth));
+    wrapped.set(key, lines);
+  }
+  return lines as string[];
+}
+
+function wrapLines(text: string, maxWidth: number): string[] {
   const lines: string[] = [];
   const fits = (s: string) => textWidth(s) <= maxWidth;
   for (const para of text.split("\n")) {
