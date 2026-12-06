@@ -20,7 +20,7 @@ import { textWidth } from "../../engine/font";
 import { clamp01, easeOutQuad, lerp, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, undoIcon } from "../../engine/ui";
+import { Button, undoIcon, drawHintArrow } from "../../engine/ui";
 import {
   DRAW, LAYOUTS, adjacent, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered,
   partialReward, play, playable, rankOf, restart, topOf, undo,
@@ -28,7 +28,7 @@ import {
 } from "./logic";
 import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
 import type { HouseState } from "./house";
-import { AT, SLIDE_OUT, THANKS, drawArrow, drawOrder } from "./room";
+import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { TableScene, loadHouse, tableState } from "./table";
 
 // ---- table geometry ----
@@ -558,7 +558,7 @@ export class TavernScene extends TableScene {
   private drawHint(g: Gfx, m: number): void {
     const bob = Math.round(Math.sin(this.room.time * 3));
     const p = m === DRAW ? this.stockPos(this.tv.deal.stock.length - board(this.tv).drawn) : this.home(m);
-    drawArrow(g, p.x + CW / 2, p.y - 8 + bob, m === DRAW ? "6" : "g");
+    drawHintArrow(g, p.x + CW / 2, p.y - 8 + bob, m === DRAW ? "6" : "g");
   }
 
   private drawOrder(g: Gfx): void {

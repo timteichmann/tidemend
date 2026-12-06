@@ -23,7 +23,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { getSprite } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
-import { undoIcon } from "../../engine/ui";
+import { undoIcon, drawHintArrow } from "../../engine/ui";
 import {
   extent, finishBatch, fits, hint, isSolved, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
   turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
@@ -795,7 +795,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
         const bob = Math.round(Math.sin(this.time * 3));
         y += bob - 1;
         const r = this.lay.boxes[i]!;
-        this.drawArrow(g, r.x + Math.floor(r.size / 2), Math.max(this.lay.towelY + 1, h.y - 7) - bob);
+        drawHintArrow(g, r.x + Math.floor(r.size / 2), Math.max(this.lay.towelY + 1, h.y - 7) - bob, "g");
       }
       const shake = this.shakes.get(i);
       if (shake !== undefined) x += Math.round(Math.sin(shake * 40) * 1.5 * (1 - shake / 0.35));
@@ -819,19 +819,6 @@ export class BakeryScene extends TradeScene<BakeryState> {
       }
     }
     this.drawShine(g, b, off);
-  }
-
-  private drawArrow(g: Gfx, x: number, y: number): void {
-    g.rect(x - 4, y, 9, 1, "0");
-    g.rect(x - 3, y, 7, 1, "g");
-    g.rect(x - 3, y + 1, 7, 1, "0");
-    g.rect(x - 2, y + 1, 5, 1, "g");
-    g.rect(x - 2, y + 2, 5, 1, "0");
-    g.rect(x - 1, y + 2, 3, 1, "g");
-    g.rect(x - 1, y + 3, 3, 1, "0");
-    g.pixel(x, y + 3, "g");
-    g.pixel(x, y + 4, "0");
-    g.rect(x - 3, y - 1, 7, 1, "0");
   }
 
   private drawPiece(g: Gfx, i: number, rot: number, x: number, y: number, s: number, lift: number, pop: number): void {

@@ -190,6 +190,20 @@ export function drawSunk(g: Gfx, x: number, y: number, w: number, h: number, fil
   g.rect(x + w - 1, y + 1, 1, h - 2, "6");
 }
 
+/** A small arrow pointing down at (x, y), for hints. */
+export function drawHintArrow(g: Gfx, x: number, y: number, c: PaletteKey): void {
+  g.rect(x - 3, y - 1, 7, 1, "0");
+  g.rect(x - 4, y, 9, 1, "0");
+  g.rect(x - 3, y, 7, 1, c);
+  g.rect(x - 3, y + 1, 7, 1, "0");
+  g.rect(x - 2, y + 1, 5, 1, c);
+  g.rect(x - 2, y + 2, 5, 1, "0");
+  g.rect(x - 1, y + 2, 3, 1, c);
+  g.rect(x - 1, y + 3, 3, 1, "0");
+  g.pixel(x, y + 3, c);
+  g.pixel(x, y + 4, "0");
+}
+
 /** The curled-back arrow of Undo buttons: pass as a Button's `icon`. */
 export function undoIcon(g: Gfx, x: number, y: number, color: PaletteKey = "a"): void {
   g.rect(x + 1, y + 2, 1, 3, color);

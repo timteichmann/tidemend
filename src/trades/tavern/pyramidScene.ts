@@ -19,7 +19,7 @@ import { textWidth } from "../../engine/font";
 import { clamp01, easeOutQuad, lerp, shakeOffset, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, undoIcon } from "../../engine/ui";
+import { Button, undoIcon, drawHintArrow } from "../../engine/ui";
 import type { HouseState } from "./house";
 import { rankOf, type Card } from "./logic";
 import {
@@ -27,7 +27,7 @@ import {
   openCard, partialReward, partsOf, restart, take, takes, undo, wasteTop,
   type PyramidBoard, type PyramidDeal, type PyramidState,
 } from "./pyramid";
-import { AT, SLIDE_OUT, THANKS, drawArrow, drawOrder } from "./room";
+import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
 import { TableScene, loadHouse, tableState } from "./table";
 
@@ -621,11 +621,11 @@ export class PyramidScene extends TableScene {
     const bob = Math.round(Math.sin(this.room.time * 3));
     if (m === DRAW) {
       const p = this.stockPos(this.ps.deal.stock.length - board(this.ps).drawn);
-      return drawArrow(g, p.x + CW / 2, p.y - 8 + bob, "6");
+      return drawHintArrow(g, p.x + CW / 2, p.y - 8 + bob, "6");
     }
     for (const at of partsOf(m)) {
       const p = this.placePos(at);
-      drawArrow(g, p.x + CW / 2, p.y - 8 + bob, "g");
+      drawHintArrow(g, p.x + CW / 2, p.y - 8 + bob, "g");
     }
   }
 

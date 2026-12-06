@@ -7,13 +7,12 @@ import type { Scene, SceneManager } from "../engine/scene";
 import type { Toasts } from "../engine/ui";
 import { Guide } from "../menu/guide";
 import { Menu } from "../menu/menu";
-import { grant } from "./economy";
+import { grant, addBundle } from "./economy";
 import { PlayStats } from "./playstats";
 import type { Bundle } from "./resources";
 import type { SaveManager } from "./saves";
 import type { GameState } from "./state";
 import { solveTide } from "./tide";
-import { addBundle } from "./economy";
 import { withPerks } from "./works";
 
 export class Game {

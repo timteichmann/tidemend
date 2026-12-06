@@ -24,7 +24,7 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { undoIcon } from "../../engine/ui";
+import { undoIcon, drawHintArrow } from "../../engine/ui";
 import {
   blockers, finishPuzzle, held, hint, isSolved, newSmithy, parseSmithy, pieces, restart, spansOf, undo, work,
   type Hint, type Puzzle, type SmithyState, type Span,
@@ -826,20 +826,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     for (const c of [a, b]) g.sprite("sm_pick", c.x, c.y, { center: true, alpha: on ? 1 : 0.6 });
     const bob = Math.round(Math.sin(this.time * 5) * 1.5);
     const ay = (v.spans[h.span]!.horiz ? mid.y - 9 : mid.y - 5) + bob;
-    this.drawArrow(g, v.spans[h.span]!.horiz ? mid.x : mid.x + 9, ay, col);
-  }
-
-  private drawArrow(g: Gfx, x: number, y: number, c: PaletteKey): void {
-    g.rect(x - 3, y - 1, 7, 1, "0");
-    g.rect(x - 4, y, 9, 1, "0");
-    g.rect(x - 3, y, 7, 1, c);
-    g.rect(x - 3, y + 1, 7, 1, "0");
-    g.rect(x - 2, y + 1, 5, 1, c);
-    g.rect(x - 2, y + 2, 5, 1, "0");
-    g.rect(x - 1, y + 2, 3, 1, c);
-    g.rect(x - 1, y + 3, 3, 1, "0");
-    g.pixel(x, y + 3, c);
-    g.pixel(x, y + 4, "0");
+    drawHintArrow(g, v.spans[h.span]!.horiz ? mid.x : mid.x + 9, ay, col);
   }
 
   private drawRivet(g: Gfx, v: View, i: number, need: number, has: number, whole: boolean): void {

@@ -35,7 +35,7 @@ import type { Scene } from "../engine/scene";
 import { Layer } from "../engine/layer";
 import { Button, ButtonGroup, drawPaper, drawSunk } from "../engine/ui";
 import { type DialogBox, dialogBox, dialogFoot, dialogLines, drawDialog, idleFace } from "../menu/dialog";
-import { menuButton } from "../trades/topbar";
+import { menuButton, drawBar, drawWell } from "../trades/topbar";
 import { adoptLegacyStages, getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
@@ -49,7 +49,6 @@ import { daylightAt, hourNow, type Daylight } from "./daylight";
 import { heavensAt, type Heavens } from "./sky";
 import { Scenery, SHORE_Y, TREES } from "./scenery";
 import { BOARD, SHIP, WorksArt, workSpot } from "./works";
-import { drawBar, drawWell } from "../trades/topbar";
 
 type Modal =
   | { kind: "none" }

@@ -22,7 +22,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { undoIcon } from "../../engine/ui";
+import { undoIcon, drawHintArrow } from "../../engine/ui";
 import {
   cloneShelf, finishBrew, hasMoves, hint, isComplete, isSolved, newApothecary, parseApothecary, pour,
   restart, undo, type ApothecaryState, type Bottle, type Brew, type Move,
@@ -1082,21 +1082,8 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const bob = Math.round(Math.sin(this.time * 3));
     const f = this.home(from);
     const t = this.home(to);
-    this.drawArrow(g, f.x + BW / 2, f.y - 10 + bob, "6");
-    this.drawArrow(g, t.x + BW / 2, t.y - 10 - bob, "g");
-  }
-
-  private drawArrow(g: Gfx, x: number, y: number, c: PaletteKey): void {
-    g.rect(x - 3, y - 1, 7, 1, "0");
-    g.rect(x - 4, y, 9, 1, "0");
-    g.rect(x - 3, y, 7, 1, c);
-    g.rect(x - 3, y + 1, 7, 1, "0");
-    g.rect(x - 2, y + 1, 5, 1, c);
-    g.rect(x - 2, y + 2, 5, 1, "0");
-    g.rect(x - 1, y + 2, 3, 1, c);
-    g.rect(x - 1, y + 3, 3, 1, "0");
-    g.pixel(x, y + 3, c);
-    g.pixel(x, y + 4, "0");
+    drawHintArrow(g, f.x + BW / 2, f.y - 10 + bob, "6");
+    drawHintArrow(g, t.x + BW / 2, t.y - 10 - bob, "g");
   }
 
   private drawInfo(g: Gfx): void {

@@ -23,7 +23,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { undoIcon } from "../../engine/ui";
+import { undoIcon, drawHintArrow } from "../../engine/ui";
 import {
   BOAT, LAMP, ROCK, finishPuzzle, hint, isMirrorLike, isSolved, isSplitter, isTurnable, newLighthouse, parseLighthouse,
   restart, trace, turn, undo, type LighthouseState, type Piece, type Puzzle, type Trace,
@@ -850,20 +850,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
       g.rect(cx, Math.min(cy, cy + sy * 3), 1, 4, col);
     }
     const bob = Math.round(Math.sin(this.time * 5) * 1.5);
-    this.drawArrow(g, c.x + Math.floor(cs / 2), c.y - 7 + bob, "g");
-  }
-
-  private drawArrow(g: Gfx, x: number, y: number, c: PaletteKey): void {
-    g.rect(x - 3, y - 1, 7, 1, "0");
-    g.rect(x - 4, y, 9, 1, "0");
-    g.rect(x - 3, y, 7, 1, c);
-    g.rect(x - 3, y + 1, 7, 1, "0");
-    g.rect(x - 2, y + 1, 5, 1, c);
-    g.rect(x - 2, y + 2, 5, 1, "0");
-    g.rect(x - 1, y + 2, 3, 1, c);
-    g.rect(x - 1, y + 3, 3, 1, "0");
-    g.pixel(x, y + 3, c);
-    g.pixel(x, y + 4, "0");
+    drawHintArrow(g, c.x + Math.floor(cs / 2), c.y - 7 + bob, "g");
   }
 
   private drawInfo(g: Gfx): void {

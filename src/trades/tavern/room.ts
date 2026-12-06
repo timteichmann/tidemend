@@ -12,7 +12,6 @@ import { LINE_H, wrapText } from "../../engine/font";
 import { CalmClock, chance, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
-import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
@@ -312,18 +311,4 @@ export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: n
   const lines = wrapText(`would like ${order.order}`, w - 22 - 34);
   lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
   cardPay(g, x + w, y, h, order.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
-}
-
-/** A small arrow pointing down at (x, y), for hints. */
-export function drawArrow(g: Gfx, x: number, y: number, c: PaletteKey): void {
-  g.rect(x - 3, y - 1, 7, 1, "0");
-  g.rect(x - 4, y, 9, 1, "0");
-  g.rect(x - 3, y, 7, 1, c);
-  g.rect(x - 3, y + 1, 7, 1, "0");
-  g.rect(x - 2, y + 1, 5, 1, c);
-  g.rect(x - 2, y + 2, 5, 1, "0");
-  g.rect(x - 1, y + 2, 3, 1, c);
-  g.rect(x - 1, y + 3, 3, 1, "0");
-  g.pixel(x, y + 3, c);
-  g.pixel(x, y + 4, "0");
 }

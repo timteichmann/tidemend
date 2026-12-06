@@ -19,10 +19,10 @@ import { textWidth } from "../../engine/font";
 import { clamp01, easeOutQuad, lerp, shakeOffset, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { Button } from "../../engine/ui";
+import { Button, drawHintArrow } from "../../engine/ui";
 import type { HouseState } from "./house";
 import type { Card } from "./logic";
-import { AT, SLIDE_OUT, THANKS, drawArrow, drawOrder } from "./room";
+import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { CH, CW, cardSprite } from "./sprites";
 import {
   CELLS, HAND_LIST, LINES, SIZE, coming, current, finishGrid, grid, handOf, hint, isFull, lineScore, partialReward,
@@ -413,7 +413,7 @@ export class SquaresScene extends TableScene {
     for (const f of this.flights) this.drawFlight(g, f);
     if (this.hintCell !== null && this.flights.length === 0 && !this.handsShown) {
       const c = this.cellPos(this.hintCell);
-      drawArrow(g, c.x + CW / 2, c.y - 6 + Math.round(Math.sin(this.room.time * 3)), "g");
+      drawHintArrow(g, c.x + CW / 2, c.y - 6 + Math.round(Math.sin(this.room.time * 3)), "g");
     }
     this.fx.draw(g);
     this.rewards.drawIcons(g);
