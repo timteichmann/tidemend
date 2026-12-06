@@ -9,7 +9,7 @@
  */
 import { DARK, LIGHT, type PaletteKey } from "../engine/palette";
 import { nextRandom, type RngState } from "../engine/rng";
-import { defineSpriteFromGrid } from "../engine/sprites";
+import { defineSpriteFromGrid, defineSpritesLater, hasSprite } from "../engine/sprites";
 import { STAGES } from "../core/stages";
 import { MILL_ROWS, PIER_TOP, dress } from "./dressing";
 import { withDepth } from "./depth";
@@ -1139,7 +1139,7 @@ function castShadow(g: Grid): Grid {
 }
 
 /** Lit patches of each restored building's sprite, by sprite name (see buildingSprite). */
-export const GLOWS = new Map<string, Glow[]>();
+const GLOWS = new Map<string, Glow[]>();
 
 /** Colours that shine after dark; window crossbars and lamp frames stay dark. */
 const SHINES = new Set<K>(["g", "h", "f", "6"]);
@@ -1279,18 +1279,27 @@ function draw(art: BuildingArt, ruined: boolean, rng: RngState): Grid {
  */
 export function registerBuildingArt(id: string, art: BuildingArt): void {
   for (let stage = 0; stage <= STAGES; stage++) {
-    const rng = seedOf(id);
-    const front = draw(art, stage === 0, rng);
-    dress(front, art, stage, seedOf(`${id}:dress`));
-    const g = withDepth(front, art, stage === 0, seedOf(`${id}:depth`));
     const name = buildingSprite(id, stage);
-    defineSpriteFromGrid(name, g.w, g.h, g.px);
-    const sh = castShadow(g);
-    defineSpriteFromGrid(`${name}_shadow`, sh.w, sh.h, sh.px);
-    if (stage > 0 && g.glows.length) {
-      const lit = litPixels(g);
-      defineSpriteFromGrid(`${name}_lit`, lit.w, lit.h, lit.px);
-      GLOWS.set(name, g.glows);
-    }
+    // Made when first shown: the town only shows one stage of each building at a time.
+    defineSpritesLater([name, `${name}_shadow`, `${name}_lit`], () => {
+      const rng = seedOf(id);
+      const front = draw(art, stage === 0, rng);
+      dress(front, art, stage, seedOf(`${id}:dress`));
+      const g = withDepth(front, art, stage === 0, seedOf(`${id}:depth`));
+      defineSpriteFromGrid(name, g.w, g.h, g.px);
+      const sh = castShadow(g);
+      defineSpriteFromGrid(`${name}_shadow`, sh.w, sh.h, sh.px);
+      if (stage > 0 && g.glows.length) {
+        const lit = litPixels(g);
+        defineSpriteFromGrid(`${name}_lit`, lit.w, lit.h, lit.px);
+        GLOWS.set(name, g.glows);
+      }
+    });
   }
+}
+
+/** The windows and lamps that glow at night on a building's sprite `name`, if any. */
+export function glowsOf(name: string): Glow[] | undefined {
+  hasSprite(name);
+  return GLOWS.get(name);
 }

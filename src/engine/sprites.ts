@@ -19,6 +19,8 @@ export interface SpriteDef {
 export type Variant = "normal" | "derelict" | "shadow" | "white";
 
 const defs = new Map<string, SpriteDef>();
+/** Every name in the order it was first registered, made yet or not (for allSprites). */
+const order = new Set<string>();
 
 export function parseSprite(name: string, rows: readonly string[]): SpriteDef {
   const w = Math.max(...rows.map((r) => r.length));
@@ -36,6 +38,7 @@ export function parseSprite(name: string, rows: readonly string[]): SpriteDef {
 
 export function defineSprite(name: string, rows: readonly string[]): SpriteDef {
   const def = parseSprite(name, rows);
+  order.add(name);
   defs.set(name, def);
   cache.delete(name);
   return def;
@@ -45,23 +48,51 @@ export function defineSprite(name: string, rows: readonly string[]): SpriteDef {
 export function defineSpriteFromGrid(name: string, w: number, h: number, px: (PaletteKey | null)[]): SpriteDef {
   if (px.length !== w * h) throw new Error(`Sprite "${name}": grid size mismatch`);
   const def: SpriteDef = { name, w, h, px };
+  order.add(name);
   defs.set(name, def);
   cache.delete(name);
   return def;
 }
 
+/** Sprites made on first use, by name: the maker may define several of them at once. */
+const makers = new Map<string, () => void>();
+
+/**
+ * Register sprites to be made the first time any of them is asked for:
+ * `make` defines them (with defineSpriteFromGrid, say), or only some of them.
+ * Spares the start of the game working out art it may never show.
+ */
+export function defineSpritesLater(names: readonly string[], make: () => void): void {
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    for (const n of names) makers.delete(n);
+    make();
+  };
+  for (const n of names) {
+    order.add(n);
+    makers.set(n, once);
+    defs.delete(n);
+    cache.delete(n);
+  }
+}
+
 export function hasSprite(name: string): boolean {
+  makers.get(name)?.();
   return defs.has(name);
 }
 
 export function getSprite(name: string): SpriteDef {
+  makers.get(name)?.();
   const d = defs.get(name);
   if (!d) throw new Error(`Unknown sprite "${name}"`);
   return d;
 }
 
 export function allSprites(): SpriteDef[] {
-  return [...defs.values()];
+  for (const make of [...makers.values()]) make();
+  return [...order].flatMap((n) => defs.get(n) ?? []);
 }
 
 // ---- Rendering (browser only) ----

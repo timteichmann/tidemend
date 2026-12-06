@@ -43,7 +43,7 @@ import { adoptLegacyStages, getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
 import { cardButton, drawFinds, drawKeepsakeCard, findAt, findBox, giftText } from "./beachFinds";
-import { GLOWS, buildingSprite } from "./buildingArt";
+import { buildingSprite, glowsOf } from "./buildingArt";
 import { depthOf } from "./depth";
 import { PIER_TOP } from "./dressing";
 import { Pets } from "./pets";
@@ -710,7 +710,7 @@ export class TownScene implements Scene {
       if (night > 0) {
         for (const p of PLACEMENTS) {
           const name = this.sprite(p.id);
-          const glows = this.isRestored(p.id) ? GLOWS.get(name) : undefined;
+          const glows = this.isRestored(p.id) ? glowsOf(name) : undefined;
           if (!glows) continue;
           const y = f.y(p.y) - depthOf(p.art).y;
           for (const r of glows) {
