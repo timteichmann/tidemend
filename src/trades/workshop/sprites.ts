@@ -994,7 +994,7 @@ defineSprite("ws_beach_6", [
   "................",
 ]);
 
-// ---- Salvage (only from crates): Old Bottle, Message in a Bottle, Sea Chart, Compass, Ship in a Bottle ----
+// ---- Salvage (only from crates): Old Bottle, Message in a Bottle, Sea Chart, Compass, Ship in a Bottle, Figurehead ----
 defineSprite("ws_salvage_1", [
   "................",
   "................",
@@ -1084,6 +1084,25 @@ defineSprite("ws_salvage_5", [
   ".0dddddddddddc0.",
   ".00000000000000.",
   "................",
+]);
+
+defineSprite("ws_salvage_6", [
+  "................",
+  ".....00000......",
+  "....0cddccb0....",
+  "...0gggcbbba0...",
+  "...0ffgdcbbba0..",
+  "..0ff0fgcdbbba0.",
+  "..0ffffgcbdbba0.",
+  "...0feefcbbdba0.",
+  "...0ieefcbbba0..",
+  "....0eeecbdba0..",
+  "...0giiiigbaa0..",
+  "..0kkiiiijjga0..",
+  "..0kiiiiijjjj0..",
+  "...0iiijjjjj0bc0",
+  "...0gggggggghhd0",
+  "....00000000000.",
 ]);
 
 // ---- Generators (18x18) ----

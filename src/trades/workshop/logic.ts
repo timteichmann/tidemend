@@ -76,7 +76,7 @@ export const CHAIN_DEFS: Record<ChainId, ChainDef> = {
   brass: { name: msg("Brass"), resource: "iron", generator: msg("Tinker's Tray"), unlockAt: 12, items: [msg("Filings"), msg("Thimble"), msg("Button"), msg("Key"), msg("Pocket Watch"), msg("Bugle"), msg("Spyglass"), msg("Diving Helmet")] },
   rope: { name: msg("Rope"), resource: "cloth", generator: msg("Hemp Bale"), unlockAt: 20, items: [msg("Hemp Sheaf"), msg("Twine"), msg("Knot"), msg("Rope Coil"), msg("Fender"), msg("Life Ring"), msg("Plant Hanger"), msg("Rope Ladder")] },
   beach: { name: msg("Beach Find"), resource: null, generator: null, unlockAt: Infinity, items: [msg("Cockle"), msg("Conch"), msg("Amber"), msg("Pearl"), msg("Gold Coin"), msg("Treasure Chest")] },
-  salvage: { name: msg("Salvage"), resource: null, generator: null, unlockAt: Infinity, items: [msg("Old Bottle"), msg("Message in a Bottle"), msg("Sea Chart"), msg("Compass"), msg("Ship in a Bottle")] },
+  salvage: { name: msg("Salvage"), resource: null, generator: null, unlockAt: Infinity, items: [msg("Old Bottle"), msg("Message in a Bottle"), msg("Sea Chart"), msg("Compass"), msg("Ship in a Bottle"), msg("Figurehead")] },
 };
 
 /** Chains with a generator (the rest come from finds: beach finds and salvage). */
@@ -130,8 +130,10 @@ export const SALVAGE_ORDERS_AT = 6;
 /** Chance that a new order also wants a piece of salvage (one such order at a time). */
 export const SALVAGE_ORDER_CHANCE = 0.15;
 /** What a piece of salvage pays in an order, by level; packed in the crate it pays SALVAGE_HAUL. */
-export const SALVAGE_PAY = [0, 4, 9, 20, 42, 88] as const;
-export const SALVAGE_HAUL = [0, 1, 3, 7, 15, 32] as const;
+export const SALVAGE_PAY = [0, 4, 9, 20, 42, 88, 180] as const;
+export const SALVAGE_HAUL = [0, 1, 3, 7, 15, 32, 66] as const;
+/** Chance that a salvage order at the last stage asks for the top piece, a figurehead. */
+export const FIGUREHEAD_CHANCE = 0.2;
 
 /** Orders delivered before barnacles start crusting onto items. */
 export const BARNACLE_AT = 6;
@@ -439,7 +441,14 @@ export function topLevel(delivered: number): number {
 
 /** Highest salvage level an order may ask for at point `at` of the progress ramp. */
 export function salvageTop(at: number): number {
-  return at >= STAGE_AT[3]! ? 4 : at >= BANDED_AT ? 3 : 2;
+  return at >= STAGE_AT[4]! ? maxLevel(SALVAGE) : at >= STAGE_AT[3]! ? 4 : at >= BANDED_AT ? 3 : 2;
+}
+
+/** The salvage level a new order asks for: one of the top three, but the very top piece (a figurehead) only rarely. */
+function salvageWant(s: WorkshopState, at: number): number {
+  const top = salvageTop(at);
+  if (top < maxLevel(SALVAGE)) return randInt(s, Math.max(1, top - 2), top);
+  return nextRandom(s) < FIGUREHEAD_CHANCE ? top : randInt(s, top - 3, top - 1);
 }
 
 function makeOrder(s: WorkshopState): Order {
@@ -470,8 +479,7 @@ function makeOrder(s: WorkshopState): Order {
   // Now and then a piece of salvage too, last on the card; it pays well.
   const salvageAsked = s.orders.some((o) => o.wants.some((w) => w.chain === SALVAGE));
   if (at >= SALVAGE_ORDERS_AT && count < 3 && !salvageAsked && nextRandom(s) < SALVAGE_ORDER_CHANCE) {
-    const top = salvageTop(at);
-    const level = randInt(s, Math.max(1, top - 2), top);
+    const level = salvageWant(s, at);
     wants.push({ chain: SALVAGE, level });
     addBundle(reward, mixedHaul(s, SALVAGE_PAY[level]!));
   }

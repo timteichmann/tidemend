@@ -130,7 +130,7 @@ describe("workshop", () => {
     raw.cells[3] = { kind: "gen", chain: "brass" }; // not unlocked yet
     raw.cells[4] = { kind: "gen", chain: RARE }; // beach finds have no generator
     raw.cells[8] = { kind: "item", chain: "iron", level: MAX_LEVEL, stuck: true }; // top level can't be barnacled
-    raw.orders[1] = { id: 2, patron: "Nell", wants: [{ chain: SALVAGE, level: 6 }], reward: {} }; // past a ship in a bottle
+    raw.orders[1] = { id: 2, patron: "Nell", wants: [{ chain: SALVAGE, level: 7 }], reward: {} }; // past a figurehead
     const p = parseWorkshop(raw, s.stage)!;
     expect(p.cells.slice(0, 9)).toEqual([...s.cells.slice(0, 2), null, null, null, ...s.cells.slice(5, 8), { kind: "item", chain: "iron", level: MAX_LEVEL }]);
     expect(p.cells.filter((c) => c?.kind === "gen")).toHaveLength(3);
@@ -156,8 +156,8 @@ describe("workshop", () => {
 
   it("merges each chain up to its own top level, and never across chains", () => {
     for (const chain of CHAINS) expect(maxLevel(chain)).toBe(MAX_LEVEL);
-    expect(canMerge({ kind: "item", chain: SALVAGE, level: 4 }, { kind: "item", chain: SALVAGE, level: 4 })).toBe(true);
-    expect(canMerge({ kind: "item", chain: SALVAGE, level: 5 }, { kind: "item", chain: SALVAGE, level: 5 })).toBe(false);
+    expect(canMerge({ kind: "item", chain: SALVAGE, level: 5 }, { kind: "item", chain: SALVAGE, level: 5 })).toBe(true);
+    expect(canMerge({ kind: "item", chain: SALVAGE, level: 6 }, { kind: "item", chain: SALVAGE, level: 6 })).toBe(false);
     expect(canMerge({ kind: "item", chain: RARE, level: 5 }, { kind: "item", chain: RARE, level: 5 })).toBe(true);
     expect(canMerge({ kind: "item", chain: RARE, level: 6 }, { kind: "item", chain: RARE, level: 6 })).toBe(false);
     expect(canMerge({ kind: "item", chain: "wood", level: 7 }, { kind: "item", chain: "wood", level: 7 })).toBe(true);
@@ -259,10 +259,10 @@ describe("workshop", () => {
     expect(s.cells[idx(2, 2)]?.kind).not.toBe("flotsam");
   });
 
-  it("orders ask only for unlocked chains or salvage, at most one big item and one salvage card at a time", () => {
+  it("orders ask only for unlocked chains or salvage up to a figurehead, at most one big item and one salvage card at a time", () => {
     const s = newWorkshop(17);
     const seen = new Set<string>();
-    let salvaged = 0;
+    const salvaged = new Set<number>();
     for (let i = 0; i < 600; i++) {
       s.stage = i < 20 ? 1 : 2 + Math.floor((i - 20) / 150);
       const slot = i % ORDER_SLOTS;
@@ -279,7 +279,7 @@ describe("workshop", () => {
         expect(salvage[0]!.level).toBeLessThanOrEqual(salvageTop(rampOf(s)));
         expect(o.wants.at(-1)!.chain).toBe(SALVAGE);
         expect(o.wants.length).toBeLessThanOrEqual(3);
-        salvaged++;
+        salvaged.add(salvage[0]!.level);
       }
       expect(s.orders.filter((x) => x.wants.some((w) => w.chain === SALVAGE)).length).toBeLessThanOrEqual(1);
       s.cells.forEach((c, k) => c?.kind === "item" && (s.cells[k] = null));
@@ -287,7 +287,8 @@ describe("workshop", () => {
       expect(deliver(s, slot)).not.toBeNull();
     }
     expect(seen).toEqual(new Set(CHAINS));
-    expect(salvaged).toBeGreaterThan(0);
+    expect(salvaged).toContain(5); // a ship in a bottle
+    expect(salvaged).toContain(6); // a figurehead
   });
 
   it("crusts barnacles onto small items only later on, at most three, never on finds or salvage", () => {

@@ -82,6 +82,7 @@ export const WORKSHOP: Record<string, string> = {
   "Sea Chart": "Seekarte",
   "Compass": "Kompass",
   "Ship in a Bottle": "Buddelschiff",
+  "Figurehead": "Galionsfigur",
   "Salvage!": "Bergungsgut!",
   "Holds salvage. {how}": "Darin ist Bergungsgut. {how}",
 
