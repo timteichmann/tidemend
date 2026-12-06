@@ -66,6 +66,25 @@ function ring(name: string, size: number, k: PaletteKey): void {
 }
 
 ring("sm_pick", RIVET + 4, "6");
+
+/**
+ * The brass rivet's washer: a square plate under the round head, its corners
+ * showing, so it reads by shape as well as by its warm colour.
+ */
+function washer(name: string, size: number): void {
+  const px: (PaletteKey | null)[] = [];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const edge = x === 0 || y === 0 || x === size - 1 || y === size - 1;
+      const corner = (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
+      const stud = (x === 2 || x === size - 3) && (y === 2 || y === size - 3);
+      px.push(corner ? null : edge ? "0" : stud ? "0" : x === 1 || y === 1 ? "f" : x === size - 2 || y === size - 2 ? "h" : "g");
+    }
+  }
+  defineSpriteFromGrid(name, size, size, px);
+}
+
+washer("sm_brass", RIVET + 6);
 ring("sm_pick_dark", RIVET + 6, "0");
 
 // ---- Tongs and hammer hanging on the wall ----

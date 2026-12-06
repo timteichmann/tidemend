@@ -17,7 +17,7 @@ import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
-import type { ResourceId } from "../../core/resources";
+import type { Bundle, ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
@@ -29,12 +29,14 @@ import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { undoIcon, drawHintArrow } from "../../engine/ui";
 import {
-  blockers, finishPuzzle, held, hint, isSolved, newSmithy, parseSmithy, pieces, restart, spansOf, undo, work,
+  blockers, finishPuzzle, held, hint, isSolved, newSmithy, parseSmithy, pieces, restart, spansOf, takeBrass, undo, work,
   type Hint, type Puzzle, type SmithyState, type Span,
 } from "./logic";
 import { RIVET } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["iron"];
@@ -93,6 +95,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
   /** Rivets shown as done, with the time since they cooled (for the puff). */
   private cooled = new Map<number, number>();
   private party: Celebration | null = null;
+  private findLabel = new FindLabel();
   private enterT = 10;
   private cardT = 10;
   private hinted: Hint | null = null;
@@ -109,7 +112,12 @@ export class SmithyScene extends TradeScene<SmithyState> {
   constructor(game: Game) {
     super(game, "smithy", loadTrade(game, "smithy", parseSmithy, newSmithy), TOP_RESOURCES);
     // A plate saved in its finished state is handed in right away.
-    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
+    if (isSolved(this.s)) {
+      // Finished but not handed in (saved just then): pay it, and the brass, without the show.
+      const { reward, brass } = this.collect();
+      if (brass) this.game.grant(brass, false);
+      this.handIn(reward);
+    }
     this.refresh();
     this.markCooled(true);
   }
@@ -372,11 +380,29 @@ export class SmithyScene extends TradeScene<SmithyState> {
   private solved(): void {
     const view = { puzzle: this.s.puzzle, spans: this.spans, links: [...this.s.links] };
     const who = this.s.puzzle.who;
-    const reward = finishPuzzle(this.s)!;
+    const at = view.puzzle.brass;
+    const { reward, brass } = this.collect();
     this.party = { t: 0, view, who, burst: false };
     this.picked = null;
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, COOL + 0.35);
+    if (brass && at !== undefined) {
+      const c = this.rivetPos(at, view);
+      this.rewards.pay(brass, c.x, c.y, COOL + 0.6, false);
+      this.findLabel.say(t("Sealed in brass!"), c.x, c.y - 12, COOL);
+      audio.sfx("clang", 3);
+    }
+  }
+
+  /**
+   * Hand in the finished plate and set out the next: its pay, and the brass
+   * pay (counted, not granted yet) if the last link went on the brass rivet.
+   * Both ways of handing in go through here, so neither forgets the brass.
+   */
+  private collect(): { reward: Bundle; brass: Bundle | null } {
+    const brass = takeBrass(this.s);
+    if (brass) recordFind(this.game, "brass");
+    return { reward: finishPuzzle(this.s)!, brass };
   }
 
   private doUndo(): void {
@@ -492,6 +518,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
       if (p.t >= COOL + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
 
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -535,6 +562,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     this.rewards.drawTopBar(g, msg("Smithy"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -867,6 +895,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     // Hot rivets glow softly, breathing; done ones have cooled to steel.
     if (!done && !over) g.ellipse(c.x, y, 9, 9, "h", 0.16 + Math.sin(this.time * 2.4 + i) * 0.05);
     if (this.picked === i && !this.party) g.sprite("sm_pick_dark", c.x, y, { center: true });
+    if (v.puzzle.brass === i) g.sprite("sm_brass", c.x, y, { center: true });
     const sprite = over ? "sm_rivet_over" : done ? "sm_rivet_cool" : "sm_rivet_hot";
     g.sprite(sprite, c.x, y, { center: true });
     if (this.picked === i && !this.party) g.sprite("sm_pick", c.x, y, { center: true });
@@ -894,6 +923,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
       color = this.note.warn ? "k" : "f";
     } else if (s.moves.length === 0 && s.solved < 1) text = t("Drag from a rivet to link it");
     else if (s.moves.length === 0 && s.solved < 3) text = t("Each number counts its links");
+    else if (s.moves.length < 2 && v.puzzle.brass !== undefined) text = t("A brass rivet! Lay the last link on it");
     else if (done === v.puzzle.rivets.length) text = t("Join it all into one piece");
     else if (s.moves.length === 0 && s.solved < 5) text = t("Two links at most, none cross");
     else text = t("Order {n}   Rivets {done}/{all}", { n: s.solved + 1, done, all: v.puzzle.rivets.length });

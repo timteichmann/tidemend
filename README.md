@@ -77,6 +77,9 @@ Some trades hold something extra for those who go out of their way for it:
   and a slipway at one end of its line. Have the raft against the slipway
   when the barge gets out to land its logs for extra timber; it always takes
   a few moves more than the best route, so it is a choice.
+- **Smithy:** from stage 2, some plates have a brass rivet on a square
+  washer. Make the very last link you lay one on it to seal the chain in
+  brass, for extra ironwork; it means holding back a link you already know.
 - **Net Mender:** from stage 2, a mended net now and then brings up
   something for the catch log, from a mackerel to a blue lobster; rarer
   catches pay more fish.

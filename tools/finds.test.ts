@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { shotKit } from "./shotkit";
 
 describe("finds handed in from a saved, finished puzzle", () => {
-  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, landed logs, a catch and heirlooms", async () => {
+  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, landed logs, brass, a catch and heirlooms", async () => {
     const kit = await shotKit();
     const clams = await import("../src/trades/clams/logic");
     const bells = await import("../src/trades/belltower/logic");
@@ -87,6 +87,17 @@ describe("finds handed in from a saved, finished puzzle", () => {
     game = open("harbor", "harbor", hs, HarborScene as never, 2);
     expect(game.state.finds.raft).toBe(1);
     expect(game.state.resources.timber).toBe(timber);
+
+    // A plate whose last link goes on the brass rivet.
+    const smith = await import("../src/trades/smithy/logic");
+    const { SmithyScene } = await import("../src/trades/smithy/scene");
+    let sm = smith.newSmithy(1, 2);
+    for (let seed = 2; sm.puzzle.brass === undefined; seed++) sm = smith.newSmithy(seed, 2);
+    while (!smith.isSolved(sm)) smith.work(sm, smith.hint(sm)!.span);
+    const ironwork = sm.puzzle.reward.iron! + smith.brassPay(sm.puzzle.tier).iron!;
+    game = open("smithy", "smithy", sm, SmithyScene as never, 2);
+    expect(game.state.finds.brass).toBe(1);
+    expect(game.state.resources.iron).toBe(ironwork);
 
     // A mended net with a catch in it.
     const nets = await import("../src/trades/nets/logic");

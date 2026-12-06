@@ -69,6 +69,10 @@ export const ORDER_TRADES: Record<string, string> = {
   "Each number counts its links": "Jede Zahl zählt ihre Glieder",
   "Join it all into one piece": "Verbinde alles zu einem Stück",
   "Two links at most, none cross": "Höchstens zwei Glieder, keine Kreuzung",
+  "A brass rivet! Lay the last link on it": "Eine Messingniete! Das letzte Glied dorthin",
+  "Sealed in brass!": "Mit Messing versiegelt!",
+  "Later on, a plate may have a brass rivet on a square washer. Make the very last link you lay one on it, and the chain is sealed in brass: that pays extra. The plate is done without it too.":
+    "Später hat eine Platte manchmal eine Messingniete auf einer eckigen Scheibe. Leg das allerletzte Glied an sie, dann ist die Kette mit Messing versiegelt: Das zahlt extra. Die Platte gelingt auch ohne sie.",
   "Order {n}   Rivets {done}/{all}": "Auftrag {n}   Nieten {done}/{all}",
 
   // Bell Tower

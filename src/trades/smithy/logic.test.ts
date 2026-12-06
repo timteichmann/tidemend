@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  MAX_TIER, TIERS, blockers, crossings, finishPuzzle, generatePlate, held, hint, isDone, isSolved, newSmithy, parseSmithy, pieces, reason, restart, solveAll, spansOf, undo, work,
+  BRASS_STAGE, brassPay, sealedInBrass, takeBrass, MAX_TIER, TIERS, blockers, crossings, finishPuzzle, generatePlate, held, hint, isDone, isSolved, newSmithy, parseSmithy, pieces, reason, restart, solveAll, spansOf, undo, work,
   type Plate, type Puzzle, type SmithyState,
 } from "./logic";
 import {  } from "./index";
@@ -208,6 +208,52 @@ describe("smithy generator", () => {
     expect(s.solved).toBe(1);
     expect(s.puzzle.tier).toBe(0);
     expect(s.links.every((l) => l === 0)).toBe(true);
+  });
+});
+
+describe("smithy brass rivet", () => {
+  /** Two rivets of 2 joined by a double chain, a 1 hanging below the right one: the 2 at the left is brass. */
+  const brassy = (): SmithyState => {
+    const s = withPlate(plate(["2.3", "...", "..1"]));
+    s.puzzle.brass = 0;
+    return s;
+  };
+
+  it("pays a plate whose last link went on the brass rivet, not one finished elsewhere", () => {
+    const s = brassy();
+    const top = spanBetween(s.puzzle, 0, 0, 2, 0);
+    const down = spanBetween(s.puzzle, 2, 0, 2, 2);
+    work(s, top);
+    work(s, down);
+    work(s, top);
+    expect(isSolved(s)).toBe(true);
+    expect(takeBrass(s)).toEqual(brassPay(0));
+    restart(s);
+    work(s, top);
+    work(s, top);
+    work(s, down);
+    expect(isSolved(s)).toBe(true);
+    expect(sealedInBrass(s)).toBe(false);
+    expect(takeBrass(s)).toBeNull();
+  });
+
+  it("hints links away from the brass rivet first, so following them seals the chain", () => {
+    const s = brassy();
+    while (!isSolved(s)) work(s, hint(s)!.span);
+    expect(sealedInBrass(s)).toBe(true);
+  });
+
+  it("goes on a rivet of two or more on some plates from the second stage on, and is kept in saves", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 25; seed++) {
+      expect(newSmithy(seed, 1).puzzle.brass).toBeUndefined();
+      const s = newSmithy(seed, BRASS_STAGE + (seed % 4));
+      if (s.puzzle.brass === undefined) continue;
+      seen++;
+      expect(s.puzzle.rivets[s.puzzle.brass]!.n).toBeGreaterThanOrEqual(2);
+      expect(parseSmithy(JSON.parse(JSON.stringify(s)))!.puzzle.brass).toBe(s.puzzle.brass);
+    }
+    expect(seen).toBeGreaterThan(2);
   });
 });
 

@@ -13,6 +13,11 @@
  * generated from the RNG kept inside the state by forging a chain first and
  * are only kept when the solver below works them out by reasoning alone, so
  * every plate has exactly one answer and never needs a guess.
+ *
+ * From the second stage on, some plates have a brass rivet. Make the last link
+ * laid one that hangs on it, and the chain is sealed in brass, for extra
+ * ironwork; the plate is done without it too. The answer is the same either
+ * way, so this is about the order: holding back a link that is already sure.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -46,6 +51,8 @@ export interface Puzzle extends Plate {
   who: string;
   ask: string;
   reward: Bundle;
+  /** The brass rivet, on some plates from the second stage on. */
+  brass?: number;
 }
 
 export interface SmithyState extends RngState {
@@ -453,12 +460,43 @@ export function hint(s: SmithyState): Hint | null {
   const c = ctxOf(s.puzzle);
   const b = initial(c);
   s.links.forEach((l, i) => (b.lo[i] = Math.max(b.lo[i]!, l)));
+  // Links away from the brass rivet come first, so following hints leaves one there for last.
+  const spans = spansOf(s.puzzle);
+  const first = (ok: (l: number, i: number) => boolean): number => {
+    const away = s.links.findIndex((l, i) => ok(l, i) && !touches(spans[i]!, s.puzzle.brass));
+    return away >= 0 ? away : s.links.findIndex(ok);
+  };
   if (propagate(c, b)) {
-    const sure = s.links.findIndex((l, i) => b.lo[i]! > l);
+    const sure = first((l, i) => b.lo[i]! > l);
     if (sure >= 0) return { span: sure, remove: false };
   }
-  const missing = s.links.findIndex((l, i) => l < answer[i]!);
+  const missing = first((l, i) => l < answer[i]!);
   return missing >= 0 ? { span: missing, remove: false } : null;
+}
+
+// ---- the brass rivet ----
+
+/** Building stage from which plates may have a brass rivet. */
+export const BRASS_STAGE = 2;
+/** Chance that a plate has one. */
+export const BRASS_CHANCE = 0.4;
+
+const touches = (sp: Span, rivet: number | undefined): boolean => rivet !== undefined && (sp.a === rivet || sp.b === rivet);
+
+/** What sealing the chain in brass pays: half an order's iron or so, more on harder plates. */
+export function brassPay(tier: number): Bundle {
+  return { iron: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+}
+
+/** Whether the last change laid a link on the brass rivet. */
+export function sealedInBrass(s: SmithyState): boolean {
+  const last = s.moves[s.moves.length - 1];
+  return last !== undefined && s.links[last]! > 0 && touches(spansOf(s.puzzle)[last]!, s.puzzle.brass);
+}
+
+/** Take the brass pay from a finished plate sealed on its brass rivet, or null. Call once, before `finishPuzzle`. */
+export function takeBrass(s: SmithyState): Bundle | null {
+  return isSolved(s) && sealedInBrass(s) ? brassPay(s.puzzle.tier) : null;
 }
 
 // ---- difficulty ----
@@ -607,6 +645,9 @@ export function makePuzzle(s: SmithyState): void {
   const ask = pick(s, ASKS);
   const plate = generatePlate(s, tier);
   s.puzzle = { ...plate, tier, who, ask, reward };
+  // The brass goes on a rivet holding two links or more, so there is something to hold back.
+  const brass = plate.rivets.flatMap((r, i) => (r.n >= 2 ? [i] : []));
+  if ((s.stage ?? 1) >= BRASS_STAGE && brass.length && nextRandom(s) < BRASS_CHANCE) s.puzzle.brass = pick(s, brass);
   s.links = spansOf(plate).map(() => 0);
   s.moves = [];
 }
@@ -670,6 +711,7 @@ export function parseSmithy(raw: unknown, stage = 1): SmithyState | null {
     reward: parseBundle(p.reward),
   };
   if (!s.puzzle.reward.iron) s.puzzle.reward.iron = ironFor(tier);
+  if (isInt(p.brass, 0, plate.rivets.length - 1)) s.puzzle.brass = p.brass;
   const n = spansOf(plate).length;
   s.links = new Array<number>(n).fill(0);
   // Replay the move history; it must only name real spans and end at the saved links.

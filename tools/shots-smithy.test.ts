@@ -128,5 +128,22 @@ describe.runIf(process.env.SHOTS)("smithy screenshots", () => {
       s.drag(sp.a, sp.b);
       strip("smithy_solve", s, 12, 0.25);
     }
+
+    // A brass rivet, then the plate finished by following hints, which leave its link for last.
+    {
+      let seed = 1;
+      while (logic.newSmithy(seed, 3).puzzle.brass === undefined) seed++;
+      const sm = logic.newSmithy(seed, 3);
+      const s = setup(sm);
+      s.step(1);
+      s.render();
+      save("smithy_brass", s.canvas);
+      for (let h = logic.hint(sm); h && !logic.isSolved({ ...sm, links: sm.links.map((n, k) => (k === h!.span ? (n + 1) % 3 : n)) }); h = logic.hint(sm)) logic.work(sm, h.span);
+      const t = setup(sm);
+      t.step(1);
+      const sp = logic.spansOf(sm.puzzle)[logic.hint(sm)!.span]!;
+      t.drag(sp.a, sp.b);
+      strip("smithy_brass_sealed", t, 8, 0.25);
+    }
   });
 });
