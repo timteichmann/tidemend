@@ -40,18 +40,18 @@ describe("sail loft clues", () => {
 
   it("dims a line once its stitches match the clue, ignoring crosses", () => {
     const s = withPicture(HEART);
-    expect(rowDone(s, 0)).toBe(false);
+    expect(rowDone(s.cells, cluesOf(s.puzzle.rows), 0)).toBe(false);
     s.cells[1] = FILL;
     s.cells[3] = FILL;
     s.cells[0] = CROSS;
-    expect(rowDone(s, 0)).toBe(true);
+    expect(rowDone(s.cells, cluesOf(s.puzzle.rows), 0)).toBe(true);
     s.cells[2] = FILL;
-    expect(rowDone(s, 0)).toBe(false);
+    expect(rowDone(s.cells, cluesOf(s.puzzle.rows), 0)).toBe(false);
     // Column 0 wants a run of 2.
     s.cells[5] = FILL;
     s.cells[10] = FILL;
     s.cells[0] = BLANK;
-    expect(colDone(s, 0)).toBe(true);
+    expect(colDone(s.cells, cluesOf(s.puzzle.rows), 0)).toBe(true);
   });
 
   it("is solved exactly when the picture's squares are stitched", () => {

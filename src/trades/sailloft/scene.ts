@@ -28,7 +28,7 @@ import type { PaletteKey } from "../../engine/palette";
 import type { Scene } from "../../engine/scene";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
-  BLANK, CROSS, FILL, clearAll, cluesOf, finishPuzzle, hint, isSolved, newSailloft, paint, parseSailloft, runsOf, sameRuns,
+  BLANK, CROSS, FILL, clearAll, cluesOf, colDone, finishPuzzle, hint, isSolved, newSailloft, paint, parseSailloft, rowDone,
   strokeCells, strokeTarget, undo, widthOf, type Clues, type Hint, type Mark, type Puzzle, type SailloftState,
 } from "./logic";
 import { SPOOLS } from "./sprites";
@@ -393,13 +393,8 @@ export class SailloftScene implements Scene {
     const out = new Set<string>();
     const g = this.geo();
     const cells = this.sl.cells;
-    for (let r = 0; r < g.n; r++) {
-      if (sameRuns(runsOf(cells.slice(r * g.n, r * g.n + g.n)), g.clues.rows[r]!)) out.add(`r${r}`);
-    }
-    for (let c = 0; c < g.n; c++) {
-      const line = Array.from({ length: g.n }, (_, r) => cells[r * g.n + c]!);
-      if (sameRuns(runsOf(line), g.clues.cols[c]!)) out.add(`c${c}`);
-    }
+    for (let r = 0; r < g.n; r++) if (rowDone(cells, g.clues, r)) out.add(`r${r}`);
+    for (let c = 0; c < g.n; c++) if (colDone(cells, g.clues, c)) out.add(`c${c}`);
     return out;
   }
 
@@ -921,7 +916,7 @@ export class SailloftScene implements Scene {
     }
     const ty = Math.floor((cell - 1 - 5) / 2) + 1;
     for (let r = 0; r < n; r++) {
-      const done = sameRuns(runsOf(cells.slice(r * n, r * n + n)), clues.rows[r]!);
+      const done = rowDone(cells, clues, r);
       const nums = clues.rows[r]!.length ? clues.rows[r]! : [0];
       let x = gx - PAD - rowClueWidth(clues.rows[r]!);
       for (const v of nums) {
@@ -930,8 +925,7 @@ export class SailloftScene implements Scene {
       }
     }
     for (let c = 0; c < n; c++) {
-      const line = Array.from({ length: n }, (_, r) => cells[r * n + c]!);
-      const done = sameRuns(runsOf(line), clues.cols[c]!);
+      const done = colDone(cells, clues, c);
       const nums = clues.cols[c]!.length ? clues.cols[c]! : [0];
       const cx = gx + c * cell + Math.ceil(cell / 2);
       nums.forEach((v, k) => {

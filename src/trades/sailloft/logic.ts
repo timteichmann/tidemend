@@ -37,7 +37,7 @@ const RECENT = 10;
 export const PATRONS = ["Nell", "Bram", "Pip", "Marisol", "Odalys", "Tove", "Wynn", "Ada", "Kofi", "Ruth", "Ivo", "Saoirse"] as const;
 
 /** Boats of Pellbury Cove that need new canvas. */
-export const BOATS = [
+const BOATS = [
   "the Gull's Rest", "the Merry Herring", "the Bramble", "the Saltwhistle", "the Dawn Tide", "the Little Wren",
   "the Brine Rose", "the Pell Lass", "the Cockle", "the Slow Otter", "the Kittiwake", "the Lantern",
 ] as const;
@@ -104,18 +104,18 @@ export function cluesOf(rows: readonly string[]): Clues {
   };
 }
 
-export const sameRuns = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+const sameRuns = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-/** The player's stitched squares in row `r` match its clue. */
-export function rowDone(s: SailloftState, r: number): boolean {
-  const w = widthOf(s.puzzle.rows);
-  return sameRuns(runsOf(s.cells.slice(r * w, r * w + w)), cluesOf(s.puzzle.rows).rows[r]!);
+/** The stitched squares in row `r` match its clue (crosses count as blank). */
+export function rowDone(cells: readonly number[], clues: Clues, r: number): boolean {
+  const w = clues.cols.length;
+  return sameRuns(runsOf(cells.slice(r * w, r * w + w)), clues.rows[r]!);
 }
 
-export function colDone(s: SailloftState, c: number): boolean {
-  const w = widthOf(s.puzzle.rows);
-  const line = s.puzzle.rows.map((_, r) => s.cells[r * w + c]!);
-  return sameRuns(runsOf(line), cluesOf(s.puzzle.rows).cols[c]!);
+/** The stitched squares in column `c` match its clue. */
+export function colDone(cells: readonly number[], clues: Clues, c: number): boolean {
+  const w = clues.cols.length;
+  return sameRuns(runsOf(clues.rows.map((_, r) => cells[r * w + c]!)), clues.cols[c]!);
 }
 
 /** Exactly the picture's squares are stitched (crosses do not matter). */
@@ -343,7 +343,7 @@ export const STAGE_AT: readonly number[] = [0, 5, 9, 13, 17];
  * Size of the next sail at the sail loft's stage. Bigger sails now and then
  * give way to a smaller one for a breather.
  */
-export function sizeFor(s: SailloftState): number {
+function sizeFor(s: SailloftState): number {
   const LADDER = [5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9];
   const base = LADDER[rampAt(STAGE_AT, s.stage)] ?? MAX_SIZE;
   if (base >= 8 && nextRandom(s) < 0.15) return base - 2;
