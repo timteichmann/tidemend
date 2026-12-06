@@ -262,3 +262,23 @@ describe("walking between the rows on a tall screen", () => {
     expect(feet - start).toBe(f.y(STREETS[2]) - f.y(STREETS[0]));
   });
 });
+
+describe("the notice board", () => {
+  it("is walked round, not through, between the streets", async () => {
+    const { STREETS } = await import("./animal");
+    const { BOARD } = await import("./works");
+    const { getSprite } = await import("../engine/sprites");
+    await import("./petArt");
+    const half = getSprite("dog_stand").w / 2;
+    for (const [from, to] of [[STREETS[0], STREETS[1]], [STREETS[1], STREETS[0]], [STREETS[0], STREETS[2]]] as const) {
+      const dog = new Animal("dog", GAIT, { x: 60, y: from });
+      dog.goTo({ x: 150, y: to }, 34);
+      while (dog.busy) {
+        dog.step(1 / 15);
+        // Its feet never stand on the board's rows while its body overlaps the board's columns.
+        const over = dog.x + half > BOARD.x && dog.x - half < BOARD.x + BOARD.w;
+        expect(over && dog.y > BOARD.y && dog.y < BOARD.y + BOARD.h).toBe(false);
+      }
+    }
+  });
+});

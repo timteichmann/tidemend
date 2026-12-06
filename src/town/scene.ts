@@ -732,7 +732,13 @@ export class TownScene implements Scene {
     const y = this.f.y(BOARD.y);
     g.rectA(BOARD.x + 3, y + BOARD.h, BOARD.w - 2, 1, "0", 0.25);
     g.rectA(BOARD.x + BOARD.w, y + 2, 1, 8, "0", 0.2);
-    g.sprite("cw_board", BOARD.x, y);
+  }
+
+  /** The critters whose feet stand on screen rows `from` <= y < `to`. */
+  private critterRows(g: Gfx, from: number, to: number): void {
+    this.pets.drawRows(g, this.f, from, to);
+    this.wildlife.drawRows(g, this.f, from, to);
+    this.critters.drawRows(g, from, to);
   }
 
   /**
@@ -760,12 +766,19 @@ export class TownScene implements Scene {
       g.rectA(p.x + 1, y + p.art.h, p.art.w - 1, 1, "0", 0.2);
     }
     let row = -Infinity;
+    // The board stands among them too, so a critter walking behind it goes behind it.
+    const boardY = this.f.y(BOARD.y);
+    let board = this.worksOpen();
     for (const p of BY_DEPTH) {
       const y = this.f.y(p.y);
       const base = y + p.art.h;
-      this.pets.drawRows(g, this.f, row, base);
-      this.wildlife.drawRows(g, this.f, row, base);
-      this.critters.drawRows(g, row, base);
+      if (board && base > boardY + BOARD.h) {
+        board = false;
+        this.critterRows(g, row, boardY + BOARD.h);
+        row = Math.max(row, boardY + BOARD.h);
+        g.sprite("cw_board", BOARD.x, boardY);
+      }
+      this.critterRows(g, row, base);
       row = Math.max(row, base);
       const restored = this.isRestored(p.id);
       g.sprite(this.sprite(p.id), p.x, y - depthOf(p.art).y);
