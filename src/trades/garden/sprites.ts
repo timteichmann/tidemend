@@ -205,8 +205,6 @@ export interface FlowerNumber {
   by: number;
 }
 
-/** Pixel scale of the numerals on flower numbers. */
-const FLOWER_SCALE = 2;
 const AROUND: readonly (readonly [number, number])[] = [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 
 export interface FlowerNumberMap extends Omit<FlowerNumber, "img"> {
@@ -218,23 +216,25 @@ export interface FlowerNumberMap extends Omit<FlowerNumber, "img"> {
 
 /**
  * Herb v's flower number as a grid of palette keys. The numeral is the
- * font's glyph at double size, outlined in ink and shaded like a petal: lit
+ * font's glyph at `scale`, outlined in ink and shaded like a petal: lit
  * along its top edges, the herb's colour in the body, dark along the bottom
  * and right. With `blossom`, a four-petal flower in the same tones and with
- * its own eye sits on the top-right corner.
+ * its own eye sits on the top-right corner; its petals grow with the scale.
  */
-export function flowerNumberMap(v: number, blossom: boolean): FlowerNumberMap {
+export function flowerNumberMap(v: number, blossom: boolean, scale = 2): FlowerNumberMap {
   const herb = HERBS[v - 1]!;
   const gl = glyph(String(v));
-  const s = FLOWER_SCALE;
+  const s = scale;
   const gw = gl.w * s;
   const gh = gl.rows.length * s;
+  // Petal size; the blossom's middle petal sits on the numeral's top-right corner.
+  const ps = Math.max(1, Math.floor(s / 2));
+  const top = 2 * ps;
+  const bx = gw + 2 - ps;
+  const by = top + 1 - ps;
   // Room for the outline all round, and for the blossom above and to the right.
-  const top = 2;
-  const iw = gw + 2 + 3;
+  const iw = gw + 3 + ps;
   const ih = gh + 2 + top;
-  const bx = gw + 1;
-  const by = 2;
   const px: (PaletteKey | null)[] = new Array(iw * ih).fill(null);
   const ink = (x: number, y: number) => x >= 0 && y >= 0 && x < gw && y < gh && gl.rows[Math.floor(y / s)]![Math.floor(x / s)] === "#";
   const set = (x: number, y: number, k: PaletteKey) => {
@@ -254,20 +254,24 @@ export function flowerNumberMap(v: number, blossom: boolean): FlowerNumberMap {
     const petals: readonly (readonly [number, number, PaletteKey])[] = [
       [0, 0, herb.eye], [0, -1, herb.light], [-1, 0, herb.light], [1, 0, herb.color], [0, 1, herb.color],
     ];
-    for (const [ox, oy] of petals) for (const [ax, ay] of AROUND) set(bx + ox + ax, by + oy + ay, "0");
-    for (const [ox, oy, k] of petals) set(bx + ox, by + oy, k);
+    const block = (ox: number, oy: number, k: PaletteKey, grow: number) => {
+      for (let y = -grow; y < ps + grow; y++) for (let x = -grow; x < ps + grow; x++) set(bx + ox * ps + x, by + oy * ps + y, k);
+    };
+    for (const [ox, oy] of petals) block(ox, oy, "0", 1);
+    for (const [ox, oy, k] of petals) block(ox, oy, k, 0);
   }
-  return { px, iw, ih, w: gw + 2, top, bx, by };
+  // The blossom's centre, for what takes its place.
+  return { px, iw, ih, w: gw + 2, top, bx: bx + Math.floor(ps / 2), by: by + Math.floor(ps / 2) };
 }
 
 const flowerNumbers = new Map<string, FlowerNumber>();
 
-/** Herb v's flower number, baked once. */
-export function flowerNumber(v: number, blossom = true): FlowerNumber {
-  const key = `${v}|${blossom}`;
+/** Herb v's flower number at `scale`, baked once. */
+export function flowerNumber(v: number, blossom = true, scale = 2): FlowerNumber {
+  const key = `${v}|${blossom}|${scale}`;
   const hit = flowerNumbers.get(key);
   if (hit) return hit;
-  const { px, iw, ih, ...rest } = flowerNumberMap(v, blossom);
+  const { px, iw, ih, ...rest } = flowerNumberMap(v, blossom, scale);
   const img = bake(iw, ih, (ctx) => {
     px.forEach((k, i) => {
       if (!k) return;

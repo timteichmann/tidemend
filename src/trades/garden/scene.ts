@@ -52,8 +52,6 @@ const MIN_CELL = 13;
 const MAX_CELL = 40;
 /** How strongly the blurred plant shows behind its number: stronger when small, where the blur eats more of it. */
 const blurAlpha = (scale: number) => (scale === 1 ? 0.9 : 0.6);
-/** Ink around the big numbers, so they read on any plant. */
-const OUTLINE: readonly (readonly [number, number])[] = [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 /** Size of the numbers in the patches: as large as a patch comfortably holds. */
 export function numberScale(cell: number): number {
   return Math.max(2, Math.floor(cell / 9));
@@ -1034,14 +1032,13 @@ export class GardenScene implements Scene {
     ctx.globalAlpha = 1;
   }
 
-  /** A patch's number, as large as fits, in the middle of the patch and outlined in ink. */
+  /** A patch's flower number, as large as fits, in the middle of the patch. */
   private drawNumber(g: Gfx, geo: Geo, v: number, pos: Point, lift = 0): void {
     const s = numberScale(geo.cell);
-    const t = String(v);
-    const x = pos.x + Math.round((geo.cell - textWidth(t) * s) / 2);
-    const y = pos.y + Math.round((geo.cell - CAP_H * s) / 2) - lift;
-    for (const [dx, dy] of OUTLINE) g.text(t, x + dx, y + dy, "0", { scale: s });
-    g.text(t, x, y, "6", { scale: s });
+    const f = flowerNumber(v, true, s);
+    const x = pos.x + Math.round((geo.cell - textWidth(String(v)) * s) / 2) - 1;
+    const y = pos.y + Math.round((geo.cell - CAP_H * s) / 2) - lift - 1 - f.top;
+    g.ctx.drawImage(f.img, x, y);
   }
 
   /** Seed markers: a small dot (or number) per herb, each in its own place in the patch. */
