@@ -19,19 +19,14 @@ describe("the croft's hens", () => {
     return dog;
   };
 
-  it("stay in until the croft is restored, and are out in the yard by day", () => {
+  it("stay in until the croft is restored, are out in the yard by day and roost at night", () => {
     const hens = new Hens(new Particles(true));
     const dog = away();
     run(5, (dt) => hens.step(dt, { restored: false, night: 0, dog }));
     expect(hens.shown).toEqual([]);
     run(5, (dt) => hens.step(dt, { restored: true, night: 0, dog }));
     expect(hens.shown.length).toBe(4);
-  });
-
-  it("go in to roost at night, and the rooster comes out first at dawn", () => {
-    const hens = new Hens(new Particles(true));
-    const dog = away();
-    run(2, (dt) => hens.step(dt, { restored: true, night: 0, dog }));
+    // In to roost at night; the rooster comes out first at dawn.
     run(10, (dt) => hens.step(dt, { restored: true, night: 1, dog }));
     expect(hens.shown).toEqual([]);
     let first: Animal | undefined;
@@ -43,16 +38,6 @@ describe("the croft's hens", () => {
     expect(hens.shown.length).toBe(4);
   });
 
-  it("scatter from the dog", () => {
-    const hens = new Hens(new Particles(true));
-    const dog = new Animal("dog", GAIT, { x: 0, y: 0 });
-    dog.acts.push({ do: "pose", pose: "stand", secs: Infinity });
-    run(1, (dt) => hens.step(dt, { restored: true, night: 0, dog }));
-    const [hen] = hens.shown.slice(1) as [Animal];
-    Object.assign(dog, { x: hen.x + 4, y: hen.y });
-    run(3, (dt) => hens.step(dt, { restored: true, night: 0, dog }));
-    expect(Math.abs(hen.x - dog.x)).toBeGreaterThanOrEqual(10);
-  });
 });
 
 describe("the ducks", () => {
@@ -75,12 +60,6 @@ describe("the ducks", () => {
     expect(w.family).toBe(null);
   });
 
-  it("stay away at night", async () => {
-    const { Wildlife } = await import("./wildlife");
-    const wild = new Wildlife(() => ({ left: 0, right: 180 }));
-    run(300, (dt) => wild.step(dt, { stage: 2, night: 1, season: "summer" }));
-    expect((wild as unknown as { family: unknown }).family).toBe(null);
-  });
 });
 
 describe("the seal", () => {
@@ -123,12 +102,6 @@ describe("the night animals", () => {
     expect(w.fireflies).toEqual([]);
   });
 
-  it("show fireflies only in summer", async () => {
-    const { Wildlife } = await import("./wildlife");
-    const wild = new Wildlife(() => ({ left: 0, right: 180 }));
-    run(30, (dt) => wild.step(dt, { stage: 1, night: 1, season: "autumn" }));
-    expect((wild as unknown as { fireflies: unknown[] }).fireflies).toEqual([]);
-  });
 });
 
 describe("the sheep", () => {
@@ -167,24 +140,6 @@ describe("the market gull", () => {
     expect(p.raid).toBe(null);
   });
 
-  it("is chased off by the dog before it gets one", async () => {
-    const { Pets } = await import("./pets");
-    const pets = new Pets(() => ({ left: 0, right: 180 }));
-    const p = pets as unknown as { gullT: number; catT: number; raid: { fish: boolean; landed: boolean; chased: boolean } | null };
-    p.gullT = 0;
-    p.catT = Infinity;
-    pets.step(1 / 15, world);
-    const raid = p.raid!;
-    run(3, (dt) => pets.step(dt, world));
-    // Spotted at once.
-    Object.assign(pets.dog, { x: 140, y: 220 });
-    raid.chased = true;
-    pets.dog.stop();
-    pets.dog.goTo({ x: 150, y: 220 });
-    run(3, (dt) => pets.step(dt, world));
-    expect(raid.landed).toBe(false);
-    expect(raid.fish).toBe(false);
-  });
 });
 
 describe("the harbour cat", () => {

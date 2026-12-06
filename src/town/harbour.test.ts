@@ -13,16 +13,13 @@ function run(h: Harbour, w: HarbourWorld, secs: number): void {
 }
 
 describe("harbour", () => {
-  it("has the boats out fishing by day and moored at night", () => {
+  it("has the boats out fishing by day, moored at night, sailing home at dusk and kept in for a storm", () => {
     const day = new Harbour(new TownFrame(180, 320));
     run(day, world({ hour: 12 }), 1);
     expect(boats(day).every((b) => b.away && b.path.length === 0)).toBe(true);
     const night = new Harbour(new TownFrame(180, 320));
     run(night, world({ hour: 23 }), 1);
     expect(boats(night).some((b) => b.away)).toBe(false);
-  });
-
-  it("sails the boats home at dusk, and keeps them in for a storm", () => {
     const h = new Harbour(new TownFrame(180, 320));
     run(h, world({ hour: 12 }), 1);
     const out = boats(h).map((b) => b.y);

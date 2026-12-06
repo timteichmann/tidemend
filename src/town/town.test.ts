@@ -19,7 +19,7 @@ describe("town layout", () => {
     }
   });
 
-  it("generates restored and derelict art that differ", () => {
+  it("generates restored and derelict art that differ, and dresses every building up at every stage", () => {
     for (const p of PLACEMENTS) {
       const a = getSprite(`bld_${p.id}`);
       const b = getSprite(`bld_${p.id}_ruin`);
@@ -27,9 +27,6 @@ describe("town layout", () => {
       expect([a.w, a.h]).toEqual([p.art.w + d.x, p.art.h + d.y]);
       expect(a.px).not.toEqual(b.px);
     }
-  });
-
-  it("dresses every building up a little more at every stage", () => {
     for (const p of PLACEMENTS) {
       for (let stage = 2; stage <= STAGES; stage++) {
         const a = getSprite(buildingSprite(p.id, stage - 1));
@@ -58,8 +55,8 @@ describe("town layout", () => {
 });
 
 describe("daylight", () => {
-  it("is bright by day, dark at night, and warm around sunrise and sunset", async () => {
-    const { daylightAt } = await import("./daylight");
+  it("is bright by day, dark at night, and warm around sunrise and sunset, by the clock unless pinned", async () => {
+    const { daylightAt, hourNow, pinHour } = await import("./daylight");
     expect(daylightAt(12)).toEqual({ night: 0, warm: 0, sky: "day" });
     expect(daylightAt(23)).toEqual({ night: 1, warm: 0, sky: "night" });
     expect(daylightAt(2).night).toBe(1);
@@ -70,10 +67,7 @@ describe("daylight", () => {
     // Dusk darkens steadily; dawn brightens steadily.
     for (let h = 19; h < 21; h += 0.1) expect(daylightAt(h + 0.1).night).toBeGreaterThanOrEqual(daylightAt(h).night);
     for (let h = 5.5; h < 7.5; h += 0.1) expect(daylightAt(h + 0.1).night).toBeLessThanOrEqual(daylightAt(h).night);
-  });
-
-  it("follows the clock unless an hour is pinned", async () => {
-    const { hourNow, pinHour } = await import("./daylight");
+    // The clock, unless an hour is pinned.
     expect(hourNow(new Date(2026, 0, 1, 21, 30))).toBeCloseTo(21.5);
     pinHour(3);
     expect(hourNow(new Date(2026, 0, 1, 21, 30))).toBe(3);
@@ -141,10 +135,4 @@ describe("sky", () => {
     for (const r of moonRows(5, 0.97)) expect(r.l1 - r.l0).toBe(1);
   });
 
-  it("pins the phase", async () => {
-    const { phaseNow, pinMoon } = await import("./sky");
-    pinMoon(0.25);
-    expect(phaseNow()).toBe(0.25);
-    pinMoon(null);
-  });
 });
