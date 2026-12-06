@@ -26,6 +26,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
+import { edgeShade, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { Button, ButtonGroup } from "../../engine/ui";
@@ -278,6 +279,8 @@ export class MarketScene extends TradeScene<MarketState> {
     if (x0 === Infinity) return;
     this.hx = Math.round((this.game.display.w - (x1 - x0)) / 2 - x0);
     this.hy = Math.round(this.areaTop + Math.max(0, (this.areaBottom - this.areaTop - (y1 - y0)) / 2) - y0);
+    this.heapTop = this.hy + y0;
+    this.heapBottom = this.hy + y1;
   }
 
   // ---- geometry ----
@@ -927,9 +930,12 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private backLayer = new Layer();
+  /** The heap's top and bottom on screen, so the wall's clutter goes where it shows. */
+  private heapTop = 0;
+  private heapBottom = 0;
 
   private drawBackdrop(g: Gfx): void {
-    this.backLayer.draw(g, `${this.trayY},${this.cardY}`, (lg) => this.paintStall(lg));
+    this.backLayer.draw(g, `${this.trayY},${this.cardY},${this.heapTop},${this.heapBottom}`, (lg) => this.paintStall(lg));
   }
 
   /**
@@ -969,9 +975,20 @@ export class MarketScene extends TradeScene<MarketState> {
         g.pixel(x + 7, y - 1, "8");
       }
     }
-    // Shade under the awning, fading down the wall, and a little gathered above the counter.
-    for (let y = 17; y < 90; y += 2) g.rectA(0, y, w, 2, "0", 0.3 * (1 - (y - 17) / 73));
-    for (let y = cy - 30; y < cy; y += 2) g.rectA(0, y, w, 2, "0", 0.15 * ((y - cy + 30) / 30));
+    // On the wall where the heap leaves room: a shelf of the stall's own
+    // goods above it, and below it a chalk slate of prices and a brass scale.
+    const above = this.heapTop - 8 - (this.areaTop - 2);
+    if (above >= 34) goodsShelf(g, this.heapTop - 10 - Math.round((above - 34) / 2));
+    const below = this.trayY - 8 - (this.heapBottom + 6);
+    if (below >= 34) {
+      priceSlate(g, 14, this.heapBottom + 8 + Math.round((below - 34) / 2));
+      hangingScale(g, w - 34, this.heapBottom + 6 + Math.round((below - 34) / 2));
+    }
+    // The light: the awning's shade at the top fading down the wall, the
+    // morning sun reaching in low over the counter, the corners darker.
+    lightMap(g, 0, 17, w, cy - 17, STALL_LIGHT, (x, y) =>
+      0.4 + 3 * Math.min(1, (y - 17) / Math.max(80, (cy - 17) * 0.7)) - 1.1 * Math.max(0, 1 - Math.min(x, w - x) / 26));
+    edgeShade(g, 17, cy - 17);
     // The counter: a worn, lit front edge, then planks running across it.
     g.rectA(0, cy - 3, w, 3, "0", 0.3);
     g.rect(0, cy, w, h - cy, "c");
@@ -1087,4 +1104,105 @@ export class MarketScene extends TradeScene<MarketState> {
     const b = this.lostUi.buttons[0]!;
     b.y = y + 40;
   }
+}
+
+/** Light on the stall's back wall: deep under the awning, sunlit low down, the corners shaded. */
+const STALL_LIGHT: readonly Wash[] = [["0", 0.34], ["0", 0.22], ["0", 0.1], ["0", 0], ["f", 0.08]];
+
+/** A shelf of the stall's goods: honey jars, a wheel of cheese, a basket of eggs, a stone bottle. */
+function goodsShelf(g: Gfx, y: number): void {
+  const w = g.w;
+  g.rectA(10, y + 4, w - 18, 3, "0", 0.3);
+  g.rect(8, y, w - 16, 4, "0");
+  g.rect(9, y + 1, w - 18, 1, "e");
+  g.rect(9, y + 2, w - 18, 1, "d");
+  for (const bx of [18, w - 24]) {
+    g.rect(bx, y + 4, 2, 5, "0");
+    g.rectA(bx + 2, y + 5, 2, 5, "0", 0.25);
+  }
+  let x = 16;
+  const goods = [honeyJar, cheese, eggBasket, honeyJar, stoneBottle, cheese, honeyJar];
+  for (let k = 0; x < w - 30; k++) x += goods[k % goods.length]!(g, x, y) + 6;
+}
+
+function honeyJar(g: Gfx, x: number, y: number): number {
+  g.rectA(x + 3, y - 1, 6, 1, "0", 0.3);
+  g.rect(x, y - 8, 7, 8, "0");
+  g.rect(x + 1, y - 7, 5, 7, "g");
+  g.rect(x + 1, y - 7, 1, 7, "f");
+  g.rect(x + 4, y - 5, 2, 5, "h");
+  g.rect(x + 1, y - 10, 5, 2, "0");
+  g.rect(x + 1, y - 10, 5, 1, "s");
+  return 7;
+}
+
+function cheese(g: Gfx, x: number, y: number): number {
+  g.rectA(x + 3, y - 1, 12, 1, "0", 0.3);
+  g.rect(x, y - 6, 12, 6, "0");
+  g.rect(x + 1, y - 5, 10, 4, "g");
+  g.rect(x + 1, y - 5, 10, 1, "f");
+  g.rect(x + 8, y - 5, 3, 4, "e");
+  g.pixel(x + 9, y - 3, "h");
+  return 12;
+}
+
+function eggBasket(g: Gfx, x: number, y: number): number {
+  g.rectA(x + 3, y - 1, 12, 1, "0", 0.3);
+  g.rect(x, y - 6, 13, 6, "0");
+  g.rect(x + 1, y - 5, 11, 4, "c");
+  for (let k = 0; k < 11; k += 2) g.pixel(x + 1 + k, y - 4, "d");
+  for (const ex of [2, 5, 8]) {
+    g.rect(x + ex, y - 9, 3, 3, "0");
+    g.rect(x + ex, y - 9, 2, 2, ex === 5 ? "e" : "6");
+  }
+  return 13;
+}
+
+function stoneBottle(g: Gfx, x: number, y: number): number {
+  g.rectA(x + 3, y - 1, 6, 1, "0", 0.3);
+  g.rect(x, y - 10, 7, 10, "0");
+  g.rect(x + 1, y - 9, 5, 9, "e");
+  g.rect(x + 1, y - 9, 5, 3, "c");
+  g.rect(x + 1, y - 9, 1, 9, "f");
+  g.rect(x + 2, y - 13, 3, 3, "0");
+  g.pixel(x + 3, y - 12, "b");
+  return 7;
+}
+
+/** A little chalk slate of prices hung on a nail. */
+function priceSlate(g: Gfx, x: number, y: number): void {
+  g.pixel(x + 12, y - 3, "0");
+  g.pixel(x + 7, y - 1, "e");
+  g.pixel(x + 17, y - 1, "e");
+  g.rectA(x + 3, y + 3, 26, 20, "0", 0.35);
+  g.rect(x, y, 26, 20, "0");
+  g.rect(x + 1, y + 1, 24, 18, "c");
+  g.rect(x + 1, y + 1, 24, 1, "d");
+  g.rect(x + 3, y + 3, 20, 14, "2");
+  for (let r = 0; r < 3; r++) {
+    g.rect(x + 5, y + 5 + r * 4, 8 + ((r * 5) % 4), 1, "7");
+    g.rect(x + 17, y + 5 + r * 4, 4, 1, "6");
+  }
+}
+
+/** A brass hanging scale with its pan, on a hook. */
+function hangingScale(g: Gfx, x: number, y: number): void {
+  g.pixel(x + 10, y - 2, "0");
+  g.rect(x + 10, y - 1, 1, 6, "t");
+  // The beam and dial.
+  g.rect(x + 6, y + 5, 9, 9, "0");
+  g.rect(x + 7, y + 6, 7, 7, "g");
+  g.rect(x + 8, y + 7, 5, 5, "f");
+  g.pixel(x + 10, y + 9, "0");
+  g.pixel(x + 11, y + 8, "0");
+  // Chains down to the pan.
+  for (let t = 0; t < 10; t++) {
+    g.pixel(x + 9 - Math.round(t * 0.6), y + 14 + t, "h");
+    g.pixel(x + 11 + Math.round(t * 0.6), y + 14 + t, "h");
+  }
+  g.rectA(x + 4, y + 26, 16, 2, "0", 0.3);
+  g.rect(x + 1, y + 24, 18, 3, "0");
+  g.rect(x + 2, y + 24, 16, 1, "g");
+  g.rect(x + 3, y + 25, 14, 1, "h");
+  g.rectA(x + 16, y + 6, 2, 8, "0", 0.25);
 }
