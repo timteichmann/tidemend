@@ -18,6 +18,7 @@ import { LINE_H, textWidth, wrapText } from "../engine/font";
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClick } from "../engine/fullscreen";
 import type { Gfx } from "../engine/gfx";
 import type { PointerHandler } from "../engine/input";
+import { canVibrate, hapticsOn, setHaptics } from "../engine/haptics";
 import { getMotion, nextMotion, setMotion } from "../engine/motion";
 import { Button, ButtonGroup, drawPaper, drawRule } from "../engine/ui";
 import {
@@ -110,6 +111,7 @@ export class Menu implements PointerHandler {
     if (this.page === "settings") {
       setting(`Music: ${VOLUME_STEPS[audio.settings.music]}`, () => audio.setMusic(nextVolume(audio.settings.music)));
       setting(`Sounds: ${VOLUME_STEPS[audio.settings.sounds]}`, () => audio.setSounds(nextVolume(audio.settings.sounds)));
+      if (canVibrate()) setting(`Haptics: ${hapticsOn() ? "on" : "off"}`, () => setHaptics(!hapticsOn()));
       // Idle animation can make some players motion sick: Normal > Reduced > Off.
       setting(`Motion: ${getMotion()}`, () => setMotion(nextMotion(getMotion())));
       // The town's look: follow the clock and calendar, or keep a time of day and a season.

@@ -69,8 +69,8 @@ A little comes every day, and nothing is lost by staying away:
   doesn't touch the puzzle you are in the middle of there.
 - **Seasons:** the town follows the calendar, with snow in winter, blossom
   in spring and falling leaves in autumn, and each season has keepsakes of
-  its own that come back every year. The menu can keep the town in one
-  season, or always day or night, instead of following the calendar and the
+  its own that come back every year. **Menu, then Settings** can keep the town in
+  one season, or always day or night, instead of following the calendar and the
   clock; the beach's seasonal finds still follow the calendar.
 - **The ship's crate** from the last Cove Work waits up to three days too.
 
@@ -91,6 +91,10 @@ Tidemend runs in any modern mobile or desktop browser, in portrait. Progress
 is stored in the browser (IndexedDB). Use **Menu, then Export save** now and
 then to keep a backup file, and **Import save** to restore it or move to
 another device.
+
+**Menu, then Settings** sets the music and sound volume, how much the
+scenery moves on its own, and haptics: on phones that can vibrate, picks,
+matches and rewards are felt as a short buzz.
 
 **Menu, then Play stats** shows how long each trade has been actively played
 and how many resources it earned per active minute. The stats never leave the

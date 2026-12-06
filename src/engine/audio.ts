@@ -14,6 +14,7 @@
  */
 import { Composer, getTheme, pentatonic, type Ambience, type NoteEvent, type Theme, type Voice } from "./composer";
 import { experiments } from "./experiments";
+import { buzz } from "./haptics";
 import { normalizationScale, soundEnd } from "./reverb";
 import type { ReverbDone, ReverbInit, ReverbJob } from "./reverbWorker";
 
@@ -477,9 +478,11 @@ export class AudioEngine {
 
   /**
    * Play a sound effect. `level` raises the pitch along the scene's
-   * pentatonic scale, e.g. for combos or bigger merges.
+   * pentatonic scale, e.g. for combos or bigger merges. The player's own
+   * sounds are felt too, on phones that vibrate (haptics.ts).
    */
   sfx(name: SfxName, level = 0): void {
+    buzz(name);
     const ctx = this.ctx;
     if (!ctx || !this.settings.sounds || ctx.state !== "running") return;
     const now = ctx.currentTime;
