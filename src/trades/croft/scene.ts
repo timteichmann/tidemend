@@ -196,8 +196,8 @@ function stitchImage(c: PaletteKey, s: number, mark: number | null): Baked {
  * colour so it can be told apart. `label` is printed on the yarn, and under it
  * the colour's `mark` in colour-blind mode.
  */
-/** Spools in each of their looks (see drawSpool). */
-const spoolStamps = new Stamps();
+/** Spools in each of their looks (see drawSpool): with the rows' phase, sliding spools pass through many. */
+const spoolStamps = new Stamps(1024);
 
 /** A spool of yarn: opaque, so each look is painted once (a margin left for a wide label). */
 function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null, mark: number | null = null): void {
