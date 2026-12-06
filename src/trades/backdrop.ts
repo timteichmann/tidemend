@@ -12,11 +12,12 @@
  */
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
+import { hash2 } from "../engine/rng";
 
 /** Alphas of the bands of shade under a ceiling or awning, darkest first. */
-const CEILING = [0.2, 0.13, 0.08, 0.04];
+const CEILING = [0.3, 0.2, 0.12, 0.06];
 /** Alphas of the bands of shade gathering towards a floor, darkest first. */
-const FLOOR = [0.16, 0.1, 0.05];
+const FLOOR = [0.26, 0.16, 0.08];
 /** The town's edge vignette (see Scenery.drawVignette), darkest at the edge. */
 const EDGE = [0.07, 0.05, 0.03];
 
@@ -83,4 +84,47 @@ export function boardShadow(g: Gfx, x: number, y: number, w: number, h: number, 
 /** A contact shadow where something stands on a floor: a squat ellipse shifted right. */
 export function footShadow(g: Gfx, cx: number, y: number, rx: number, alpha = 0.25): void {
   g.ellipse(cx + 1, y, rx, Math.max(1, rx / 5), "0", alpha);
+}
+
+/** One step of the light over a room: a wash of colour at an alpha (0 leaves it as painted). */
+export type Wash = readonly [PaletteKey, number];
+
+/**
+ * Light and shade laid over a painted room, the way the town's ground is
+ * shaded: `level(x, y)` gives a light level (0 darkest, rising), which picks
+ * one of `washes`, typically ink over the dark steps, nothing in the middle
+ * and a pale or warm wash where the light is strongest. Lay it over the
+ * walls, beams and props together, so they all fall into shade as one.
+ * The edges between steps break into short horizontal dashes, never
+ * dithered. Runs are merged, so a whole wall costs a few hundred rects;
+ * paint it into a Layer.
+ */
+export function lightMap(
+  g: Gfx, x0: number, y0: number, w: number, h: number,
+  washes: readonly Wash[], level: (x: number, y: number) => number,
+): void {
+  const top = washes.length - 1;
+  const at = (x: number, y: number) => {
+    // A jitter that holds for 4 px along a row, so edges break into dashes.
+    const jitter = ((hash2(x >> 2, y * 7 + 3) % 100) / 100 - 0.5) * 0.3;
+    return Math.max(0, Math.min(top, Math.floor(level(x, y) + jitter)));
+  };
+  for (let y = y0; y < y0 + h; y++) {
+    let run = x0;
+    let k = at(x0, y);
+    for (let x = x0 + 1; x <= x0 + w; x++) {
+      const n = x < x0 + w ? at(x, y) : -1;
+      if (n === k) continue;
+      const [c, a] = washes[k]!;
+      if (a) g.rectA(run, y, x - run, 1, c, a);
+      run = x;
+      k = n;
+    }
+  }
+}
+
+/** Light falling off from a point: 1 at it, 0 at `r` and beyond, as a smooth curve. */
+export function falloff(x: number, y: number, lx: number, ly: number, r: number, squash = 1): number {
+  const d = Math.hypot(x - lx, (y - ly) / squash) / r;
+  return d >= 1 ? 0 : 1 - d * d;
 }

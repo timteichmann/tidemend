@@ -32,7 +32,7 @@ import {
 import { CELLS, HOG_H, HOG_W, type CellSize, type HogPose } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
-import { boardShadow, ceilingShade, edgeShade, floorShade, footShadow, lightPool, sunbeam } from "../backdrop";
+import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["fruit"];
@@ -462,168 +462,105 @@ export class CiderScene extends TradeScene<CiderState> {
   /**
    * The press house: a timber-framed wall of limewashed panels, a shelf of
    * jugs under the card, the press itself below the cellar on tall screens,
-   * and dark floorboards along the foot. Lit from a window high on the left,
-   * a lantern on a post and shade under the ceiling. `board` is the cellar's
-   * rectangle, so the window, lantern and floor clutter go where they show.
-   * Painted once per cellar size.
+   * and dark floorboards along the foot. Daylight comes from a window high on
+   * the left and a lantern warms the right; the far corner and the ceiling
+   * sink into shade. `board` is the cellar's rectangle, so the window,
+   * lantern and floor clutter go where they show. Painted once per cellar size.
    */
   private paintCellar(g: Gfx, board: Rect): void {
     const { w, h } = g;
     const foot = h - FOOT;
     const top = 18;
-    g.clear("r");
-    // Old limewash: soft fresher patches, darker smudges and fine cracks.
-    for (let k = 0; k < 26; k++) {
-      const hsh = hash2(k, 77);
-      const x = hsh % w;
-      const y = top + ((hsh >>> 8) % Math.max(1, foot - top));
-      const pw = 8 + ((hsh >>> 4) % 14);
-      g.rectA(x, y, pw, 3, "s", 0.35);
-      g.rectA(x + 2, y - 1, pw - 4, 1, "s", 0.35);
-      g.rectA(x + 2, y + 3, pw - 4, 1, "s", 0.35);
-    }
-    for (let k = 0; k < 70; k++) {
-      const hsh = hash2(k, 21);
-      const x = hsh % w;
-      const y = top + ((hsh >>> 8) % Math.max(1, foot - top));
-      g.rect(x, y, 2 + (hsh >>> 4) % 6, 1, (hsh >>> 3) % 3 ? "s" : "8");
-    }
-    for (let k = 0; k < 9; k++) {
-      // A hairline crack wandering down from a corner of a panel.
-      const hsh = hash2(k, 5);
-      let x = hsh % w;
-      let y = top + ((hsh >>> 8) % Math.max(1, foot - top));
-      for (let s = 0; s < 6 + (hsh >>> 16) % 8; s++) {
-        g.pixel(x, y, "8");
-        const turn = hash2(k * 31 + s, 6) % 3;
-        x += turn === 0 ? -1 : turn === 1 ? 1 : 0;
-        y += 1;
-      }
-    }
-    // Where the limewash has fallen away: old brick showing through.
-    for (let k = 0; k < 4; k++) {
-      const hsh = hash2(k, 41);
-      const pw = 14 + (hsh % 10);
-      const ph = 9 + ((hsh >>> 4) % 6);
-      const px = 4 + ((hsh >>> 8) % Math.max(1, w - pw - 8));
-      const py = top + 10 + ((hsh >>> 16) % Math.max(1, foot - top - ph - 20));
-      this.paintBrickPatch(g, px, py, pw, ph);
-    }
-    // Shade under the ceiling and gathering towards the floor.
-    ceilingShade(g, top, 7);
-    floorShade(g, foot, 7);
+    const sy = CARD_Y + CARD_H + 16;
+    const above = board.y - (sy + 8);
+    const below = foot - (board.y + board.h + 4);
+    g.clear("s");
+    this.paintLimewash(g, top, foot);
     // Timber frame: posts, a rail at a third and two thirds, braces in the outer panels.
     const posts: number[] = [];
     for (let x = -4; x < w + 40; x += 44) posts.push(x);
     const rails = [Math.round(top + (foot - top) * 0.38), Math.round(top + (foot - top) * 0.74)];
-    const beam = (x: number, y: number, bw: number, bh: number) => {
-      g.rect(x, y, bw, bh, "b");
-      g.rect(x, y, bw, 1, "c");
-      g.rect(x, y, 1, bh, "c");
-      g.rect(x, y + bh - 1, bw, 1, "a");
-      g.rect(x + bw - 1, y, 1, bh, "a");
-    };
-    /** Grain along a beam: a few long darker streaks and an elongated knot. */
-    const grain = (x: number, y: number, bw: number, bh: number, seed: number, upright: boolean) => {
-      const len = upright ? bh : bw;
-      for (let k = 0; k * 23 < len; k++) {
-        const hsh = hash2(seed, k);
-        const at = k * 23 + (hsh % 9);
-        const across = 1 + ((hsh >>> 4) % Math.max(1, (upright ? bw : bh) - 2));
-        const run = 5 + ((hsh >>> 8) % 8);
-        if (upright) g.rect(x + across, y + at, 1, Math.min(run, bh - at), "a");
-        else g.rect(x + at, y + across, Math.min(run, bw - at), 1, "a");
-        if (hsh % 5 === 0) {
-          // A knot, drawn long along the grain.
-          if (upright) g.rect(x + across, y + at + run + 2, 2, 3, "a");
-          else g.rect(x + at + run + 2, y + across, 3, 2, "a");
-        }
-      }
-    };
     for (const y of rails) {
-      g.rectA(0, y + 5, w, 2, "0", 0.2);
-      g.rectA(0, y + 7, w, 2, "0", 0.1);
-      beam(0, y, w, 5);
-      grain(1, y + 1, w - 2, 3, y, false);
+      g.rectA(0, y + 5, w, 2, "0", 0.3);
+      g.rectA(0, y + 7, w, 2, "0", 0.14);
+      timber(g, 0, y, w, 5, y, false);
       for (let x = 8; x < w; x += 22) g.pixel(x, y + 2, "a");
     }
     for (const [k, x] of posts.entries()) {
-      // A brace across the top panel, alternating its lean, with its shadow beside it.
+      // A brace across the middle panel, alternating its lean, with its shadow beside it.
       const y0 = rails[0]! + 5;
       const y1 = rails[1]!;
       for (let t = 0; t < y1 - y0; t++) {
         const bx = k % 2 ? x + 6 + Math.round((t / (y1 - y0)) * 30) : x + 36 - Math.round((t / (y1 - y0)) * 30);
-        g.rectA(bx + 4, y0 + t + 1, 2, 1, "0", 0.15);
+        g.rectA(bx + 4, y0 + t + 1, 3, 1, "0", 0.22);
         g.rect(bx, y0 + t, 4, 1, "b");
         g.pixel(bx, y0 + t, "c");
         g.pixel(bx + 3, y0 + t, "a");
       }
-      g.rectA(x + 6, top, 2, foot - top, "0", 0.2);
-      g.rectA(x + 8, top, 2, foot - top, "0", 0.1);
-      beam(x, top, 6, foot - top);
-      grain(x + 1, top, 4, foot - top, k + 9, true);
+      g.rectA(x + 6, top, 2, foot - top, "0", 0.3);
+      g.rectA(x + 8, top, 2, foot - top, "0", 0.14);
+      timber(g, x, top, 6, foot - top, k + 9, true);
       for (const y of rails) {
         // Trenails pinning the rails to the post.
         g.pixel(x + 2, y + 1, "a");
         g.pixel(x + 3, y + 3, "a");
       }
     }
-    // A shelf of jugs and bottles just under the card, with its brackets.
-    const sy = CARD_Y + CARD_H + 16;
-    boardShadow(g, 2, sy, w - 4, 3, 2, 0.25);
-    beam(2, sy, w - 4, 3);
+    // A shelf of jugs and bottles just under the card, on two brackets.
+    boardShadow(g, 2, sy, w - 4, 3, 2, 0.3);
+    timber(g, 2, sy, w - 4, 3, 4, false);
     for (const bx of [12, w - 16]) {
       g.rect(bx, sy + 3, 2, 5, "a");
       g.rect(bx + 2, sy + 3, 1, 1, "a");
-      g.rectA(bx + 2, sy + 4, 2, 5, "0", 0.2);
+      g.rectA(bx + 2, sy + 4, 2, 5, "0", 0.25);
     }
     for (let x = 10, k = 0; x < w - 14; x += 13 + (k % 3) * 2, k++) {
       const hsh = hash2(k, 3);
       if (hsh % 5 === 0) continue;
-      g.rectA(x + 3, sy - 1, 7, 1, "0", 0.25);
-      if (hsh % 2) {
-        // A stoneware jug: cream body, brown dipped top, a handle.
-        g.rect(x, sy - 9, 7, 9, "0");
-        g.rect(x + 1, sy - 8, 5, 8, "f");
-        g.rect(x + 1, sy - 8, 5, 3, "c");
-        g.rect(x + 1, sy - 8, 1, 8, "6");
-        g.rect(x + 5, sy - 4, 1, 4, "e");
-        g.rect(x + 2, sy - 11, 3, 3, "0");
-        g.pixel(x + 3, sy - 10, "b");
-        g.rect(x + 7, sy - 7, 1, 4, "0");
-      } else {
-        // A green bottle of last year's cider.
-        g.rect(x + 1, sy - 10, 5, 10, "0");
-        g.rect(x + 2, sy - 9, 3, 9, "n");
-        g.rect(x + 2, sy - 9, 1, 9, "o");
-        g.rect(x + 2, sy - 13, 3, 4, "0");
-        g.pixel(x + 3, sy - 12, "c");
-        g.rect(x + 2, sy - 5, 3, 2, "f");
-      }
+      g.rectA(x + 3, sy - 1, 7, 1, "0", 0.3);
+      if (hsh % 2) jug(g, x, sy);
+      else bottle(g, x, sy);
     }
-    // Above the cellar, when there is room: a window high on the left with
-    // daylight slanting across the wall, strings of drying apple rings, and
-    // a lantern hung on a post.
-    const above = board.y - (sy + 8);
-    if (above >= 16) {
-      // A cobweb in the corner under the shelf, out of the light.
-      for (let k = 0; k < 6; k++) {
-        g.rectA(w - 3 - k, sy + 4 + k * 2, 1, 1, "6", 0.45);
-        g.rectA(w - 3 - k * 2, sy + 4 + k, 1, 1, "6", 0.45);
-      }
-      g.rectA(w - 8, sy + 7, 3, 1, "6", 0.35);
-    }
-    if (above >= 44) this.paintWindow(g, 14, sy + 14, Math.min(above - 14, 120));
+    // The light: daylight from the window (or from off the top left when
+    // there is no room for it), and the lantern's warm pool.
+    const win = above >= 44 ? { x: 14, y: sy + 14 } : null;
+    const lantern = above >= 30 ? { x: w - 30, y: sy + 9 } : null;
+    if (win) this.paintWindow(g, win.x, win.y);
     if (above >= 22) {
-      for (const [k, x] of [w - 64, w - 52, w - 40].entries()) this.paintAppleString(g, x, sy + 3, Math.min(above - 6, 16 + k * 4));
+      for (const [k, x] of [w - 70, w - 58, w - 46].entries()) appleString(g, x, sy + 3, Math.min(above - 6, 14 + k * 5));
+      // A bunch of dried herbs hung from the shelf's left bracket.
+      herbs(g, 62, sy + 3);
     }
-    const lx = posts.find((x) => x > w / 2 + 20) ?? w - 40;
-    if (above >= 60) this.paintLantern(g, lx + 3, sy + 34);
-    // Below it, on tall screens: the press, a stack of casks and a sack of apples.
-    const below = foot - (board.y + board.h + 4);
+    if (above >= 16) cobweb(g, w - 3, sy + 4);
+    if (lantern) this.paintLantern(g, lantern.x, lantern.y);
+    // Below the cellar, on tall enough screens: the press, casks, crates of
+    // apples waiting their turn, a bucket and a broom against the wall.
     if (h >= PRESS_MIN_H) this.paintPress(g, Math.floor(w / 2), foot - 2);
-    if (below >= 26) this.paintCasks(g, 8, foot - 1);
-    if (below >= 18) this.paintSack(g, w - 26, foot - 1);
+    if (below >= 30) {
+      broom(g, w - 12, foot - 1);
+      this.paintCasks(g, 6, foot - 1);
+      appleCrate(g, w - 50, foot - 1);
+      appleCrate(g, w - 46, foot - 12);
+      bucket(g, 40, foot - 1);
+    } else if (below >= 16) {
+      bucket(g, 10, foot - 1);
+      this.paintSack(g, w - 26, foot - 1);
+    }
+    const sun = win ?? { x: -10, y: top };
+    const reach = Math.hypot(w, foot - top);
+    lightMap(g, 0, top, w, foot - top, ROOM_LIGHT, (x, y) => {
+      let l = 0.5 + 3.4 * falloff(x, y, sun.x + 10, sun.y + 12, reach, 1.2);
+      if (lantern) l += 1.6 * falloff(x, y, lantern.x + 3, lantern.y + 6, 56, 0.9);
+      return l;
+    });
+    if (win) sunbeam(g, win.x + 3, win.y + 24, 14, Math.min(foot - win.y - 24, 150), 0.7, "f", 0.16);
+    if (lantern) {
+      lightPool(g, lantern.x + 3, lantern.y + 7, 30, "g", 0.08);
+      lightPool(g, lantern.x + 3, lantern.y + 7, 12, "f", 0.1);
+    }
+    // Shade under the ceiling and gathering towards the floor.
+    ceilingShade(g, top, 7);
+    floorShade(g, foot, 6);
     edgeShade(g, top, foot - top);
     // Floorboards along the foot, dark enough for the status line to read on.
     g.rect(0, foot, w, h - foot, "a");
@@ -634,38 +571,65 @@ export class CiderScene extends TradeScene<CiderState> {
       for (let x = (row * 17) % 31; x < w; x += 31) g.rect(x, y, 1, 6, "0");
       for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 3, 1, "b");
     }
-    // The wall's shade on the boards behind the skirting.
-    g.rectA(0, foot + 2, w, 2, "0", 0.25);
+    // The wall's shade on the boards, and the lantern's glow reaching the floor.
+    g.rectA(0, foot + 2, w, 3, "0", 0.3);
+    if (lantern) g.rectA(lantern.x - 20, foot + 1, 46, 1, "h", 0.35);
   }
 
-  /** A patch of bare brick where the limewash has flaked off: ragged edge, a lit lip along the bottom. */
-  private paintBrickPatch(g: Gfx, x: number, y: number, pw: number, ph: number): void {
-    for (let r = 0; r < ph; r++) {
-      // Ragged ends: each row a little shorter or longer.
-      const cut = hash2(x + r, y) % 4;
-      const x0 = x + (r === 0 || r === ph - 1 ? 2 + cut : cut % 2);
-      const x1 = x + pw - (r === 0 || r === ph - 1 ? 2 + (cut >> 1) : (cut >> 1) % 2);
-      const course = Math.floor(r / 3);
-      const mortar = r % 3 === 2;
-      for (let px = x0; px < x1; px++) {
-        const joint = (px - x + (course % 2) * 3) % 6 === 5;
-        g.pixel(px, y + r, mortar || joint ? "8" : hash2(px >> 3, course) % 4 === 0 ? "j" : "i");
+  /** Old limewash: fresher patches, smudges, hairline cracks and bare brick where it has flaked off. */
+  private paintLimewash(g: Gfx, top: number, foot: number): void {
+    const w = g.w;
+    for (let k = 0; k < 30; k++) {
+      const hsh = hash2(k, 77);
+      const x = hsh % w;
+      const y = top + ((hsh >>> 8) % Math.max(1, foot - top));
+      const pw = 8 + ((hsh >>> 4) % 16);
+      g.rectA(x, y, pw, 3, "f", 0.3);
+      g.rectA(x + 2, y - 1, pw - 4, 1, "f", 0.3);
+      g.rectA(x + 2, y + 3, pw - 4, 1, "f", 0.3);
+    }
+    for (let k = 0; k < 18; k++) {
+      // Damp: a darker stain creeping up from the floor or down from a beam.
+      const hsh = hash2(k, 88);
+      const x = hsh % w;
+      const y = top + ((hsh >>> 8) % Math.max(1, foot - top));
+      g.rectA(x, y, 3 + ((hsh >>> 4) % 8), 2, "r", 0.6);
+    }
+    for (let k = 0; k < 70; k++) {
+      const hsh = hash2(k, 21);
+      const x = hsh % w;
+      const y = top + ((hsh >>> 8) % Math.max(1, foot - top));
+      g.rect(x, y, 2 + (hsh >>> 4) % 6, 1, (hsh >>> 3) % 3 ? "r" : "f");
+    }
+    for (let k = 0; k < 10; k++) {
+      // A hairline crack wandering down the plaster.
+      const hsh = hash2(k, 5);
+      let x = hsh % w;
+      let y = top + ((hsh >>> 8) % Math.max(1, foot - top));
+      for (let s = 0; s < 6 + (hsh >>> 16) % 10; s++) {
+        g.pixel(x, y, "r");
+        const turn = hash2(k * 31 + s, 6) % 3;
+        x += turn === 0 ? -1 : turn === 1 ? 1 : 0;
+        y += 1;
       }
     }
-    // The broken plaster edge: a shade along the top, a lit lip along the bottom.
-    g.rectA(x + 2, y, pw - 4, 1, "0", 0.3);
-    g.rect(x + 2, y + ph, pw - 4, 1, "s");
+    for (let k = 0; k < 5; k++) {
+      const hsh = hash2(k, 41);
+      const pw = 14 + (hsh % 12);
+      const ph = 9 + ((hsh >>> 4) % 7);
+      const px = 4 + ((hsh >>> 8) % Math.max(1, w - pw - 8));
+      const py = top + 10 + ((hsh >>> 16) % Math.max(1, foot - top - ph - 20));
+      brickPatch(g, px, py, pw, ph);
+    }
   }
 
-  /** A small four-paned window with a sill, and the daylight it throws down and to the right. */
-  private paintWindow(g: Gfx, x: number, y: number, room: number): void {
+  /** A small four-paned window with a sill, looking out on sky and hill. */
+  private paintWindow(g: Gfx, x: number, y: number): void {
     const ww = 20;
     const wh = 24;
-    sunbeam(g, x + 3, y + wh, ww - 4, Math.max(20, room), 0.6, "f", 0.12);
     g.rect(x - 1, y - 1, ww + 2, wh + 2, "0");
     g.rect(x, y, ww, wh, "b");
     g.rect(x + 2, y + 2, ww - 4, wh - 4, "4");
-    // Sky, a hill and the glass's shine.
     g.rect(x + 2, y + 2, ww - 4, 5, "5");
     g.rect(x + 2, y + wh - 9, ww - 4, 7, "o");
     g.rect(x + 2, y + wh - 9, 6, 1, "p");
@@ -676,67 +640,72 @@ export class CiderScene extends TradeScene<CiderState> {
     g.rect(x + 2, y + wh / 2 - 1, ww - 4, 2, "b");
     g.rect(x, y, ww, 1, "c");
     g.rect(x, y, 1, wh, "c");
-    // The sill, and the shadow the frame casts on the limewash.
-    g.rectA(x + ww + 1, y + 2, 2, wh, "0", 0.2);
+    // The reveal's shadow inside the top and left, the frame's on the wall, and the sill.
+    g.rectA(x + 2, y + 2, ww - 4, 1, "0", 0.25);
+    g.rectA(x + 2, y + 3, 1, wh - 5, "0", 0.25);
+    g.rectA(x + ww + 1, y + 2, 3, wh, "0", 0.25);
     g.rect(x - 3, y + wh, ww + 6, 3, "0");
     g.rect(x - 2, y + wh, ww + 4, 1, "d");
     g.rect(x - 2, y + wh + 1, ww + 4, 1, "c");
-    g.rectA(x - 1, y + wh + 3, ww + 6, 2, "0", 0.2);
+    g.rectA(x - 1, y + wh + 3, ww + 6, 2, "0", 0.3);
+    // A pot of geraniums on the sill.
+    g.rect(x + 13, y + wh - 5, 5, 5, "0");
+    g.rect(x + 14, y + wh - 4, 3, 4, "i");
+    g.pixel(x + 14, y + wh - 4, "h");
+    g.rect(x + 12, y + wh - 9, 7, 4, "0");
+    g.rect(x + 13, y + wh - 8, 5, 2, "o");
+    g.pixel(x + 13, y + wh - 9, "k");
+    g.pixel(x + 16, y + wh - 9, "i");
+    g.pixel(x + 15, y + wh - 8, "k");
   }
 
-  /** A string of dried apple rings hanging from the shelf. */
-  private paintAppleString(g: Gfx, x: number, y: number, len: number): void {
-    g.rect(x, y, 1, len, "c");
-    for (let t = 3; t < len - 1; t += 4) {
-      g.rectA(x + 1, t + y + 1, 3, 3, "0", 0.2);
-      g.rect(x - 1, y + t, 3, 3, "e");
-      g.pixel(x - 1, y + t, "f");
-      g.pixel(x, y + t + 1, "c");
-      g.pixel(x + 1, y + t + 2, "h");
-    }
-  }
-
-  /** A lantern on a hook, glowing, with its pool of light on the wall. */
+  /** A lantern hung from the shelf on a short chain. */
   private paintLantern(g: Gfx, x: number, y: number): void {
-    lightPool(g, x + 3, y + 6, 26, "g", 0.07);
-    g.rect(x + 2, y - 4, 1, 4, "a");
+    for (let k = 0; k < 5; k += 2) g.pixel(x + 3, y - 6 + k, "t");
+    g.rect(x + 1, y - 1, 5, 1, "0");
     g.rect(x, y, 7, 2, "0");
+    g.rect(x + 1, y, 5, 1, "t");
     g.rect(x + 1, y + 2, 5, 7, "0");
     g.rect(x + 2, y + 3, 3, 5, "g");
-    g.pixel(x + 2, y + 3, "f");
-    g.rect(x + 3, y + 3, 1, 5, "h");
+    g.pixel(x + 2, y + 3, "6");
+    g.rect(x + 3, y + 4, 1, 3, "f");
     g.rect(x, y + 9, 7, 2, "0");
-    g.rectA(x + 7, y + 2, 2, 9, "0", 0.2);
+    g.rect(x + 1, y + 9, 5, 1, "t");
+    g.rectA(x + 7, y + 3, 2, 9, "0", 0.25);
   }
 
   /** Two casks on their sides with a third on top, chocked on the floor. */
   private paintCasks(g: Gfx, x: number, base: number): void {
-    footShadow(g, x + 16, base, 18, 0.3);
+    footShadow(g, x + 16, base, 18, 0.35);
     const cask = (cx: number, cy: number) => {
+      g.rectA(cx + 2, cy + 2, 6, 5, "0", 0.25);
       g.ellipse(cx, cy, 6, 6, "0");
       g.ellipse(cx, cy, 5, 5, "c");
       g.ellipse(cx - 1, cy - 1, 3, 3, "d");
+      g.pixel(cx - 2, cy - 3, "e");
       g.rect(cx - 5, cy - 2, 10, 1, "t");
       g.rect(cx - 5, cy + 2, 10, 1, "t");
-      g.pixel(cx - 4, cy - 2, "u");
-      g.pixel(cx, cy, "a");
-      g.rectA(cx + 2, cy + 3, 3, 2, "0", 0.25);
+      g.pixel(cx - 4, cy - 2, "v");
+      g.ellipse(cx, cy, 1, 1, "a");
     };
     cask(x + 7, base - 6);
     cask(x + 20, base - 6);
     cask(x + 13, base - 17);
+    // A wedge under each lower cask.
+    g.rect(x + 1, base - 2, 2, 2, "b");
+    g.rect(x + 25, base - 2, 2, 2, "b");
   }
 
   /** A burlap sack slumped against the wall, an apple rolled out of it. */
   private paintSack(g: Gfx, x: number, base: number): void {
-    footShadow(g, x + 7, base, 10, 0.3);
+    footShadow(g, x + 7, base, 10, 0.35);
     g.ellipse(x + 7, base - 6, 7, 7, "0");
     g.ellipse(x + 7, base - 6, 6, 6, "d");
     g.ellipse(x + 6, base - 7, 3, 4, "e");
+    g.rect(x + 9, base - 9, 1, 5, "c");
     g.rect(x + 5, base - 15, 5, 3, "0");
     g.rect(x + 6, base - 14, 3, 2, "c");
     g.rect(x + 4, base - 12, 7, 1, "b");
-    g.rect(x + 11, base - 5, 1, 3, "c");
     g.ellipse(x + 17, base - 2, 2, 2, "0");
     g.rect(x + 16, base - 3, 2, 2, "i");
     g.pixel(x + 16, base - 3, "k");
@@ -999,4 +968,157 @@ export class CiderScene extends TradeScene<CiderState> {
     }
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
+}
+
+/** Light over the press house: ink in the far shade, nothing mid-room, a pale wash by the window. */
+const ROOM_LIGHT: readonly Wash[] = [["0", 0.42], ["0", 0.29], ["0", 0.16], ["0", 0.05], ["f", 0.14]];
+
+/** A beam: lit along the top and left, dark along the bottom and right, with long grain and the odd knot. */
+function timber(g: Gfx, x: number, y: number, bw: number, bh: number, seed: number, upright: boolean): void {
+  g.rect(x, y, bw, bh, "b");
+  const len = upright ? bh : bw;
+  const across = upright ? bw : bh;
+  for (let k = 0; k * 19 < len; k++) {
+    const hsh = hash2(seed, k);
+    const at = k * 19 + (hsh % 7);
+    const off = 1 + ((hsh >>> 4) % Math.max(1, across - 2));
+    const run = Math.min(6 + ((hsh >>> 8) % 9), len - at);
+    if (run <= 0) continue;
+    const c: PaletteKey = hsh % 3 ? "a" : "c";
+    if (upright) g.rect(x + off, y + at, 1, run, c);
+    else g.rect(x + at, y + off, run, 1, c);
+    if (hsh % 6 === 0 && at + run + 5 < len) {
+      // A knot, drawn long along the grain.
+      if (upright) g.rect(x + Math.min(off, across - 3), y + at + run + 2, 2, 3, "a");
+      else g.rect(x + at + run + 2, y + Math.min(off, across - 3), 3, 2, "a");
+    }
+  }
+  g.rect(x, y, bw, 1, "c");
+  g.rect(x, y, 1, bh, "c");
+  g.rect(x, y + bh - 1, bw, 1, "a");
+  g.rect(x + bw - 1, y, 1, bh, "a");
+}
+
+/** A stoneware jug standing on a shelf at `sy`: cream body, brown dipped top, a handle. */
+function jug(g: Gfx, x: number, sy: number): void {
+  g.rect(x, sy - 9, 7, 9, "0");
+  g.rect(x + 1, sy - 8, 5, 8, "f");
+  g.rect(x + 1, sy - 8, 5, 3, "c");
+  g.rect(x + 1, sy - 8, 1, 8, "6");
+  g.rect(x + 5, sy - 4, 1, 4, "e");
+  g.rect(x + 2, sy - 11, 3, 3, "0");
+  g.pixel(x + 3, sy - 10, "b");
+  g.rect(x + 7, sy - 7, 1, 4, "0");
+}
+
+/** A green bottle of last year's cider standing on a shelf at `sy`. */
+function bottle(g: Gfx, x: number, sy: number): void {
+  g.rect(x + 1, sy - 10, 5, 10, "0");
+  g.rect(x + 2, sy - 9, 3, 9, "n");
+  g.rect(x + 2, sy - 9, 1, 9, "o");
+  g.rect(x + 2, sy - 13, 3, 4, "0");
+  g.pixel(x + 3, sy - 12, "c");
+  g.rect(x + 2, sy - 5, 3, 2, "f");
+}
+
+/** A patch of bare brick where the limewash has flaked off: ragged edge, a lit lip along the bottom. */
+function brickPatch(g: Gfx, x: number, y: number, pw: number, ph: number): void {
+  for (let r = 0; r < ph; r++) {
+    // Ragged ends: each row a little shorter or longer.
+    const cut = hash2(x + r, y) % 4;
+    const edge = r === 0 || r === ph - 1;
+    const x0 = x + (edge ? 2 + cut : cut % 2);
+    const x1 = x + pw - (edge ? 2 + (cut >> 1) : (cut >> 1) % 2);
+    const course = Math.floor(r / 3);
+    const mortar = r % 3 === 2;
+    for (let px = x0; px < x1; px++) {
+      const joint = (px - x + (course % 2) * 3) % 6 === 5;
+      const lit = r % 3 === 0 && !joint;
+      g.pixel(px, y + r, mortar || joint ? "8" : hash2(px >> 3, course) % 4 === 0 ? "j" : lit ? "h" : "i");
+    }
+  }
+  // The broken plaster edge: shade under its top lip, a lit lip along the bottom.
+  g.rectA(x + 2, y, pw - 4, 2, "0", 0.3);
+  g.rect(x + 2, y + ph, pw - 4, 1, "f");
+}
+
+/** A string of dried apple rings hanging from a shelf. */
+function appleString(g: Gfx, x: number, y: number, len: number): void {
+  g.rect(x, y, 1, len, "c");
+  for (let t = 3; t < len - 1; t += 4) {
+    g.rectA(x + 2, t + y + 1, 2, 3, "0", 0.25);
+    g.rect(x - 1, y + t, 3, 3, "e");
+    g.pixel(x - 1, y + t, "f");
+    g.pixel(x, y + t + 1, "c");
+    g.pixel(x + 1, y + t + 2, "i");
+  }
+}
+
+/** A bunch of herbs hung head down from a nail. */
+function herbs(g: Gfx, x: number, y: number): void {
+  g.rect(x, y, 1, 3, "c");
+  g.rect(x - 1, y + 3, 3, 2, "e");
+  for (const [dx, len, c] of [[-3, 9, "o"], [-1, 11, "n"], [1, 10, "o"], [3, 8, "p"]] as const) {
+    g.rectA(x + dx + 1, y + 6, 1, len, "0", 0.25);
+    g.rect(x + dx, y + 5, 1, len, c);
+    g.pixel(x + dx, y + 5 + len, "l");
+  }
+}
+
+/** A cobweb tucked into a corner whose right edge is `x`. */
+function cobweb(g: Gfx, x: number, y: number): void {
+  for (let k = 0; k < 6; k++) {
+    g.rectA(x - k, y + k * 2, 1, 1, "6", 0.5);
+    g.rectA(x - k * 2, y + k, 1, 1, "6", 0.5);
+  }
+  g.rectA(x - 5, y + 3, 3, 1, "6", 0.4);
+  g.rectA(x - 3, y + 5, 1, 2, "6", 0.4);
+}
+
+/** A slatted crate heaped with apples, standing on `base`. */
+function appleCrate(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 9, base, 10, 0.35);
+  g.rectA(x + 17, base - 9, 2, 9, "0", 0.25);
+  g.rect(x, base - 9, 17, 9, "0");
+  g.rect(x + 1, base - 8, 15, 3, "d");
+  g.rect(x + 1, base - 4, 15, 3, "c");
+  g.rect(x + 1, base - 8, 15, 1, "e");
+  g.rect(x + 1, base - 5, 15, 1, "b");
+  g.rect(x + 1, base - 1, 15, 1, "b");
+  for (const ax of [2, 6, 10, 13]) {
+    g.rect(x + ax, base - 11, 3, 3, "0");
+    g.rect(x + ax, base - 11, 2, 2, ax % 4 ? "i" : "j");
+    g.pixel(x + ax, base - 11, "k");
+  }
+  g.pixel(x + 7, base - 12, "n");
+}
+
+/** A wooden bucket with two iron hoops and a rope handle. */
+function bucket(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 5, base, 7, 0.35);
+  g.rect(x, base - 9, 10, 9, "0");
+  g.rect(x + 1, base - 8, 8, 8, "c");
+  g.rect(x + 1, base - 8, 2, 8, "d");
+  g.rect(x + 7, base - 8, 2, 8, "b");
+  g.rect(x + 1, base - 7, 8, 1, "t");
+  g.rect(x + 1, base - 3, 8, 1, "t");
+  g.pixel(x + 2, base - 7, "v");
+  g.rect(x + 1, base - 9, 8, 1, "a");
+  for (let k = 0; k < 7; k++) g.pixel(x + 1 + k, base - 12 + Math.abs(k - 3) / 2, "e");
+}
+
+/** A broom leaning on the wall, its head on the floor at `base`. */
+function broom(g: Gfx, x: number, base: number): void {
+  g.ellipse(x + 3, base, 6, 1, "0", 0.35);
+  for (let t = 0; t < 40; t++) {
+    const px = x - 2 + Math.round(t * 0.15);
+    g.pixel(px + 2, base - 9 - t, "0");
+    g.pixel(px + 1, base - 9 - t, "d");
+    g.rectA(px + 3, base - 9 - t, 2, 1, "0", 0.2);
+  }
+  g.rect(x - 3, base - 10, 7, 2, "0");
+  g.rect(x - 4, base - 8, 9, 8, "0");
+  g.rect(x - 3, base - 8, 7, 7, "e");
+  g.rect(x - 3, base - 8, 7, 1, "h");
+  for (let k = 0; k < 7; k += 2) g.rect(x - 3 + k, base - 6, 1, 5, "d");
 }
