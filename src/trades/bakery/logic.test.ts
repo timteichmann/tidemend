@@ -98,7 +98,6 @@ describe("bakery placing", () => {
     expect(place(s, 7, [0, 0, 0])).toBe(false);
     expect(s.moves).toHaveLength(0);
   });
-
 });
 
 describe("bakery solver", () => {
@@ -186,7 +185,6 @@ describe("bakery batches", () => {
       }
     }
   });
-
 });
 
 describe("bakery cherry tart", () => {
@@ -232,7 +230,6 @@ describe("bakery cherry tart", () => {
     expect(takeTart(t)).toBeNull();
     expect(finishBatch(withTray(3, 2, [SQUARE, DOMINO]))).toBeNull();
   });
-
 });
 
 describe("bakery saves", () => {

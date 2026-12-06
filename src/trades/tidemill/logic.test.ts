@@ -143,7 +143,6 @@ describe("tide mill play", () => {
     expect(undo(s)).toBe(true);
     expect(s.pins).toEqual([4]);
   });
-
 });
 
 describe("tide mill solving", () => {
@@ -191,7 +190,6 @@ describe("tide mill generation", () => {
       }
     }
   });
-
 });
 
 describe("tide mill saves", () => {

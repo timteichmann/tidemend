@@ -171,7 +171,6 @@ describe("harbor charters", () => {
     finishCharter(a);
     expect(d).toEqual(a);
   });
-
 });
 
 describe("harbor saves", () => {

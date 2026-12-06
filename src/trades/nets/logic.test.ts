@@ -205,7 +205,6 @@ describe("net generation", () => {
     // Well under 50 ms per net on average, even here with the checks above.
     warnIfSlow("average net", (performance.now() - t0) / made, 25);
   });
-
 });
 
 describe("net saves", () => {

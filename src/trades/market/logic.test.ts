@@ -431,5 +431,4 @@ describe("market tidy stall", () => {
     expect(r!.won).not.toBeNull();
     expect(r!.tidy).toBeNull();
   });
-
 });

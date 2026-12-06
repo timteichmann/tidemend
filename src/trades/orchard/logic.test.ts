@@ -111,7 +111,6 @@ describe("orchard board", () => {
     expect(s.tiles[idx(0, 0)]!.stone).toBe(2);
     expect(s.tiles[idx(3, 4)]!.bramble).toBe(true);
   });
-
 });
 
 describe("orchard specials", () => {
@@ -149,7 +148,6 @@ describe("orchard specials", () => {
     const two = setup({ "3,3": "a:sun", "4,3": "p:sun" });
     expect(trySwap(two, idx(3, 3), idx(4, 3))!.steps[0]!.cleared).toHaveLength(COLS * ROWS);
   });
-
 });
 
 describe("orchard obstacles", () => {
@@ -256,7 +254,6 @@ describe("orchard baskets", () => {
     const r = trySwap(s, idx(2, 6), idx(2, 7))!;
     expect(r.steps[0]!.cleared.filter((c) => c.tile.kind === "apple").map((c) => c.basket)).toEqual([2, 2, 0]);
   });
-
 });
 
 describe("orchard tasks", () => {
@@ -301,7 +298,6 @@ describe("orchard tasks", () => {
     expect(s.tiles.filter((t) => t.stone)).toHaveLength(obstaclesFor(rampOf(s)).stones);
     expect(r.sprouted.length).toBeGreaterThan(0);
   });
-
 });
 
 describe("orchard golden apple", () => {
@@ -351,7 +347,6 @@ describe("orchard golden apple", () => {
     expect(s.goldenDue).toBeUndefined();
     expect(s.tiles.filter((t) => t.golden)).toHaveLength(1);
   });
-
 });
 
 describe("orchard saves", () => {
@@ -405,7 +400,6 @@ describe("orchard saves", () => {
     expect(findMove(p2.tiles)).not.toBeNull();
     expect(findRuns(p2.tiles)).toEqual([]);
   });
-
 });
 
 describe("orchard sprites", () => {

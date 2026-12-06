@@ -186,7 +186,6 @@ describe("clam flats generation", () => {
       }
     }
   });
-
 });
 
 describe("clam flats pearl", () => {
@@ -209,7 +208,6 @@ describe("clam flats pearl", () => {
     playByHints(t);
     expect(takePearl(t)).toBeNull();
   });
-
 });
 
 describe("clam flats saves", () => {

@@ -134,5 +134,4 @@ describe("sky", () => {
     for (const r of moonRows(5, 0.03)) expect(r.l1 - r.l0).toBe(1);
     for (const r of moonRows(5, 0.97)) expect(r.l1 - r.l0).toBe(1);
   });
-
 });

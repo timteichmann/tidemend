@@ -125,7 +125,6 @@ describe("the sensible player", () => {
     // A third seven goes beside the pair.
     expect([2, 3, 4, 5, 10, 15, 20, 6]).toContain(bestCell(g, c("7S")));
   });
-
 });
 
 describe("poker squares saves", () => {

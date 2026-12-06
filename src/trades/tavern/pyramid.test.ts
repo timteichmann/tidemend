@@ -42,7 +42,6 @@ describe("pyramid table", () => {
     expect(cairn.coveredBy[0]).toEqual([1, 2]);
     expect(cairn.coveredBy[6]).toEqual([]);
   });
-
 });
 
 describe("pyramid rules", () => {
@@ -188,5 +187,4 @@ describe("pyramid saves", () => {
     expect(parsePyramid(null)).toBeNull();
     expect(parsePyramid({ rngState: "x" })).toBeNull();
   });
-
 });

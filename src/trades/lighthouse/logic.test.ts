@@ -104,7 +104,6 @@ describe("lamp room play", () => {
     turn(t, at(t.puzzle, 2, 1));
     expect(isSolved(t)).toBe(false);
   });
-
 });
 
 describe("lamp room solver", () => {
@@ -156,7 +155,6 @@ describe("lamp room generation", () => {
     warnIfSlow("slowest bay", worst, 200);
     warnIfSlow("all test bays", performance.now() - t0, 10_000);
   });
-
 });
 
 describe("lamp room bell buoy", () => {
@@ -218,7 +216,6 @@ describe("lamp room bell buoy", () => {
     }
     expect(seen).toBeGreaterThan(0);
   });
-
 });
 
 describe("lamp room saves", () => {

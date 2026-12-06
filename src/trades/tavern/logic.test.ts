@@ -153,7 +153,6 @@ describe("tavern generation", () => {
       }
     }
   });
-
 });
 
 describe("tavern hints", () => {

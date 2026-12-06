@@ -68,7 +68,6 @@ describe("apothecary pouring", () => {
     expect(s.moves).toEqual([]);
     expect(undo(s)).toBeNull();
   });
-
 });
 
 describe("apothecary solver", () => {
@@ -130,7 +129,6 @@ describe("apothecary brews", () => {
     });
     warnIfSlow("generating every stage's shelves", performance.now() - t0, 3000);
   });
-
 });
 
 describe("apothecary moonwater", () => {
@@ -181,7 +179,6 @@ describe("apothecary moonwater", () => {
     }
     expect(seen).toBeGreaterThan(0);
   });
-
 });
 
 describe("apothecary saves", () => {
@@ -243,7 +240,6 @@ describe("apothecary saves", () => {
     old.bottles = cloneShelf(old.brew.start);
     expect(parseApothecary(JSON.parse(JSON.stringify(old)), 1)!.brew.start).toEqual(old.brew.start);
   });
-
 });
 
 describe("apothecary art", () => {

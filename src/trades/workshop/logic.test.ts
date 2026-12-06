@@ -331,5 +331,4 @@ describe("workshop", () => {
     expect(drop(s, 2, 0)).toBe("merge");
     expect(s.cells[0]).toEqual({ kind: "item", chain: "wood", level: 3 });
   });
-
 });

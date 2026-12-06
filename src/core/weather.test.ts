@@ -27,5 +27,4 @@ describe("weather", () => {
       for (const x of ys) if (x.w === "fog") expect(x.hour >= 3 && x.hour < 12).toBe(true);
     }
   });
-
 });

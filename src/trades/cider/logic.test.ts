@@ -146,7 +146,6 @@ describe("cider press reasoning", () => {
     // Otherwise the hint is the next push and where to stand for it.
     expect(hint(s)).toEqual({ kind: "push", crate: 0, dir: 1, stand: 9 });
   });
-
 });
 
 describe("cider press generation", () => {
@@ -184,7 +183,6 @@ describe("cider press generation", () => {
       expect(s.solved).toBe(1);
     }
   });
-
 });
 
 describe("cider press russets", () => {
@@ -308,5 +306,4 @@ describe("cider press saves", () => {
     const fixed = parseCider(raw)!;
     expect(fixed.crates).toEqual(s.puzzle.crates);
   });
-
 });

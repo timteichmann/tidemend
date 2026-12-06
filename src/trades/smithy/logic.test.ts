@@ -119,7 +119,6 @@ describe("smithy play", () => {
     expect(new Set(pieces(q, spans, links)).size).toBe(2);
     expect(isDone(q, spans, links)).toBe(false);
   });
-
 });
 
 describe("smithy solver", () => {

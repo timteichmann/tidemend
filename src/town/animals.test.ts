@@ -37,7 +37,6 @@ describe("the croft's hens", () => {
     expect(first).toBe(hens.rooster);
     expect(hens.shown.length).toBe(4);
   });
-
 });
 
 describe("the ducks", () => {
@@ -59,7 +58,6 @@ describe("the ducks", () => {
     expect(swam).toBe(true);
     expect(w.family).toBe(null);
   });
-
 });
 
 describe("the seal", () => {
@@ -101,7 +99,6 @@ describe("the night animals", () => {
     expect(wild.hog.hidden).toBe(true);
     expect(w.fireflies).toEqual([]);
   });
-
 });
 
 describe("the sheep", () => {
@@ -139,7 +136,6 @@ describe("the market gull", () => {
     expect(raid.fish).toBe(true);
     expect(p.raid).toBe(null);
   });
-
 });
 
 describe("the harbour cat", () => {

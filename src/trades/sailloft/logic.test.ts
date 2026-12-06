@@ -190,7 +190,6 @@ describe("sail loft hints", () => {
       }
     }
   });
-
 });
 
 describe("sail loft orders", () => {
@@ -242,7 +241,6 @@ describe("sail loft orders", () => {
     expect(finishPuzzle(s)).not.toBeNull();
     expect(s.solved).toBe(1);
   });
-
 });
 
 describe("sail loft saves", () => {

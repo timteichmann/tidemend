@@ -133,7 +133,6 @@ describe("croft winding", () => {
     take(p, play, 0);
     expect(isDone(play)).toBe(true);
   });
-
 });
 
 describe("croft solver", () => {
@@ -205,7 +204,6 @@ describe("croft moves, undo and restart", () => {
     finishPuzzle(b);
     expect(a).toEqual(b);
   });
-
 });
 
 describe("croft generation", () => {

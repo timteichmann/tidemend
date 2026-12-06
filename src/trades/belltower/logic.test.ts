@@ -201,7 +201,6 @@ describe("bell tower clean peal", () => {
     tryPeal(first, [0, 1, 2]);
     expect(takeClean(first)).toBeNull();
   });
-
 });
 
 describe("bell tower saves", () => {

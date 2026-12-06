@@ -128,7 +128,6 @@ describe("garden generation", () => {
     }
     warnIfSlow(`generating ${runs} plots`, performance.now() - t0, 1500);
   });
-
 });
 
 describe("garden play", () => {
@@ -181,7 +180,6 @@ describe("garden play", () => {
     expect(s.puzzle.size).toBe(6);
     expect(isSolved(s)).toBe(false);
   });
-
 });
 
 describe("garden hint", () => {
@@ -222,7 +220,6 @@ describe("garden hint", () => {
       expect(steps).toBeGreaterThan(0);
     }
   });
-
 });
 
 describe("garden saves", () => {

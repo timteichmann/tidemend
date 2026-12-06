@@ -80,7 +80,6 @@ describe("beach", () => {
     expect(pickUp(b, f.x)!.first).toBe(false);
     expect(b.found[f.id]).toBe(2);
   });
-
 });
 
 const trade = (building: string, produces: OpenTrade["produces"], stage = 1): OpenTrade => ({ building, produces, stage });
@@ -145,8 +144,6 @@ describe("favours", () => {
     expect(storiesOf(s, "hobb").length).toBe(STORY_AT.length);
   });
 
-
-
   it("has three stories for every keeper, and asks that fit the sheet", () => {
     for (const c of CHARACTERS) {
       expect(STORIES[c.id], c.id).toHaveLength(3);
@@ -160,7 +157,6 @@ describe("favours", () => {
       }
     }
   });
-
 });
 
 describe("tide puzzle", () => {
@@ -208,7 +204,6 @@ describe("tide puzzle", () => {
     expect(s.puzzle).toBeNull();
     expect(s.stamps).toBe(1);
   });
-
 });
 
 describe("seasons", () => {
