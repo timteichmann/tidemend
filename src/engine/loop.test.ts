@@ -140,4 +140,15 @@ describe("frame loop", () => {
     timers.run(5_000 + INPUT_AWAKE_MS + (SLEEP_AFTER_FRAMES + 8) * VSYNC);
     expect(loop.sleeps).toBeGreaterThan(sleeps);
   });
+
+  it("carries on after a frame throws", () => {
+    const timers = new FakeTimers();
+    const { state, host } = idleGame();
+    let fail = true;
+    const loop = new FrameLoop({ ...host, update: (dt) => { if (fail) { fail = false; throw new Error("bad frame"); } host.update(dt); } }, timers);
+    loop.start();
+    expect(() => timers.run(100)).toThrow("bad frame");
+    timers.run(1_000);
+    expect(state.time).toBeGreaterThan(0.8);
+  });
 });

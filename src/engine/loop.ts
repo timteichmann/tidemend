@@ -105,7 +105,15 @@ export class FrameLoop {
     this.framePending = true;
     this.timers.requestFrame((now) => {
       this.framePending = false;
-      this.frame(now);
+      try {
+        this.frame(now);
+      } catch (e) {
+        // One bad frame mustn't freeze the game: carry on with the next, and still report it.
+        this.slept = false;
+        this.calmFrames = 0;
+        if (this.timer === null) this.requestFrame();
+        throw e;
+      }
     });
   }
 
