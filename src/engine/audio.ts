@@ -233,7 +233,10 @@ export class AudioEngine {
       from.connect(g).connect(this.reverb);
       return g;
     };
-    this.musicSend = send(this.musicBus, this.reverbWorker ? 0 : MUSIC_SEND);
+    this.musicSend = send(this.musicBus, MUSIC_SEND);
+    // Rendered music has its reverb in already (renderAhead): a send at 0 would still keep the
+    // live reverb working through silence, about a tenth of the audio thread. See synthesiseLive.
+    if (this.reverbWorker) this.musicSend.disconnect();
     send(this.sfxBus, SFX_SEND);
 
     this.noiseBuf = makeNoise(ctx, 4, false);
@@ -492,7 +495,7 @@ export class AudioEngine {
   private synthesiseLive(tr: Track): void {
     tr.rendering = false;
     this.reverbWorker = null;
-    this.musicSend.gain.value = MUSIC_SEND;
+    this.musicSend.connect(this.reverb);
     tr.nextBar = this.ctx!.currentTime + 0.1;
   }
 
