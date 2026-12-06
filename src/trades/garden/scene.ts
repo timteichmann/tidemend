@@ -30,7 +30,7 @@ import {
   bitOf, conflicts, countPlanted, finishPuzzle, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
 } from "./logic";
-import { HERBS, blurredHerb } from "./sprites";
+import { HERBS, blurredHerb, flowerNumber, type Herb } from "./sprites";
 import { loadTrade, storeTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM, Rewards } from "../rewards";
@@ -236,14 +236,26 @@ export class GardenScene implements Scene {
       g.rect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, "g");
       g.rect(b.x + 2, b.y + 2, b.w - 4, 1, "h");
     }
-    const x = b.x + Math.floor((b.w - 12) / 2);
-    const y = b.y + Math.floor((b.h - 12) / 2) - (this.gd.numbers ? 2 : 0);
-    g.sprite(herb.sprite, x, y, full ? { alpha: 0.35 } : {});
-    if (this.marking) {
-      g.rect(b.x + b.w - 5, b.y + 2, 3, 3, "0");
-      g.pixel(b.x + b.w - 4, b.y + 3, herb.color);
+    if (this.gd.numbers) {
+      // The number itself in the herb's colours, so it reads large and still looks like the plant.
+      // In marking mode the seed marker takes the blossom's place.
+      const f = flowerNumber(v, !this.marking);
+      const x = b.x + Math.floor((b.w - f.w) / 2);
+      const y = b.y + Math.floor((b.h - f.img.height) / 2);
+      g.ctx.globalAlpha = full ? 0.35 : 1;
+      g.ctx.drawImage(f.img, x, y);
+      g.ctx.globalAlpha = 1;
+      if (this.marking) this.drawSeedMarker(g, herb, x + f.bx - 1, y + f.by - 1);
+    } else {
+      g.sprite(herb.sprite, b.x + Math.floor((b.w - 12) / 2), b.y + Math.floor((b.h - 12) / 2), full ? { alpha: 0.35 } : {});
+      if (this.marking) this.drawSeedMarker(g, herb, b.x + b.w - 5, b.y + 2);
     }
-    if (this.gd.numbers) g.text(String(v), b.x + Math.floor(b.w / 2), b.y + b.h - 7, full ? "7" : "a", { align: "center" });
+  }
+
+  /** The little badge on a seed packet in marking mode: a seed in the herb's colour. */
+  private drawSeedMarker(g: Gfx, herb: Herb, x: number, y: number): void {
+    g.rect(x, y, 3, 3, "0");
+    g.pixel(x + 1, y + 1, herb.color);
   }
 
   private persist(): void {

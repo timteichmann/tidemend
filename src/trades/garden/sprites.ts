@@ -8,8 +8,9 @@
  * they tell apart at a glance and without colour too.
  */
 import { bake, type Baked } from "../../engine/bake";
+import { glyph } from "../../engine/font";
 import { defineSprite, getSprite, spriteImage } from "../../engine/sprites";
-import type { PaletteKey } from "../../engine/palette";
+import { PALETTE, type PaletteKey } from "../../engine/palette";
 
 export interface Herb {
   name: string;
@@ -19,19 +20,21 @@ export interface Herb {
   /** A lighter and darker tone of it. */
   light: PaletteKey;
   dark: PaletteKey;
+  /** Centre of its blossom on a flower number. */
+  eye: PaletteKey;
 }
 
 /** The herbs in order: herb v in the rules is HERBS[v - 1]. Small plots use the first four or six, so those differ most. */
 export const HERBS: readonly Herb[] = [
-  { name: "Mint", sprite: "gd_mint", color: "o", light: "p", dark: "n" },
-  { name: "Lavender", sprite: "gd_lavender", color: "l", light: "k", dark: "m" },
-  { name: "Marigold", sprite: "gd_marigold", color: "h", light: "g", dark: "i" },
-  { name: "Chamomile", sprite: "gd_chamomile", color: "6", light: "6", dark: "7" },
-  { name: "Borage", sprite: "gd_borage", color: "4", light: "5", dark: "3" },
-  { name: "Radish", sprite: "gd_radish", color: "i", light: "k", dark: "j" },
-  { name: "Sage", sprite: "gd_sage", color: "u", light: "v", dark: "t" },
-  { name: "Chives", sprite: "gd_chives", color: "k", light: "6", dark: "l" },
-  { name: "Dill", sprite: "gd_dill", color: "q", light: "6", dark: "g" },
+  { name: "Mint", sprite: "gd_mint", color: "o", light: "p", dark: "n", eye: "q" },
+  { name: "Lavender", sprite: "gd_lavender", color: "l", light: "k", dark: "m", eye: "k" },
+  { name: "Marigold", sprite: "gd_marigold", color: "h", light: "g", dark: "i", eye: "j" },
+  { name: "Chamomile", sprite: "gd_chamomile", color: "6", light: "6", dark: "7", eye: "g" },
+  { name: "Borage", sprite: "gd_borage", color: "4", light: "5", dark: "3", eye: "6" },
+  { name: "Radish", sprite: "gd_radish", color: "i", light: "k", dark: "j", eye: "6" },
+  { name: "Sage", sprite: "gd_sage", color: "u", light: "v", dark: "t", eye: "6" },
+  { name: "Chives", sprite: "gd_chives", color: "k", light: "6", dark: "l", eye: "6" },
+  { name: "Dill", sprite: "gd_dill", color: "q", light: "6", dark: "g", eye: "h" },
 ];
 
 // All plants are 12x12 and stand on the bottom row.
@@ -190,6 +193,92 @@ defineSprite("gd_sign", [
   ".....0nn0.......",
   "......00........",
 ]);
+
+/** A flower number: the numeral painted in its herb's colours, with or without a blossom on its corner. */
+export interface FlowerNumber {
+  img: Baked;
+  /** Width of the outlined numeral, and how far below the image's top it starts: centre on it, not on the blossom. */
+  w: number;
+  top: number;
+  /** Centre of the blossom in the image. */
+  bx: number;
+  by: number;
+}
+
+/** Pixel scale of the numerals on flower numbers. */
+const FLOWER_SCALE = 2;
+const AROUND: readonly (readonly [number, number])[] = [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+
+export interface FlowerNumberMap extends Omit<FlowerNumber, "img"> {
+  /** Palette keys row by row, null for clear. */
+  px: (PaletteKey | null)[];
+  iw: number;
+  ih: number;
+}
+
+/**
+ * Herb v's flower number as a grid of palette keys. The numeral is the
+ * font's glyph at double size, outlined in ink and shaded like a petal: lit
+ * along its top edges, the herb's colour in the body, dark along the bottom
+ * and right. With `blossom`, a four-petal flower in the same tones and with
+ * its own eye sits on the top-right corner.
+ */
+export function flowerNumberMap(v: number, blossom: boolean): FlowerNumberMap {
+  const herb = HERBS[v - 1]!;
+  const gl = glyph(String(v));
+  const s = FLOWER_SCALE;
+  const gw = gl.w * s;
+  const gh = gl.rows.length * s;
+  // Room for the outline all round, and for the blossom above and to the right.
+  const top = 2;
+  const iw = gw + 2 + 3;
+  const ih = gh + 2 + top;
+  const bx = gw + 1;
+  const by = 2;
+  const px: (PaletteKey | null)[] = new Array(iw * ih).fill(null);
+  const ink = (x: number, y: number) => x >= 0 && y >= 0 && x < gw && y < gh && gl.rows[Math.floor(y / s)]![Math.floor(x / s)] === "#";
+  const set = (x: number, y: number, k: PaletteKey) => {
+    if (x >= 0 && y >= 0 && x < iw && y < ih) px[y * iw + x] = k;
+  };
+  for (let y = -1; y <= gh; y++) {
+    for (let x = -1; x <= gw; x++) {
+      const at = (ox: number, oy: number) => ink(x + ox, y + oy);
+      let k: PaletteKey | null = null;
+      if (at(0, 0)) k = !at(0, -1) ? herb.light : !at(0, 1) || !at(1, 0) ? herb.dark : herb.color;
+      else if (AROUND.some(([ox, oy]) => at(ox, oy))) k = "0";
+      if (k) set(1 + x, top + 1 + y, k);
+    }
+  }
+  if (blossom) {
+    // An eye and four petals, lit on the upper left, outlined in ink.
+    const petals: readonly (readonly [number, number, PaletteKey])[] = [
+      [0, 0, herb.eye], [0, -1, herb.light], [-1, 0, herb.light], [1, 0, herb.color], [0, 1, herb.color],
+    ];
+    for (const [ox, oy] of petals) for (const [ax, ay] of AROUND) set(bx + ox + ax, by + oy + ay, "0");
+    for (const [ox, oy, k] of petals) set(bx + ox, by + oy, k);
+  }
+  return { px, iw, ih, w: gw + 2, top, bx, by };
+}
+
+const flowerNumbers = new Map<string, FlowerNumber>();
+
+/** Herb v's flower number, baked once. */
+export function flowerNumber(v: number, blossom = true): FlowerNumber {
+  const key = `${v}|${blossom}`;
+  const hit = flowerNumbers.get(key);
+  if (hit) return hit;
+  const { px, iw, ih, ...rest } = flowerNumberMap(v, blossom);
+  const img = bake(iw, ih, (ctx) => {
+    px.forEach((k, i) => {
+      if (!k) return;
+      ctx.fillStyle = PALETTE[k];
+      ctx.fillRect(i % iw, Math.floor(i / iw), 1, 1);
+    });
+  });
+  const out = { img, ...rest };
+  flowerNumbers.set(key, out);
+  return out;
+}
 
 /** A herb drawn soft behind its number, so the number reads first. */
 export interface BlurredHerb {

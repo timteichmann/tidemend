@@ -107,6 +107,20 @@ describe.runIf(process.env.SHOTS)("kitchen garden screenshots", () => {
       s.press({ x: nb.x + 5, y: nb.y + 5 });
       s.render();
       save("garden_numbers", s.canvas);
+      // The seed tray close up, with flower numbers, marking and then planting.
+      const tray = () => {
+        const g = s.scene.geo();
+        const out = new FakeCanvas();
+        out.width = g.tw * g.n + 4;
+        out.height = 26;
+        out.getContext().drawImage(s.canvas, g.tx - 2, g.ty - 2, out.width, out.height, 0, 0, out.width, out.height);
+        return out;
+      };
+      save("garden_tray_mark", tray(), 6);
+      s.press({ x: sw.x + 10, y: sw.y + 5 });
+      s.render();
+      save("garden_tray", tray(), 6);
+      s.press({ x: sw.x + 40, y: sw.y + 5 });
       s.press({ x: nb.x + 5, y: nb.y + 5 });
       s.press({ x: sw.x + 10, y: sw.y + 5 });
       // Plant a herb twice in a row.
