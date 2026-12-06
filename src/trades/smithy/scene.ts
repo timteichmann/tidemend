@@ -23,7 +23,7 @@ import type { Point } from "../../engine/display";
 import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { blockAt, ceilingShade, edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
@@ -103,6 +103,8 @@ export class SmithyScene extends TradeScene<SmithyState> {
   private note: { text: string; t: number; warn: boolean } | null = null;
   private shake = 0;
   private wallLayer = new Layer();
+  /** The hearth's brickwork and other opaque, unchanging pieces, painted once. */
+  private stamps = new Stamps();
   /** The hearth below the plate, when tall screens leave room. */
   private hearth: { y: number; h: number } | null = null;
   /** The peg rail above the plate and what hangs on it, when there is room. */
@@ -691,23 +693,32 @@ export class SmithyScene extends TradeScene<SmithyState> {
     const y = hr.y;
     // The hood and chimney breast, standing out from the wall with its shadow to the right.
     g.rectA(x + 53, y + 2, 4, hr.h - 2, "0", 0.4);
-    g.rect(x - 1, y - 1, 54, hr.h + 2, "0");
-    for (let r = 0; r < hr.h; r += 4) {
-      const off = (r / 4) % 2 ? 0 : 3;
-      for (let k = -off; k < 52; k += 7) {
-        const bx = Math.max(0, k);
-        const bw = Math.min(6, 52 - bx, k + 6 - bx);
-        if (bw > 0) {
-          g.rect(x + bx, y + r, bw, 3, (r + k) % 3 ? "i" : "j");
-          g.rect(x + bx, y + r, bw, 1, (r + k) % 3 ? "k" : "i");
-        }
-      }
-    }
-    // The fire mouth, glowing.
     const mx = cx - 14;
     const my = y + 12;
-    g.rect(mx - 1, my - 1, 30, 16, "0");
-    g.rect(mx, my, 28, 14, "a");
+    // The brickwork and the dark fire mouth are opaque and only change with the hood's height.
+    const h = hr.h;
+    this.stamps.draw(g, `hood${h}`, x - 1, y - 1, 54, h + 2, (g, l, t) => {
+      const x = l + 1;
+      const y = t + 1;
+      g.rect(x - 1, y - 1, 54, h + 2, "0");
+      for (let r = 0; r < h; r += 4) {
+        const off = (r / 4) % 2 ? 0 : 3;
+        for (let k = -off; k < 52; k += 7) {
+          const bx = Math.max(0, k);
+          const bw = Math.min(6, 52 - bx, k + 6 - bx);
+          if (bw > 0) {
+            g.rect(x + bx, y + r, bw, 3, (r + k) % 3 ? "i" : "j");
+            g.rect(x + bx, y + r, bw, 1, (r + k) % 3 ? "k" : "i");
+          }
+        }
+      }
+      // The fire mouth.
+      const mx = x + 12;
+      const my = y + 12;
+      g.rect(mx - 1, my - 1, 30, 16, "0");
+      g.rect(mx, my, 28, 14, "a");
+    });
+    // The fire, glowing.
     const flick = Math.floor(this.time * 4) % 3;
     g.ellipse(cx, my + 12, 14, 6, "h", 0.5);
     for (let k = 0; k < 7; k++) {
@@ -768,36 +779,41 @@ export class SmithyScene extends TradeScene<SmithyState> {
     const m = 6;
     // A heavy iron plate hung on the wall: shadow, ink edge, bevel lit from the top left.
     g.rectA(x0 - m + 3, y0 - m + 3, bw + m * 2, bh + m * 2, "0", 0.4);
-    g.rect(x0 - m - 1, y0 - m - 1, bw + m * 2 + 2, bh + m * 2 + 2, "0");
-    g.rect(x0 - m, y0 - m, bw + m * 2, bh + m * 2, "t");
-    g.rect(x0 - m, y0 - m, bw + m * 2, 1, "u");
-    g.rect(x0 - m, y0 - m, 1, bh + m * 2, "u");
-    g.rect(x0 - m, y0 + bh + m - 1, bw + m * 2, 1, "9");
-    g.rect(x0 + bw + m - 1, y0 - m, 1, bh + m * 2, "9");
-    // Hammer marks on the rim.
-    for (let k = 0; k < (bw + bh) / 3; k++) {
-      const hsh = hash2(k, rows * 31 + cols);
-      const side = hsh % 4;
-      const along = (hsh >>> 3) % (side < 2 ? bw + m : bh + m);
-      const across = 1 + ((hsh >>> 12) % (m - 2));
-      const [px, py] = side === 0 ? [x0 - m / 2 + along, y0 - m + across] : side === 1 ? [x0 - m / 2 + along, y0 + bh + across - 1]
-        : side === 2 ? [x0 - m + across, y0 - m / 2 + along] : [x0 + bw + across - 1, y0 - m / 2 + along];
-      g.pixel(px, py, (hsh >>> 9) % 3 ? "9" : "u");
-    }
-    g.rect(x0 - 2, y0 - 2, bw + 4, bh + 4, "9");
-    g.rect(x0 - 1, y0 - 1, bw + 2, bh + 2, "2");
+    // The plate is opaque and only changes with the puzzle's size: painted once. (The bolts and
+    // punch marks lie clear of the sunk face's shade, drawn over it afterwards.)
+    this.stamps.draw(g, `plate${rows}x${cols}:${cs}`, x0 - m - 1, y0 - m - 1, bw + m * 2 + 2, bh + m * 2 + 2, (g, l, t) => {
+      const x0 = l + m + 1;
+      const y0 = t + m + 1;
+      g.rect(x0 - m - 1, y0 - m - 1, bw + m * 2 + 2, bh + m * 2 + 2, "0");
+      g.rect(x0 - m, y0 - m, bw + m * 2, bh + m * 2, "t");
+      g.rect(x0 - m, y0 - m, bw + m * 2, 1, "u");
+      g.rect(x0 - m, y0 - m, 1, bh + m * 2, "u");
+      g.rect(x0 - m, y0 + bh + m - 1, bw + m * 2, 1, "9");
+      g.rect(x0 + bw + m - 1, y0 - m, 1, bh + m * 2, "9");
+      // Hammer marks on the rim.
+      for (let k = 0; k < (bw + bh) / 3; k++) {
+        const hsh = hash2(k, rows * 31 + cols);
+        const side = hsh % 4;
+        const along = (hsh >>> 3) % (side < 2 ? bw + m : bh + m);
+        const across = 1 + ((hsh >>> 12) % (m - 2));
+        const [px, py] = side === 0 ? [x0 - m / 2 + along, y0 - m + across] : side === 1 ? [x0 - m / 2 + along, y0 + bh + across - 1]
+          : side === 2 ? [x0 - m + across, y0 - m / 2 + along] : [x0 + bw + across - 1, y0 - m / 2 + along];
+        g.pixel(px, py, (hsh >>> 9) % 3 ? "9" : "u");
+      }
+      g.rect(x0 - 2, y0 - 2, bw + 4, bh + 4, "9");
+      g.rect(x0 - 1, y0 - 1, bw + 2, bh + 2, "2");
+      // Bolts in the corners.
+      for (const [bx, by] of [[x0 - m + 1, y0 - m + 1], [x0 + bw + m - 4, y0 - m + 1], [x0 - m + 1, y0 + bh + m - 4], [x0 + bw + m - 4, y0 + bh + m - 4]] as const) {
+        g.rect(bx, by, 3, 3, "9");
+        g.pixel(bx, by, "v");
+      }
+      // Faint punch marks where rivets could go.
+      const half = Math.floor(cs / 2);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) g.pixel(x0 + c * cs + half, y0 + r * cs + half, "9");
+    });
     // The face is sunk a little: shade under the rim along its top and left.
     g.rectA(x0 - 1, y0 - 1, bw + 2, 2, "0", 0.35);
     g.rectA(x0 - 1, y0 + 1, 2, bh, "0", 0.35);
-    // Bolts in the corners.
-    for (const [bx, by] of [[x0 - m + 1, y0 - m + 1], [x0 + bw + m - 4, y0 - m + 1], [x0 - m + 1, y0 + bh + m - 4], [x0 + bw + m - 4, y0 + bh + m - 4]] as const) {
-      g.rect(bx, by, 3, 3, "9");
-      g.pixel(bx, by, "v");
-    }
-    // Faint punch marks where rivets could go.
-    const half = Math.floor(cs / 2);
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) g.pixel(x0 + c * cs + half, y0 + r * cs + half, "9");
-
     // Chains, then the drag preview and hint, then the rivets on top.
     v.spans.forEach((_, k) => {
       const n = v.links[k]!;
