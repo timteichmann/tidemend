@@ -20,6 +20,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, p
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Layer } from "../../engine/layer";
+import { edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import {
   CHAIN_DEFS, COLS, HAUL, ORDER_SLOTS, RARE, ROWS, canMerge, deliver, drop, findMergePair, findOrderItems, itemName,
@@ -134,8 +135,11 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     this.crate.x = this.bx;
     this.crate.y = this.by + ROWS * CELL + 6;
     this.resetButtons();
-    // Random knots and grain streaks for the workbench backdrop.
-    this.grain = Array.from({ length: Math.floor(h / 4) }, () => ({ x: rand(0, w), y: rand(0, h), w: rand(4, 20) }));
+    // Grain streaks for the workbench backdrop, seeded so the bench looks the same every visit.
+    this.grain = Array.from({ length: Math.floor(h / 4) }, (_, k) => {
+      const hsh = hash2(k, 307);
+      return { x: hsh % w, y: (hsh >>> 8) % h, w: 4 + ((hsh >>> 4) % 16) };
+    });
     this.backLayer.invalidate();
   }
 
@@ -645,6 +649,32 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       g.rect(s.x, s.y, s.w, 1, "a");
       g.rect(s.x + 2, s.y - 1, Math.max(1, s.w - 5), 1, "c");
     }
+    // Tools left about the bench where the board leaves room: a plane, a
+    // try square and chisels above it, a saw, a pot of nails and a mallet
+    // below the crate.
+    const top = 19 + ORDER_H + 4;
+    const above = this.by - 10 - top;
+    if (above >= 26) {
+      const y = top + Math.round(above / 2);
+      handPlane(g, 14, y - 4);
+      trySquare(g, g.w / 2 - 14, y - 9);
+      chisels(g, g.w - 46, y - 8);
+    }
+    const low = this.crate.y + this.crate.h + 52;
+    const below = g.h - 6 - low;
+    if (below >= 26) {
+      const y = low + Math.round(below / 2);
+      handSaw(g, 10, y - 6);
+      nailPot(g, g.w / 2 + 4, y + 2);
+      mallet(g, g.w - 40, y - 4);
+    }
+    // The light: a lamp over the middle of the bench, its ends in shade.
+    // Plank by plank, so the steps follow the boards.
+    lightMap(g, 0, 18, g.w, g.h - 18, BENCH_LIGHT, (x, py) => {
+      const y = Math.floor(py / 12) * 12 + 6;
+      return 0.7 + 2.6 * falloff(x, y, g.w / 2, this.by + (ROWS * CELL) / 2, Math.max(150, g.h * 0.55), 0.75);
+    }, 0.15);
+    edgeShade(g);
     // Curls of shavings and sawdust about the bench.
     for (let k = 0; k < 18; k++) {
       const hsh = hash2(k, 91);
@@ -943,3 +973,92 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   }
 }
 
+/** Lamplight on the workbench: bright in the middle, the far ends dim. */
+const BENCH_LIGHT: readonly Wash[] = [["0", 0.32], ["0", 0.2], ["0", 0.08], ["0", 0], ["g", 0.06]];
+
+/** A wooden smoothing plane lying on the bench, its iron showing. */
+function handPlane(g: Gfx, x: number, y: number): void {
+  g.rectA(x + 3, y + 3, 26, 8, "0", 0.3);
+  g.rect(x, y, 26, 8, "0");
+  g.rect(x + 1, y + 1, 24, 6, "d");
+  g.rect(x + 1, y + 1, 24, 1, "e");
+  g.rect(x + 1, y + 6, 24, 1, "c");
+  // The iron and its wedge, and the tote at the back.
+  g.rect(x + 11, y + 1, 3, 6, "0");
+  g.rect(x + 12, y + 2, 1, 4, "v");
+  g.rect(x + 14, y + 2, 3, 4, "b");
+  g.rect(x + 20, y - 2, 5, 4, "0");
+  g.rect(x + 21, y - 1, 3, 2, "c");
+}
+
+/** A try square: a dark wooden stock with a steel blade at right angles. */
+function trySquare(g: Gfx, x: number, y: number): void {
+  g.rectA(x + 2, y + 2, 5, 18, "0", 0.3);
+  g.rectA(x + 2, y + 2, 22, 4, "0", 0.3);
+  g.rect(x, y, 5, 18, "0");
+  g.rect(x + 1, y + 1, 3, 16, "b");
+  g.rect(x + 1, y + 1, 1, 16, "c");
+  g.rect(x + 5, y + 1, 18, 3, "0");
+  g.rect(x + 5, y + 2, 17, 1, "u");
+  for (let k = 8; k < 22; k += 3) g.pixel(x + k, y + 1, "t");
+  g.pixel(x + 2, y + 5, "g");
+  g.pixel(x + 2, y + 12, "g");
+}
+
+/** Three chisels laid side by side, handles up. */
+function chisels(g: Gfx, x: number, y: number): void {
+  for (let k = 0; k < 3; k++) {
+    const cx = x + k * 9;
+    const len = 18 - k * 2;
+    g.rectA(cx + 2, y + 2, 4, len, "0", 0.3);
+    g.rect(cx, y, 4, 8, "0");
+    g.rect(cx + 1, y + 1, 2, 6, k === 1 ? "i" : "c");
+    g.pixel(cx + 1, y + 1, k === 1 ? "k" : "d");
+    g.rect(cx + 1, y + 8, 2, len - 8, "0");
+    g.rect(cx + 1, y + 8, 1, len - 9, "u");
+  }
+}
+
+/** A hand saw: a steel blade with teeth along its foot and a wooden handle. */
+function handSaw(g: Gfx, x: number, y: number): void {
+  g.rectA(x + 3, y + 3, 40, 8, "0", 0.3);
+  for (let t = 0; t < 32; t++) {
+    const hh = 7 - Math.round(t * 0.12);
+    g.rect(x + 10 + t, y + 1 + (7 - hh), 1, hh, "0");
+    if (hh > 2) g.rect(x + 10 + t, y + 2 + (7 - hh), 1, hh - 2, t % 6 === 0 ? "v" : "u");
+    if (t % 2 === 0) g.pixel(x + 10 + t, y + 8, "t");
+  }
+  g.rect(x, y, 11, 9, "0");
+  g.rect(x + 1, y + 1, 9, 7, "c");
+  g.rect(x + 1, y + 1, 9, 1, "d");
+  g.rect(x + 3, y + 3, 5, 3, "0");
+  g.pixel(x + 9, y + 4, "g");
+}
+
+/** A tin of nails, a few spilled beside it. */
+function nailPot(g: Gfx, x: number, y: number): void {
+  footShadow(g, x + 5, y, 7, 0.3);
+  g.rect(x, y - 9, 10, 9, "0");
+  g.rect(x + 1, y - 8, 8, 8, "u");
+  g.rect(x + 1, y - 8, 2, 8, "v");
+  g.rect(x + 7, y - 8, 2, 8, "t");
+  g.rect(x + 1, y - 9, 8, 2, "9");
+  for (let k = 0; k < 4; k++) g.pixel(x + 2 + k * 2, y - 10, "v");
+  for (const [nx, ny] of [[12, -2], [14, 0], [11, 1]] as const) {
+    g.rect(x + nx, y + ny, 3, 1, "t");
+    g.pixel(x + nx, y + ny, "v");
+  }
+}
+
+/** A carpenter's mallet: a square beech head on a short handle. */
+function mallet(g: Gfx, x: number, y: number): void {
+  g.rectA(x + 3, y + 3, 30, 10, "0", 0.3);
+  g.rect(x + 12, y + 4, 20, 3, "0");
+  g.rect(x + 13, y + 5, 18, 1, "d");
+  g.rect(x, y, 13, 11, "0");
+  g.rect(x + 1, y + 1, 11, 9, "d");
+  g.rect(x + 1, y + 1, 11, 1, "e");
+  g.rect(x + 1, y + 1, 1, 9, "e");
+  g.rect(x + 1, y + 9, 11, 1, "c");
+  g.rect(x + 3, y + 3, 6, 1, "c");
+}
