@@ -24,7 +24,7 @@ import type { Point } from "../../engine/display";
 import { textWidth, wrapText } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
@@ -119,6 +119,8 @@ export class ClamsScene extends TradeScene<ClamState> {
   private findLabel = new FindLabel();
   private shownHint: Hint | null = null;
   private sandLayer = new Layer();
+  /** Covered squares, holes and the rope, each look painted once. */
+  private stamps = new Stamps();
 
   constructor(game: Game) {
     super(game, "clams", loadTrade(game, "clams", parseClams, newClams), TOP_RESOURCES);
@@ -580,9 +582,13 @@ export class ClamsScene extends TradeScene<ClamState> {
     g.rect(0, edge - 10, g.w, 10, "4");
     for (let x = 0; x < g.w; x++) {
       const y = edge + Math.round(Math.sin(x / 8 + t * 0.9) * 1.2 + Math.sin(t * 0.6) * 1.5);
-      g.rect(x, edge - 2, 1, y - edge + 3, "4");
-      g.pixel(x, y + 1, "5");
       if ((x + Math.floor(t * 2)) % 6 === 0) g.pixel(x, y + 2, "6");
+      // Each column is drawn on its own, so neighbours at the same height merge into one run.
+      let n = 1;
+      while (x + n < g.w && edge + Math.round(Math.sin((x + n) / 8 + t * 0.9) * 1.2 + Math.sin(t * 0.6) * 1.5) === y && (x + n + Math.floor(t * 2)) % 6 !== 0) n++;
+      g.rect(x, edge - 2, n, y - edge + 3, "4");
+      g.rect(x, y + 1, n, 1, "5");
+      x += n - 1;
     }
   }
 
@@ -661,6 +667,10 @@ export class ClamsScene extends TradeScene<ClamState> {
 
   /** A square of sand still covered: a mound with rounded corners, lit from the top left, a grain or a pebble on it. */
   private drawCovered(g: Gfx, x: number, y: number, cs: number, i: number): void {
+    this.stamps.draw(g, `c${cs}:${i}`, x, y, cs, cs, (sg, sx, sy) => this.paintCovered(sg, sx, sy, cs, i));
+  }
+
+  private paintCovered(g: Gfx, x: number, y: number, cs: number, i: number): void {
     const s = cs - 1;
     g.rect(x + 1, y, s - 2, s, "e");
     g.rect(x, y + 1, s, s - 2, "e");
@@ -698,6 +708,10 @@ export class ClamsScene extends TradeScene<ClamState> {
 
   /** A dug hole: walls in shade at the top and left, wet sand at the bottom, sometimes a puddle. */
   private drawHole(g: Gfx, x: number, y: number, cs: number, i: number, empty: boolean): void {
+    this.stamps.draw(g, `h${cs}:${i}:${empty}`, x, y, cs, cs, (sg, sx, sy) => this.paintHole(sg, sx, sy, cs, i, empty));
+  }
+
+  private paintHole(g: Gfx, x: number, y: number, cs: number, i: number, empty: boolean): void {
     const s = cs - 1;
     g.rect(x, y, s, s, "c");
     g.rect(x, y, s, 3, "b");
@@ -730,20 +744,24 @@ export class ClamsScene extends TradeScene<ClamState> {
     g.rectA(r + 2, t + 1, 1, b - t + 1, "0", 0.25);
     g.rectA(l + 2, t + 1, 1, b - t, "0", 0.15);
     // Two pixels thick, the twist showing as a dark stroke every third pixel.
-    for (let x = l; x <= r + 1; x++) {
-      const tw = (x - l) % 3;
-      g.pixel(x, t, tw === 2 ? "r" : "6");
-      g.pixel(x, t + 1, tw === 1 ? "r" : "s");
-      g.pixel(x, b, tw === 2 ? "r" : "6");
-      g.pixel(x, b + 1, tw === 1 ? "r" : "s");
-    }
-    for (let y = t; y <= b + 1; y++) {
-      const tw = (y - t) % 3;
-      g.pixel(l, y, tw === 2 ? "r" : "6");
-      g.pixel(l + 1, y, tw === 1 ? "r" : "s");
-      g.pixel(r, y, tw === 2 ? "r" : "6");
-      g.pixel(r + 1, y, tw === 1 ? "r" : "s");
-    }
+    this.stamps.draw(g, `r${r - l}x${b - t}`, l, t, r - l + 2, b - t + 2, (sg, l, t) => {
+      const r = l + (geo.x0 + cols * cs + ROPE - 2 - (geo.x0 - ROPE));
+      const b = t + (geo.y0 + rows * cs + ROPE - 2 - (geo.y0 - ROPE));
+      for (let x = l; x <= r + 1; x++) {
+        const tw = (x - l) % 3;
+        sg.pixel(x, t, tw === 2 ? "r" : "6");
+        sg.pixel(x, t + 1, tw === 1 ? "r" : "s");
+        sg.pixel(x, b, tw === 2 ? "r" : "6");
+        sg.pixel(x, b + 1, tw === 1 ? "r" : "s");
+      }
+      for (let y = t; y <= b + 1; y++) {
+        const tw = (y - t) % 3;
+        sg.pixel(l, y, tw === 2 ? "r" : "6");
+        sg.pixel(l + 1, y, tw === 1 ? "r" : "s");
+        sg.pixel(r, y, tw === 2 ? "r" : "6");
+        sg.pixel(r + 1, y, tw === 1 ? "r" : "s");
+      }
+    });
     for (const [px, py] of [[l, t], [r, t], [l, b], [r, b]] as const) {
       g.ellipse(px + 3, py + 5, 3, 1, "0", 0.3);
       g.sprite("cf_post", px - 1, py - 3);
