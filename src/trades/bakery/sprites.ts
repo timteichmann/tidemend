@@ -12,7 +12,7 @@ import { defineSprite } from "../../engine/sprites";
 
 type PastryStyle = "bun" | "croissant" | "loaf" | "tart" | "iced" | "swirl" | "shortbread";
 
-export interface Pastry {
+interface Pastry {
   name: string;
   style: PastryStyle;
   /** Highlight, base and shadow tones of the main surface (the filling, for tarts). */

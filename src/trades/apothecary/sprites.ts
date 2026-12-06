@@ -9,7 +9,7 @@
 import { defineSprite } from "../../engine/sprites";
 import type { PaletteKey } from "../../engine/palette";
 
-export interface Liquid {
+interface Liquid {
   name: string;
   /** Highlight, base and shadow tones. */
   hi: PaletteKey;

@@ -25,7 +25,7 @@ import { loadTrade} from "../stage";
 import { TABLES, TABLE_INFO, newHouse, openTable, parseHouse, tideTable, type HouseState, type TableId } from "./house";
 import { Room, SIGN_H, SIGN_Y, WALL_TOP, signXs } from "./room";
 
-export const TOP_RESOURCES: ResourceId[] = ["tincture"];
+const TOP_RESOURCES: ResourceId[] = ["tincture"];
 
 const SIGN_NAMES = TABLES.map((id) => TABLE_INFO[id].name);
 const SIGN_W = Math.max(...SIGN_NAMES.map((n) => textWidth(n))) + 6;

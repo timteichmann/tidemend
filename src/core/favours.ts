@@ -92,7 +92,7 @@ function askFor(want: ResourceId, trades: readonly OpenTrade[]): number {
 }
 
 /** The payback for `n` asked, in the keeper's own goods, shared between them. */
-export function payFor(n: number, own: readonly ResourceId[]): Bundle {
+function payFor(n: number, own: readonly ResourceId[]): Bundle {
   const each = round5((n * PAYBACK) / own.length);
   return Object.fromEntries(own.map((id) => [id, each])) as Bundle;
 }

@@ -31,7 +31,7 @@ export function signXs(screenW: number, n: number, w: number): number[] {
 }
 
 /** What a patron orders and pays: every table's deal has one. */
-export interface Order {
+interface Order {
   patron: string;
   order: string;
   reward: Bundle;

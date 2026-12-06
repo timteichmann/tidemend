@@ -45,7 +45,7 @@ export const DOORS: Door[] = PLACEMENTS.filter((p) => p.art.style !== "pier" && 
 });
 
 /** The way from one point to another along the streets, as corners to walk to. */
-export function route(from: Pt, to: Pt): Pt[] {
+function route(from: Pt, to: Pt): Pt[] {
   const a = streetOf(from.y);
   const b = streetOf(to.y);
   const pts: Pt[] = [{ x: from.x, y: STREETS[a]! }];
@@ -79,7 +79,7 @@ type Action =
 export const TROT = 16;
 export const RUN = 34;
 /** Seconds a hop from a tap takes. */
-export const HOP = 0.4;
+const HOP = 0.4;
 
 /** How a kind of animal looks as it moves, and sounds: its sprites' names and frames, and its call. */
 export interface Gait {

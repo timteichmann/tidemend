@@ -117,7 +117,7 @@ export class CalmClock {
 
 // ---- particles ----
 
-export interface Particle {
+interface Particle {
   x: number;
   y: number;
   vx: number;

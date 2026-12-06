@@ -9,7 +9,7 @@
  * except screen shakes (`shakeOffset` in fx.ts), which move the whole view.
  */
 
-export type Motion = "normal" | "reduced" | "off";
+type Motion = "normal" | "reduced" | "off";
 
 export const MOTIONS: readonly Motion[] = ["normal", "reduced", "off"];
 
