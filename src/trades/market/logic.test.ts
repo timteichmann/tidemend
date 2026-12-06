@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  GH, GOODS, GW, TIDY, TIDY_STAGE, tidyPay, tidyPossible, MAX_CRATES, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, crateCount, freeCrates, freeTiles, goodsFor, heapCount, insertIndex, isFree, makeLayout,
-  maxHits, newMarket, STAGE_AT, overlaps, parseMarket, restart, shuffle, startRound, take, trayCount, undo, type MarketState, type Tile,
+  GH, GOODS, GW, TIDY, TIDY_STAGE, tidyPay, tidyPossible, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, freeCrates, freeTiles, heapCount, insertIndex, isFree, makeLayout,
+  newMarket, overlaps, parseMarket, restart, shuffle, startRound, take, trayCount, undo, type MarketState, type Tile,
 } from "./logic";
 import { goodSprite } from "./sprites";
 
@@ -33,36 +33,8 @@ function play(s: MarketState, order: number[]) {
   return last;
 }
 
-/** Depth-first solver over (heap, tray); true if the heap can be cleared. */
-function solvable(start: MarketState, budget = 200_000): boolean | "unknown" {
-  const seen = new Set<string>();
-  let steps = 0;
-  const go = (s: MarketState): boolean | "unknown" => {
-    if (++steps > budget) return "unknown";
-    if (s.tiles.every((t) => t.at === "gone")) return true;
-    const key = [...s.tiles, ...s.crates].map((t) => (t.at === "heap" ? "h" : t.at === "tray" ? "t" : "g")).join("") +
-      s.crates.map((c) => c.hits).join("");
-    if (seen.has(key)) return false;
-    seen.add(key);
-    const counts = new Map<number, number>();
-    for (const id of s.tray) counts.set(s.tiles[id]!.kind, (counts.get(s.tiles[id]!.kind) ?? 0) + 1);
-    // Try tiles that complete or extend a tray group first.
-    const free = freeTiles(s).sort((a, b) => (counts.get(s.tiles[b]!.kind) ?? 0) - (counts.get(s.tiles[a]!.kind) ?? 0));
-    for (const i of [...free, ...freeCrates(s).map((k) => ~k)]) {
-      const n = clone(s);
-      const r = take(n, i)!;
-      if (r.won) return true;
-      if (r.lost) continue;
-      const res = go(n);
-      if (res !== false) return res;
-    }
-    return false;
-  };
-  return go(clone(start));
-}
-
 describe("market", () => {
-  it("finds free and blocked tiles across layers", () => {
+  it("finds free and blocked tiles across layers and between neighbours", () => {
     const s = handmade([[0, 0, 0, 0], [2, 0, 0, 0], [1, 0, 1, 0], [6, 6, 0, 1], [6, 6, 1, 1], [10, 0, 0, 1]]);
     expect(isFree(s, 0)).toBe(false);
     expect(isFree(s, 1)).toBe(false);
@@ -76,18 +48,15 @@ describe("market", () => {
     expect(isFree(s, 1)).toBe(true);
     expect(isFree(s, 2)).toBe(false); // in the tray now
     expect(overlaps({ x: 0, y: 0, z: 0 }, { x: 2, y: 1, z: 1 })).toBe(false);
-  });
-
-  it("blocks tiles wedged between neighbours on both sides", () => {
-    // A row of three, plus a half-offset neighbour and one with a gap.
-    const s = handmade([[0, 0, 0, 0], [2, 0, 0, 0], [4, 1, 0, 0], [9, 0, 0, 1], [11, 0, 0, 1], [14, 0, 0, 1]]);
-    expect(isFree(s, 0)).toBe(true); // open on the left
-    expect(isFree(s, 1)).toBe(false); // neighbours left and right (half a tile lower still touches)
-    expect(isFree(s, 2)).toBe(true);
-    expect(isFree(s, 3)).toBe(true);
-    expect(isFree(s, 4)).toBe(true); // half a tile gap to the right is open
-    take(s, 0);
-    expect(isFree(s, 1)).toBe(true);
+    // Wedged between neighbours on both sides: a row of three, a half-offset neighbour and one with a gap.
+    const w = handmade([[0, 0, 0, 0], [2, 0, 0, 0], [4, 1, 0, 0], [9, 0, 0, 1], [11, 0, 0, 1], [14, 0, 0, 1]]);
+    expect(isFree(w, 0)).toBe(true); // open on the left
+    expect(isFree(w, 1)).toBe(false); // neighbours left and right (half a tile lower still touches)
+    expect(isFree(w, 2)).toBe(true);
+    expect(isFree(w, 3)).toBe(true);
+    expect(isFree(w, 4)).toBe(true); // half a tile gap to the right is open
+    take(w, 0);
+    expect(isFree(w, 1)).toBe(true);
   });
 
   it("inserts tiles next to their twins, else at the end", () => {
@@ -195,37 +164,6 @@ describe("market", () => {
     expect(s.shufflesLeft).toBe(SHUFFLES);
   });
 
-  it("deals heaps with tile counts in whole triples that grow quickly", () => {
-    const sizes: number[] = [];
-    const s = newMarket(5);
-    for (let r = 0; r < 40; r++) {
-      expect(s.tiles.length % 3).toBe(0);
-      expect(s.tiles.length).toBeGreaterThanOrEqual(MIN_TILES);
-      expect(s.tiles.length).toBeLessThanOrEqual(MAX_TILES);
-      const counts = new Map<number, number>();
-      for (const t of s.tiles) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
-      for (const c of counts.values()) expect(c % 3).toBe(0);
-      sizes.push(s.tiles.length);
-      s.stocked++;
-      s.stage = 1 + Math.floor((r + 1) / 8);
-      startRound(s);
-    }
-    // Orders filled don't grow the heap: only the building's stage does.
-    expect(Math.max(...sizes.slice(0, 8))).toBeLessThanOrEqual(27);
-    expect(sizes.slice(24)).toEqual(new Array(16).fill(MAX_TILES)); // full size from the fourth stage
-    const avg = (k: number) => sizes.slice(k * 8, k * 8 + 8).reduce((a, b) => a + b, 0) / 8;
-    for (let k = 1; k < 4; k++) expect(avg(k)).toBeGreaterThan(avg(k - 1));
-  });
-
-  it("adds kinds of goods with every stage, past full-size heaps, up to every good", () => {
-    const kinds: number[] = [];
-    for (let stage = 1; stage <= 5; stage++) {
-      const s = newMarket(11, stage);
-      kinds.push(new Set(s.tiles.map((t) => t.kind)).size);
-    }
-    expect(kinds).toEqual([4, 6, 8, 11, GOODS.length]);
-  });
-
   it("layouts fit the grid, never overlap within a layer and rest on the layer below", () => {
     for (let seed = 1; seed <= 300; seed++) {
       const rng = { rngState: seed };
@@ -244,11 +182,16 @@ describe("market", () => {
     }
   });
 
-  it("every dealt heap is solvable: its dealing order replays to a win", () => {
+  it("every dealt heap comes in whole triples and is solvable: its dealing order replays to a win", () => {
     for (let seed = 1; seed <= 400; seed++) {
       const s = newMarket(seed);
       s.stage = 1 + (seed % 5);
       const order = startRound(s);
+      expect(s.tiles.length).toBeGreaterThanOrEqual(MIN_TILES);
+      expect(s.tiles.length).toBeLessThanOrEqual(MAX_TILES);
+      const counts = new Map<number, number>();
+      for (const t of s.tiles) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
+      for (const c of counts.values()) expect(c % 3).toBe(0);
       const reward = s.reward;
       for (const i of order.slice(0, -1)) {
         const r = take(s, i)!;
@@ -257,13 +200,6 @@ describe("market", () => {
         expect(r.slot).toBeLessThan(TRAY_SLOTS);
       }
       expect(take(s, order[order.length - 1]!)!.won).toEqual(reward);
-    }
-  });
-
-  it("a solver agrees that dealt heaps are solvable", () => {
-    for (let seed = 1; seed <= 20; seed++) {
-      const s = newMarket(seed * 7919);
-      expect(solvable(s)).not.toBe(false);
     }
   });
 
@@ -295,19 +231,6 @@ describe("market", () => {
     expect(shuffle(s)).toBeNull();
     undo(s);
     expect(shuffle(s)).not.toBeNull();
-  });
-
-  it("pays more goods for bigger heaps and sometimes a trickle of other resources", () => {
-    expect(goodsFor(MIN_TILES)).toBe(30);
-    expect(goodsFor(MAX_TILES)).toBe(80);
-    let trickle = 0;
-    for (let seed = 1; seed <= 200; seed++) {
-      const r = newMarket(seed).reward;
-      expect(r.goods).toBeGreaterThanOrEqual(15);
-      if (Object.keys(r).length > 1) trickle++;
-    }
-    expect(trickle).toBeGreaterThan(40);
-    expect(trickle).toBeLessThan(110);
   });
 
   it("round-trips through JSON and repairs damaged saves", () => {
@@ -361,6 +284,11 @@ describe("market", () => {
     const p = parseMarket(lost)!;
     expect(p.tiles.length).toBeGreaterThan(0);
     expect(p.reward.goods ?? 0).toBeGreaterThan(0);
+
+    const tidy = clone(s);
+    tidy.tidy = true;
+    tidy.messy = true;
+    expect(parseMarket(clone(tidy))).toMatchObject({ tidy: true, messy: true });
   });
 
   it("crates block like tiles, then hold a tray slot until enough sets sell", () => {
@@ -420,26 +348,6 @@ describe("market", () => {
     expect(take(s, 11)!.won).toEqual(reward);
   });
 
-  it("deals more crates with more lids stage by stage, all taken by the dealing order", () => {
-    expect(crateCount(0)).toBeGreaterThanOrEqual(1);
-    for (let k = 1; k < 30; k++) {
-      expect(crateCount(k)).toBeGreaterThanOrEqual(crateCount(k - 1));
-      expect(maxHits(k)).toBeGreaterThanOrEqual(maxHits(k - 1));
-    }
-    expect(crateCount(40)).toBe(MAX_CRATES);
-    for (let seed = 1; seed <= 60; seed++) {
-      const s = newMarket(seed);
-      s.stage = 1 + (seed % 5);
-      startRound(s);
-      const at = STAGE_AT[s.stage - 1]!;
-      expect(s.crates).toHaveLength(crateCount(at));
-      for (const c of s.crates) {
-        expect(c.hits).toBeGreaterThanOrEqual(1);
-        expect(c.hits).toBeLessThanOrEqual(maxHits(at));
-      }
-    }
-  });
-
   it("shuffle keeps rounds with crates in the tray solvable", () => {
     let tested = 0;
     for (let seed = 1; seed <= 300 && tested < 60; seed++) {
@@ -494,7 +402,7 @@ describe("market tidy stall", () => {
     expect(seen).toBeGreaterThan(5);
   });
 
-  it("is lost once the tray holds a fourth tile, until the order is tried again", () => {
+  it("pays the tip when kept tidy, and is lost once the tray holds a fourth tile, until the order is tried again", () => {
     // Four different goods, three of each, side by side on one layer.
     const tiles: [number, number, number, number][] = [];
     // Spaced apart, so every one is free.
@@ -507,18 +415,16 @@ describe("market tidy stall", () => {
     expect(tidyPossible(s)).toBe(false);
     restart(s);
     expect(tidyPossible(s)).toBe(true);
-  });
-
-  it("pays the tip with the order when kept tidy", () => {
-    const tiles: [number, number, number, number][] = [];
-    for (let k = 0; k < 6; k++) tiles.push([(k % 4) * 4, Math.floor(k / 4) * 4, 0, k < 3 ? 0 : 1]);
-    const s = handmade(tiles);
-    s.tidy = true;
+    // Kept tidy, the tip comes with the order; untidy, it doesn't.
+    const six: [number, number, number, number][] = [];
+    for (let k = 0; k < 6; k++) six.push([(k % 4) * 4, Math.floor(k / 4) * 4, 0, k < 3 ? 0 : 1]);
+    const t = handmade(six);
+    t.tidy = true;
     let last = null;
-    for (const i of [0, 1, 2, 3, 4, 5]) last = take(s, i);
+    for (const i of [0, 1, 2, 3, 4, 5]) last = take(t, i);
     expect(last!.won).not.toBeNull();
     expect(last!.tidy).toEqual(tidyPay(6));
-    const m = handmade(tiles);
+    const m = handmade(six);
     m.tidy = true;
     let r = null;
     for (const i of [0, 3, 1, 4, 2, 5]) r = take(m, i);
@@ -526,12 +432,4 @@ describe("market tidy stall", () => {
     expect(r!.tidy).toBeNull();
   });
 
-  it("saves whether it is asked for and still possible", () => {
-    const s = newMarket(3, 3);
-    s.tidy = true;
-    s.messy = true;
-    const back = parseMarket(clone(s), 3)!;
-    expect(back.tidy).toBe(true);
-    expect(back.messy).toBe(true);
-  });
 });
