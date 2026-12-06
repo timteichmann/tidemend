@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {  } from "../../core/economy";
 import {
-  COLS, DECK, DRAW, LAYOUTS, adjacent, board, canPlay, cardOf, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, makeDeal, newTavern, parseTavern, partialReward,
+  COIN_STAGE, coinPay, coinState, takeCoin, COLS, DECK, DRAW, LAYOUTS, adjacent, board, canPlay, cardOf, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, makeDeal, newTavern, parseTavern, partialReward,
   play, playable, rankOf, replay, restart, solveFrom, suitOf, undo, type Deal, type TavernState,
 } from "./logic";
 
@@ -190,6 +190,47 @@ describe("tavern hints", () => {
       hint(s);
       warnIfSlow("hint", performance.now() - t0, 200);
     }
+  });
+});
+
+describe("tavern lucky coin", () => {
+  /** The first Tideturn deal with a coin, from the second stage on. */
+  const coined = (): TavernState => {
+    for (let seed = 1; ; seed++) {
+      const s = newTavern(seed, COIN_STAGE + (seed % 3));
+      if (s.deal.coin !== undefined) return s;
+    }
+  };
+
+  it("is won by playing its card with no stock turned since it was uncovered, as the deal's solution does", () => {
+    const s = coined();
+    expect(coinState(s.deal, [])).toBe("open");
+    s.moves = [...s.deal.solution];
+    expect(takeCoin(s)).toEqual(coinPay(s.deal.tier));
+  });
+
+  it("is lost once the stock is turned while its card lies free", () => {
+    // Follow a deal's solution up to the coin card, then turn the stock instead of playing it.
+    for (let seed = 1; ; seed++) {
+      const s = newTavern(seed, COIN_STAGE);
+      if (s.deal.coin === undefined) continue;
+      const moves = [...s.deal.solution.slice(0, s.deal.solution.indexOf(s.deal.coin)), DRAW];
+      if (!replay(s.deal, moves)) continue;
+      expect(coinState(s.deal, moves)).toBe("lost");
+      return;
+    }
+  });
+
+  it("turns up on some deals from the second stage on, and is kept in saves", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 25; seed++) {
+      expect(newTavern(seed, 1).deal.coin).toBeUndefined();
+      const s = newTavern(seed, COIN_STAGE + (seed % 4));
+      if (s.deal.coin === undefined) continue;
+      seen++;
+      expect(parseTavern(JSON.parse(JSON.stringify(s)))!.deal.coin).toBe(s.deal.coin);
+    }
+    expect(seen).toBeGreaterThan(2);
   });
 });
 

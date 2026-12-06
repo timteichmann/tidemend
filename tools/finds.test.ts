@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { shotKit } from "./shotkit";
 
 describe("finds handed in from a saved, finished puzzle", () => {
-  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, landed logs, brass, sharp saws, honey, a catch and heirlooms", async () => {
+  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, landed logs, brass, sharp saws, honey, a lucky coin, a catch and heirlooms", async () => {
     const kit = await shotKit();
     const clams = await import("../src/trades/clams/logic");
     const bells = await import("../src/trades/belltower/logic");
@@ -122,6 +122,17 @@ describe("finds handed in from a saved, finished puzzle", () => {
     game = open("garden", "garden", gd, GardenScene as never, 3);
     expect(game.state.finds.honey).toBe(1);
     expect(game.state.resources.herbs).toBe(herbs);
+
+    // A Tideturn table cleared along its solution, the lucky coin won on the way.
+    const tav = await import("../src/trades/tavern/logic");
+    const { TavernScene } = await import("../src/trades/tavern/scene");
+    let tv = tav.newTavern(1, 2);
+    for (let seed = 2; tv.deal.coin === undefined; seed++) tv = tav.newTavern(seed, 2);
+    tv.moves = [...tv.deal.solution];
+    const tinctures = tv.deal.reward.tincture! + tav.coinPay(tv.deal.tier).tincture!;
+    game = open("tavern", "tavern", { table: "tideturn", tideturn: tv }, TavernScene as never, 2);
+    expect(game.state.finds.coin).toBe(1);
+    expect(game.state.resources.tincture).toBe(tinctures);
 
     // A mended net with a catch in it.
     const nets = await import("../src/trades/nets/logic");

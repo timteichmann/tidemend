@@ -79,6 +79,16 @@ export const ORDER_TRADES: Record<string, string> = {
   "The bees are humming!": "Die Bienen summen!",
   "Another line was finished first": "Eine andere Reihe war zuerst fertig",
   "Honey from the bees!": "Honig von den Bienen!",
+  "The lucky coin is yours!": "Die Glücksmünze gehört dir!",
+  "Lucky coin! Play its card before the stock": "Glücksmünze! Ihre Karte vor dem Stapel spielen",
+  "The stock was turned: the coin is gone": "Stapel umgedreht: Die Münze ist weg",
+  "Lucky coin! Pair its card with the stock": "Glücksmünze! Ihre Karte mit dem Stapel paaren",
+  "Paired on the table: the coin is gone": "Auf dem Tisch gepaart: Die Münze ist weg",
+  "Lucky coin! Score it in row and column": "Glücksmünze! In Reihe und Spalte punkten",
+  "A lucky coin on a card? Pair that card with a turned card from the stock and the coin is yours.":
+    "Eine Glücksmünze auf einer Karte? Paare diese Karte mit einer umgedrehten Karte vom Stapel, und die Münze gehört dir.",
+  "A lucky coin on a card? Get that card scoring twice, in its row and in its column, and the coin is yours.":
+    "Eine Glücksmünze auf einer Karte? Lass diese Karte zweimal punkten, in ihrer Reihe und in ihrer Spalte, und die Münze gehört dir.",
   "Later on, a bee skep may stand by one bed. Finish that bed before any row, column or other bed and the bees bring honey: that pays extra. Undo takes it back.":
     "Später steht manchmal ein Bienenkorb an einem Beet. Mach dieses Beet vor jeder Reihe, Spalte und jedem anderen Beet fertig, dann bringen die Bienen Honig: Das zahlt extra. Zurück nimmt es zurück.",
   "Later on, one wheel may carry a grindstone. Get the water to that wheel before any other and the saws are sharpened: that pays extra. Undo or Restart to try again. The mill runs without it too.":

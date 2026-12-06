@@ -171,5 +171,24 @@ describe.runIf(process.env.SHOTS)("tavern screenshots", () => {
       s.move(sol[sol.length - 1]!);
       strip("tavern_clear", s, 12, 0.25);
     }
+
+    // A lucky coin on a card, then the deal played along its solution, which wins it.
+    {
+      let seed = 1;
+      while (logic.newTavern(seed, 3).deal.coin === undefined) seed++;
+      const tv = logic.newTavern(seed, 3);
+      const s = setup(tv);
+      s.step(1.5);
+      s.render();
+      save("tavern_coin", s.canvas);
+      const sol = tv.deal.solution;
+      for (const m of sol.slice(0, -1)) (m === logic.DRAW ? logic.draw(tv) : logic.play(tv, m));
+      const t = setup(tv);
+      t.step(1.5);
+      t.render();
+      save("tavern_coin_won", t.canvas);
+      t.move(sol[sol.length - 1]!);
+      strip("tavern_coin_clear", t, 8, 0.25);
+    }
   });
 });

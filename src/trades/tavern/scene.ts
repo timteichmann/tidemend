@@ -23,13 +23,14 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Button, undoIcon, drawHintArrow } from "../../engine/ui";
 import {
-  DRAW, LAYOUTS, adjacent, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered,
+  DRAW, LAYOUTS, adjacent, board, clearedCount, coinState, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered, takeCoin,
   partialReward, play, playable, rankOf, restart, topOf, undo,
   type Board, type Deal, type TavernState,
 } from "./logic";
 import { CH, CW, RANK_LABELS } from "./sprites";
 import type { HouseState } from "./house";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
+import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
 
 // ---- table geometry ----
@@ -56,6 +57,8 @@ interface Celebration {
   deal: Deal;
   board: Board;
   burst: boolean;
+  /** The lucky coin was won. */
+  won: boolean;
 }
 
 const FLY = 0.24;
@@ -79,9 +82,14 @@ export class TavernScene extends TableScene {
   constructor(game: Game, house: HouseState = loadHouse(game)) {
     super(game, house, "tideturn");
     this.tv = tableState<TavernState>(game, house, "tideturn");
-    // A table saved already cleared is handed in right away.
+    // A table saved already cleared is handed in right away, with a coin won on it.
+    const coin = isCleared(board(this.tv)) ? takeCoin(this.tv) : null;
     const r = finishDeal(this.tv);
     if (r) this.game.grant(r);
+    if (r && coin) {
+      recordFind(this.game, "coin");
+      this.game.grant(coin, false);
+    }
     this.persist();
   }
 
@@ -232,6 +240,7 @@ export class TavernScene extends TableScene {
     }
     const card = this.tv.deal.table[i]!;
     this.flights.push({ card, from: this.home(i), to: this.pilePos(), t: 0, dur: FLY, delay: 0, arc: 10, flip: 0, dest: { kind: "pile" } });
+    if (i === this.tv.deal.coin && coinState(this.tv.deal, this.tv.moves) === "won") audio.sfx("clang", 4);
     // Each card in a run chimes a step higher.
     audio.sfx("match", Math.min(6, this.chain() - 1));
     this.note = "";
@@ -245,6 +254,7 @@ export class TavernScene extends TableScene {
     this.landAll();
     this.hintMove = null;
     const left = this.tv.deal.stock.length - board(this.tv).drawn;
+    const coin = coinState(this.tv.deal, this.tv.moves);
     if (!draw(this.tv)) {
       this.stockHop = 0;
       audio.sfx("invalid");
@@ -254,6 +264,7 @@ export class TavernScene extends TableScene {
     const b = board(this.tv);
     this.flights.push({ card: topOf(b), from: this.stockPos(left), to: this.pilePos(), t: 0, dur: FLY + 0.04, delay: 0, arc: 8, flip: 1, dest: { kind: "pile" } });
     this.note = "";
+    if (coin === "open" && coinState(this.tv.deal, this.tv.moves) === "lost") this.say(t("The stock was turned: the coin is gone"));
     this.afterMove();
     this.persist();
   }
@@ -283,11 +294,17 @@ export class TavernScene extends TableScene {
 
   private cleared(b: Board): void {
     const deal = this.tv.deal;
+    const coin = takeCoin(this.tv);
+    const won = coin !== null;
     const reward = finishDeal(this.tv)!;
-    this.party = { t: 0, deal, board: b, burst: false };
+    this.party = { t: 0, deal, board: b, burst: false, won };
     this.outShown = false;
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, 40, AT + 0.35);
+    if (deal.coin !== undefined) {
+      const h = this.home(deal.coin, deal);
+      this.payCoin(coin, h.x + CW / 2, h.y + CH / 2, AT + 0.55);
+    }
   }
 
   private doUndo(): void {
@@ -336,8 +353,14 @@ export class TavernScene extends TableScene {
   private doCollect(): void {
     if (this.busy()) return;
     const p = this.outPanel();
+    const deal = this.tv.deal;
+    const coin = isOut(this.tv) ? takeCoin(this.tv) : null;
     const r = collectRound(this.tv);
     if (!r) return;
+    if (deal.coin !== undefined) {
+      const h = this.home(deal.coin, deal);
+      this.payCoin(coin, h.x + CW / 2, h.y + CH / 2, 0.2);
+    }
     this.flights = [];
     this.note = "";
     this.layout();
@@ -451,6 +474,7 @@ export class TavernScene extends TableScene {
     this.drawInfo(g);
     if (this.outShown) this.drawOut(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -475,6 +499,12 @@ export class TavernScene extends TableScene {
       // Covered cards sit in the shade of the ones on top.
       if (!isUncovered(l, b, i)) g.rectA(x, h.y, CW, CH, "0", 0.22);
     });
+    // The lucky coin: on its card's free top corner, or left on the cloth once its card is played to win it.
+    if (deal.coin !== undefined) {
+      const st = this.party ? (this.party.won ? "won" : null) : coinState(deal, this.tv.moves);
+      const h = this.home(deal.coin, deal);
+      if (st && (!b.removed[deal.coin] || st === "won") && !(this.party && this.party.t >= AT + 0.55)) this.drawCoin(g, h.x + CW - 2, h.y + 3, st);
+    }
   }
 
   private drawDeck(g: Gfx): void {
@@ -544,6 +574,7 @@ export class TavernScene extends TableScene {
       c = "e";
     } else if (this.flights.some((f) => f.delay > 0)) text = "";
     else if (this.tv.moves.length === 0 && this.tv.solved < 2) text = t("Tap a card one up or down");
+    else if (this.tv.moves.length < 2 && coinState(deal, this.tv.moves) === "open") text = t("Lucky coin! Play its card before the stock");
     else if (playable(this.tv).length === 0 && b.drawn < deal.stock.length) text = t("Nothing fits - turn the stock");
     else text = tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
     if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });

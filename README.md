@@ -86,6 +86,11 @@ Some trades hold something extra for those who go out of their way for it:
 - **Kitchen Garden:** from stage 2, a bee skep now and then stands by one
   bed of a bigger plot. Finish that bed before any row, column or other bed
   and the bees bring honey, for extra herbs.
+- **Tavern:** from stage 2, the patron's lucky coin now and then turns up
+  at each table, for extra tinctures. At Tideturn it lies on a card: play
+  that card before turning the stock again once it is free. At Pyramid, pair
+  its card with a card from the stock. At Poker Squares it rides on a card:
+  get that card scoring in both its row and its column.
 - **Net Mender:** from stage 2, a mended net now and then brings up
   something for the catch log, from a mackerel to a blue lobster; rarer
   catches pay more fish.

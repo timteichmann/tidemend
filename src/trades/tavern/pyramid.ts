@@ -20,12 +20,17 @@
  * partnered with a card it turns from the stock. Spare cards go at the end
  * of the stock. Harder deals are re-rolled while random play clears them
  * too often.
+ *
+ * From the second stage on, some deals have the patron's lucky coin on a
+ * table card (never a King). Pair that card with the top turned card from
+ * the stock and the coin is yours, for extra tinctures (coinPay in
+ * logic.ts). It only goes on a card the deal's own solution pairs so.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
-import { DECK, ORDERS, PATRONS, RANKS, TRICKLE, cardOf, layout, rankOf, type Card, type Layout, parseCards, parseOrder } from "./logic";
+import { COIN_CHANCE, COIN_STAGE, DECK, ORDERS, PATRONS, RANKS, TRICKLE, cardOf, coinPay, layout, rankOf, type Card, type Layout, parseCards, parseOrder } from "./logic";
 import { countOf } from "../saved";
 
 /** Move code for turning a stock card. */
@@ -123,6 +128,8 @@ export interface PyramidDeal {
   /** Paid in full for clearing the table; `bonus` tinctures of it only for a full clear. */
   reward: Bundle;
   bonus: number;
+  /** The slot whose card carries the lucky coin, on some deals from the second stage on. */
+  coin?: number;
 }
 
 export interface PyramidState extends RngState {
@@ -464,6 +471,35 @@ export function makeDeal(s: PyramidState): void {
   const order = pick(s, ORDERS);
   s.deal = { layout: layoutIndex, tier, ...best, patron, order, reward, bonus };
   s.moves = [];
+  if ((s.stage ?? 1) >= COIN_STAGE && nextRandom(s) < COIN_CHANCE) {
+    const coin = pickCoin(s, s.deal);
+    if (coin !== null) s.deal.coin = coin;
+  }
+}
+
+// ---- the lucky coin ----
+
+/** How the coin stands after `moves`: "won" once its card went with a stock card, "lost" once it went with a table card, else "open". Null without a coin. */
+export function coinState(d: PyramidDeal, moves: readonly number[]): "won" | "lost" | "open" | null {
+  const c = d.coin;
+  if (c === undefined) return null;
+  for (const m of moves) {
+    if (m === DRAW) continue;
+    const parts = partsOf(m);
+    if (parts.includes(c)) return parts.includes(WASTE) ? "won" : "lost";
+  }
+  return "open";
+}
+
+/** The coin's pay if this round won it, or null. Call once, before the deal is handed in. */
+export function takeCoin(s: PyramidState): Bundle | null {
+  return coinState(s.deal, s.moves) === "won" ? coinPay(s.deal.tier) : null;
+}
+
+/** A slot for the coin: one the solution pairs with a stock card. */
+function pickCoin(rng: RngState, d: PyramidDeal): number | null {
+  const ok = d.solution.flatMap((m) => (m !== DRAW && partsOf(m).includes(WASTE) ? partsOf(m).filter((p) => p !== WASTE) : []));
+  return ok.length ? pick(rng, ok) : null;
 }
 
 export function newPyramid(seed: number, stage = 1): PyramidState {
@@ -519,7 +555,9 @@ function parseDeal(v: unknown): PyramidDeal | null {
     ...parseOrder(r, tinctureFor(tier)),
   };
   const b = replay(d, solution);
-  return b && isCleared(b) ? d : null;
+  if (!b || !isCleared(b)) return null;
+  if (Number.isInteger(r.coin) && coinState({ ...d, coin: r.coin as number }, solution) === "won") d.coin = r.coin as number;
+  return d;
 }
 
 /** Restore a saved Pyramid table, or null if unusable. A damaged deal is replaced, keeping the counts. */

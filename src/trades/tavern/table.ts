@@ -9,7 +9,7 @@
  */
 import { t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
-import type { ResourceId } from "../../core/resources";
+import type { Bundle, ResourceId } from "../../core/resources";
 import { tideSeed } from "../../core/tide";
 import { Critters, isTap } from "../../art/critters";
 import type { Point } from "../../engine/display";
@@ -28,6 +28,8 @@ import { Room, SIGN_H, SIGN_Y, WALL_TOP, signXs } from "./room";
 import type { Card } from "./logic";
 import { CH, CW, cardSprite } from "./sprites";
 import { RESOURCES } from "../../core/resources";
+import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 
 const TOP_RESOURCES: ResourceId[] = ["tincture"];
 
@@ -70,6 +72,8 @@ export abstract class TableScene extends TradeScene<HouseState> {
   /** Seconds since the order card came in. */
   protected cardT = 10;
   protected shake = 0;
+  /** "The lucky coin is yours!" over the coin as it pays. */
+  protected findLabel = new FindLabel();
 
   constructor(game: Game, house: HouseState, readonly table: TableId) {
     super(game, "tavern", house, TOP_RESOURCES);
@@ -197,6 +201,32 @@ export abstract class TableScene extends TradeScene<HouseState> {
     }
   }
 
+  /**
+   * The patron's lucky coin, its middle at (x, y): bright gold while it can
+   * still be won (with a glint once it is), dull pewter once it can't.
+   */
+  protected drawCoin(g: Gfx, x: number, y: number, state: "open" | "lost" | "won"): void {
+    const dull = state === "lost";
+    g.ellipse(x + 1, y + 1, 4, 4, "0", 0.3);
+    g.ellipse(x, y, 4, 4, "0");
+    g.ellipse(x, y, 3, 3, dull ? "8" : "h");
+    g.ellipse(x - 0.5, y - 0.5, 2, 2, dull ? "7" : "g");
+    g.pixel(x - 1, y - 1, dull ? "7" : "f");
+    g.pixel(x, y, dull ? "9" : "h");
+    if (state === "won" && Math.floor(this.room.time * 3) % 4 === 0) {
+      g.pixel(x + 3, y - 3, "6");
+      g.pixel(x + 4, y - 4, "f");
+    }
+  }
+
+  /** Count a won coin and pay it out of the spot (x, y), with its label; does nothing for no coin. */
+  protected payCoin(coin: Bundle | null, x: number, y: number, delay: number): void {
+    if (!coin) return;
+    recordFind(this.game, "coin");
+    this.rewards.pay(coin, x, y, delay, false);
+    this.findLabel.say(t("The lucky coin is yours!"), x, y - 10, Math.max(0, delay - 0.3));
+  }
+
   /** The shared per-frame bookkeeping; returns the calm clock's step for `endUpdate`. */
   protected beginUpdate(dt: number): number {
     // Background animation steps on the calm clock (see engine/fx.ts).
@@ -208,6 +238,7 @@ export abstract class TableScene extends TradeScene<HouseState> {
   }
 
   protected endUpdate(dt: number, calmStep: number): void {
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.room.time);
     this.critters.update(dt);

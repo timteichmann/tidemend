@@ -8,8 +8,8 @@ export const TAVERN: Record<string, string> = {
     "Tippe eine Karte, die eins höher oder eins niedriger ist als die oberste auf dem Stapel unten. König und Ass gelten auch als Nachbarn.",
   "Only cards with nothing on top can be taken. Nothing fits? Tap the stock to turn a new card.":
     "Nur Karten, auf denen nichts liegt, lassen sich nehmen. Nichts passt? Tippe auf den Stapel, um eine neue Karte aufzudecken.",
-  "Clear the table to win the deal. Run out of stock and what you cleared still pays a little. Deals pay in tinctures.":
-    "Räum den Tisch ab, um die Runde zu gewinnen. Ist der Stapel leer, bringt das Abgeräumte trotzdem ein wenig. Runden zahlen mit Tinkturen.",
+  "Clear the table to win the deal. Out of stock, what you cleared still pays a little. A lucky coin on a card? Play it before the stock, once it's free.":
+    "Räum den Tisch ab, um die Runde zu gewinnen. Ist der Stapel leer, bringt das Abgeräumte ein wenig. Eine Glücksmünze auf einer Karte? Spiel sie, sobald sie frei ist, vor dem Stapel.",
   "Two more tables, Pyramid and Poker Squares: tap their signs under the order to sit down. Every table keeps its own deal.":
     "Es gibt zwei weitere Tische, Pyramide und Poker-Quadrat: Tippe auf ihre Schilder unter der Bestellung, um dich zu setzen. Jeder Tisch behält seine eigene Runde.",
   "Pyramid, is it? Same deck, but here the cards go in pairs.": "Pyramide also? Gleiches Blatt, aber hier gehen die Karten paarweise.",

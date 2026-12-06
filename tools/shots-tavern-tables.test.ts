@@ -146,6 +146,23 @@ describe.runIf(process.env.SHOTS)("tavern tables screenshots", () => {
       strip("tavern_pyramid_clear", t, 12, 0.25);
     }
 
+    // A lucky coin on a pyramid card, and the clear that wins it.
+    {
+      let seed = 1;
+      while (py.newPyramid(seed, 3).deal.coin === undefined) seed++;
+      const s = pyramid(py.newPyramid(seed, 3));
+      s.step(1.5);
+      s.render();
+      save("tavern_pyramid_coin", s.canvas);
+      const pc = py.newPyramid(seed, 3);
+      const sol = pc.deal.solution;
+      pc.moves = sol.slice(0, -1);
+      const t = pyramid(pc);
+      t.step(1.5);
+      t.move(sol[sol.length - 1]!);
+      strip("tavern_pyramid_coin_clear", t, 8, 0.25);
+    }
+
     // ---- Poker Squares ----
 
     function squares(ss: SState, h = H, tide = false) {
@@ -215,6 +232,23 @@ describe.runIf(process.env.SHOTS)("tavern tables screenshots", () => {
       t.step(2);
       t.tapCell(sq.hint(t.live())!);
       strip("tavern_squares_clear", t, 12, 0.25);
+    }
+
+    // A lucky coin riding on a card: in hand, then on the grid as the last card goes down.
+    {
+      let seed = 1;
+      while (sq.newSquares(seed, 3).deal.coin === undefined) seed++;
+      const ss = sq.newSquares(seed, 3);
+      while (ss.moves.length < ss.deal.coin!) sq.place(ss, sq.hint(ss)!);
+      const s = squares(ss);
+      s.step(1.5);
+      s.render();
+      save("tavern_squares_coin", s.canvas);
+      while (ss.moves.length < 24) sq.place(ss, sq.hint(ss)!);
+      const t = squares(ss);
+      t.step(2);
+      t.tapCell(sq.hint(t.live())!);
+      strip("tavern_squares_coin_end", t, 8, 0.25);
     }
 
     // A wide, short screen (an iPad): both tables centred on it.

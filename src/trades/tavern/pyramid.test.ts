@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
-import { COLS, cardOf } from "./logic";
+import { COIN_STAGE, COLS, cardOf, coinPay } from "./logic";
 import {
   DRAW, LAYOUTS, STAGE_AT, TIERS, WASTE, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, newPyramid, parsePyramid, partialReward, partsOf, replay,
-  restart, solveFrom, take, takeMove, takes, undo, wasteTop, type PyramidDeal, type PyramidState,
+  coinState, takeCoin, restart, solveFrom, take, takeMove, takes, undo, wasteTop, type PyramidDeal, type PyramidState,
 } from "./pyramid";
 
 /** Ranks to cards, giving each repeated rank the next suit so cards stay unique. */
@@ -160,6 +160,30 @@ describe("pyramid deals", () => {
     expect(collectRound(s)).not.toBeNull();
     expect(s.rounds).toBe(1);
     expect(s.deal).not.toBe(before);
+  });
+});
+
+describe("pyramid lucky coin", () => {
+  it("is won by pairing its card with a stock card, and lost by pairing it on the table", () => {
+    const s = newPyramid(1, 2);
+    const d = { ...s.deal, coin: 3 };
+    expect(coinState(d, [DRAW])).toBe("open");
+    expect(coinState(d, [DRAW, takeMove(3, WASTE)])).toBe("won");
+    expect(coinState(d, [takeMove(3, 5)])).toBe("lost");
+  });
+
+  it("goes under a card the deal's solution pairs with the stock, from the second stage on, and is kept in saves", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 25; seed++) {
+      expect(newPyramid(seed, 1).deal.coin).toBeUndefined();
+      const s = newPyramid(seed, COIN_STAGE + (seed % 3));
+      if (s.deal.coin === undefined) continue;
+      seen++;
+      s.moves = [...s.deal.solution];
+      expect(takeCoin(s)).toEqual(coinPay(s.deal.tier));
+      expect(parsePyramid(JSON.parse(JSON.stringify(s)))!.deal.coin).toBe(s.deal.coin);
+    }
+    expect(seen).toBeGreaterThan(2);
   });
 });
 

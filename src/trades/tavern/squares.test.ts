@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
-import { cardOf } from "./logic";
+import { COIN_STAGE, cardOf } from "./logic";
 import {
-  CELLS, HANDS, LINES, bestCell, current, finishGrid, grid, handOf, hint, isFull, isStraight, lineScore, linePotential, newSquares, parseSquares, partialReward, place,
+  coinScores, takeCoin, CELLS, HANDS, LINES, bestCell, current, finishGrid, grid, handOf, hint, isFull, isStraight, lineScore, linePotential, newSquares, parseSquares, partialReward, place,
   reachedTarget, score, sensibleScore, totalScore, tryAgain, type SquaresState,
 } from "./squares";
 
@@ -124,6 +124,36 @@ describe("the sensible player", () => {
     g[24] = c("2S");
     // A third seven goes beside the pair.
     expect([2, 3, 4, 5, 10, 15, 20, 6]).toContain(bestCell(g, c("7S")));
+  });
+});
+
+describe("poker squares lucky coin", () => {
+  it("is won once its card scores in both its row and its column", () => {
+    const s = newSquares(1, 2);
+    // The coin rides on the first card, a five; two more fives go beside it and below it.
+    s.deal.deck = [cardOf(0, 5), cardOf(1, 5), cardOf(2, 5), ...s.deal.deck.filter((c) => c % 13 !== 4).slice(0, CELLS - 3)];
+    s.deal.coin = 0;
+    place(s, 0);
+    place(s, 1);
+    expect(coinScores(s)).toBe(false); // a pair in its row only
+    place(s, 5);
+    expect(coinScores(s)).toBe(true);
+    expect(takeCoin(s)).toBeNull(); // not until the grid is full
+    for (let i = 0; i < CELLS && !isFull(s); i++) place(s, i);
+    expect(takeCoin(s)).not.toBeNull();
+  });
+
+  it("rides on some deals from the second stage on, never on the first few cards, and is kept in saves", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 25; seed++) {
+      expect(newSquares(seed, 1).deal.coin).toBeUndefined();
+      const s = newSquares(seed, COIN_STAGE + (seed % 3));
+      if (s.deal.coin === undefined) continue;
+      seen++;
+      expect(s.deal.coin).toBeGreaterThanOrEqual(3);
+      expect(parseSquares(JSON.parse(JSON.stringify(s)))!.deal.coin).toBe(s.deal.coin);
+    }
+    expect(seen).toBeGreaterThan(2);
   });
 });
 

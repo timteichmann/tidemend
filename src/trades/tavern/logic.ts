@@ -22,6 +22,12 @@
  * turns a stock card whenever it breaks a run. A few spare stock cards are
  * shuffled in as slack. Harder deals are re-rolled until a naive "play the
  * first card that fits" strategy fails on them, so they need some thought.
+ *
+ * From the second stage on, some deals have the patron's lucky coin on a
+ * table card. Play that card without turning the stock between uncovering it
+ * and playing it, and the coin is yours, for extra tinctures; the deal is
+ * cleared without it too. The coin only goes on a card the deal's own
+ * solution plays that way, so it can always be had.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -208,6 +214,8 @@ export interface Deal {
   /** Paid in full for clearing the table; `bonus` tinctures of it only for a full clear. */
   reward: Bundle;
   bonus: number;
+  /** The slot whose card carries the lucky coin, on some deals from the second stage on. */
+  coin?: number;
 }
 
 export interface TavernState extends RngState {
@@ -307,6 +315,57 @@ export function undo(s: TavernState): number | null {
 
 export function restart(s: TavernState): void {
   s.moves = [];
+}
+
+// ---- the lucky coin (all three tables) ----
+
+/** Building stage from which deals may have a lucky coin. */
+export const COIN_STAGE = 2;
+/** Chance that a deal has one. */
+export const COIN_CHANCE = 0.4;
+
+/** What the lucky coin pays at any table: a few tinctures, more on harder deals. */
+export function coinPay(tier: number): Bundle {
+  return { tincture: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+}
+
+/**
+ * How the coin stands after `moves`: "won" once its card was played with no
+ * stock turned since it was uncovered, "lost" once that can no longer be,
+ * else "open". Null if the deal has no coin or the moves are not legal.
+ */
+export function coinState(d: Deal, moves: readonly number[]): "won" | "lost" | "open" | null {
+  const c = d.coin;
+  if (c === undefined) return null;
+  const l = LAYOUTS[d.layout]!;
+  const b: Board = { removed: d.table.map(() => false), drawn: 0, pile: [d.start] };
+  let clean = isUncovered(l, b, c);
+  for (const m of moves) {
+    const open = isUncovered(l, b, c);
+    if (!step(d, b, m)) return null;
+    if (m === c) return clean ? "won" : "lost";
+    if (m === DRAW && open) clean = false;
+    else if (!open && isUncovered(l, b, c)) clean = true;
+  }
+  return clean || !isUncovered(l, b, c) ? "open" : "lost";
+}
+
+/** Whether `moves` won the coin. */
+export const coinWon = (d: Deal, moves: readonly number[]): boolean => coinState(d, moves) === "won";
+
+/** The coin's pay if this round won it, or null. Call once, before the deal is handed in. */
+export function takeCoin(s: TavernState): Bundle | null {
+  return coinWon(s.deal, s.moves) ? coinPay(s.deal.tier) : null;
+}
+
+/** A slot for the coin: one the solution plays without a stock turn since uncovering it, covered at the start where possible. */
+function pickCoin(rng: RngState, d: Deal): number | null {
+  const l = LAYOUTS[d.layout]!;
+  const start: Board = { removed: d.table.map(() => false), drawn: 0, pile: [d.start] };
+  const ok = d.table.map((_, i) => i).filter((i) => coinWon({ ...d, coin: i }, d.solution));
+  const covered = ok.filter((i) => !isUncovered(l, start, i));
+  const from = covered.length ? covered : ok;
+  return from.length ? pick(rng, from) : null;
 }
 
 // ---- solver ----
@@ -542,6 +601,10 @@ export function makeDeal(s: TavernState): void {
   const order = pick(s, ORDERS);
   s.deal = { layout: layoutIndex, tier, ...built, patron, order, reward, bonus };
   s.moves = [];
+  if ((s.stage ?? 1) >= COIN_STAGE && nextRandom(s) < COIN_CHANCE) {
+    const coin = pickCoin(s, s.deal);
+    if (coin !== null) s.deal.coin = coin;
+  }
 }
 
 export function newTavern(seed: number, stage = 1): TavernState {
@@ -622,7 +685,9 @@ function parseDeal(v: unknown): Deal | null {
   };
   // The stored solution must really clear the table, or we cannot promise the deal is fair.
   const b = replay(d, solution);
-  return b && isCleared(b) ? d : null;
+  if (!b || !isCleared(b)) return null;
+  if (Number.isInteger(r.coin) && (r.coin as number) >= 0 && (r.coin as number) < n && coinWon({ ...d, coin: r.coin as number }, solution)) d.coin = r.coin as number;
+  return d;
 }
 
 /**

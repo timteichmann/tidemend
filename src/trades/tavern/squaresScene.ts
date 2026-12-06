@@ -24,9 +24,10 @@ import type { Card } from "./logic";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { CH, CW } from "./sprites";
 import {
-  CELLS, HAND_LIST, LINES, SIZE, coming, current, finishGrid, grid, handOf, hint, isFull, lineScore, partialReward,
+  CELLS, HAND_LIST, LINES, SIZE, coinScores, coming, current, finishGrid, takeCoin, grid, handOf, hint, isFull, lineScore, partialReward,
   place, reachedTarget, score, totalScore, tryAgain, type SquaresDeal, type SquaresState,
 } from "./squares";
+import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
 
 const GAP_X = 3;
@@ -56,6 +57,9 @@ interface Celebration {
   deal: SquaresDeal;
   grid: Card[];
   burst: boolean;
+  /** The coin card's square, and whether it won the coin. */
+  coinAt: number | null;
+  won: boolean;
 }
 
 const FLY = 0.22;
@@ -78,7 +82,14 @@ export class SquaresScene extends TableScene {
     super(game, house, "squares");
     this.sq = tableState<SquaresState>(game, house, "squares");
     // A grid saved full at its target is handed in right away.
-    if (reachedTarget(this.sq)) this.game.grant(finishGrid(this.sq)!.reward);
+    if (reachedTarget(this.sq)) {
+      const coin = takeCoin(this.sq);
+      this.game.grant(finishGrid(this.sq)!.reward);
+      if (coin) {
+        recordFind(this.game, "coin");
+        this.game.grant(coin, false);
+      }
+    }
     this.shownScores = LINES.map((_, k) => lineScore(grid(this.sq), k));
     this.persist();
   }
@@ -243,10 +254,16 @@ export class SquaresScene extends TableScene {
   private reached(): void {
     const deal = this.sq.deal;
     const g = grid(this.sq);
+    const coinAt = this.coinCell();
+    const coin = takeCoin(this.sq);
     const r = finishGrid(this.sq)!;
-    this.party = { t: 0, deal, grid: g, burst: false };
+    this.party = { t: 0, deal, grid: g, burst: false, coinAt, won: coin !== null };
     this.outShown = false;
     this.rewards.pay(r.reward, this.game.display.w - 30, 40, AT + 0.35);
+    if (coinAt !== null) {
+      const c = this.cellPos(coinAt);
+      this.payCoin(coin, c.x + CW / 2, c.y + CH / 2, AT + 0.55);
+    }
   }
 
   private toggleHands(): void {
@@ -279,8 +296,14 @@ export class SquaresScene extends TableScene {
   private doCollect(): void {
     if (this.busy()) return;
     const p = this.outPanel();
+    const coinAt = this.coinCell();
+    const coin = takeCoin(this.sq);
     const r = finishGrid(this.sq);
     if (!r) return;
+    if (coinAt !== null) {
+      const c = this.cellPos(coinAt);
+      this.payCoin(coin, c.x + CW / 2, c.y + CH / 2, 0.2);
+    }
     this.flights = [];
     this.lineUp.clear();
     this.shownScores = LINES.map(() => 0);
@@ -416,7 +439,24 @@ export class SquaresScene extends TableScene {
     if (this.handsShown) this.drawHands(g);
     else if (this.outShown) this.drawOut(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
+  }
+
+  /** The square the coin card went to, or null. */
+  private coinCell(): number | null {
+    const k = this.sq.deal.coin;
+    return k === undefined ? null : this.sq.moves[k] ?? null;
+  }
+
+  /** The coin on the coin card's corner: open until the grid is full, then won or dull. */
+  private drawGridCoin(g: Gfx): void {
+    const p = this.party;
+    const at = p ? p.coinAt : this.coinCell();
+    if (at === null || (p && p.t >= AT + 0.55) || this.flights.some((f) => f.dest.kind === "cell" && f.dest.i === at)) return;
+    const st = p ? (p.won ? "won" : "lost") : !isFull(this.sq) ? "open" : coinScores(this.sq) ? "won" : "lost";
+    const c = this.cellPos(at);
+    this.drawCoin(g, c.x + CW - 2, c.y + CH - 3, st);
   }
 
   private drawGrid(g: Gfx): void {
@@ -434,6 +474,7 @@ export class SquaresScene extends TableScene {
       g.rectA(c.x + 2, c.y + 2, CW, CH, "0", 0.3);
       this.drawCard(g, card, c.x, c.y, { sx, sy });
     }
+    this.drawGridCoin(g);
     // Each line's score as it stands.
     LINES.forEach((_, k) => {
       const n = this.shownScores[k] ?? 0;
@@ -469,6 +510,7 @@ export class SquaresScene extends TableScene {
       const [sx, sy] = land !== undefined ? wobble(land / 0.4, 0.15) : [1, 1];
       g.rectA(h.x + 1, h.y + CH, CW - 2, 1, "0", 0.35);
       this.drawCard(g, hand, h.x, h.y, { sx, sy });
+      if (s.deal.coin === s.moves.length) this.drawCoin(g, h.x + CW - 2, h.y + CH - 3, "open");
     }
     // The coming cards, in the shade, each over the edge of the one before.
     const next = party ? [] : coming(s);
@@ -477,6 +519,7 @@ export class SquaresScene extends TableScene {
       g.rectA(x + 2, this.deckY + 2, CW, CH, "0", 0.3);
       this.drawCard(g, c, x, this.deckY);
       g.rectA(x, this.deckY, CW, CH, "0", 0.18);
+      if (s.deal.coin === s.moves.length + 1 + k) this.drawCoin(g, x + CW - 2, this.deckY + CH - 3, "open");
     });
   }
 
@@ -492,6 +535,7 @@ export class SquaresScene extends TableScene {
       c = "e";
     } else if (this.sq.moves.length === 0 && this.sq.rounds < 2) text = t("Tap a square for the card in hand");
     else if (this.sq.tries > 0 && this.sq.moves.length === 0) text = t("The same cards again");
+    else if (this.sq.deal.coin === this.sq.moves.length) text = t("Lucky coin! Score it in row and column");
     else text = tn(CELLS - this.sq.moves.length, "{n} card to go", "{n} cards to go");
     if (text) g.text(text, g.w / 2, this.deckY - 11, c, { align: "center", shadow: "0" });
     const reached = pts >= deal.target;

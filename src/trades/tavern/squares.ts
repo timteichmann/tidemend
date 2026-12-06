@@ -14,12 +14,16 @@
  * share and may be played again with the same cards, now known. There is no
  * undo, as the next card is the whole game, but a few of the coming cards
  * show at the lower building stages, and the hint suggests a square.
+ *
+ * From the second stage on, some deals have the patron's lucky coin on one
+ * of the cards. Have that card score twice, in its row and in its column, and
+ * the coin is yours, for extra tinctures (coinPay in logic.ts).
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
-import { DECK, ORDERS, PATRONS, RANKS, TRICKLE, rankOf, suitOf, type Card, parseCards, parseOrder } from "./logic";
+import { COIN_CHANCE, COIN_STAGE, DECK, ORDERS, PATRONS, RANKS, TRICKLE, coinPay, rankOf, suitOf, type Card, parseCards, parseOrder } from "./logic";
 import { countOf } from "../saved";
 
 export const SIZE = 5;
@@ -140,6 +144,8 @@ export interface SquaresDeal {
   /** Paid in full for reaching the target; `bonus` tinctures of it only then. */
   reward: Bundle;
   bonus: number;
+  /** Which of the 25 cards (by turn) carries the lucky coin, on some deals from the second stage on. */
+  coin?: number;
 }
 
 export interface SquaresState extends RngState {
@@ -289,6 +295,29 @@ export function makeDeal(s: SquaresState): void {
   s.deal = { tier, deck, target: t.target, preview: t.preview, patron, order, reward, bonus };
   s.moves = [];
   s.tries = 0;
+  // Never one of the first few cards, so there is room to plan for it.
+  if ((s.stage ?? 1) >= COIN_STAGE && nextRandom(s) < COIN_CHANCE) s.deal.coin = randInt(s, 3, CELLS - 1);
+}
+
+// ---- the lucky coin ----
+
+/** The row and column (indices into LINES) through the coin card's square, or null if it is not placed yet. */
+export function coinLines(s: SquaresState): [number, number] | null {
+  const k = s.deal.coin;
+  const cell = k === undefined ? undefined : s.moves[k];
+  return cell === undefined ? null : [Math.floor(cell / SIZE), SIZE + (cell % SIZE)];
+}
+
+/** Whether the coin card scores in both its row and its column. */
+export function coinScores(s: SquaresState): boolean {
+  const lines = coinLines(s);
+  const g = grid(s);
+  return !!lines && lines.every((k) => lineScore(g, k) > 0);
+}
+
+/** The coin's pay for a full grid where the coin card scores twice, or null. Call once, before `finishGrid`. */
+export function takeCoin(s: SquaresState): Bundle | null {
+  return isFull(s) && coinScores(s) ? coinPay(s.deal.tier) : null;
 }
 
 export function newSquares(seed: number, stage = 1): SquaresState {
@@ -324,6 +353,7 @@ function parseDeal(v: unknown): SquaresDeal | null {
     tier, deck, target: t.target, preview: t.preview,
     ...parseOrder(r, tinctureFor(tier)),
   };
+  if (Number.isInteger(r.coin) && (r.coin as number) >= 0 && (r.coin as number) < CELLS) d.coin = r.coin as number;
   return d;
 }
 

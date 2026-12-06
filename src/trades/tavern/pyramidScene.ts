@@ -23,12 +23,13 @@ import { Button, undoIcon, drawHintArrow } from "../../engine/ui";
 import type { HouseState } from "./house";
 import { rankOf, type Card } from "./logic";
 import {
-  DRAW, LAYOUTS, SUM, WASTE, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered,
+  DRAW, LAYOUTS, SUM, WASTE, board, clearedCount, coinState, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered, takeCoin,
   openCard, partialReward, partsOf, restart, take, takes, undo, wasteTop,
   type PyramidBoard, type PyramidDeal, type PyramidState,
 } from "./pyramid";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { CH, CW, RANK_LABELS } from "./sprites";
+import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
 
 /** Horizontal step per half card and vertical step per row (as at Tideturn). */
@@ -48,6 +49,8 @@ interface Celebration {
   deal: PyramidDeal;
   board: PyramidBoard;
   burst: boolean;
+  /** The lucky coin was won. */
+  won: boolean;
 }
 
 const FLY = 0.24;
@@ -70,8 +73,14 @@ export class PyramidScene extends TableScene {
   constructor(game: Game, house: HouseState = loadHouse(game)) {
     super(game, house, "pyramid");
     this.ps = tableState<PyramidState>(game, house, "pyramid");
+    // A table saved already cleared is handed in right away, with a coin won on it.
+    const coin = isCleared(board(this.ps)) ? takeCoin(this.ps) : null;
     const r = finishDeal(this.ps);
     if (r) this.game.grant(r);
+    if (r && coin) {
+      recordFind(this.game, "coin");
+      this.game.grant(coin, false);
+    }
     this.persist();
   }
 
@@ -261,6 +270,11 @@ export class PyramidScene extends TableScene {
   /** Cards taken off: they fly together and vanish, and the deal may be won. */
   private took(parts: number[], cards: Card[]): void {
     const meet = this.meetPos(parts);
+    const c = this.ps.deal.coin;
+    if (c !== undefined && parts.includes(c)) {
+      if (coinState(this.ps.deal, this.ps.moves) === "won") audio.sfx("clang", 4);
+      else this.say(t("Paired on the table: the coin is gone"));
+    }
     parts.forEach((at, k) => {
       this.flights.push({ card: cards[k]!, from: this.placePos(at), to: meet, t: 0, dur: FLY, delay: 0, arc: 6, flip: 0, dest: { kind: "gone" } });
     });
@@ -314,11 +328,16 @@ export class PyramidScene extends TableScene {
 
   private cleared(b: PyramidBoard): void {
     const deal = this.ps.deal;
+    const coin = takeCoin(this.ps);
     const reward = finishDeal(this.ps)!;
-    this.party = { t: 0, deal, board: b, burst: false };
+    this.party = { t: 0, deal, board: b, burst: false, won: coin !== null };
     this.outShown = false;
     this.selected = null;
     this.rewards.pay(reward, this.game.display.w - 30, 40, AT + 0.35);
+    if (deal.coin !== undefined) {
+      const h = this.home(deal.coin, deal);
+      this.payCoin(coin, h.x + CW / 2, h.y + CH / 2, AT + 0.55);
+    }
   }
 
   private doUndo(): void {
@@ -376,8 +395,14 @@ export class PyramidScene extends TableScene {
   private doCollect(): void {
     if (this.busy()) return;
     const p = this.outPanel();
+    const deal = this.ps.deal;
+    const coin = isOut(this.ps) ? takeCoin(this.ps) : null;
     const r = collectRound(this.ps);
     if (!r) return;
+    if (deal.coin !== undefined) {
+      const h = this.home(deal.coin, deal);
+      this.payCoin(coin, h.x + CW / 2, h.y + CH / 2, 0.2);
+    }
     this.flights = [];
     this.note = "";
     this.selected = null;
@@ -491,6 +516,7 @@ export class PyramidScene extends TableScene {
     this.drawInfo(g);
     if (this.outShown) this.drawOut(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -529,6 +555,12 @@ export class PyramidScene extends TableScene {
       this.drawCard(g, card, x, y, { sx, sy });
       if (!isUncovered(l, b, i)) g.rectA(x, y, CW, CH, "0", 0.22);
     });
+    // The lucky coin: on its card's free top corner, or left on the cloth once its card went with a stock card.
+    if (deal.coin !== undefined) {
+      const st = this.party ? (this.party.won ? "won" : null) : coinState(deal, this.ps.moves);
+      const h = this.home(deal.coin, deal);
+      if (st && st !== "lost" && !(this.party && this.party.t >= AT + 0.55)) this.drawCoin(g, h.x + CW - 2, h.y + 3, st);
+    }
   }
 
   private drawDeck(g: Gfx): void {
@@ -603,6 +635,7 @@ export class PyramidScene extends TableScene {
       const card = openCard(deal, b, this.selected);
       text = card === null ? "" : t("{a} needs a {b}", { a: label(card), b: RANK_LABELS[SUM - rankOf(card) - 1]! });
     } else if (this.ps.moves.length === 0 && this.ps.solved < 2) text = t("Tap two cards that make 13");
+    else if (this.ps.moves.length < 2 && coinState(deal, this.ps.moves) === "open") text = t("Lucky coin! Pair its card with the stock");
     else if (takes(deal, b).length === 0 && b.drawn < deal.stock.length) text = t("Nothing pairs - turn the stock");
     else text = tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
     if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });
