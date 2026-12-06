@@ -22,6 +22,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { getSprite } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
+import { blockAt, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import { undoIcon, drawHintArrow } from "../../engine/ui";
 import {
@@ -613,10 +614,22 @@ export class BakeryScene extends TradeScene<BakeryState> {
         g.rect(x + 1, y + 6, 10, 1, "d");
         // A glint on the glaze now and then.
         if (hsh % 4 === 1) g.pixel(x + 2 + (hsh >>> 5) % 6, y + 2, "6");
+        // Now and then a painted tile: a little blue flower.
+        if (hsh % 23 === 7) {
+          g.rect(x + 2, y + 1, 7, 5, "6");
+          g.rect(x + 5, y + 2, 1, 3, "4");
+          g.rect(x + 4, y + 3, 3, 1, "4");
+          g.pixel(x + 5, y + 3, "g");
+          g.pixel(x + 3, y + 5, "o");
+        }
       }
     }
-    // Warmth from the oven: the tiles glow faintly towards the table.
-    for (let y = Math.max(18, tableY - 40); y < tableY; y += 2) g.rectA(0, y, g.w, 2, "h", 0.1 * ((y - tableY + 40) / 40));
+    // The light, tile by tile: warmth from the oven off to the right, cooler
+    // and dimmer up under the card.
+    lightMap(g, 0, 18, g.w, tableY - 18, TILE_LIGHT, (x, y) => {
+      const t = blockAt(x, y, 18, 12, 8, 6);
+      return 1.2 + 1.2 * ((t.y - 18) / Math.max(30, tableY - 18)) + 2.4 * falloff(t.x, t.y, g.w + 10, tableY - 6, 110, 0.7) + ((t.hash % 100) / 100 - 0.5) * 0.4;
+    }, 0);
     // A rail of utensils under the card, if there is room.
     const railY = 21 + this.cardH() + 6;
     if (tableY - railY > 26) {
@@ -681,6 +694,12 @@ export class BakeryScene extends TradeScene<BakeryState> {
         g.pixel(kx, y + 7, "b");
       }
     }
+    // Light on the table: the morning window pooled on the left, the oven's
+    // glow on the right, the far ends in shade. Plank by plank.
+    lightMap(g, 0, y0 + 1, g.w, foot - y0 - 1, TABLE_LIGHT, (x, py) => {
+      const y = y0 + Math.floor((py - y0) / 14) * 14 + 7;
+      return 1.3 + 1.4 * falloff(x, y, g.w * 0.3, y0 + 30, Math.max(100, (foot - y0) * 0.6), 0.6) + 1.4 * falloff(x, y, g.w + 10, y0, 80, 0.7) - 0.9 * Math.max(0, 1 - Math.min(x, g.w - x) / 20);
+    }, 0.15);
     // Flour spilled where the dough was worked.
     for (let k = 0; k < 40; k++) {
       const hsh = hash2(k, 88);
@@ -982,3 +1001,8 @@ export class BakeryScene extends TradeScene<BakeryState> {
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
 }
+
+/** Light on the tiles: dim under the card, warm from the oven. */
+const TILE_LIGHT: readonly Wash[] = [["0", 0.2], ["0", 0.1], ["0", 0], ["g", 0.1], ["h", 0.12]];
+/** Light on the table: shaded ends, warm patches where the window and the oven reach. */
+const TABLE_LIGHT: readonly Wash[] = [["0", 0.2], ["0", 0.08], ["0", 0], ["g", 0.08], ["h", 0.08]];
