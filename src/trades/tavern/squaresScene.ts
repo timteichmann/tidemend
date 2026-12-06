@@ -12,23 +12,21 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
-import { RESOURCES } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
-import { textWidth } from "../../engine/font";
-import { clamp01, easeOutQuad, lerp, shakeOffset, wobble } from "../../engine/fx";
+import { shakeOffset, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Button, drawHintArrow } from "../../engine/ui";
 import type { HouseState } from "./house";
 import type { Card } from "./logic";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
-import { CH, CW, cardSprite } from "./sprites";
+import { CH, CW} from "./sprites";
 import {
   CELLS, HAND_LIST, LINES, SIZE, coming, current, finishGrid, grid, handOf, hint, isFull, lineScore, partialReward,
   place, reachedTarget, score, totalScore, tryAgain, type SquaresDeal, type SquaresState,
 } from "./squares";
-import { TableScene, loadHouse, tableState } from "./table";
+import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
 
 const GAP_X = 3;
 const GAP_Y = 2;
@@ -46,16 +44,7 @@ const INFO_X = 100;
 
 type Dest = { kind: "cell"; i: number } | { kind: "hand" };
 
-interface Flight {
-  card: Card;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  delay: number;
-  arc: number;
-  flip: number;
-  dest: Dest;
+interface Flight extends CardFlight<Dest> {
   /** Dealt back in (a saved grid): the lines it completes aren't announced. */
   quiet?: boolean;
 }
@@ -429,10 +418,6 @@ export class SquaresScene extends TableScene {
     this.ui.draw(g);
   }
 
-  private drawCard(g: Gfx, card: Card, x: number, y: number, o: { sx?: number; sy?: number; back?: boolean } = {}): void {
-    g.sprite(o.back ? "tv_back" : cardSprite(card), x + CW / 2, y + CH / 2, { center: true, sx: o.sx, sy: o.sy });
-  }
-
   private drawGrid(g: Gfx): void {
     const { grid: cards } = this.view();
     for (let i = 0; i < CELLS; i++) {
@@ -494,18 +479,6 @@ export class SquaresScene extends TableScene {
     });
   }
 
-  private drawFlight(g: Gfx, f: Flight): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const k = easeOutQuad(t);
-    const x = lerp(f.from.x, f.to.x, k);
-    const y = lerp(f.from.y, f.to.y, k) - Math.sin(t * Math.PI) * f.arc;
-    g.ellipse(x + CW / 2, lerp(f.from.y, f.to.y, k) + CH + 2, CW / 2 - 2, 1.5, "0", 0.2);
-    if (f.flip === 0) return this.drawCard(g, f.card, x, y, { sx: 1.08, sy: 1.08 });
-    const faceUp = t >= 0.5;
-    this.drawCard(g, f.card, x, y, { sx: Math.max(0.08, Math.abs(1 - t * 2)), back: !faceUp });
-  }
-
   private drawInfo(g: Gfx): void {
     const { deal, grid: cards } = this.view();
     const pts = totalScore(cards);
@@ -542,21 +515,7 @@ export class SquaresScene extends TableScene {
   }
 
   private drawOut(g: Gfx): void {
-    const p = this.outPanel();
-    g.dim(0.25);
-    g.rectA(p.x + 2, p.y + p.h + 1, p.w - 4, 2, "0", 0.35);
-    g.panel(p.x, p.y, p.w, p.h, "f", "a");
     const pts = score(this.sq);
-    const pay = partialReward(this.sq.deal, pts).tincture ?? 0;
-    g.text("Short of the mark", p.x + p.w / 2, p.y + 6, "a", { align: "center" });
-    g.text(`Scored ${pts} of ${this.sq.deal.target}`, p.x + p.w / 2, p.y + 17, "c", { align: "center" });
-    if (pay > 0) {
-      const t = `Pays ${pay}`;
-      const tw = (textWidth(t) + 1) + 9;
-      g.text(t, p.x + p.w / 2 - tw / 2, p.y + 28, "c");
-      g.sprite(RESOURCES.tincture.icon, p.x + p.w / 2 + tw / 2 - 7, p.y + 28);
-    } else {
-      g.text("Try the same cards again?", p.x + p.w / 2, p.y + 28, "c", { align: "center" });
-    }
+    this.drawShort(g, this.outPanel(), "Short of the mark", `Scored ${pts} of ${this.sq.deal.target}`, partialReward(this.sq.deal, pts).tincture ?? 0, "Try the same cards again?");
   }
 }

@@ -12,11 +12,10 @@
  */
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
-import { RESOURCES } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
-import { clamp01, easeOutQuad, lerp, shakeOffset, wobble } from "../../engine/fx";
+import { clamp01, shakeOffset, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Button, undoIcon, drawHintArrow } from "../../engine/ui";
@@ -28,8 +27,8 @@ import {
   type PyramidBoard, type PyramidDeal, type PyramidState,
 } from "./pyramid";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
-import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
-import { TableScene, loadHouse, tableState } from "./table";
+import { CH, CW, RANK_LABELS} from "./sprites";
+import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
 
 /** Horizontal step per half card and vertical step per row (as at Tideturn). */
 const STEP_X = 9;
@@ -41,18 +40,7 @@ const WASTE_X = 66;
 
 type Dest = { kind: "slot"; i: number } | { kind: "waste" } | { kind: "stock" } | { kind: "gone" };
 
-interface Flight {
-  card: Card;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  delay: number;
-  arc: number;
-  /** +1 turns face up on the way, -1 face down, 0 stays face up. */
-  flip: number;
-  dest: Dest;
-}
+type Flight = CardFlight<Dest>;
 
 interface Celebration {
   t: number;
@@ -498,7 +486,7 @@ export class PyramidScene extends TableScene {
     this.critters.draw(g);
     this.drawCards(g);
     this.drawDeck(g);
-    for (const f of this.flights) this.drawFlight(g, f);
+    for (const f of this.flights) this.drawFlight(g, f, f.dest.kind === "gone" ? 1.08 - clamp01(f.t) * 0.5 : 1.08); // taken cards shrink into their puff
     if (this.hintMove !== null && this.flights.length === 0) this.drawHint(g, this.hintMove);
     this.fx.draw(g);
     this.rewards.drawIcons(g);
@@ -511,10 +499,6 @@ export class PyramidScene extends TableScene {
     if (this.outShown) this.drawOut(g);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
-  }
-
-  private drawCard(g: Gfx, card: Card, x: number, y: number, o: { sx?: number; sy?: number; back?: boolean; white?: boolean } = {}): void {
-    g.sprite(o.back ? "tv_back" : cardSprite(card), x + CW / 2, y + CH / 2, { center: true, sx: o.sx, sy: o.sy, variant: o.white ? "white" : "normal" });
   }
 
   /** Places that are part of some take right now, to light up for newcomers (with a card picked up: its partners). */
@@ -599,24 +583,6 @@ export class PyramidScene extends TableScene {
     });
   }
 
-  private drawFlight(g: Gfx, f: Flight): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const k = easeOutQuad(t);
-    const x = lerp(f.from.x, f.to.x, k);
-    const y = lerp(f.from.y, f.to.y, k) - Math.sin(t * Math.PI) * f.arc;
-    g.ellipse(x + CW / 2, lerp(f.from.y, f.to.y, k) + CH + 2, CW / 2 - 2, 1.5, "0", 0.2);
-    if (f.flip === 0) {
-      // Taken cards shrink into their puff.
-      const s = f.dest.kind === "gone" ? 1.08 - t * 0.5 : 1.08;
-      this.drawCard(g, f.card, x, y, { sx: s, sy: s });
-      return;
-    }
-    const faceUp = f.flip > 0 ? t >= 0.5 : t < 0.5;
-    const sx = Math.max(0.08, Math.abs(1 - t * 2));
-    this.drawCard(g, f.card, x, y, { sx, back: !faceUp });
-  }
-
   private drawHint(g: Gfx, m: number): void {
     const bob = Math.round(Math.sin(this.room.time * 3));
     if (m === DRAW) {
@@ -653,22 +619,8 @@ export class PyramidScene extends TableScene {
   }
 
   private drawOut(g: Gfx): void {
-    const p = this.outPanel();
-    g.dim(0.25);
-    g.rectA(p.x + 2, p.y + p.h + 1, p.w - 4, 2, "0", 0.35);
-    g.panel(p.x, p.y, p.w, p.h, "f", "a");
     const b = board(this.ps);
     const cleared = clearedCount(b);
-    const pay = partialReward(this.ps.deal, cleared).tincture ?? 0;
-    g.text("Out of cards", p.x + p.w / 2, p.y + 6, "a", { align: "center" });
-    g.text(`Cleared ${cleared} of ${b.removed.length}`, p.x + p.w / 2, p.y + 17, "c", { align: "center" });
-    if (pay > 0) {
-      const t = `Pays ${pay}`;
-      const tw = (textWidth(t) + 1) + 9;
-      g.text(t, p.x + p.w / 2 - tw / 2, p.y + 28, "c");
-      g.sprite(RESOURCES.tincture.icon, p.x + p.w / 2 + tw / 2 - 7, p.y + 28);
-    } else {
-      g.text("Undo or try again?", p.x + p.w / 2, p.y + 28, "c", { align: "center" });
-    }
+    this.drawShort(g, this.outPanel(), "Out of cards", `Cleared ${cleared} of ${b.removed.length}`, partialReward(this.ps.deal, cleared).tincture ?? 0, "Undo or try again?");
   }
 }

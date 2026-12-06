@@ -12,7 +12,7 @@ import type { ResourceId } from "../../core/resources";
 import { tideSeed } from "../../core/tide";
 import { Critters, isTap } from "../../art/critters";
 import type { Point } from "../../engine/display";
-import { Particles, rand, pickOne } from "../../engine/fx";
+import { Particles, clamp01, easeOutQuad, lerp, rand, pickOne } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
@@ -24,11 +24,28 @@ import { TradeScene } from "../tradeScene";
 import { loadTrade} from "../stage";
 import { TABLES, TABLE_INFO, newHouse, openTable, parseHouse, tideTable, type HouseState, type TableId } from "./house";
 import { Room, SIGN_H, SIGN_Y, WALL_TOP, signXs } from "./room";
+import type { Card } from "./logic";
+import { CH, CW, cardSprite } from "./sprites";
+import { RESOURCES } from "../../core/resources";
 
 const TOP_RESOURCES: ResourceId[] = ["tincture"];
 
 const SIGN_NAMES = TABLES.map((id) => TABLE_INFO[id].name);
 const SIGN_W = Math.max(...SIGN_NAMES.map((n) => textWidth(n))) + 6;
+
+/** A card flying across the table to `dest`. */
+export interface Flight<D> {
+  card: Card;
+  from: Point;
+  to: Point;
+  t: number;
+  dur: number;
+  delay: number;
+  arc: number;
+  /** +1 turns face up on the way, -1 face down, 0 stays face up. */
+  flip: number;
+  dest: D;
+}
 
 /** Makes the scene of the house's table on show; set by index.ts (the scenes import this module). */
 let makeScene: ((game: Game, house: HouseState) => Scene) | null = null;
@@ -139,6 +156,41 @@ export abstract class TableScene extends TradeScene<HouseState> {
     const w = this.game.display.w;
     for (let k = 0; k < 24; k++) {
       this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+    }
+  }
+
+  protected drawCard(g: Gfx, card: Card, x: number, y: number, o: { sx?: number; sy?: number; back?: boolean; white?: boolean } = {}): void {
+    g.sprite(o.back ? "tv_back" : cardSprite(card), x + CW / 2, y + CH / 2, { center: true, sx: o.sx, sy: o.sy, variant: o.white ? "white" : "normal" });
+  }
+
+  /** A card in flight with its shadow on the cloth, lifted to `scale` while it stays face up. */
+  protected drawFlight(g: Gfx, f: Flight<unknown>, scale = 1.08): void {
+    if (f.delay > 0) return;
+    const t = clamp01(f.t);
+    const k = easeOutQuad(t);
+    const x = lerp(f.from.x, f.to.x, k);
+    const y = lerp(f.from.y, f.to.y, k) - Math.sin(t * Math.PI) * f.arc;
+    g.ellipse(x + CW / 2, lerp(f.from.y, f.to.y, k) + CH + 2, CW / 2 - 2, 1.5, "0", 0.2);
+    if (f.flip === 0) return this.drawCard(g, f.card, x, y, { sx: scale, sy: scale });
+    // Turn over halfway: squeeze to an edge, then open up showing the other side.
+    const faceUp = f.flip > 0 ? t >= 0.5 : t < 0.5;
+    this.drawCard(g, f.card, x, y, { sx: Math.max(0.08, Math.abs(1 - t * 2)), back: !faceUp });
+  }
+
+  /** The panel over the table when a deal ends short: what it came to, and what it pays or else `none`. */
+  protected drawShort(g: Gfx, p: { x: number; y: number; w: number; h: number }, title: string, line: string, pay: number, none: string): void {
+    g.dim(0.25);
+    g.rectA(p.x + 2, p.y + p.h + 1, p.w - 4, 2, "0", 0.35);
+    g.panel(p.x, p.y, p.w, p.h, "f", "a");
+    g.text(title, p.x + p.w / 2, p.y + 6, "a", { align: "center" });
+    g.text(line, p.x + p.w / 2, p.y + 17, "c", { align: "center" });
+    if (pay > 0) {
+      const t = `Pays ${pay}`;
+      const tw = (textWidth(t) + 1) + 9;
+      g.text(t, p.x + p.w / 2 - tw / 2, p.y + 28, "c");
+      g.sprite(RESOURCES.tincture.icon, p.x + p.w / 2 + tw / 2 - 7, p.y + 28);
+    } else {
+      g.text(none, p.x + p.w / 2, p.y + 28, "c", { align: "center" });
     }
   }
 

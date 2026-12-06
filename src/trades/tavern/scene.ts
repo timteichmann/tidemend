@@ -14,22 +14,21 @@
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import { RESOURCES } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
-import { clamp01, easeOutQuad, lerp, wobble, shakeOffset } from "../../engine/fx";
+import { wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Button, undoIcon, drawHintArrow } from "../../engine/ui";
 import {
   DRAW, LAYOUTS, adjacent, board, clearedCount, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered,
   partialReward, play, playable, rankOf, restart, topOf, undo,
-  type Board, type Card, type Deal, type TavernState,
+  type Board, type Deal, type TavernState,
 } from "./logic";
-import { CH, CW, RANK_LABELS, cardSprite } from "./sprites";
+import { CH, CW, RANK_LABELS} from "./sprites";
 import type { HouseState } from "./house";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
-import { TableScene, loadHouse, tableState } from "./table";
+import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
 
 // ---- table geometry ----
 
@@ -47,18 +46,7 @@ const PILE_X = 66;
 type Dest = { kind: "pile" } | { kind: "slot"; i: number } | { kind: "stock" };
 
 /** A card moving between table, stock and pile. `flip` turns it over on the way. */
-interface Flight {
-  card: Card;
-  from: Point;
-  to: Point;
-  t: number;
-  dur: number;
-  delay: number;
-  arc: number;
-  /** +1 turns face up on the way, -1 face down, 0 stays face up. */
-  flip: number;
-  dest: Dest;
-}
+type Flight = CardFlight<Dest>;
 
 /** A cleared table on its way out. `t` counts from the last card played. */
 interface Celebration {
@@ -472,10 +460,6 @@ export class TavernScene extends TableScene {
     this.ui.draw(g);
   }
 
-  private drawCard(g: Gfx, card: Card, x: number, y: number, o: { sx?: number; sy?: number; back?: boolean; white?: boolean } = {}): void {
-    g.sprite(o.back ? "tv_back" : cardSprite(card), x + CW / 2, y + CH / 2, { center: true, sx: o.sx, sy: o.sy, variant: o.white ? "white" : "normal" });
-  }
-
   private drawCards(g: Gfx): void {
     const { deal, board: b } = this.view();
     const l = LAYOUTS[deal.layout]!;
@@ -538,23 +522,6 @@ export class TavernScene extends TableScene {
     });
   }
 
-  private drawFlight(g: Gfx, f: Flight): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
-    const k = easeOutQuad(t);
-    const x = lerp(f.from.x, f.to.x, k);
-    const y = lerp(f.from.y, f.to.y, k) - Math.sin(t * Math.PI) * f.arc;
-    g.ellipse(x + CW / 2, lerp(f.from.y, f.to.y, k) + CH + 2, CW / 2 - 2, 1.5, "0", 0.2);
-    if (f.flip === 0) {
-      this.drawCard(g, f.card, x, y, { sx: 1.08, sy: 1.08 });
-      return;
-    }
-    // Turn over halfway: squeeze to an edge, then open up showing the other side.
-    const faceUp = f.flip > 0 ? t >= 0.5 : t < 0.5;
-    const sx = Math.max(0.08, Math.abs(1 - t * 2));
-    this.drawCard(g, f.card, x, y, { sx, back: !faceUp });
-  }
-
   private drawHint(g: Gfx, m: number): void {
     const bob = Math.round(Math.sin(this.room.time * 3));
     const p = m === DRAW ? this.stockPos(this.tv.deal.stock.length - board(this.tv).drawn) : this.home(m);
@@ -595,23 +562,9 @@ export class TavernScene extends TableScene {
   }
 
   private drawOut(g: Gfx): void {
-    const p = this.outPanel();
-    g.dim(0.25);
-    g.rectA(p.x + 2, p.y + p.h + 1, p.w - 4, 2, "0", 0.35);
-    g.panel(p.x, p.y, p.w, p.h, "f", "a");
     const b = board(this.tv);
     const cleared = clearedCount(b);
-    const pay = partialReward(this.tv.deal, cleared).tincture ?? 0;
-    g.text("Out of cards", p.x + p.w / 2, p.y + 6, "a", { align: "center" });
-    g.text(`Cleared ${cleared} of ${b.removed.length}`, p.x + p.w / 2, p.y + 17, "c", { align: "center" });
-    if (pay > 0) {
-      const t = `Pays ${pay}`;
-      const tw = (textWidth(t) + 1) + 9;
-      g.text(t, p.x + p.w / 2 - tw / 2, p.y + 28, "c");
-      g.sprite(RESOURCES.tincture.icon, p.x + p.w / 2 + tw / 2 - 7, p.y + 28);
-    } else {
-      g.text("Undo or try again?", p.x + p.w / 2, p.y + 28, "c", { align: "center" });
-    }
+    this.drawShort(g, this.outPanel(), "Out of cards", `Cleared ${cleared} of ${b.removed.length}`, partialReward(this.tv.deal, cleared).tincture ?? 0, "Undo or try again?");
   }
 }
 
