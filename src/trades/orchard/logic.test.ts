@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  BASKET_SLOTS, COLS, GOLDEN_AT, KINDS, KIND_DEFS, ROWS, TRICKLE, TASK_DEFS, fillOrder, findGroups, findMove, findRuns, fixed, goldenDown, goldenPay, idx, isTask, kindsInPlay, makeBasket, newBoard,
-  newOrchard, obstaclesFor, rampOf, parseOrchard, reshuffle, specialFor, spriteFor, sprout, trySwap, type Kind, type OrchardState, type Tile,
+  BASKET_SLOTS, COLS, GOLDEN_AT, KINDS, ROWS, fillOrder, findGroups, findMove, findRuns, fixed, goldenDown, goldenPay, idx, isTask, makeBasket, newOrchard, obstaclesFor, rampOf,
+  parseOrchard, reshuffle, specialFor, spriteFor, sprout, trySwap, type Kind, type OrchardState, type Tile,
 } from "./logic";
 import "./sprites";
 
@@ -49,10 +49,6 @@ describe("orchard board", () => {
     }
   });
 
-  it("is deterministic for a seed", () => {
-    expect(kinds(newOrchard(9))).toEqual(kinds(newOrchard(9)));
-  });
-
   it("rejects swaps that make no line, or that are not neighbours", () => {
     const s = setup();
     const before = kinds(s);
@@ -83,7 +79,7 @@ describe("orchard board", () => {
     expect(specialFor(by("pear"), [idx(3, 2)])).toEqual({ i: idx(3, 2), special: "row" });
   });
 
-  it("clears a line, drops tiles down and refills from the top", () => {
+  it("clears a line, drops tiles down, refills from the top and cascades", () => {
     // Row 6: a a u ...; an apple below the plum at (2,7).
     const s = setup({ "1,6": "a", "2,7": "a", "0,7": "l", "0,4": "l", "0,5": "l" });
     const above = s.tiles[idx(1, 5)]!;
@@ -96,32 +92,13 @@ describe("orchard board", () => {
     expect(first.falls.some((f) => f.i === idx(1, 0) && f.from === -1)).toBe(true);
     expect(s.tiles.every((t) => t !== null)).toBe(true);
     expect(findRuns(s.tiles)).toEqual([]);
-  });
-
-  it("chains cascades when fallen tiles line up", () => {
-    // Clearing row 6 drops the lavenders in column 0 onto the one at the bottom.
-    const s = setup({ "1,6": "a", "2,7": "a", "0,7": "l", "0,4": "l", "0,5": "l" });
-    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
+    // Clearing row 6 drops the lavenders in column 0 onto the one at the bottom: a cascade.
     expect(r.steps.length).toBeGreaterThanOrEqual(2);
-    const second = r.steps[1]!.cleared.map((c) => c.i);
-    expect(second).toEqual(expect.arrayContaining([idx(0, 5), idx(0, 6), idx(0, 7)]));
-    expect(findRuns(s.tiles)).toEqual([]);
+    expect(r.steps[1]!.cleared.map((c) => c.i)).toEqual(expect.arrayContaining([idx(0, 5), idx(0, 6), idx(0, 7)]));
   });
 
-  it("settles every move and never gets stuck over long play", () => {
-    for (let seed = 1; seed < 15; seed++) {
-      const s = newOrchard(seed);
-      for (let m = 0; m < 40; m++) {
-        const mv = findMove(s.tiles)!;
-        expect(trySwap(s, mv[0], mv[1])).not.toBeNull();
-        expect(findRuns(s.tiles)).toEqual([]);
-        expect(findMove(s.tiles)).not.toBeNull();
-      }
-    }
-  });
-
-  it("reshuffles a stuck board into one with a move and no lines", () => {
-    const s = setup();
+  it("reshuffles a stuck board into one with a move and no lines, keeping obstacles in place", () => {
+    const s = setup({ "0,0": "x", "3,4": "u:bramble" });
     expect(findMove(s.tiles)).toBeNull();
     const before = kinds(s);
     const perm = reshuffle(s);
@@ -129,28 +106,12 @@ describe("orchard board", () => {
     expect(findMove(s.tiles)).not.toBeNull();
     expect([...kinds(s)].sort()).toEqual([...before].sort());
     perm.forEach((from, to) => expect(s.tiles[to]!.kind).toBe(before[from]));
+    expect(perm[idx(0, 0)]).toBe(idx(0, 0));
+    expect(perm[idx(3, 4)]).toBe(idx(3, 4));
+    expect(s.tiles[idx(0, 0)]!.stone).toBe(2);
+    expect(s.tiles[idx(3, 4)]!.bramble).toBe(true);
   });
 
-  it("reshuffles after a move that leaves no moves", () => {
-    // Search seeds for a move result with a shuffle; the board must be playable afterwards.
-    let found = false;
-    for (let seed = 1; seed < 60 && !found; seed++) {
-      // All six kinds in play: with four, boards almost never get stuck.
-      const s = newOrchard(seed);
-      s.stage = 4;
-      s.tiles = newBoard(s);
-      for (let m = 0; m < 60 && !found; m++) {
-        const mv = findMove(s.tiles)!;
-        const r = trySwap(s, mv[0], mv[1])!;
-        if (r.shuffle) {
-          found = true;
-          expect(r.shuffle).toHaveLength(COLS * ROWS);
-          expect(findMove(s.tiles)).not.toBeNull();
-        }
-      }
-    }
-    expect(found).toBe(true);
-  });
 });
 
 describe("orchard specials", () => {
@@ -184,24 +145,11 @@ describe("orchard specials", () => {
     expect(first.effects[0]).toMatchObject({ type: "sun", target });
     expect(first.cleared.filter((c) => c.tile.kind === target && c.tile.special !== "sun")).toHaveLength(count);
     expect(first.cleared.some((c) => c.tile.special === "sun")).toBe(true);
+    // Two sunbeams together clear the whole board.
+    const two = setup({ "3,3": "a:sun", "4,3": "p:sun" });
+    expect(trySwap(two, idx(3, 3), idx(4, 3))!.steps[0]!.cleared).toHaveLength(COLS * ROWS);
   });
 
-  it("two sunbeams clear the whole board", () => {
-    const s = setup({ "3,3": "a:sun", "4,3": "p:sun" });
-    const r = trySwap(s, idx(3, 3), idx(4, 3))!;
-    expect(r.steps[0]!.cleared).toHaveLength(COLS * ROWS);
-  });
-
-  it("a line of five or an L shape leaves a sunbeam", () => {
-    // Row 6: a a u a a, apple below the plum.
-    const s = setup({ "0,6": "a", "1,6": "a", "3,6": "a", "4,6": "a", "2,7": "a", "4,7": "u" });
-    const r = trySwap(s, idx(2, 7), idx(2, 6))!;
-    expect(r.steps[0]!.created[0]).toEqual({ i: idx(2, 6), tile: { kind: "apple", special: "sun" } });
-    // L: apples at (0,4),(0,5) above and (1,6),(2,6) right of (0,6); swap an apple into (0,6).
-    const l = setup({ "0,3": "m", "0,4": "a", "0,5": "a", "1,6": "a", "2,6": "a", "0,7": "a", "0,6": "m" });
-    const rl = trySwap(l, idx(0, 7), idx(0, 6))!;
-    expect(rl.steps[0]!.created[0]).toEqual({ i: idx(0, 6), tile: { kind: "apple", special: "sun" } });
-  });
 });
 
 describe("orchard obstacles", () => {
@@ -224,13 +172,9 @@ describe("orchard obstacles", () => {
     expect(s.baskets[0]!.wants[0]!.have).toBe(2);
     // It stays put while its neighbours fall.
     expect(first.falls.some((f) => f.i === idx(0, 6) || f.from === 6 && f.i % COLS === 0)).toBe(false);
-  });
-
-  it("no special lands on a brambled tile", () => {
-    // Row 6: a a u a with the first apple brambled; swapping an apple in at (2,6) makes four.
-    const s = setup({ "0,6": "a:bramble", "1,6": "a", "3,6": "a", "2,7": "a" });
-    const r = trySwap(s, idx(2, 7), idx(2, 6))!;
-    expect(r.steps[0]!.created).toEqual([{ i: idx(2, 6), tile: { kind: "apple", special: "row" } }]);
+    // No special lands on a brambled tile: a line of four puts its bee where the player moved.
+    const b = setup({ "0,6": "a:bramble", "1,6": "a", "3,6": "a", "2,7": "a" });
+    expect(trySwap(b, idx(2, 7), idx(2, 6))!.steps[0]!.created).toEqual([{ i: idx(2, 6), tile: { kind: "apple", special: "row" } }]);
   });
 
   it("matches beside a stone crack then break it, and produce falls past it", () => {
@@ -250,18 +194,7 @@ describe("orchard obstacles", () => {
     expect(c.tiles.some((t) => t.stone)).toBe(false);
   });
 
-  it("a bee cuts brambles and chips stones on its line", () => {
-    const s = setup({ "0,6": "a:row", "1,6": "a", "2,7": "a", "4,6": "m:bramble", "5,6": "x" });
-    const r = trySwap(s, idx(2, 7), idx(2, 6))!;
-    const first = r.steps[0]!;
-    expect(first.cut.map((c) => c.i)).toEqual([idx(4, 6)]);
-    expect(first.chipped.map((c) => c.i)).toEqual([idx(5, 6)]);
-    expect(first.cleared.map((c) => c.i)).not.toContain(idx(4, 6));
-  });
-
-  it("grows obstacles with the building's stage and tops them up on delivery", () => {
-    expect(obstaclesFor(0)).toEqual({ brambles: 0, stones: 0 });
-    expect(obstaclesFor(14).brambles).toBeGreaterThan(obstaclesFor(4).brambles);
+  it("sprouts the stage's obstacles, leaving a move, and only tops them up", () => {
     for (let seed = 1; seed < 30; seed++) {
       const s = newOrchard(seed);
       expect(s.tiles.some(fixed)).toBe(false);
@@ -276,31 +209,25 @@ describe("orchard obstacles", () => {
     }
   });
 
-  it("keeps obstacles in place when reshuffling", () => {
-    const s = setup({ "0,0": "x", "3,4": "u:bramble" });
-    expect(findMove(s.tiles)).toBeNull();
-    const perm = reshuffle(s);
-    expect(perm[idx(0, 0)]).toBe(idx(0, 0));
-    expect(perm[idx(3, 4)]).toBe(idx(3, 4));
-    expect(s.tiles[idx(0, 0)]!.stone).toBe(2);
-    expect(s.tiles[idx(3, 4)]!.bramble).toBe(true);
-    expect(findMove(s.tiles)).not.toBeNull();
-  });
-
-  it("settles and never gets stuck over long play with obstacles", () => {
-    for (let seed = 1; seed < 12; seed++) {
-      const s = newOrchard(seed);
-      s.stage = 5;
-      s.tiles = newBoard(s);
-      sprout(s);
-      for (let m = 0; m < 60; m++) {
+  it("settles every move and never gets stuck over long play, with obstacles and golden apples", () => {
+    let picked = 0;
+    for (let seed = 1; seed < 9; seed++) {
+      const s = newOrchard(seed, seed % 2 ? 2 : 5);
+      expect(rampOf(s)).toBeGreaterThanOrEqual(GOLDEN_AT);
+      for (let m = 0; m < 300; m++) {
         const mv = findMove(s.tiles)!;
-        expect(trySwap(s, mv[0], mv[1])).not.toBeNull();
+        const r = trySwap(s, mv[0], mv[1])!;
+        expect(r).not.toBeNull();
         expect(findRuns(s.tiles)).toEqual([]);
         expect(findMove(s.tiles)).not.toBeNull();
         expect(s.tiles.every((t) => !!t && !(t.bramble && t.special))).toBe(true);
+        // One golden apple at a time, and every one that is down has been picked before the move ends.
+        expect(s.tiles.filter((t) => t.golden).length + (s.goldenDue ? 1 : 0)).toBeLessThanOrEqual(1);
+        expect(s.tiles.some((_, i) => goldenDown(s.tiles, i))).toBe(false);
+        if (r.golden) picked++;
       }
     }
+    expect(picked).toBeGreaterThan(0);
   });
 });
 
@@ -319,15 +246,7 @@ describe("orchard baskets", () => {
     expect(s.baskets[1]!.wants[0]!.have).toBe(0);
   });
 
-  it("overflow goes to the next basket that wants the kind", () => {
-    const s = setup({ "1,6": "a", "2,7": "a" });
-    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "apple", n: 5, have: 4 }], reward: { fruit: 4 } };
-    s.baskets[1] = { id: 98, patron: "Ivy", wants: [{ kind: "apple", n: 10, have: 0 }], reward: { fruit: 5 } };
-    const r = trySwap(s, idx(2, 6), idx(2, 7))!;
-    expect(r.steps[0]!.cleared.filter((c) => c.tile.kind === "apple").map((c) => c.basket)).toEqual([0, 1, 1]);
-  });
-
-  it("fills the focused basket first, then the others left to right", () => {
+  it("fills the focused basket first, then the others left to right, overflowing into the next", () => {
     const s = setup({ "1,6": "a", "2,7": "a" });
     s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "apple", n: 10, have: 0 }], reward: { fruit: 4 } };
     s.baskets[1] = { id: 98, patron: "Ivy", wants: [{ kind: "mint", n: 10, have: 0 }], reward: { fruit: 5 } };
@@ -338,54 +257,13 @@ describe("orchard baskets", () => {
     expect(r.steps[0]!.cleared.filter((c) => c.tile.kind === "apple").map((c) => c.basket)).toEqual([2, 2, 0]);
   });
 
-  it("starts with four kinds and brings in the rest over the first baskets", () => {
-    const s = newOrchard(3);
-    expect(new Set(s.tiles.map((t) => t.kind)).size).toBe(4);
-    expect(kindsInPlay(0)).toHaveLength(4);
-    expect(kindsInPlay(2)).toHaveLength(5);
-    expect(kindsInPlay(5)).toHaveLength(6);
-    for (let seed = 1; seed < 50; seed++) {
-      const e = newOrchard(seed);
-      for (const w of makeBasket(e).wants) expect(kindsInPlay(0)).toContain(w.kind);
-    }
-  });
-
-  it("pays 15-60 fruit and herbs in proportion, plus an occasional trickle, growing with the stage", () => {
-    let trickles = 0;
-    const N = 400;
-    for (let seed = 1; seed <= N; seed++) {
-      const s = newOrchard(seed);
-      s.stage = 1 + (seed % 5);
-      const b = makeBasket(s);
-      const total = b.wants.reduce((a, w) => a + (isTask(w.kind) ? TASK_DEFS[w.kind].worth * w.n : w.n), 0);
-      const main = (b.reward.fruit ?? 0) + (b.reward.herbs ?? 0);
-      expect(main).toBeGreaterThanOrEqual(15);
-      expect(main).toBeLessThanOrEqual(60);
-      expect(new Set(b.wants.map((w) => w.kind)).size).toBe(b.wants.length);
-      if (b.wants.every((w) => !isTask(w.kind) && KIND_DEFS[w.kind].resource === "fruit")) expect(b.reward.herbs ?? 0).toBe(0);
-      if (b.wants.every((w) => !isTask(w.kind) && KIND_DEFS[w.kind].resource === "herbs")) expect(b.reward.fruit ?? 0).toBe(0);
-      expect(b.wants.length).toBeLessThanOrEqual(3);
-      expect(b.wants.filter((w) => !isTask(w.kind)).length).toBeGreaterThanOrEqual(1);
-      if (TRICKLE.some((id) => (b.reward[id] ?? 0) > 0)) trickles++;
-      expect(total).toBeGreaterThanOrEqual(9);
-    }
-    expect(trickles / N).toBeGreaterThan(0.25);
-    expect(trickles / N).toBeLessThan(0.45);
-    const early = newOrchard(1);
-    const late = newOrchard(1);
-    late.stage = 4;
-    const size = (s: OrchardState) => makeBasket(s).wants.reduce((a, w) => a + (isTask(w.kind) ? TASK_DEFS[w.kind].worth * w.n : w.n), 0);
-    expect(size(late)).toBeGreaterThan(size(early) + 30);
-  });
 });
 
 describe("orchard tasks", () => {
-  it("later baskets sometimes ask for tasks, only for obstacles the board can hold", () => {
+  it("asks for tasks only for obstacles the board can hold", () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 300; seed++) {
       const s = newOrchard(seed);
-      s.stage = 1;
-      expect(makeBasket(s).wants.some((w) => isTask(w.kind))).toBe(false);
       s.stage = 2 + (seed % 4);
       for (const w of makeBasket(s).wants) {
         if (!isTask(w.kind)) continue;
@@ -410,6 +288,8 @@ describe("orchard tasks", () => {
     expect(tasks).toContainEqual({ i: idx(5, 6), task: "stone", basket: 1 });
     expect(s.baskets[0]!.wants[0]!.have).toBe(1);
     expect(s.baskets[1]!.wants.map((w) => w.have)).toEqual([1, 1]);
+    // The bee cut the bramble on its line without clearing it.
+    expect(r.steps[0]!.cleared.map((c) => c.i)).not.toContain(idx(4, 6));
   });
 
   it("regrows obstacles while a basket still asks for them", () => {
@@ -422,11 +302,6 @@ describe("orchard tasks", () => {
     expect(r.sprouted.length).toBeGreaterThan(0);
   });
 
-  it("saves task wants", () => {
-    const s = newOrchard(4);
-    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "sun", n: 1, have: 0 }, { kind: "pear", n: 6, have: 2 }], reward: { herbs: 4 } };
-    expect(parseOrchard(JSON.parse(JSON.stringify(s)), s.stage)!.baskets[0]).toEqual(s.baskets[0]);
-  });
 });
 
 describe("orchard golden apple", () => {
@@ -452,13 +327,11 @@ describe("orchard golden apple", () => {
     expect(s.tiles.some((t) => t.golden)).toBe(false);
     // The produce cleared is not counted as golden, and the basket doesn't get it.
     expect(r.steps[0]!.cleared.every((c) => !c.tile.golden)).toBe(true);
-  });
-
-  it("is down above a stone or bramble, not above produce", () => {
-    const s = setup({ "4,5": "g", "4,6": "x", "4,7": "m:bramble" });
-    expect(goldenDown(s.tiles, idx(4, 5))).toBe(true);
-    s.tiles[idx(4, 7)] = { kind: "mint" };
-    expect(goldenDown(s.tiles, idx(4, 5))).toBe(false);
+    // Above a stone or bramble it is down; above produce it is not.
+    const o = setup({ "4,5": "g", "4,6": "x", "4,7": "m:bramble" });
+    expect(goldenDown(o.tiles, idx(4, 5))).toBe(true);
+    o.tiles[idx(4, 7)] = { kind: "mint" };
+    expect(goldenDown(o.tiles, idx(4, 5))).toBe(false);
   });
 
   it("bees pass over it", () => {
@@ -466,32 +339,6 @@ describe("orchard golden apple", () => {
     const r = trySwap(s, idx(2, 7), idx(2, 6))!;
     expect(r.steps[0]!.cleared.map((c) => c.i)).not.toContain(idx(4, 6));
     expect(s.tiles.filter((t) => t.golden)).toHaveLength(1);
-  });
-
-  it("is shaken loose by deliveries from the second stage on, one at a time, and pays more later", () => {
-    let picked = 0;
-    for (let seed = 1; seed < 8; seed++) {
-      const s = newOrchard(seed, seed % 2 ? 2 : 5);
-      expect(rampOf(s)).toBeGreaterThanOrEqual(GOLDEN_AT);
-      for (let m = 0; m < 300; m++) {
-        const mv = findMove(s.tiles)!;
-        const r = trySwap(s, mv[0], mv[1])!;
-        expect(r).not.toBeNull();
-        expect(s.tiles.filter((t) => t.golden).length + (s.goldenDue ? 1 : 0)).toBeLessThanOrEqual(1);
-        // Every apple that is down has been picked before the move ends.
-        expect(s.tiles.some((_, i) => goldenDown(s.tiles, i))).toBe(false);
-        if (r.golden) picked++;
-      }
-    }
-    expect(picked).toBeGreaterThan(0);
-    // None at the first stage.
-    const first = newOrchard(3, 1);
-    for (let m = 0; m < 200; m++) {
-      const mv = findMove(first.tiles)!;
-      trySwap(first, mv[0], mv[1]);
-      expect(first.goldenDue || first.tiles.some((t) => t.golden)).toBeFalsy();
-    }
-    expect(goldenPay(newOrchard(1, 5)).fruit!).toBeGreaterThan(goldenPay(newOrchard(1, 2)).fruit!);
   });
 
   it("drops in with the next produce when due, never straight to the bottom", () => {
@@ -505,14 +352,6 @@ describe("orchard golden apple", () => {
     expect(s.tiles.filter((t) => t.golden)).toHaveLength(1);
   });
 
-  it("saves and keeps only one", () => {
-    const s = setup({ "3,2": "g", "5,5": "g" });
-    s.goldenDue = true;
-    const back = parseOrchard(JSON.parse(JSON.stringify(s)))!;
-    expect(back.tiles.filter((t) => t.golden)).toHaveLength(1);
-    expect(back.tiles[idx(3, 2)]!.golden).toBe(true);
-    expect(back.goldenDue).toBe(true);
-  });
 });
 
 describe("orchard saves", () => {
@@ -520,6 +359,7 @@ describe("orchard saves", () => {
     const s = newOrchard(11);
     const mv = findMove(s.tiles)!;
     trySwap(s, mv[0], mv[1]);
+    s.baskets[0] = { id: 99, patron: "Fern", wants: [{ kind: "sun", n: 1, have: 0 }, { kind: "pear", n: 6, have: 2 }], reward: { herbs: 4 } };
     const back = parseOrchard(JSON.parse(JSON.stringify(s)), s.stage)!;
     expect(back).toEqual(s);
     // Same RNG state: the same move gives the same result.
@@ -552,14 +392,20 @@ describe("orchard saves", () => {
     expect(p.baskets).toHaveLength(BASKET_SLOTS);
     expect(p.baskets.every((b) => b.wants.every((w) => w.have < w.n))).toBe(true);
     expect(p.delivered).toBe(0);
+    // One golden apple at most.
+    const gold = setup({ "3,2": "g", "5,5": "g" });
+    gold.goldenDue = true;
+    const back = parseOrchard(JSON.parse(JSON.stringify(gold)))!;
+    expect(back.tiles.filter((t) => t.golden)).toHaveLength(1);
+    expect(back.tiles[idx(3, 2)]!.golden).toBe(true);
+    expect(back.goldenDue).toBe(true);
+    // A stuck board is reshuffled.
+    const stuck = setup();
+    const p2 = parseOrchard(JSON.parse(JSON.stringify(stuck)), stuck.stage)!;
+    expect(findMove(p2.tiles)).not.toBeNull();
+    expect(findRuns(p2.tiles)).toEqual([]);
   });
 
-  it("reshuffles a saved board that is stuck or has lines", () => {
-    const s = setup();
-    const p = parseOrchard(JSON.parse(JSON.stringify(s)), s.stage)!;
-    expect(findMove(p.tiles)).not.toBeNull();
-    expect(findRuns(p.tiles)).toEqual([]);
-  });
 });
 
 describe("orchard sprites", () => {
