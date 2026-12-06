@@ -20,6 +20,7 @@ import { CalmClock, Particles, sway, chance, clamp01, easeInOut, easeInQuad, eas
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
+import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { undoIcon, drawHintArrow } from "../../engine/ui";
@@ -694,7 +695,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   private drawBackdrop(g: Gfx): void {
-    this.wallLayer.draw(g, "wall", (lg) => this.paintWall(lg));
+    this.wallLayer.draw(g, `wall|${this.shelfTop}|${this.shelfRows().join()}|${this.hasCandle()}`, (lg) => this.paintWall(lg));
     // Candlelight pooled around the lower shelf.
     if (this.hasCandle()) this.drawCandlelight(g);
     // Motes of dust drift through the light.
@@ -750,9 +751,30 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
         g.pixel(x + BOARD - 4, ny - 1, "8");
       }
     }
-    // Lamplight from above, and shade gathering towards the floor.
-    for (let y = 18; y < 110; y += 2) g.rectA(0, y, w, 2, "g", 0.09 * (1 - (y - 18) / 92));
-    for (let y = foot - 60; y < foot; y += 2) g.rectA(0, y, w, 2, "0", 0.18 * ((y - foot + 60) / 60));
+    // Where the shelves leave room: a hanging oil lamp and a framed herbal
+    // print above them, a cabinet of little drawers and a crock below.
+    const rows = this.shelfRows();
+    const topShelf = this.shelfTop + Math.min(...rows) * ROW_H + BH;
+    const lowShelf = this.shelfTop + Math.max(...rows) * ROW_H + BH;
+    const above = topShelf - 34 - 80;
+    const below = foot - (lowShelf + 12);
+    const lamp = above >= 40 ? { x: Math.round(w / 2) + 30, y: 80 + Math.min(18, Math.round(above * 0.25)) } : null;
+    if (above >= 40) herbalPrint(g, 18, 84 + Math.round((above - 40) * 0.3), Math.min(46, above - 6));
+    if (lamp) oilLamp(g, lamp.x, lamp.y);
+    if (below >= 40) {
+      drawerCabinet(g, 14, foot - 1, Math.min(56, below - 6));
+      crock(g, w - 40, foot - 1);
+    }
+    // The light: the oil lamp (or lamplight from above), the candle on the
+    // lower shelf, the rest of the shop sinking into shade.
+    const glow = lamp ? { x: lamp.x + 4, y: lamp.y + 14 } : { x: w / 2, y: 30 };
+    const candle = this.hasCandle() ? { x: 10, y: this.candleY() } : null;
+    lightMap(g, 0, 18, w, foot - 18, SHOP_LIGHT, (x, y) =>
+      0.5 + 2.8 * falloff(x, y, glow.x, glow.y, Math.max(120, (foot - 18) * 0.6), 0.9) + (candle ? 1.6 * falloff(x, y, candle.x, candle.y, 44, 0.8) : 0));
+    if (lamp) lightPool(g, glow.x, glow.y - 4, 34, "g", 0.07);
+    ceilingShade(g, 18, 6);
+    floorShade(g, foot, 8);
+    edgeShade(g, 18, foot - 18);
     // The counter: a lit, worn top edge, then its dark front in panels.
     g.rectA(0, foot - 3, w, 3, "0", 0.3);
     g.rect(0, foot, w, h - foot, "a");
@@ -1090,4 +1112,90 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     else text = `Brew ${brewNo}   Pours ${pours}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
   }
+}
+
+/** Light in the shop: shade far from the lamp and the candle, warm close to them. */
+const SHOP_LIGHT: readonly Wash[] = [["0", 0.36], ["0", 0.23], ["0", 0.1], ["0", 0], ["g", 0.08]];
+
+/** A framed herbal print: a botanical drawing of a foxglove on cream paper, in a dark frame. */
+function herbalPrint(g: Gfx, x: number, y: number, h: number): void {
+  const w = Math.round(h * 0.72);
+  g.rectA(x + 3, y + 3, w, h, "0", 0.35);
+  g.rect(x, y, w, h, "0");
+  g.rect(x + 1, y + 1, w - 2, h - 2, "b");
+  g.rect(x + 1, y + 1, w - 2, 1, "c");
+  g.rect(x + 3, y + 3, w - 6, h - 6, "f");
+  g.rect(x + 3, y + 3, w - 6, 1, "e");
+  // The plant: a stem rising from leaves, bells hanging down one side.
+  const cx = x + Math.round(w / 2);
+  const base = y + h - 7;
+  g.rect(cx, y + 7, 1, base - y - 7, "n");
+  for (const [dx, dy] of [[-4, 0], [2, -1], [-3, -3], [1, -4]] as const) {
+    g.rect(cx + dx, base + dy, 3, 2, "o");
+    g.pixel(cx + dx, base + dy, "p");
+  }
+  for (let t = y + 9; t < base - 6; t += 4) {
+    g.rect(cx + 1, t, 2, 3, "l");
+    g.pixel(cx + 2, t + 2, "k");
+  }
+  // A line of caption under it.
+  g.rect(x + 6, y + h - 5, w - 12, 1, "c");
+}
+
+/** A brass oil lamp hung on a chain from the ceiling, its glass chimney lit. */
+function oilLamp(g: Gfx, x: number, y: number): void {
+  for (let k = 18; k < y - 2; k += 2) g.pixel(x + 4, k, "h");
+  g.rect(x + 1, y - 2, 7, 2, "0");
+  g.rect(x + 2, y - 2, 5, 1, "g");
+  // The chimney.
+  g.rect(x + 2, y, 5, 9, "0");
+  g.rect(x + 3, y + 1, 3, 7, "f");
+  g.rect(x + 4, y + 3, 1, 4, "6");
+  // The brass font under it.
+  g.rect(x, y + 9, 9, 5, "0");
+  g.rect(x + 1, y + 10, 7, 3, "g");
+  g.rect(x + 1, y + 10, 2, 1, "f");
+  g.rect(x + 6, y + 11, 2, 2, "h");
+  g.rect(x + 3, y + 14, 3, 2, "0");
+  g.rectA(x + 9, y + 2, 2, 12, "0", 0.25);
+}
+
+/** A cabinet of little apothecary drawers with brass pulls and paper labels. */
+function drawerCabinet(g: Gfx, x: number, base: number, h: number): void {
+  const w = 44;
+  footShadow(g, x + w / 2 + 2, base, w / 2 + 2, 0.35);
+  g.rectA(x + w, base - h + 3, 3, h - 3, "0", 0.3);
+  g.rect(x, base - h, w, h, "0");
+  g.rect(x + 1, base - h + 1, w - 2, h - 2, "b");
+  g.rect(x - 1, base - h - 2, w + 2, 3, "0");
+  g.rect(x, base - h - 2, w, 1, "d");
+  g.rect(x, base - h - 1, w, 1, "c");
+  const cols = 3;
+  const rowsN = Math.max(2, Math.floor((h - 6) / 10));
+  const dw = Math.floor((w - 4) / cols);
+  const dh = Math.floor((h - 6) / rowsN);
+  for (let r = 0; r < rowsN; r++) {
+    for (let c = 0; c < cols; c++) {
+      const dx = x + 2 + c * dw;
+      const dy = base - h + 2 + r * dh;
+      g.rect(dx, dy, dw - 1, dh - 1, "c");
+      g.rect(dx, dy, dw - 1, 1, "d");
+      g.rect(dx + 2, dy + 2, dw - 5, 2, "f");
+      g.rect(dx + Math.floor(dw / 2) - 1, dy + dh - 4, 2, 1, "g");
+    }
+  }
+  g.rect(x + 1, base - 3, w - 2, 2, "a");
+}
+
+/** A big stoneware crock with a cloth tied over its mouth. */
+function crock(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 9, base, 10, 0.35);
+  g.ellipse(x + 9, base - 9, 9, 9, "0");
+  g.ellipse(x + 9, base - 9, 8, 8, "e");
+  g.ellipse(x + 7, base - 11, 4, 4, "f");
+  g.rect(x + 1, base - 13, 16, 3, "c");
+  g.rect(x + 3, base - 21, 12, 4, "0");
+  g.rect(x + 4, base - 20, 10, 2, "s");
+  g.rect(x + 4, base - 18, 10, 1, "i");
+  g.pixel(x + 5, base - 20, "6");
 }
