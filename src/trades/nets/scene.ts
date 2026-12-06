@@ -23,7 +23,7 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, 
 import { bake, type Baked } from "../../engine/bake";
 import type { Gfx } from "../../engine/gfx";
 import { PALETTE, type PaletteKey } from "../../engine/palette";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { lobsterPots, netRack } from "../props";
 import { undoIcon } from "../../engine/ui";
@@ -477,6 +477,8 @@ export class NetsScene extends TradeScene<NetsState> {
 
   /** Planks, painted once (see engine/layer.ts). */
   private backLayer = new Layer();
+  /** The frame, knots and the dinghy's rope, each look painted once. */
+  private stamps = new Stamps();
 
   private drawBackdrop(g: Gfx): void {
     const geo = this.geo(this.viewNet().size);
@@ -609,14 +611,18 @@ export class NetsScene extends TradeScene<NetsState> {
     g.ellipse(bx + 12, by + 8, 14, 2, "2", 0.6);
     g.sprite("nt_boat", bx, by);
     const post = { x: 40, y: edge - 6 };
-    // Rope sags between the bow and the bollard.
-    for (let k = 0; k <= 20; k++) {
-      const t = k / 20;
-      const x = Math.round(lerp(bx + 1, post.x + 4, t));
-      const y = Math.round(lerp(by + 3, post.y + 1, t) + Math.sin(t * Math.PI) * 3);
-      g.pixel(x, y, "e");
-      g.pixel(x, y + 1, "b");
-    }
+    // Rope sags between the bow and the bollard: one look for each place on the swell.
+    this.stamps.draw(g, `rope${bob}`, post.x, by, bx - post.x + 2, 20, (g, l, t) => {
+      const dx = l - post.x;
+      const dy = t - by;
+      for (let k = 0; k <= 20; k++) {
+        const u = k / 20;
+        const x = Math.round(lerp(bx + 1, post.x + 4, u));
+        const y = Math.round(lerp(by + 3, post.y + 1, u) + Math.sin(u * Math.PI) * 3);
+        g.pixel(x + dx, y + dy, "e");
+        g.pixel(x + dx, y + dy + 1, "b");
+      }
+    });
     // The boardwalk's edge beam.
     g.rect(0, edge, g.w, 1, "0");
     g.rect(0, edge + 1, g.w, 1, "e");
@@ -719,6 +725,11 @@ export class NetsScene extends TradeScene<NetsState> {
     // The frame lies on the boards: its shadow falls down and to the right.
     g.rectA(x + 3, y + 3, s, s, "0", 0.3);
     g.rectA(x + 5, y + 5, s, s, "0", 0.12);
+    // The frame itself is opaque: painted once per size.
+    this.stamps.draw(g, `frame${s}`, x, y, s, s, (g, x, y) => this.paintFrame(g, x, y, s));
+  }
+
+  private paintFrame(g: Gfx, x: number, y: number, s: number): void {
     g.rect(x, y, s, s, "0");
     g.rect(x + 1, y + 1, s - 2, s - 2, "d");
     for (let k = 6; k < s - 6; k += 11) {
@@ -799,9 +810,11 @@ export class NetsScene extends TradeScene<NetsState> {
         const x = geo.x + kx * L;
         const y = geo.y + ky * L;
         const fresh = filled(kx - 1, ky - 1) && filled(kx, ky - 1) && filled(kx - 1, ky) && filled(kx, ky);
-        g.rect(x - 1, y - 1, 3, 3, fresh ? "c" : "b");
-        g.rect(x - 1, y - 1, 2, 2, fresh ? "e" : "c");
-        g.pixel(x - 1, y - 1, fresh ? "f" : "d");
+        this.stamps.draw(g, `knot${fresh}`, x - 1, y - 1, 3, 3, (g, x, y) => {
+          g.rect(x, y, 3, 3, fresh ? "c" : "b");
+          g.rect(x, y, 2, 2, fresh ? "e" : "c");
+          g.pixel(x, y, fresh ? "f" : "d");
+        });
       }
     }
   }
