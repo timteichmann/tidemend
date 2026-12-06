@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { shotKit } from "./shotkit";
 
 describe("finds handed in from a saved, finished puzzle", () => {
-  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, a catch and heirlooms", async () => {
+  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy, landed logs, a catch and heirlooms", async () => {
     const kit = await shotKit();
     const clams = await import("../src/trades/clams/logic");
     const bells = await import("../src/trades/belltower/logic");
@@ -76,6 +76,17 @@ describe("finds handed in from a saved, finished puzzle", () => {
     game = open("lighthouse", "lighthouse", lh, LighthouseScene as never, 2);
     expect(game.state.finds.buoy).toBe(1);
     expect(game.state.resources.iron).toBe(iron);
+
+    // A barge freed with the log raft against its slipway.
+    const hb = await import("../src/trades/harbor/logic");
+    const { HarborScene } = await import("../src/trades/harbor/scene");
+    let hs = hb.newHarbor(1, 2);
+    for (let seed = 2; !hs.charter.raft; seed++) hs = hb.newHarbor(seed, 2);
+    for (const [i, , to] of hb.solveRaft(hs.charter, hs.pos)!) hb.slide(hs, i, to);
+    const timber = hs.charter.reward.timber! + hb.raftPay(hs.charter.optimal).timber!;
+    game = open("harbor", "harbor", hs, HarborScene as never, 2);
+    expect(game.state.finds.raft).toBe(1);
+    expect(game.state.resources.timber).toBe(timber);
 
     // A mended net with a catch in it.
     const nets = await import("../src/trades/nets/logic");

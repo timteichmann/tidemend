@@ -15,6 +15,12 @@
  * state graph by its exact shortest solution, so every charter can be finished
  * and the "best" move count shown to the player is the true optimum. There
  * are no timers or move limits; undo and restart are free.
+ *
+ * From the second stage on, some charters have a log raft among the boats and
+ * a slipway at one end of its line. Have the raft against the slipway when the
+ * barge gets out and its logs are landed, for extra timber; the charter is
+ * done without it too. Landing it always takes a few moves more than the
+ * shortest way out, so it is a choice between the raft and the best route.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -65,6 +71,12 @@ const SHIPS = [
 /** Off-trade resources the harbor yields as a trickle (soft interdependence). */
 export const TRICKLE: readonly ResourceId[] = ["iron", "cloth", "fruit", "herbs", "tincture", "goods"];
 
+/** The log raft: which boat it is, and the position along its line that puts it against the slipway. */
+export interface Raft {
+  boat: number;
+  berth: number;
+}
+
 export interface Charter {
   skipper: string;
   ship: string;
@@ -77,6 +89,8 @@ export interface Charter {
   rocks: Rock[];
   /** Positions as set out, for restarting. */
   start: number[];
+  /** The log raft and its slipway, on some charters from the second stage on. */
+  raft?: Raft;
 }
 
 export interface HarborState extends RngState {
@@ -180,10 +194,14 @@ function forEachMove(boats: readonly Boat[], rocks: readonly Rock[], pos: number
 
 /**
  * Shortest sequence of moves that frees the barge (breadth-first), or null if
- * there is none or the search gives up after `limit` positions.
+ * there is none or the search gives up after `limit` positions. With `goal`,
+ * only a freed barge with the boats as `goal` wants counts; any other freed
+ * position ends the charter, so it is a dead end.
  */
-export function solve(boats: readonly Boat[], rocks: readonly Rock[], start: readonly number[], limit = 200_000): Move[] | null {
-  if (isSolved(start)) return [];
+export function solve(
+  boats: readonly Boat[], rocks: readonly Rock[], start: readonly number[], limit = 200_000, goal?: (pos: readonly number[]) => boolean,
+): Move[] | null {
+  if (isSolved(start)) return !goal || goal(start) ? [] : null;
   const grid = new Int8Array(SIZE * SIZE);
   const parent = new Map<number, { key: number; move: Move } | null>([[keyOf(start), null]]);
   let frontier: number[][] = [[...start]];
@@ -199,8 +217,8 @@ export function solve(boats: readonly Boat[], rocks: readonly Rock[], start: rea
         const k = keyOf(q);
         if (parent.has(k)) return;
         parent.set(k, { key: from, move: [i, pos[i]!, to] });
-        if (isSolved(q)) found = q;
-        else next.push(q);
+        if (!isSolved(q)) next.push(q);
+        else if (!goal || goal(q)) found = q;
       });
       if (found) {
         const path: Move[] = [];
@@ -511,6 +529,62 @@ export function fishFor(optimal: number): number {
 /** Extra timber for matching the shortest way out. */
 const bonusFor = (optimal: number): number => (optimal >= 12 ? 2 : 1) * REWARD_SCALE;
 
+// ---- the log raft ----
+
+/** Building stage from which charters may have a log raft. */
+export const RAFT_STAGE = 2;
+/** Chance that a charter has one. */
+export const RAFT_CHANCE = 0.4;
+/** Moves that landing the raft may add to the shortest way out. */
+const RAFT_EXTRA: readonly [number, number] = [1, 6];
+
+/** Timber for landing the raft's logs: more than the best-route bonus it costs. */
+export function raftPay(optimal: number): Bundle {
+  return { timber: (optimal >= 12 ? 4 : 3) * REWARD_SCALE };
+}
+
+/** Slipway positions for boat `i`: the side walls at either end of an east-west line, the quay below a north-south one. */
+export function berths(boats: readonly Boat[], i: number): number[] {
+  const b = boats[i]!;
+  return b.v ? [span(b)] : [0, span(b)];
+}
+
+/** Is the raft against its slipway as the boats stand? */
+export function raftLanded(c: Charter, pos: readonly number[]): boolean {
+  return !!c.raft && pos[c.raft.boat] === c.raft.berth;
+}
+
+/** Shortest way out with the raft landed, or null if there is none. */
+export function solveRaft(c: Pick<Charter, "boats" | "rocks" | "raft">, pos: readonly number[]): Move[] | null {
+  const r = c.raft;
+  return r ? solve(c.boats, c.rocks, pos, 200_000, (q) => q[r.boat] === r.berth) : null;
+}
+
+/** Take the raft's pay from a freed barge with the raft landed, or null. Call once, before `finishCharter`. */
+export function takeRaft(s: HarborState): Bundle | null {
+  return isSolved(s.pos) && raftLanded(s.charter, s.pos) ? raftPay(s.charter.optimal) : null;
+}
+
+/**
+ * A raft for a basin: a short boat and a slipway at one end of its line that it
+ * is not already against, where landing it costs a few moves more than the
+ * shortest way out. Null if no boat fits.
+ */
+function* pickRaft(rng: RngState, layout: Layout): Generator<void, Raft | null> {
+  const options: Raft[] = [];
+  for (let i = 1; i < layout.boats.length; i++) {
+    if (layout.boats[i]!.len !== 2) continue;
+    for (const berth of berths(layout.boats, i)) {
+      if (layout.start[i] === berth) continue;
+      yield;
+      const way = solveRaft({ ...layout, raft: { boat: i, berth } }, layout.start);
+      const extra = way ? way.length - layout.optimal : -1;
+      if (extra >= RAFT_EXTRA[0] && extra <= RAFT_EXTRA[1]) options.push({ boat: i, berth });
+    }
+  }
+  return options.length ? pick(rng, options) : null;
+}
+
 /** Set out the next charter for the harbor's stage, a slice at a time (see searchBasin). */
 function* setOut(s: HarborState): Generator<void, void> {
   let at = rampAt(STAGE_AT, s.stage);
@@ -522,7 +596,9 @@ function* setOut(s: HarborState): Generator<void, void> {
   const last = s.charter?.skipper;
   const skipper = pick(s, SKIPPERS.filter((p) => p !== last));
   const ship = pick(s, SHIPS);
+  const raft = (s.stage ?? 1) >= RAFT_STAGE && nextRandom(s) < RAFT_CHANCE ? yield* pickRaft(s, layout) : null;
   s.charter = { skipper, ship, optimal: layout.optimal, reward, bonus: bonusFor(layout.optimal), boats: layout.boats, rocks: layout.rocks, start: layout.start };
+  if (raft) s.charter.raft = raft;
   s.pos = [...layout.start];
   s.moves = [];
 }
@@ -629,6 +705,15 @@ function parsePositions(v: unknown, boats: readonly Boat[], rocks: readonly Rock
   return [...pos];
 }
 
+/** A saved raft, kept only if it is a short boat with a slipway it can still be landed against. */
+function parseRaft(v: unknown, c: Charter): Raft | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { boat, berth } = v as Record<string, unknown>;
+  if (!isInt(boat, 1, c.boats.length - 1) || c.boats[boat]!.len !== 2 || !berths(c.boats, boat).includes(berth as number)) return null;
+  const raft = { boat, berth: berth as number };
+  return solveRaft({ ...c, raft }, c.start) ? raft : null;
+}
+
 /** Replay `moves` from `start`; null if any of them is not a legal slide. */
 function replay(c: Charter, moves: unknown): { pos: number[]; moves: Move[] } | null {
   if (!Array.isArray(moves) || moves.length > 500) return null;
@@ -677,6 +762,8 @@ export function parseHarbor(raw: unknown, stage = 1): HarborState | null {
     rocks,
     start,
   };
+  const raft = parseRaft(c.raft, s.charter);
+  if (raft) s.charter.raft = raft;
   if (!s.charter.reward.timber) s.charter.reward.timber = timberFor(optimal);
   if (!s.charter.reward.fish) s.charter.reward.fish = fishFor(optimal);
   const played = replay(s.charter, r.moves);

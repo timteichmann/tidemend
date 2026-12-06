@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
-  EXIT_COL, KINDS, LOOKS, SIZE, cellsOf, finishCharter, makeCharter, generateBasin, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, fishFor, planCharter, restart, slide,
+  RAFT_STAGE, raftLanded, raftPay, solveRaft, takeRaft, EXIT_COL, KINDS, LOOKS, SIZE, cellsOf, finishCharter, makeCharter, generateBasin, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, fishFor, planCharter, restart, slide,
   slideRange, solve, span, undo, type Boat, type HarborState, type Rock,
 } from "./logic";
-import { boatSprite } from "./sprites";
+import { boatSprite, raftSprite } from "./sprites";
 import {  } from "./index";
 
 const barge: Boat = { len: 2, v: true, line: EXIT_COL, look: 0, kind: 0 };
@@ -173,6 +173,56 @@ describe("harbor charters", () => {
   });
 });
 
+describe("harbor log raft", () => {
+  /** The simple basin with a raft in row 4 at columns 2-3, its slipway on the west wall. */
+  const rafted = (): HarborState => {
+    const s = withBasin([barge, { len: 3, v: false, line: 0, look: 1, kind: 0 }, { len: 2, v: false, line: 4, look: 2, kind: 0 }], [1, 3, 2]);
+    s.charter.raft = { boat: 2, berth: 0 };
+    return s;
+  };
+
+  it("pays a freed barge with the raft against its slipway, not one without", () => {
+    const s = rafted();
+    expect(solveRaft(s.charter, s.pos)!.length).toBe(s.charter.optimal + 1);
+    slide(s, 1, 0);
+    slide(s, 0, 0);
+    expect(takeRaft(s)).toBeNull();
+    restart(s);
+    slide(s, 2, 0);
+    expect(raftLanded(s.charter, s.pos)).toBe(true);
+    expect(takeRaft(s)).toBeNull(); // the barge is not out yet
+    slide(s, 1, 0);
+    slide(s, 0, 0);
+    expect(takeRaft(s)).toEqual(raftPay(s.charter.optimal));
+    expect(isBest(s)).toBe(false);
+  });
+
+  it("lies in some basins from the second stage on, costing a few moves more than the best route", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 30; seed++) {
+      expect(newHarbor(seed, 1).charter.raft).toBeUndefined();
+      const s = newHarbor(seed, RAFT_STAGE + (seed % 2));
+      const r = s.charter.raft;
+      if (!r) continue;
+      seen++;
+      expect(s.charter.boats[r.boat]!.len).toBe(2);
+      expect(raftLanded(s.charter, s.pos)).toBe(false);
+      const extra = solveRaft(s.charter, s.pos)!.length - s.charter.optimal;
+      expect(extra).toBeGreaterThanOrEqual(1);
+      expect(extra).toBeLessThanOrEqual(6);
+    }
+    expect(seen).toBeGreaterThan(2);
+  });
+
+  it("keeps a saved raft, and drops one that is not a short boat with a slipway", () => {
+    const s = rafted();
+    expect(parseHarbor(JSON.parse(JSON.stringify(s)))!.charter.raft).toEqual({ boat: 2, berth: 0 });
+    for (const raft of [{ boat: 0, berth: 0 }, { boat: 1, berth: 0 }, { boat: 2, berth: 2 }, "x"]) {
+      expect(parseHarbor(JSON.parse(JSON.stringify({ ...s, charter: { ...s.charter, raft } })))!.charter.raft).toBeUndefined();
+    }
+  });
+});
+
 describe("harbor saves", () => {
   it("round-trips through JSON, keeping undo history", () => {
     const s = newHarbor(11);
@@ -230,7 +280,8 @@ describe("harbor saves", () => {
   });
 });
 describe("harbor art", () => {
-  it("has a boat sprite for every look, kind and heading the generator can use", () => {
+  it("has a boat sprite for every look, kind and heading the generator can use, and the raft's", () => {
+    for (const v of [true, false]) expect(() => getSprite(raftSprite(v))).not.toThrow();
     for (const len of [2, 3] as const) for (let look = 1; look < LOOKS; look++) for (let kind = 0; kind < KINDS[len]; kind++) {
       for (const v of [true, false]) expect(() => getSprite(boatSprite(len, v, look, kind))).not.toThrow();
     }

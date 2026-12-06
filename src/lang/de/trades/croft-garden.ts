@@ -47,6 +47,8 @@ export const CROFT_HARBOR_GARDEN: Record<string, string> = {
   "Get the gold timber barge out through the harbor mouth at the top. The fewer moves, the finer the seamanship.":
     "Bring den goldenen Holzkahn oben durch die Hafeneinfahrt hinaus. Je weniger Züge, desto feiner die Seemannskunst.",
   "Undo, Restart and Hint are free. Every charter pays in timber.": "Zurück, Neustart und Tipp kosten nichts. Jede Fahrt zahlt mit Holz.",
+  "Later on, a log raft may lie in the basin. Have it against its slipway when the barge gets out and the logs are landed: that pays extra. It takes a few moves more than the best route.":
+    "Später liegt manchmal ein Floß im Becken. Liegt es an seiner Helling, wenn der Kahn hinausfährt, kommen die Stämme an Land: Das zahlt extra. Es kostet ein paar Züge mehr als der beste Weg.",
   "the Oak Queen": "die Eichenkönigin",
   "the Larch": "die Lärche",
   "the Sawdust Sal": "die Sägemehl-Sal",

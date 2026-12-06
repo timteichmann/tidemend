@@ -293,6 +293,53 @@ defineBoat(2, 0, 0);
 defineSpriteFromGrid("hb_ship", boatLen(4), BOAT_W, transpose(boatGrid(4, 5, 0), BOAT_W, boatLen(4)));
 for (const len of [2, 3] as const) for (let look = 1; look < LOOKS; look++) for (let kind = 0; kind < KINDS[len]; kind++) defineBoat(len, look, kind);
 
+/**
+ * The log raft, bow up: four logs side by side, their ends a little staggered,
+ * lashed with two bands of pale rope. The outer logs are lit on the left and
+ * shaded on the right like everything else.
+ */
+function raftGrid(): Grid {
+  const W = BOAT_W;
+  const L = boatLen(2);
+  const g: Grid = new Array(W * L).fill(null);
+  const lw = LOG_W;
+  for (let n = 0; n < 4; n++) {
+    const lx = 1 + n * lw;
+    const top = [2, 0, 1, 3][n]!;
+    const bottom = L - 1 - [1, 3, 0, 2][n]!;
+    for (let y = top; y <= bottom; y++) {
+      for (let x = lx; x < lx + lw; x++) {
+        const end = y === top || y === bottom;
+        const side = x === lx || x === lx + lw - 1;
+        // Rounded ends: the corners stay water.
+        if (end && side) continue;
+        let c: PaletteKey = side || end ? "0" : x === lx + 1 ? "e" : x === lx + lw - 2 ? "c" : "d";
+        // End grain on the bow end, a knot or two along the bark.
+        if (!side && y === top + 1) c = x === lx + 2 ? "f" : "e";
+        if (!side && !end && y === top + 2 && x === lx + 2) c = "e";
+        if (x === lx + 2 && (y + n * 7) % 17 === 0 && y > top + 3 && y < bottom - 2) c = "b";
+        g[y * W + x] = c;
+      }
+    }
+  }
+  // Two lashings across all four logs, a knot on the right.
+  for (const y of [11, L - 13]) {
+    for (let x = 1; x < W - 1; x++) {
+      g[(y - 1) * W + x] = "0";
+      g[y * W + x] = x % 3 === 0 ? "r" : "6";
+      g[(y + 1) * W + x] = x % 3 === 1 ? "r" : "s";
+      g[(y + 2) * W + x] = "0";
+    }
+    g[y * W + W - 1] = "0";
+    g[(y + 1) * W + W - 1] = "0";
+  }
+  return g;
+}
+
+export const raftSprite = (v: boolean): string => `hb_raft_${v ? "v" : "h"}`;
+defineSpriteFromGrid(raftSprite(true), BOAT_W, boatLen(2), raftGrid());
+defineSpriteFromGrid(raftSprite(false), boatLen(2), BOAT_W, transpose(raftGrid(), BOAT_W, boatLen(2)));
+
 // ---- obstacles ----
 
 /** Tiny deterministic noise so procedural art is the same every time. */

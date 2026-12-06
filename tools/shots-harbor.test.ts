@@ -15,7 +15,7 @@ describe.runIf(process.env.SHOTS)("harbor screenshots", () => {
     const kit = await shotKit();
     const { Gfx } = await import("../src/engine/gfx");
     const { HarborScene } = await import("../src/trades/harbor/scene");
-    const { BOAT_W, boatLen, boatSprite } = await import("../src/trades/harbor/sprites");
+    const { BOAT_W, boatLen, boatSprite, raftSprite } = await import("../src/trades/harbor/sprites");
     const logic = await import("../src/trades/harbor/logic");
     type State = import("../src/trades/harbor/logic").HarborState;
     type Pt = { x: number; y: number };
@@ -127,6 +127,25 @@ describe.runIf(process.env.SHOTS)("harbor screenshots", () => {
       strip("harbor_solve", s, 12, 0.25);
     }
 
+    // A log raft in the basin, then the way out that lands it at its slipway.
+    for (const [stage, h] of [[2, H], [3, 640]] as const) {
+      let seed = 1;
+      while (!logic.newHarbor(seed, stage).charter.raft) seed++;
+      const hs = logic.newHarbor(seed, stage);
+      const way = logic.solveRaft(hs.charter, hs.pos)!;
+      const s = setup(hs, h);
+      s.step(1.5);
+      s.render();
+      save(`harbor_raft_${h}`, s.canvas);
+      if (stage !== 2) continue;
+      for (const [i, , to] of way.slice(0, -1)) logic.slide(s.live(), i, to);
+      s.scene.enter();
+      s.step(1.5);
+      const [i, from, to] = way[way.length - 1]!;
+      s.drag(i, to - from, 3);
+      strip("harbor_raft_landed", s, 12, 0.25);
+    }
+
     // Every boat, large.
     {
       const c = new FakeCanvas();
@@ -149,6 +168,7 @@ describe.runIf(process.env.SHOTS)("harbor screenshots", () => {
       g.sprite("hb_buoy", 30, 166);
       g.sprite("hb_anchor", 54, 168);
       g.sprite(boatSprite(3, false, 2, 1), 76, 160);
+      g.sprite(raftSprite(true), 154, 4);
       save("harbor_boats", c, 4);
     }
   });

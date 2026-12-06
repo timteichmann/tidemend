@@ -73,6 +73,10 @@ Some trades hold something extra for those who go out of their way for it:
 - **Lamp Room:** from stage 2, a bell buoy now and then bobs in the bay.
   Light it along with every boat for extra ironwork; some routes pass it and
   some don't, and the night is solved without it too.
+- **Harbor:** from stage 2, some charters have a log raft among the boats
+  and a slipway at one end of its line. Have the raft against the slipway
+  when the barge gets out to land its logs for extra timber; it always takes
+  a few moves more than the best route, so it is a choice.
 - **Net Mender:** from stage 2, a mended net now and then brings up
   something for the catch log, from a mackerel to a blue lobster; rarer
   catches pay more fish.

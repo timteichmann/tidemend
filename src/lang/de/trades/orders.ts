@@ -227,4 +227,6 @@ export const ORDER_TRADES: Record<string, string> = {
   "Washed in!": "Angespült!",
   "Rare find!": "Seltener Fund!",
   "Drag boats to free the gold barge": "Zieh Boote, um den Goldkahn zu befreien",
+  "A log raft! Float it to the slipway": "Ein Floß! Bring es zur Helling",
+  "The logs are landed!": "Die Stämme sind an Land!",
 };

@@ -33,10 +33,12 @@ import { fishBasket, lobsterPots, netRack, ropeCoil } from "../props";
 import { hash2 } from "../../engine/rng";
 import { undoIcon } from "../../engine/ui";
 import {
-  EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, restart, slide,
-  slideRange, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
+  EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, raftLanded, restart, slide,
+  slideRange, takeRaft, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
 } from "./logic";
-import { BOAT_W, CELL, ROCK_SPRITES, boatLen, boatSprite } from "./sprites";
+import { BOAT_W, CELL, ROCK_SPRITES, boatLen, boatSprite, raftSprite } from "./sprites";
+import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
@@ -112,11 +114,17 @@ export class HarborScene extends TradeScene<HarborState> {
   private waves: Wave[] = [];
   private gulls: { x: number; y: number; v: number; ph: number }[] = [];
   private phases: number[] = [];
+  private findLabel = new FindLabel();
 
   constructor(game: Game) {
     super(game, "harbor", loadTrade(game, "harbor", parseHarbor, newHarbor), TOP_RESOURCES);
     // A basin saved with the barge already out is handed in right away.
-    if (isSolved(this.s.pos)) this.handIn(finishCharter(this.s));
+    if (isSolved(this.s.pos)) {
+      // Freed but not handed in (saved just then): pay it, and landed logs, without the show.
+      const { reward, raft } = this.collect();
+      if (raft) this.game.grant(raft, false);
+      this.handIn(reward);
+    }
     this.snapShown();
   }
 
@@ -274,13 +282,39 @@ export class HarborScene extends TradeScene<HarborState> {
     const charter = this.s.charter;
     const pos = [...this.s.pos];
     const best = isBest(this.s);
-    // Use the plan if it is ready; otherwise this generates the next charter itself.
-    const reward = finishCharter(this.s, this.planned)!;
+    const { reward, raft } = this.collect();
     this.party = { t: 0, charter, pos, reward, best, burst: false };
     this.plan = null;
     this.planned = null;
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, 40, SAIL + 0.3);
+    if (raft) {
+      const at = this.slipway(charter)!;
+      this.rewards.pay(raft, at.x, at.y, SAIL + 0.5, false);
+      this.findLabel.say(t("The logs are landed!"), at.x, at.y - 10, SAIL);
+    }
+  }
+
+  /**
+   * Hand in the freed barge and set out the next charter: its pay, and the
+   * raft's (counted, not granted yet) if the raft is against its slipway. Both
+   * ways of handing in go through here, so neither forgets the raft. Uses the
+   * plan if it is ready; otherwise this generates the next charter itself.
+   */
+  private collect(): { reward: Bundle; raft: Bundle | null } {
+    const raft = takeRaft(this.s);
+    if (raft) recordFind(this.game, "raft");
+    return { reward: finishCharter(this.s, this.planned)!, raft };
+  }
+
+  /** The middle of the raft's slipway, or null if the charter has no raft. */
+  private slipway(c: Charter): Point | null {
+    const r = c.raft;
+    if (!r) return null;
+    const b = c.boats[r.boat]!;
+    if (b.v) return { x: this.bx + b.line * CELL + CELL / 2, y: this.by + BOARD + QUAY / 2 };
+    const x = r.berth === 0 ? this.bx - 5 : this.bx + BOARD + 5;
+    return { x, y: this.by + b.line * CELL + CELL / 2 };
   }
 
   private doUndo(): void {
@@ -371,6 +405,7 @@ export class HarborScene extends TradeScene<HarborState> {
       if (p.t >= swap + ARRIVE) this.party = null;
     }
 
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -399,6 +434,13 @@ export class HarborScene extends TradeScene<HarborState> {
 
   private landed(i: number, b: Boat, dir: number): void {
     this.lands.set(i, 0);
+    const v = this.view();
+    if (!v.old && v.charter.raft?.boat === i && raftLanded(v.charter, v.pos)) {
+      // The raft bumps against its slipway: a glad little ping and a spray of sawdust.
+      audio.sfx("ping", 4);
+      const at = this.slipway(v.charter)!;
+      this.fx.burst(at.x, at.y, 8, 30, { g: 60, life: 0.5, drag: 0.1 }, ["e", "f", "g"]);
+    }
     const len = boatLen(b.len);
     const at = this.boatXY(b, this.shown[i]!);
     // Splash at the leading end.
@@ -434,6 +476,7 @@ export class HarborScene extends TradeScene<HarborState> {
     this.drawBasin(g);
     this.drawWalls(g);
     this.drawQuay(g);
+    this.drawSlipway(g);
     this.critters.draw(g);
     this.fx.draw(g);
     this.rewards.drawIcons(g);
@@ -442,7 +485,44 @@ export class HarborScene extends TradeScene<HarborState> {
     this.drawTopBar(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
+  }
+
+  /**
+   * The raft's slipway: a short ramp of planks let into the side wall (or the
+   * quay), with a pale glow along it while the raft is still to come and a
+   * lit edge once the raft rests against it.
+   */
+  private drawSlipway(g: Gfx): void {
+    const v = this.view();
+    const r = v.charter.raft;
+    if (!r) return;
+    const b = v.charter.boats[r.boat]!;
+    const landed = raftLanded(v.charter, v.pos);
+    // Across the ramp: [x, y, w, h], the planks running across the raft's way in.
+    const across = b.v;
+    const [x, y, w, h] = b.v
+      ? [this.bx + b.line * CELL + 1, this.by + BOARD, CELL - 2, QUAY]
+      : [r.berth === 0 ? this.bx - 10 : this.bx + BOARD, this.by + b.line * CELL + 1, 10, CELL - 2];
+    g.rect(x, y, w, h, "0");
+    g.rect(x + 1, y + 1, w - 2, h - 2, "e");
+    // Planks: a lit edge on each, seams in shadow.
+    if (across) for (let yy = y + 1; yy < y + h - 1; yy += 3) { g.rect(x + 1, yy, w - 2, 1, "f"); g.rect(x + 1, yy + 2, w - 2, 1, "c"); }
+    else for (let xx = x + 1; xx < x + w - 1; xx += 3) { g.rect(xx, y + 1, 1, h - 2, "f"); g.rect(xx + 2, y + 1, 1, h - 2, "c"); }
+    // Two rollers for the logs to come up on.
+    if (across) for (const xx of [x + 4, x + w - 6]) g.rect(xx, y + 1, 2, h - 2, "b");
+    else for (const yy of [y + 4, y + h - 6]) g.rect(x + 1, yy, w - 2, 2, "b");
+    if (!v.old && !landed) {
+      // Water lapping up the ramp, pulsing slowly, to show where the raft goes.
+      const k = 0.18 + 0.12 * Math.sin(this.time * 2.5);
+      g.rectA(x + 1, y + 1, w - 2, h - 2, "5", k);
+    }
+    // Once landed, the ramp's seaward edge catches the light where the raft rests on it.
+    if (landed) {
+      if (b.v) g.rect(x + 1, y, w - 2, 1, "g");
+      else g.rect(r.berth === 0 ? x + w - 1 : x, y + 1, 1, h - 2, "g");
+    }
   }
 
   /** Open water everywhere, with glints that drift with the wind. */
@@ -674,7 +754,7 @@ export class HarborScene extends TradeScene<HarborState> {
     const lifted = d && d.boat === i;
     // Shadow on the water: further off when the boat is picked up.
     const so = lifted ? 3 : 2;
-    const name = boatSprite(b.len, b.v, b.look, b.kind);
+    const name = c.raft?.boat === i ? raftSprite(b.v) : boatSprite(b.len, b.v, b.look, b.kind);
     g.sprite(name, at.x + so, at.y + so, { variant: "shadow", alpha: 0.24 * (alpha ?? 1) });
     // Foam where the hull meets the water.
     if (!old || i !== 0) {
@@ -973,6 +1053,10 @@ export class HarborScene extends TradeScene<HarborState> {
     }
     if (moves === 0 && this.s.solved < 2) {
       g.text(t("Drag boats to free the gold barge"), g.w / 2, y, "f", { align: "center", shadow: "0" });
+      return;
+    }
+    if (moves < 2 && c.raft && !raftLanded(c, this.s.pos)) {
+      g.text(t("A log raft! Float it to the slipway"), g.w / 2, y, "f", { align: "center", shadow: "0" });
       return;
     }
     // Moves on the left, the soft goal on the right.
