@@ -362,7 +362,8 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   private flame = 0;
   private shake = 0;
   private dust: { x: number; y: number; ph: number }[] = [];
-  private wallLayer = new CachedLayer();
+  /** The wall, with the candle's light on it for each flicker of the flame (see drawBackdrop). */
+  private wallLayers = [new CachedLayer(), new CachedLayer()];
   /** A drop of moonwater rising out of the bottle it slept in; `t` counts up from a wait while the pour runs. */
   private moonRise: { i: number; t: number } | null = null;
   private findLabel = new FindLabel();
@@ -792,9 +793,12 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   private drawBackdrop(g: Gfx): void {
-    this.wallLayer.draw(g, `wall|${this.shelfTop}|${this.shelfRows().join()}|${this.hasCandle()}`, (lg) => this.paintWall(lg));
-    // Candlelight pooled around the lower shelf.
-    if (this.hasCandle()) this.drawCandlelight(g);
+    // Candlelight pooled around the lower shelf, painted into the wall: one wall for each flicker.
+    const flick = this.flame % 2;
+    this.wallLayers[flick]!.draw(g, `wall|${this.shelfTop}|${this.shelfRows().join()}|${this.hasCandle()}`, (lg) => {
+      this.paintWall(lg);
+      if (this.hasCandle()) this.drawCandlelight(lg, flick);
+    });
     // Motes of dust drift through the light.
     for (const d of this.dust) {
       const x = Math.round(d.x + Math.sin(this.time * 0.4 + d.ph) * 6);
@@ -890,10 +894,9 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     }
   }
 
-  private drawCandlelight(g: Gfx): void {
+  private drawCandlelight(g: Gfx, flick: number): void {
     const cx = 14;
     const cy = this.candleY();
-    const flick = this.flame % 2;
     for (const [r, al] of [[26, 0.04], [14, 0.05]] as const) g.ellipse(cx, cy, r + flick, r * 0.7 + flick, "g", al);
   }
 
