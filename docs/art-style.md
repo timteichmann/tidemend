@@ -73,7 +73,16 @@ right.
   - **Ground:** soft patches of the next tone, tufts, pebbles and windfalls.
 - **Light and shade across the room:** gather shade at the top under a roof
   or awning and near the floor, and let a lamp, window or hearth warm one
-  side.
+  side. `src/trades/backdrop.ts` has the kit: `lightMap` lays stepped
+  washes over the painted room (walls, beams and props together) from a
+  light-level function built with `falloff`; on bricks, tiles or planks
+  answer per block (`blockAt`) or per plank row so the steps follow the
+  joints. `ceilingShade`, `floorShade`, `edgeShade`, `lightPool`,
+  `sunbeam`, `boardShadow` and `footShadow` cover the rest. Paint the light
+  map into a Layer over an opaque base.
+- **Clutter that belongs there:** fill the room the board leaves with props
+  of the trade (shared ones in `src/trades/props.ts`), placed from the
+  board's actual rectangle and keyed into the Layer, each with its shadow.
 - **Seeded detail:** texture comes from `hash2` (`src/engine/rng.ts`) on the
   position, never from `Math.random`, so a layer paints the same pixels every
   time (`tools/layers.test.ts` checks this).
