@@ -26,7 +26,8 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pi
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Layer } from "../../engine/layer";
-import { falloff, footShadow, lightMap, type Wash } from "../backdrop";
+import { falloff, lightMap, type Wash } from "../backdrop";
+import { fishBasket, lobsterPots, ropeCoil } from "../props";
 import { hash2 } from "../../engine/rng";
 import { undoIcon } from "../../engine/ui";
 import {
@@ -991,36 +992,6 @@ const OPEN_WATER: readonly Wash[] = [["0", 0.18], ["0", 0.08], ["0", 0], ["4", 0
 /** Sun on the quay's paving: shade along its edges, warm in the open. */
 const YARD_LIGHT: readonly Wash[] = [["0", 0.24], ["0", 0.12], ["0", 0], ["f", 0.14]];
 
-/** A coil of rope lying on the paving. */
-function ropeCoil(g: Gfx, x: number, base: number): void {
-  footShadow(g, x + 6, base, 8, 0.3);
-  g.ellipse(x + 6, base - 3, 7, 4, "0");
-  g.ellipse(x + 6, base - 3, 6, 3, "d");
-  g.ellipse(x + 6, base - 3, 4, 2, "c");
-  g.ellipse(x + 6, base - 3, 2, 1, "0");
-  for (let k = 0; k < 10; k += 2) g.pixel(x + 1 + k, base - 5 + (k % 4 ? 0 : 1), "e");
-  // The loose end trailing off.
-  for (let k = 0; k < 6; k++) g.pixel(x + 13 + k, base - 1 + (k > 3 ? 1 : 0), "d");
-}
-
-/** Two lobster pots stacked: half-barrel frames of withies over a slatted base. */
-function lobsterPots(g: Gfx, x: number, base: number): void {
-  footShadow(g, x + 8, base, 10, 0.3);
-  const pot = (px: number, py: number) => {
-    g.rect(px, py - 2, 16, 2, "0");
-    g.rect(px + 1, py - 2, 14, 1, "c");
-    for (let t = 0; t < 16; t++) {
-      const hh = Math.round(6 * Math.sin((t / 15) * Math.PI) ** 0.5);
-      g.pixel(px + t, py - 2 - hh, "0");
-      if (t % 4 === 1) g.rect(px + t, py - 2 - hh, 1, hh, "b");
-    }
-    g.rect(px + 2, py - 6, 12, 1, "6");
-    g.pixel(px + 3, py - 7, "c");
-  };
-  pot(x, base);
-  pot(x + 2, base - 8);
-}
-
 /** A net hung to dry over a pole rack. */
 function netRack(g: Gfx, x: number, base: number): void {
   g.ellipse(x + 17, base, 18, 2, "0", 0.3);
@@ -1037,19 +1008,5 @@ function netRack(g: Gfx, x: number, base: number): void {
       if ((t + yy) % 4 === 0 || (t - yy + 100) % 4 === 0) g.pixel(x + 2 + t, yy, "3");
     }
     if (t % 7 === 3) g.rect(x + 2 + t, base - 7 + sag, 2, 2, "h");
-  }
-}
-
-/** A flat basket of silver fish. */
-function fishBasket(g: Gfx, x: number, base: number): void {
-  footShadow(g, x + 8, base, 10, 0.3);
-  g.rect(x, base - 6, 17, 6, "0");
-  g.rect(x + 1, base - 5, 15, 4, "c");
-  for (let k = 0; k < 15; k += 2) g.pixel(x + 1 + k, base - 3, "d");
-  for (const [fx, fy, flip] of [[2, -8, false], [7, -9, true], [10, -7, false]] as const) {
-    g.rect(x + fx, base + fy, 6, 2, "0");
-    g.rect(x + fx + 1, base + fy, 4, 1, "v");
-    g.pixel(x + fx + (flip ? 5 : 0), base + fy - 1, "0");
-    g.pixel(x + fx + (flip ? 1 : 4), base + fy, "0");
   }
 }

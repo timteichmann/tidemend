@@ -175,3 +175,47 @@ export function stonePatch(g: Gfx, x: number, y: number, pw: number, ph: number)
   g.rectA(x + 1, y, pw - 2, 1, "0", 0.3);
   g.rect(x + 2, y + ph, pw - 4, 1, "f");
 }
+
+/** A coil of rope lying on the paving. */
+export function ropeCoil(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 6, base, 8, 0.3);
+  g.ellipse(x + 6, base - 3, 7, 4, "0");
+  g.ellipse(x + 6, base - 3, 6, 3, "d");
+  g.ellipse(x + 6, base - 3, 4, 2, "c");
+  g.ellipse(x + 6, base - 3, 2, 1, "0");
+  for (let k = 0; k < 10; k += 2) g.pixel(x + 1 + k, base - 5 + (k % 4 ? 0 : 1), "e");
+  // The loose end trailing off.
+  for (let k = 0; k < 6; k++) g.pixel(x + 13 + k, base - 1 + (k > 3 ? 1 : 0), "d");
+}
+
+/** Two lobster pots stacked: half-barrel frames of withies over a slatted base. */
+export function lobsterPots(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 8, base, 10, 0.3);
+  const pot = (px: number, py: number) => {
+    g.rect(px, py - 2, 16, 2, "0");
+    g.rect(px + 1, py - 2, 14, 1, "c");
+    for (let t = 0; t < 16; t++) {
+      const hh = Math.round(6 * Math.sin((t / 15) * Math.PI) ** 0.5);
+      g.pixel(px + t, py - 2 - hh, "0");
+      if (t % 4 === 1) g.rect(px + t, py - 2 - hh, 1, hh, "b");
+    }
+    g.rect(px + 2, py - 6, 12, 1, "6");
+    g.pixel(px + 3, py - 7, "c");
+  };
+  pot(x, base);
+  pot(x + 2, base - 8);
+}
+
+/** A flat basket of silver fish. */
+export function fishBasket(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 8, base, 10, 0.3);
+  g.rect(x, base - 6, 17, 6, "0");
+  g.rect(x + 1, base - 5, 15, 4, "c");
+  for (let k = 0; k < 15; k += 2) g.pixel(x + 1 + k, base - 3, "d");
+  for (const [fx, fy, flip] of [[2, -8, false], [7, -9, true], [10, -7, false]] as const) {
+    g.rect(x + fx, base + fy, 6, 2, "0");
+    g.rect(x + fx + 1, base + fy, 4, 1, "v");
+    g.pixel(x + fx + (flip ? 5 : 0), base + fy - 1, "0");
+    g.pixel(x + fx + (flip ? 1 : 4), base + fy, "0");
+  }
+}
