@@ -18,7 +18,8 @@
 import type { Gfx } from "../engine/gfx";
 import { DARK, type PaletteKey } from "../engine/palette";
 import { defineSpriteFromGrid } from "../engine/sprites";
-import { CLOTH, HAIR, LOOKS, type Look, type Ramp } from "./portraits";
+import { Canvas, inEllipse, neckRamp } from "./portraitCanvas";
+import { CLOTH, HAIR, LOOKS, type Look} from "./portraits";
 
 export const BIG_PORTRAIT_W = 40;
 export const BIG_PORTRAIT_H = 44;
@@ -33,52 +34,7 @@ const MOUTH_Y = 28;
 
 type Frame = "open" | "blink" | "talk";
 
-function inEllipse(x: number, y: number, cx: number, cy: number, rx: number, ry: number): boolean {
-  const dx = (x + 0.5 - cx) / rx;
-  const dy = (y + 0.5 - cy) / ry;
-  return dx * dx + dy * dy <= 1;
-}
 
-/** Materials painted in layers onto the W x H grid; later layers are in front. */
-class Canvas {
-  readonly mat: (Ramp | null)[] = new Array<Ramp | null>(W * H).fill(null);
-  readonly layer: number[] = new Array<number>(W * H).fill(0);
-  readonly detail: (PaletteKey | null)[] = new Array<PaletteKey | null>(W * H).fill(null);
-  /** The layer being painted; parts bump it with `front()`. */
-  private at = 0;
-
-  front(): void {
-    this.at++;
-  }
-  set(x: number, y: number, r: Ramp | null): void {
-    if (x < 0 || y < 0 || x >= W || y >= H) return;
-    this.mat[y * W + x] = r;
-    this.layer[y * W + x] = this.at;
-  }
-  get(x: number, y: number): Ramp | null {
-    return x >= 0 && y >= 0 && x < W && y < H ? this.mat[y * W + x]! : null;
-  }
-  layerAt(x: number, y: number): number {
-    return x >= 0 && y >= 0 && x < W && y < H ? this.layer[y * W + x]! : -1;
-  }
-  rect(x0: number, y0: number, x1: number, y1: number, r: Ramp | null): void {
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.set(x, y, r);
-  }
-  ellipse(cx: number, cy: number, rx: number, ry: number, r: Ramp | null, keep: (x: number, y: number) => boolean = () => true): void {
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (inEllipse(x, y, cx, cy, rx, ry) && keep(x, y)) this.set(x, y, r);
-  }
-  /** A fixed colour on top of the material, if the pixel shows `on` (any material if omitted). */
-  dot(x: number, y: number, k: PaletteKey, on?: Ramp): void {
-    if (x < 0 || y < 0 || x >= W || y >= H) return;
-    if (on && this.mat[y * W + x] !== on) return;
-    this.detail[y * W + x] = k;
-  }
-  /** A dot and its mirror image across the face's middle. */
-  pair(x: number, y: number, k: PaletteKey, on?: Ramp): void {
-    this.dot(x, y, k, on);
-    this.dot(W - 1 - x, y, k, on);
-  }
-}
 
 /** Hair that falls behind the head and shoulders. */
 function backHair(c: Canvas, l: Look): void {
@@ -145,13 +101,6 @@ function bodyDetail(c: Canvas, l: Look): void {
   }
 }
 
-/** The neck: the face's tones, so it differs only by the chin's shadow. */
-const necks = new Map<Ramp, Ramp>();
-function neckRamp(l: Look): Ramp {
-  let r = necks.get(l.skin);
-  if (!r) necks.set(l.skin, (r = [l.skin[1], l.skin[1], l.skin[2]]));
-  return r;
-}
 
 function neck(c: Canvas, l: Look): void {
   c.rect(16, 28, 23, 37, neckRamp(l));
@@ -433,7 +382,7 @@ function features(c: Canvas, l: Look, frame: Frame): void {
 
 /** Paint the parts back to front, each its own layer. */
 function paint(l: Look): Canvas {
-  const c = new Canvas();
+  const c = new Canvas(W, H);
   for (const part of [backHair, neck, body, face, frontHair, beard, hat]) {
     c.front();
     part(c, l);
@@ -468,14 +417,7 @@ function bigPortraitPixels(l: Look, frame: Frame = "open"): (PaletteKey | null)[
   hatDetail(c, l);
   features(c, l, frame);
   for (let i = 0; i < W * H; i++) if (c.detail[i] && c.mat[i]) px[i] = c.detail[i]!;
-  // Ink around everything; the bottom edge is the frame's.
-  const filled = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && c.mat[y * W + x] !== null;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      if (filled(x, y)) continue;
-      if (filled(x - 1, y) || filled(x + 1, y) || filled(x, y - 1) || filled(x, y + 1)) px[y * W + x] = "0";
-    }
-  }
+  c.inkAround(px);
   return px;
 }
 
