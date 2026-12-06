@@ -21,7 +21,7 @@
  */
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
-import { rampAt } from "../stage";
+import { FOLK, orderTier, tierPay } from "../orders";
 
 /** Open sides of a flume, as bits: up, right, down, left. */
 export const N = 1;
@@ -99,11 +99,6 @@ export interface TideMillState extends RngState {
   /** The building's stage (1..5), set by the scene; difficulty follows it (see STAGE_AT). */
   stage?: number;
 }
-
-export const FOLK = [
-  "Old Pim", "Nell Baker", "The harbourmaster", "Widow Tansy", "The ferryman", "Bran the cooper", "Miss Wick",
-  "The Dory twins", "Captain Hale", "Auntie Marrow", "Young Tam", "The net menders",
-] as const;
 
 export const ASKS = [
   "wants planks for a jetty", "asks for boards for a roof", "wants a keel for a dinghy",
@@ -467,15 +462,12 @@ export const MAX_TIER = TIERS.length - 1;
 export const STAGE_AT: readonly number[] = [0, 2, 5, 9, 14];
 
 export function tierFor(s: TideMillState): number {
-  const n = rampAt(STAGE_AT, s.stage);
-  const base = Math.min(MAX_TIER, n < 4 ? n : 4 + Math.floor((n - 4) / 2));
-  if (base > 5 && nextRandom(s) < 0.15) return base - 1;
-  return base;
+  return orderTier(s, STAGE_AT, s.stage, MAX_TIER);
 }
 
 /** Timber paid for an order of a tier: 15 for the easiest, 40 for the hardest. */
 export function timberFor(tier: number): number {
-  return Math.round(3 + (Math.max(0, Math.min(MAX_TIER, tier)) * 5) / MAX_TIER) * REWARD_SCALE;
+  return tierPay(tier, MAX_TIER);
 }
 
 // ---- generation ----

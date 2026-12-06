@@ -18,7 +18,7 @@
  */
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
-import { rampAt } from "../stage";
+import { orderTier, tierPay } from "../orders";
 
 /** 0 up, 1 right, 2 down, 3 left. */
 export type Dir = 0 | 1 | 2 | 3;
@@ -140,15 +140,12 @@ export const STAGE_AT: readonly number[] = [0, 2, 5, 9, 14];
 
 /** Tier for the next puzzle, with now and then an easier one for a breather. */
 export function tierFor(s: LighthouseState): number {
-  const n = rampAt(STAGE_AT, s.stage);
-  const base = Math.min(MAX_TIER, n < 4 ? n : 4 + Math.floor((n - 4) / 2));
-  if (base > 5 && nextRandom(s) < 0.15) return base - 1;
-  return base;
+  return orderTier(s, STAGE_AT, s.stage, MAX_TIER);
 }
 
 /** Iron paid for a puzzle of a tier: 15 for the easiest, 40 for the hardest. */
 export function ironFor(tier: number): number {
-  return Math.round(3 + (Math.max(0, Math.min(MAX_TIER, tier)) * 5) / MAX_TIER) * REWARD_SCALE;
+  return tierPay(tier, MAX_TIER);
 }
 
 // ---- beam tracing ----
