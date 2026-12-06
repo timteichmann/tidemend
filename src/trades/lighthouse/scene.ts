@@ -32,6 +32,11 @@ import { HULLS, LANTERN } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { ceilingShade, falloff, lightMap, type Wash } from "../backdrop";
+import { registerTownArt } from "../../town/layout";
+import { buildingSprite } from "../../town/buildingArt";
+import { stageOf } from "../../core/stages";
+import { getSprite, hasSprite } from "../../engine/sprites";
 
 const TOP_RESOURCES: ResourceId[] = ["iron"];
 /** Beam speed while it is being revealed, in cells per second. */
@@ -105,6 +110,11 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   /** Gulls riding the swell outside the bay, and a jetty when tall screens leave room. */
   private gulls: { x: number; y: number; ph: number; flip: boolean }[] = [];
   private jetty: { x: number; top: number } | null = null;
+  private islet: { x: number; base: number } | null = null;
+  private buoy: { x: number; y: number } | null = null;
+  private rocks: { x: number; y: number; n: number }[] = [];
+  /** Moonlight on the water, the islet and the rocks: painted once per layout. */
+  private seaLayer = new Layer();
 
   constructor(game: Game) {
     super(game, "lighthouse", loadTrade(game, "lighthouse", parseLighthouse, newLighthouse), TOP_RESOURCES);
@@ -145,7 +155,14 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     const above = this.by - 8 - top;
     const belowTop = this.by + bh + 10;
     const below = h - 40 - belowTop;
-    if (above >= 24) {
+    // The lighthouse itself on its islet, where tall screens leave room above the bay.
+    this.islet = above >= 84 ? { x: 30, base: this.by - 14 } : null;
+    if (this.islet) registerTownArt();
+    this.buoy = above >= 40 ? { x: w - 34, y: top + Math.floor(above * 0.5) } : below >= 60 ? { x: w - 30, y: belowTop + Math.floor(below * 0.2) } : null;
+    this.rocks = [];
+    if (below >= 40) this.rocks.push({ x: w - 46, y: belowTop + Math.floor(below * 0.62), n: 3 });
+    if (this.islet) this.rocks.push({ x: this.islet.x + 30, y: this.islet.base + 2, n: 2 });
+    if (above >= 24 && !this.islet) {
       this.gulls.push({ x: rand(14, 50), y: top + Math.floor(above * 0.35), ph: rand(0, 10), flip: false });
       if (above >= 60) this.gulls.push({ x: rand(90, 120), y: top + Math.floor(above * 0.75), ph: rand(0, 10), flip: true });
     }
@@ -474,6 +491,11 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
       g.rect(x, y, len, 1, k % 3 === 0 ? "4" : "3");
       if (Math.sin(this.time * 1.3 + k * 2.7) > 0.9) g.pixel(x + Math.floor(len / 2), y, "5");
     }
+    const key = `${this.islet?.base ?? -1}|${this.rocks.map((r) => `${r.x},${r.y}`).join()}`;
+    this.seaLayer.draw(g, key, (lg) => this.paintSea(lg));
+    for (const r of this.rocks) this.drawFoam(g, r);
+    if (this.islet) this.drawLighthouse(g, this.islet);
+    if (this.buoy) this.drawBuoy(g, this.buoy);
     this.drawBeach(g);
     if (this.jetty) this.drawJetty(g, this.jetty.x, this.jetty.top);
     for (const gl of this.gulls) {
@@ -481,6 +503,83 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
       g.ellipse(gl.x + 4, gl.y + 6, 5, 1, "3", 0.8);
       g.sprite("lh_gull", gl.x, gl.y + bob, { flipX: gl.flip });
     }
+  }
+
+  /**
+   * Light over the open water: the moon's glow on the right, the far water
+   * darker under the card, and the rocks and the lighthouse's islet.
+   */
+  private paintSea(g: Gfx): void {
+    const { w, h } = g;
+    const top = CARD_Y + CARD_H + 4;
+    const bottom = h - SHORE;
+    lightMap(g, 0, top, w, bottom - top, SEA_LIGHT, (x, y) =>
+      1 + 1.6 * falloff(x, y, w - 34, top + (bottom - top) * 0.35, (bottom - top) * 0.6, 2.4) + 0.8 * ((y - top) / (bottom - top)));
+    ceilingShade(g, top, 6, 0, w, [0.25, 0.15, 0.08]);
+    for (const r of this.rocks) seaRocks(g, r.x, r.y, r.n);
+    if (this.islet) {
+      const { x, base } = this.islet;
+      // A hump of dark rock with a lit crown, and a scrap of turf on top.
+      g.ellipse(x + 4, base + 3, 34, 5, "0", 0.35);
+      g.ellipse(x, base, 30, 9, "0");
+      g.ellipse(x, base - 1, 29, 8, "9");
+      g.ellipse(x - 3, base - 3, 22, 5, "8");
+      g.ellipse(x - 6, base - 5, 12, 3, "7");
+      g.rect(x - 26, base, 52, 2, "2");
+      g.ellipse(x + 2, base - 6, 14, 3, "n");
+      g.ellipse(x, base - 7, 10, 2, "o");
+      for (const [dx, dy] of [[-18, -2], [-8, -4], [12, -3], [20, -1]] as const) g.pixel(x + dx, base + dy, "7");
+    }
+  }
+
+  /** Foam breaking round a cluster of rocks, rising and falling with the swell. */
+  private drawFoam(g: Gfx, r: { x: number; y: number; n: number }): void {
+    const lap = Math.round(sway(this.time * 0.7, r.x, 1));
+    for (let k = 0; k < r.n * 9; k++) {
+      const x = r.x - 4 + k * 2;
+      if ((k + Math.floor(this.time * 2)) % 5 < 3) g.pixel(x, r.y + 3 + lap + (k % 3 === 0 ? 1 : 0), k % 2 ? "5" : "6");
+    }
+  }
+
+  /** The town's own lighthouse on its islet, its lamp lit, and the beam it throws out to sea. */
+  private drawLighthouse(g: Gfx, isl: { x: number; base: number }): void {
+    const name = buildingSprite("lighthouse", Math.max(1, stageOf(this.game.state, "lighthouse")));
+    if (!hasSprite(name)) return;
+    const sp = getSprite(name);
+    const sx = isl.x - Math.floor(sp.w / 2);
+    const sy = isl.base - 6 - sp.h;
+    g.sprite(`${name}_shadow`, sx + 2, sy + 2, { alpha: 0.3 });
+    g.sprite(name, sx, sy);
+    // The beam: two long faint wedges from the lamp, breathing slowly.
+    const lamp = { x: isl.x, y: sy + 6 };
+    const a = 0.07 + 0.03 * Math.sin(this.time * 0.6);
+    for (const dir of [1, -1]) {
+      const len = dir > 0 ? g.w - lamp.x : lamp.x;
+      for (let t = 4; t < len; t++) {
+        const spread = Math.round(1 + t * 0.12);
+        g.rectA(lamp.x + dir * t, lamp.y - spread, 1, spread * 2, "f", a * (1 - t / (len + 40)));
+      }
+    }
+    g.ellipse(lamp.x, lamp.y, 6, 5, "g", 0.35);
+    g.ellipse(lamp.x, lamp.y, 3, 3, "f", 0.6);
+  }
+
+  /** A red channel buoy riding the swell, its lamp blinking every few seconds. */
+  private drawBuoy(g: Gfx, b: { x: number; y: number }): void {
+    const bob = Math.round(sway(this.time * 0.7, b.x, 1));
+    const y = b.y + bob;
+    g.ellipse(b.x + 5, b.y + 8, 7, 1, "0", 0.35);
+    g.rect(b.x, y + 2, 9, 6, "0");
+    g.rect(b.x + 1, y + 3, 7, 4, "i");
+    g.rect(b.x + 1, y + 3, 2, 4, "k");
+    g.rect(b.x + 1, y + 5, 7, 1, "6");
+    g.rect(b.x + 3, y - 4, 3, 6, "0");
+    g.rect(b.x + 4, y - 3, 1, 5, "t");
+    g.rect(b.x + 2, y - 6, 5, 2, "0");
+    const on = (this.time % 3) < 0.5;
+    g.rect(b.x + 3, y - 6, 3, 1, on ? "i" : "j");
+    if (on) g.ellipse(b.x + 4, y - 6, 6, 5, "i", 0.25);
+    g.rect(b.x - 1, y + 8, 11, 1, "5");
   }
 
   /** A plank jetty running out from the beach, with a dinghy tied up alongside. */
@@ -862,5 +961,24 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     else if (this.s.moves.length === 0 && boats > 1 && this.s.solved < 4) text = `Light all ${boats} boats at once`;
     else text = `Night ${this.s.solved + 1}   Lit ${lit}/${boats}`;
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+  }
+}
+
+/** Light on the open water at night: dark far out, the moon's glow on the right. */
+const SEA_LIGHT: readonly Wash[] = [["0", 0.3], ["0", 0.15], ["0", 0], ["3", 0.12], ["4", 0.12]];
+
+/** A cluster of `n` dark sea rocks at (x, y), lit on their crowns, weed at the waterline. */
+function seaRocks(g: Gfx, x: number, y: number, n: number): void {
+  for (let k = 0; k < n; k++) {
+    const hsh = hash2(x + k, y);
+    const rx = x + k * 9 + (hsh % 3);
+    const r = 4 + ((hsh >>> 4) % 3) - (k === n - 1 ? 1 : 0);
+    g.ellipse(rx + 2, y + 3, r + 2, 1.5, "0", 0.35);
+    g.ellipse(rx, y, r + 1, r, "0");
+    g.ellipse(rx, y, r, r - 1, "9");
+    g.ellipse(rx - 1, y - 1, r - 2, r - 2, "8");
+    g.pixel(rx - 2, y - r + 1, "7");
+    g.rect(rx - r, y + 1, r * 2, 1, "n");
+    g.rect(rx - r, y + 2, r * 2 + 1, 2, "2");
   }
 }
