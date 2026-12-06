@@ -73,6 +73,9 @@ class GlyphSheet {
 const FULL = new GlyphSheet(GLYPH_ORDER, GLYPH_H, false);
 const SMALL = new GlyphSheet(SMALL_ORDER, SMALL_H, true);
 
+/** Labels by colours, size and text (see Gfx.text): an image, or how often seen so far. */
+const texts = new Map<string, Baked | number>();
+
 /** Panels by size and colours (see Gfx.panel). */
 const panels = new Map<string, Baked>();
 
@@ -206,8 +209,35 @@ export class Gfx {
     const w = textWidth(s, o.small) * scale;
     const sx = Math.round(o.align === "center" ? x - w / 2 : o.align === "right" ? x - w : x);
     const sy = Math.round(y);
-    if (o.shadow) this.drawText(s, sx, sy + scale, o.shadow, scale, !!o.small);
-    this.drawText(s, sx, sy, c, scale, !!o.small);
+    const small = !!o.small;
+    // Glyphs are opaque, so a label drawn again and again is painted once and copied, unless
+    // see-through: then its shadow and letters would each blend where they overlap.
+    if (caching.on && this.ctx.globalAlpha === 1 && s.length > 1) {
+      const key = `${c}|${o.shadow ?? ""}|${scale}|${small ? "s" : ""}|${s}`;
+      const seen = texts.get(key);
+      if (typeof seen === "object") {
+        this.ctx.drawImage(seen, sx, sy);
+        return;
+      }
+      // Only text shown for a few frames at least, not every step of a counter running up.
+      if ((seen ?? 0) >= 2) {
+        let tw = 0;
+        for (const ch of s) tw += (glyph(ch, small).w + 1) * scale;
+        const th = (GLYPH_H + (o.shadow ? 1 : 0)) * scale;
+        const img = bake(Math.max(1, tw), th, (ctx) => {
+          const tg = new Gfx(ctx, tw, th);
+          if (o.shadow) tg.drawText(s, 0, scale, o.shadow, scale, small);
+          tg.drawText(s, 0, 0, c, scale, small);
+        });
+        if (texts.size >= 512) texts.clear();
+        texts.set(key, img);
+        this.ctx.drawImage(img, sx, sy);
+        return;
+      }
+      texts.set(key, (seen ?? 0) + 1);
+    }
+    if (o.shadow) this.drawText(s, sx, sy + scale, o.shadow, scale, small);
+    this.drawText(s, sx, sy, c, scale, small);
   }
 
   private drawText(s: string, x: number, y: number, c: PaletteKey, scale: number, small: boolean): void {

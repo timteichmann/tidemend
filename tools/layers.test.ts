@@ -72,8 +72,9 @@ describe("cached layers", async () => {
         const direct = render();
         Layer.enabled = true;
         const first = render(); // paints the layers
-        const cached = render(); // reuses them
-        for (const r of [first, cached]) {
+        const second = render(); // reuses them
+        const cached = render(); // and caches text shown again and again (see Gfx.text)
+        for (const r of [first, second, cached]) {
           let diff = 0;
           for (let i = 0; i < r.data.length; i++) if (r.data[i] !== direct.data[i]) diff++;
           expect(diff, `${sc.name} at h=${h}: differing channel values`).toBe(0);
