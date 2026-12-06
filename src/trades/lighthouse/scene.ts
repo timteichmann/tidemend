@@ -27,12 +27,14 @@ import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { undoIcon, drawHintArrow } from "../../engine/ui";
 import {
-  BOAT, LAMP, ROCK, finishPuzzle, hint, isMirrorLike, isSolved, isSplitter, isTurnable, newLighthouse, parseLighthouse,
+  BOAT, BUOY, LAMP, ROCK, finishPuzzle, takeBuoy, hint, isMirrorLike, isSolved, isSplitter, isTurnable, newLighthouse, parseLighthouse,
   restart, trace, turn, undo, type LighthouseState, type Piece, type Puzzle, type Trace,
 } from "./logic";
 import { HULLS, LANTERN } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { FindLabel } from "../rewards";
+import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 import { ceilingShade, falloff, lightMap, type Wash } from "../backdrop";
 import { registerTownArt } from "../../town/layout";
@@ -104,6 +106,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   /** Boats whose lantern is shown lit, with the time since it lit (for the pop). */
   private lanterns = new Map<number, number>();
   private party: Celebration | null = null;
+  private findLabel = new FindLabel();
   private enterT = 10;
   private cardT = 10;
   private hintCell: number | null = null;
@@ -121,7 +124,12 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   constructor(game: Game) {
     super(game, "lighthouse", loadTrade(game, "lighthouse", parseLighthouse, newLighthouse), TOP_RESOURCES);
     // A bay saved in its solved state is handed in right away.
-    if (isSolved(this.s)) this.handIn(finishPuzzle(this.s));
+    if (isSolved(this.s)) {
+      // Solved but not handed in (saved just then): pay it, and a lit buoy, without the show.
+      const { reward, buoy } = this.collect();
+      if (buoy) this.game.grant(buoy, false);
+      this.handIn(reward);
+    }
     this.tr = trace(this.s.puzzle, this.s.orient);
   }
 
@@ -209,14 +217,14 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     return this.party !== null;
   }
 
-  /** Distance along the beam at which each lit boat is first reached. */
+  /** Distance along the beam at which each lit boat (and the buoy) is first reached. */
   private boatReach(v: View): Map<number, number> {
     const out = new Map<number, number>();
     const { cols, cells } = v.puzzle;
     for (const pc of v.tr.pieces) {
       if (pc.x1 % 1 !== 0.5 || pc.y1 % 1 !== 0.5) continue;
       const c = Math.floor(pc.y1) * cols + Math.floor(pc.x1);
-      if (cells[c] === BOAT && !(out.get(c)! <= pc.d1)) out.set(c, pc.d1);
+      if ((cells[c] === BOAT || cells[c] === BUOY) && !(out.get(c)! <= pc.d1)) out.set(c, pc.d1);
     }
     return out;
   }
@@ -304,12 +312,30 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   private solved(): void {
     const view = { puzzle: this.s.puzzle, orient: [...this.s.orient], tr: this.tr };
     const vessel = this.s.puzzle.vessel;
-    const reward = finishPuzzle(this.s)!;
+    const buoyAt = this.s.puzzle.cells.indexOf(BUOY);
+    const { reward, buoy } = this.collect();
     const far = Math.max(0, ...this.boatReach(view).values());
     const at = Math.max(0, far - this.reveal) / BEAM_SPEED + 0.45;
     this.party = { t: 0, at, view, vessel, reward, burst: false };
     // Pay now; the counters wait for the icons.
     this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, at + 0.35);
+    if (buoy) {
+      const c = this.cellPos(buoyAt, view.puzzle.cols);
+      const x = c.x + this.cell / 2;
+      this.rewards.pay(buoy, x, c.y + this.cell / 2, at + 0.6, false);
+      this.findLabel.say(t("The bell buoy rings!"), x, c.y - 6, at + 0.2);
+    }
+  }
+
+  /**
+   * Hand in the solved night and set out the next: its pay, and the buoy's
+   * (counted, not granted yet) if the beam lights it too. Both ways of
+   * handing in go through here, so neither forgets the buoy.
+   */
+  private collect(): { reward: Bundle; buoy: Bundle | null } {
+    const buoy = takeBuoy(this.s);
+    if (buoy) recordFind(this.game, "buoy");
+    return { reward: finishPuzzle(this.s)!, buoy };
   }
 
   private doUndo(): void {
@@ -388,8 +414,9 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
       if (!this.lanterns.has(b)) {
         this.lanterns.set(b, 0);
         this.lanternFx(b);
-        // Each lantern the beam reaches rings a little higher.
-        audio.sfx("ping", Math.min(6, this.lanterns.size - 1));
+        // Each lantern the beam reaches rings a little higher; the buoy rings its bell.
+        if (v.puzzle.cells[b] === BUOY) audio.sfx("clang", 2);
+        else audio.sfx("ping", Math.min(6, this.lanterns.size - 1));
       } else this.lanterns.set(b, this.lanterns.get(b)! + dt);
     }
 
@@ -414,6 +441,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
       if (p.t >= p.at + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
 
+    this.findLabel.update(dt);
     this.rewards.update(dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
@@ -463,6 +491,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.drawTopBar(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
+    this.findLabel.draw(g, 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -775,6 +804,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
       const k = cells[i];
       if (k === ROCK) this.drawRock(g, i);
       else if (k === BOAT) this.drawBoat(g, i);
+      else if (k === BUOY) this.drawBellBuoy(g, i);
       else if (k === LAMP) this.drawLamp(g, v, i);
     }
     if (this.hintCell !== null && !this.party) this.drawHint(g, this.hintCell);
@@ -925,6 +955,46 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     }
   }
 
+  /** The bell buoy: a red and white float with a bell in its cage, and a light on top once the beam finds it. */
+  private drawBellBuoy(g: Gfx, i: number): void {
+    const v = this.view();
+    const c = this.cellPos(i, v.puzzle.cols);
+    const lit = this.lanterns.get(i);
+    // It sways as well as bobbing: the bell swings.
+    const tilt = Math.round(Math.sin(this.time * 1.6 + i) * 1.2);
+    const x = c.x + Math.floor(this.cell / 2);
+    const bottom = c.y + this.cell - 2;
+    const y = bottom + this.bob(i, v.puzzle.cols);
+    if (lit !== undefined) g.ellipse(x, bottom, 9, 3, "g", 0.18);
+    g.ellipse(x + 1, bottom + 1, 6, 1.5, "0", 0.3);
+    // The float: a squat drum in bands.
+    g.rect(x - 5, y - 4, 11, 5, "0");
+    g.rect(x - 4, y - 3, 9, 3, "i");
+    g.rect(x - 4, y - 3, 9, 1, "k");
+    g.rect(x - 1, y - 3, 3, 3, "6");
+    // The cage, leaning with the swell, the bell inside.
+    const tx = x + tilt;
+    g.rect(tx - 3, y - 12, 1, 8, "0");
+    g.rect(tx + 3, y - 12, 1, 8, "0");
+    g.rect(tx - 3, y - 13, 7, 1, "0");
+    g.rect(tx - 1, y - 10, 3, 3, "0");
+    g.rect(tx, y - 10, 2, 2, lit !== undefined ? "g" : "h");
+    g.pixel(tx, y - 10, "f");
+    // The light on top.
+    if (lit !== undefined) {
+      const fl = Math.floor(this.time * 6 + i) % 3;
+      g.ellipse(tx, y - 15, 6 + (fl === 0 ? 1 : 0), 4, "g", 0.25);
+      g.rect(tx - 1, y - 16, 3, 2, "g");
+      g.pixel(tx, y - 16, fl === 1 ? "6" : "f");
+    } else {
+      g.rect(tx - 1, y - 16, 3, 2, "0");
+      g.pixel(tx, y - 15, "8");
+    }
+    // Wavelets at the float.
+    const f = Math.floor(this.time * 3 + i) % 3;
+    g.rect(x - 6 + f, bottom, 3, 1, "5");
+  }
+
   private drawLamp(g: Gfx, v: View, i: number): void {
     const c = this.cellPos(i, v.puzzle.cols);
     const x = c.x + Math.floor((this.cell - 12) / 2);
@@ -959,11 +1029,12 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     const y = g.h - SHORE + 8;
     const p = this.s.puzzle;
     const boats = [...p.cells].filter((k) => k === BOAT).length;
-    const lit = [...this.lanterns.keys()].length;
+    const lit = [...this.lanterns.keys()].filter((c) => p.cells[c] === BOAT).length;
     let text: string;
     if (this.party && this.party.t >= this.party.at) text = t("Every boat sees the light!");
     else if (this.party) text = "";
     else if (this.s.moves.length === 0 && this.s.solved < 2) text = t("Tap a mirror to turn it");
+    else if (this.s.moves.length < 2 && p.cells.includes(BUOY)) text = t("A bell buoy! Light it too");
     else if (this.s.moves.length === 0 && /[sS]/.test(p.cells) && this.s.solved < 8) text = t("Glass splits the beam in two");
     else if (this.s.moves.length === 0 && boats > 1 && this.s.solved < 4) text = t("Light all {n} boats at once", { n: boats });
     else text = t("Night {n}   Lit {lit}/{all}", { n: this.s.solved + 1, lit, all: boats });

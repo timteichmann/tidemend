@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { shotKit } from "./shotkit";
 
 describe("finds handed in from a saved, finished puzzle", () => {
-  it("pays and counts a pearl, a clean peal, a golden tart and heirlooms", async () => {
+  it("pays and counts a pearl, a clean peal, a golden tart, a lit buoy and heirlooms", async () => {
     const kit = await shotKit();
     const clams = await import("../src/trades/clams/logic");
     const bells = await import("../src/trades/belltower/logic");
@@ -64,6 +64,18 @@ describe("finds handed in from a saved, finished puzzle", () => {
     game = open("bakery", "bakery", bk, BakeryScene as never, 3);
     expect(game.state.finds.tart).toBe(1);
     expect(game.state.resources.goods).toBe(bakeGoods);
+
+    // A night solved by a route that lights the bell buoy too.
+    const lamp = await import("../src/trades/lighthouse/logic");
+    const { LighthouseScene } = await import("../src/trades/lighthouse/scene");
+    let lh = lamp.newLighthouse(1, 2);
+    for (let seed = 2; !lh.puzzle.cells.includes(lamp.BUOY); seed++) lh = lamp.newLighthouse(seed, 2);
+    const route = lamp.solve(lh.puzzle).list.find((o) => lamp.buoyLit(lh.puzzle, o))!;
+    route.forEach((o, c) => { if (o >= 0 && lamp.isTurnable(lh.puzzle.cells[c]) && lh.orient[c] !== o) lamp.turn(lh, c); });
+    const iron = lh.puzzle.reward.iron! + lamp.buoyPay(lh.puzzle.tier).iron!;
+    game = open("lighthouse", "lighthouse", lh, LighthouseScene as never, 2);
+    expect(game.state.finds.buoy).toBe(1);
+    expect(game.state.resources.iron).toBe(iron);
 
     // An heirloom sail, every square stitched.
     const h = HEIRLOOMS.find((x) => x.rows.length === 8)!;

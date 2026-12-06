@@ -67,6 +67,9 @@ Some trades hold something extra for those who go out of their way for it:
 - **Bakery:** from stage 2, some batches have a cherry tart and a warm
   spot on the tray. Fill the tray with the tart over it and it bakes golden,
   for extra goods; the tray can be filled without it too.
+- **Lamp Room:** from stage 2, a bell buoy now and then bobs in the bay.
+  Light it along with every boat for extra ironwork; some routes pass it and
+  some don't, and the night is solved without it too.
 - **Sail Loft and Wool Croft:** from stage 2, now and then an heirloom, an
   old emblem of the cove's guilds, comes in to stitch or unpick. Each one pays
   extra canvas, and the first of each kind goes into the logbook.

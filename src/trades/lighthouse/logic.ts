@@ -15,6 +15,11 @@
  * There are no timers or move limits; undo and restart are free. Puzzles are
  * generated from the RNG kept inside the state by laying a beam path first
  * and are always checked with the solver, so every puzzle can be solved.
+ *
+ * From the second stage on, some nights have a bell buoy bobbing in the bay.
+ * Light it along with every boat for a bonus; the night is solved without it
+ * too. Those bays allow one route more than usual: at least one of their
+ * routes passes the buoy, and at least one doesn't, so it is a choice.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
@@ -45,11 +50,13 @@ export const WATER = ".";
 export const ROCK = "#";
 export const LAMP = "L";
 export const BOAT = "o";
+/** The bell buoy: lit like a boat, but optional. */
+export const BUOY = "b";
 const FIXED_MIRROR = "M";
 const MIRROR = "m";
 const FIXED_SPLITTER = "S";
 const SPLITTER = "s";
-const KINDS = new Set([WATER, ROCK, LAMP, BOAT, FIXED_MIRROR, MIRROR, FIXED_SPLITTER, SPLITTER]);
+const KINDS = new Set([WATER, ROCK, LAMP, BOAT, BUOY, FIXED_MIRROR, MIRROR, FIXED_SPLITTER, SPLITTER]);
 
 export const isTurnable = (k: string | undefined): boolean => k === MIRROR || k === SPLITTER;
 export const isMirrorLike = (k: string | undefined): boolean => k === MIRROR || k === FIXED_MIRROR || k === SPLITTER || k === FIXED_SPLITTER;
@@ -213,7 +220,7 @@ export function trace(p: Puzzle, orient: ArrayLike<number>): Trace {
       pieces.push({ x0: cx, y0: cy, x1: nx + 0.5, y1: ny + 0.5, d0: dist, d1: dist + 1 });
       dist += 1;
       cell = next;
-      if (k === BOAT) {
+      if (k === BOAT || k === BUOY) {
         lit[next] = true;
         continue;
       }
@@ -535,6 +542,72 @@ function attempt(rng: RngState, t: Tier, strict: boolean): { bay: Bay; nodes: nu
   return null;
 }
 
+// ---- the bell buoy ----
+
+/** Building stage from which nights may have a bell buoy. */
+export const BUOY_STAGE = 2;
+/** Chance that a night has one. */
+export const BUOY_CHANCE = 0.4;
+/** Bays tried for one with a spot for the buoy before the night goes without. */
+const BUOY_TRIES = 200;
+
+/** What lighting the buoy pays: half a night's iron or so, more on harder nights. */
+export function buoyPay(tier: number): Bundle {
+  return { iron: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+}
+
+/** Is the buoy lit by the beam as the bay stands? */
+export function buoyLit(p: Puzzle, orient: ArrayLike<number>): boolean {
+  const b = p.cells.indexOf(BUOY);
+  return b >= 0 && trace(p, orient).lit[b]!;
+}
+
+/** Take the buoy's pay from a solved bay with the buoy lit too, or null. Call once, before `finishPuzzle`. */
+export function takeBuoy(s: LighthouseState): Bundle | null {
+  return isSolved(s) && buoyLit(s.puzzle, s.orient) ? buoyPay(s.puzzle.tier) : null;
+}
+
+/** Water cells a beam with these orientations passes over. */
+function waterPassed(p: Puzzle, orient: ArrayLike<number>): Set<number> {
+  const out = new Set<number>();
+  for (const pc of trace(p, orient).pieces) {
+    for (const [x, y] of [[pc.x0, pc.y0], [pc.x1, pc.y1]] as const) {
+      if (x % 1 !== 0.5 || y % 1 !== 0.5) continue;
+      const c = Math.floor(y) * p.cols + Math.floor(x);
+      if (p.cells[c] === WATER) out.add(c);
+    }
+  }
+  return out;
+}
+
+/**
+ * A bay for tier `tier` with a bell buoy: allowed one more route than the
+ * tier would, and kept only if some water is crossed by some routes and not
+ * others; the buoy goes on the one fewest routes cross. Null if none turns
+ * up in a few tries.
+ */
+function bayWithBuoy(rng: RngState, tier: number): Bay | null {
+  const t = TIERS[Math.max(0, Math.min(MAX_TIER, tier))]!;
+  const loose = { ...t, maxSolutions: t.maxSolutions + 1 };
+  for (let k = 0; k < BUOY_TRIES; k++) {
+    const p = attempt(rng, loose, true);
+    if (!p) continue;
+    const bay = p.bay as Puzzle;
+    const sols = solve(bay, loose.maxSolutions + 1, 20_000).list;
+    if (sols.length < 2) continue;
+    const count = new Map<number, number>();
+    for (const sol of sols) for (const c of waterPassed(bay, sol)) count.set(c, (count.get(c) ?? 0) + 1);
+    const options = [...count].filter(([, n]) => n < sols.length);
+    if (!options.length) continue;
+    const fewest = Math.min(...options.map(([, n]) => n));
+    const spot = pick(rng, options.filter(([, n]) => n === fewest).map(([c]) => c));
+    const cells = [...bay.cells];
+    cells[spot] = BUOY;
+    return { ...p.bay, cells: cells.join("") };
+  }
+  return null;
+}
+
 /**
  * A solvable bay for tier `tier`, meeting the tier's bar for turns and
  * uniqueness. Higher tiers lay out several and keep the one the solver had to
@@ -562,7 +635,8 @@ export function makePuzzle(s: LighthouseState): void {
   const last = s.puzzle?.vessel;
   const vessel = pick(s, VESSELS.filter((v) => v !== last));
   const ask = pick(s, ASKS);
-  const bay = generateBay(s, tier);
+  const buoy = (s.stage ?? 1) >= BUOY_STAGE && nextRandom(s) < BUOY_CHANCE;
+  const bay = (buoy ? bayWithBuoy(s, tier) : null) ?? generateBay(s, tier);
   s.puzzle = { ...bay, tier, vessel, ask, reward };
   s.orient = [...bay.start];
   s.moves = [];
@@ -592,6 +666,7 @@ function parseBay(v: Record<string, unknown>): Bay | null {
   if (typeof cells !== "string" || cells.length !== n) return null;
   for (const k of cells) if (!KINDS.has(k)) return null;
   if (cells.indexOf(LAMP) < 0 || cells.indexOf(LAMP) !== cells.lastIndexOf(LAMP) || cells.indexOf(BOAT) < 0) return null;
+  if (cells.indexOf(BUOY) !== cells.lastIndexOf(BUOY)) return null;
   if (!Array.isArray(start) || start.length !== n || !start.every((o) => o === 0 || o === 1)) return null;
   return { rows, cols, cells, lampDir: lampDir as Dir, start: [...(start as number[])] };
 }

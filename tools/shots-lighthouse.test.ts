@@ -117,6 +117,23 @@ describe.runIf(process.env.SHOTS)("lighthouse screenshots", () => {
       strip("lighthouse_solve", s, 12, 0.25);
     }
 
+    // A bell buoy in the bay, then the route that lights it as well as every boat.
+    {
+      let seed = 1;
+      while (!logic.newLighthouse(seed, 2).puzzle.cells.includes(logic.BUOY)) seed++;
+      const lh = logic.newLighthouse(seed, 2);
+      const s = setup(lh);
+      s.step(1.5);
+      s.render();
+      save("lighthouse_buoy", s.canvas);
+      const sol = logic.solve(lh.puzzle).list.find((o) => logic.buoyLit(lh.puzzle, o))!;
+      const todo = [...sol.keys()].filter((c) => sol[c]! >= 0 && logic.isTurnable(lh.puzzle.cells[c]) && sol[c] !== s.live().orient[c]);
+      for (const c of todo.slice(0, -1)) s.tap(c);
+      s.step(1);
+      s.tap(todo[todo.length - 1]!);
+      strip("lighthouse_buoy_lit", s, 8, 0.25);
+    }
+
     // All the pieces, large.
     {
       const s = setup(at(30, 7));

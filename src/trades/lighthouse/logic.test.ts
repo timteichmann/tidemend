@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
-  BOAT, MAX_TIER, TIERS, allLit, boatsOf, finishPuzzle, generateBay, hint, ironFor, isSolved, isTurnable, lampIndex,
+  BOAT, BUOY, BUOY_STAGE, MAX_TIER, buoyLit, buoyPay, takeBuoy, TIERS, allLit, boatsOf, finishPuzzle, generateBay, hint, ironFor, isSolved, isTurnable, lampIndex,
   minFlips, newLighthouse, parseLighthouse, restart, solve, trace, turn, undo, type Dir, type LighthouseState, type Puzzle,
 } from "./logic";
 import { lighthouse } from "./index";
@@ -223,6 +223,78 @@ describe("lamp room generation", () => {
     const s = newLighthouse(3);
     expect(finishPuzzle(s)).toBeNull();
     expect(s.solved).toBe(0);
+  });
+});
+
+describe("lamp room bell buoy", () => {
+  /**
+   * Two routes to the boat: up and along the top past the buoy, or down and
+   * along the bottom.
+   */
+  const two = () => bay(["./.b\\", "L/..o", "./../"], 1);
+
+  it("is lit like a boat, but the night is solved without it", () => {
+    const p = two();
+    const up = [...p.start];
+    up[at(p, 1, 1)] = 0;
+    up[at(p, 1, 0)] = 0;
+    up[at(p, 4, 0)] = 1;
+    expect(allLit(p, trace(p, up).lit)).toBe(true);
+    expect(buoyLit(p, up)).toBe(true);
+    const down = [...p.start];
+    down[at(p, 1, 1)] = 1;
+    down[at(p, 1, 2)] = 1;
+    down[at(p, 4, 2)] = 0;
+    // Past the boat the beam meets the top-right mirror: turned this way it leaves the bay.
+    down[at(p, 4, 0)] = 0;
+    expect(allLit(p, trace(p, down).lit)).toBe(true);
+    expect(buoyLit(p, down)).toBe(false);
+    // Both are solutions: the buoy is never needed.
+    expect(solve(p).list.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("pays a solved night with the buoy lit, not one without", () => {
+    const s = withBay(two());
+    // Turned down into the bottom-left mirror, which sends the beam out of the bay: nothing lit.
+    s.orient[at(s.puzzle, 1, 1)] = 1;
+    s.orient[at(s.puzzle, 1, 2)] = 0;
+    expect(isSolved(s)).toBe(false);
+    expect(takeBuoy(s)).toBeNull();
+    s.orient[at(s.puzzle, 1, 1)] = 0;
+    s.orient[at(s.puzzle, 1, 0)] = 0;
+    s.orient[at(s.puzzle, 4, 0)] = 1;
+    expect(isSolved(s)).toBe(true);
+    expect(takeBuoy(s)).toEqual(buoyPay(s.puzzle.tier));
+    s.orient[at(s.puzzle, 1, 1)] = 1;
+    s.orient[at(s.puzzle, 1, 2)] = 1;
+    s.orient[at(s.puzzle, 4, 2)] = 0;
+    s.orient[at(s.puzzle, 4, 0)] = 0;
+    expect(isSolved(s)).toBe(true);
+    expect(takeBuoy(s)).toBeNull();
+  });
+
+  it("bobs in some bays from the second stage on, where some routes light it and some don't", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 25; seed++) {
+      expect(newLighthouse(seed, 1).puzzle.cells).not.toContain(BUOY);
+      const p = newLighthouse(seed, BUOY_STAGE + (seed % 4)).puzzle;
+      if (!p.cells.includes(BUOY)) continue;
+      seen++;
+      const sols = solve(p).list;
+      expect(sols.some((o) => buoyLit(p, o))).toBe(true);
+      expect(sols.some((o) => !buoyLit(p, o))).toBe(true);
+    }
+    expect(seen).toBeGreaterThan(2);
+    expect(buoyPay(MAX_TIER).iron!).toBeGreaterThan(buoyPay(0).iron!);
+  });
+
+  it("saves, one buoy at most", () => {
+    const s = withBay(two());
+    const back = parseLighthouse(JSON.parse(JSON.stringify(s)))!;
+    expect(back.puzzle.cells).toContain(BUOY);
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.puzzle.cells = raw.puzzle.cells.replace(".", BUOY);
+    expect(parseLighthouse(raw)!.puzzle.cells).not.toBe(raw.puzzle.cells);
   });
 });
 

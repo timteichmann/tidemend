@@ -12,6 +12,8 @@ export const ORDER_TRADES: Record<string, string> = {
     "Glas lässt den Strahl durch und schickt eine Kopie zur Seite. Felsen halten ihn auf. Boote lassen ihn durch und zünden ihre Laternen an.",
   "Light every boat at once and they all come home. Undo, Restart and Hint are free. Nights pay in ironwork.":
     "Leuchte alle Boote zugleich an, dann kommen alle heim. Zurück, Neustart und Tipp kosten nichts. Nächte zahlen mit Eisenwaren.",
+  "Later on, a bell buoy may bob in the bay. Light it along with every boat and it rings: that pays extra. The night is done without it too.":
+    "Später schaukelt manchmal eine Glockenboje in der Bucht. Leuchte sie mit allen Booten an, dann läutet sie: Das zahlt extra. Die Nacht gelingt auch ohne sie.",
   "the Kestrel": "die Turmfalke",
   "the Marigold": "die Ringelblume",
   "the Puffin": "der Papageitaucher",
@@ -33,6 +35,8 @@ export const ORDER_TRADES: Record<string, string> = {
   "Home safe, thank you!": "Sicher daheim, danke!",
   "Every boat sees the light!": "Jedes Boot sieht das Licht!",
   "Tap a mirror to turn it": "Spiegel antippen zum Drehen",
+  "A bell buoy! Light it too": "Eine Glockenboje! Leuchte sie mit an",
+  "The bell buoy rings!": "Die Glockenboje läutet!",
   "Glass splits the beam in two": "Glas teilt den Strahl in zwei",
   "Light all {n} boats at once": "Leuchte alle {n} Boote zugleich an",
   "Night {n}   Lit {lit}/{all}": "Nacht {n}   Erhellt {lit}/{all}",
