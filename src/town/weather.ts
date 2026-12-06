@@ -268,7 +268,15 @@ export class WeatherFx {
     const wet = this.wet;
     for (const { base, seed } of townLanes(this.f)) {
       // Wet sand is darker.
-      for (let x = g.left; x < g.right; x++) g.rectA(x, laneTop(base, seed, x) + 1, 1, laneH(seed, x) - 1, "c", 0.3 * wet);
+      // One translucent column a pixel wide each, never overlapping: neighbours alike merge into one.
+      for (let x = g.left; x < g.right; ) {
+        const top = laneTop(base, seed, x);
+        const h = laneH(seed, x);
+        let n = 1;
+        while (x + n < g.right && laneTop(base, seed, x + n) === top && laneH(seed, x + n) === h) n++;
+        g.rectA(x, top + 1, n, h - 1, "c", 0.3 * wet);
+        x += n;
+      }
       // Puddles where the lane dips, always the same places.
       for (let x = g.left - (((g.left % 23) + 23) % 23); x < g.right; x += 23) {
         const h = hash(x, Math.round(seed * 10));
