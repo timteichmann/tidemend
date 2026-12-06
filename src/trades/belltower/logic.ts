@@ -175,7 +175,7 @@ export function useHint(s: BellState, h: Hint): void {
 
 // ---- play ----
 
-export type PlaceResult = "ok" | "full" | "twice";
+type PlaceResult = "ok" | "full" | "twice";
 
 /** Put a bell in the first empty place of the draft. */
 export function place(s: BellState, bell: number): PlaceResult {
@@ -198,7 +198,7 @@ export function clearDraft(s: BellState): void {
   s.draft = s.draft.map(() => -1);
 }
 
-export type RingResult = "ok" | "unfinished" | "again";
+type RingResult = "ok" | "unfinished" | "again";
 
 /** Ring the draft as a try. Its answer is `score(peal, try)`. The draft stays, for the next try. */
 export function ring(s: BellState): RingResult {
@@ -251,7 +251,7 @@ export function goodsFor(tier: number): number {
 
 // ---- generation ----
 
-export function makePeal(rng: RngState, t: Tier): number[] {
+function makePeal(rng: RngState, t: Tier): number[] {
   const out: number[] = [];
   while (out.length < t.slots) {
     const b = randInt(rng, 0, t.bells - 1);

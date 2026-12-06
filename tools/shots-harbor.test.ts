@@ -141,7 +141,6 @@ describe.runIf(process.env.SHOTS)("harbor screenshots", () => {
         if (look === kind + 1 || (look > 3 && kind === (look % 3))) names.push(boatSprite(len, true, look, kind));
       }
       for (const n of names) {
-        const h = n.startsWith("hb_boat3") ? 74 : 48;
         if (x + 22 > 180) { x = 4; y += 78; }
         g.sprite(n, x, y);
         x += 25;

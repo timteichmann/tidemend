@@ -17,7 +17,7 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
-export class IdbStore implements KeyValueStore {
+class IdbStore implements KeyValueStore {
   private constructor(private db: IDBDatabase) {}
 
   static async open(): Promise<IdbStore> {
@@ -46,7 +46,7 @@ export class IdbStore implements KeyValueStore {
   }
 }
 
-export class LocalStore implements KeyValueStore {
+class LocalStore implements KeyValueStore {
   async get(key: string) {
     return localStorage.getItem(`${DB_NAME}:${key}`) ?? undefined;
   }

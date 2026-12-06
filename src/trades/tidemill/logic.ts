@@ -141,7 +141,7 @@ export function flumes(p: Grid): number[] {
 }
 
 /** The square under the sluice. */
-export function sluiceCell(p: Pick<Puzzle, "sluice">): number {
+function sluiceCell(p: Pick<Puzzle, "sluice">): number {
   return p.sluice;
 }
 
@@ -224,7 +224,7 @@ function remember(s: TideMillState, cells: number[]): void {
   if (s.history.length > HISTORY) s.history.splice(0, s.history.length - HISTORY);
 }
 
-export type TurnResult = "turned" | "nailed" | "pinned" | "rock";
+type TurnResult = "turned" | "nailed" | "pinned" | "rock";
 
 /** Turn the flume on square `i` a quarter round clockwise, unless it can't be. */
 export function turn(s: TideMillState, i: number): TurnResult {
@@ -481,7 +481,7 @@ export function timberFor(tier: number): number {
 // ---- generation ----
 
 /** Rocks scattered so the rest of the floor stays in one piece, clear of the sluice. */
-export function placeRocks(rng: RngState, t: Tier, sluice: number): number[] {
+function placeRocks(rng: RngState, t: Tier, sluice: number): number[] {
   const rocks: number[] = [];
   const g = { cols: t.cols, rows: t.rows, rocks };
   for (let tries = 0; rocks.length < t.rocks && tries < t.rocks * 30; tries++) {

@@ -22,7 +22,7 @@ import { drawPortrait } from "../art/portraits";
 import { springTide, todayKey } from "../core/days";
 import { TRADES } from "../trades/registry";
 
-export type LogTab = "keepsakes" | "friends" | "tides";
+type LogTab = "keepsakes" | "friends" | "tides";
 
 const COLS = 8;
 const CELL = 18;

@@ -442,7 +442,7 @@ function paint(l: Look): Canvas {
 }
 
 /** The palette keys of a large portrait, row by row; null is transparent. */
-export function bigPortraitPixels(l: Look, frame: Frame = "open"): (PaletteKey | null)[] {
+function bigPortraitPixels(l: Look, frame: Frame = "open"): (PaletteKey | null)[] {
   const c = paint(l);
   const px: (PaletteKey | null)[] = new Array<PaletteKey | null>(W * H).fill(null);
   for (let y = 0; y < H; y++) {
@@ -479,7 +479,7 @@ export function bigPortraitPixels(l: Look, frame: Frame = "open"): (PaletteKey |
   return px;
 }
 
-export function bigPortraitSprite(id: string, frame: Frame = "open"): string {
+function bigPortraitSprite(id: string, frame: Frame = "open"): string {
   return frame === "open" ? `bigportrait_${id}` : `bigportrait_${id}_${frame}`;
 }
 

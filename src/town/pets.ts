@@ -90,7 +90,7 @@ interface Outing {
   fled: boolean;
 }
 
-export interface PetsWorld {
+interface PetsWorld {
   /** Restored buildings, whose doors the animals visit. */
   restored: (id: string) => boolean;
   /** 0 = derelict, 1 = waking up, 2 = lively. */

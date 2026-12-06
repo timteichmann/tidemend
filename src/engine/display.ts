@@ -19,7 +19,7 @@ export const MAX_W = 240;
 /** Only a safety limit; any real portrait screen stays well below it. */
 export const MAX_H = 640;
 
-export interface Fit {
+interface Fit {
   /** Device pixels per logical pixel. */
   scale: number;
   /** Logical width. */

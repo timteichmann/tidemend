@@ -23,8 +23,8 @@ import { rampAt, rampBelow } from "../stage";
 export const SIZE = 6;
 /** Column of the harbor mouth (on the top edge), and of the barge. */
 export const EXIT_COL = 3;
-export const MAX_BOATS = 14;
-export const MAX_ROCKS = 3;
+const MAX_BOATS = 14;
+const MAX_ROCKS = 3;
 /** Number of hull paint looks (see sprites.ts); look 0 is reserved for the barge. */
 export const LOOKS = 7;
 /** Deck kinds by length (see sprites.ts). */
@@ -52,10 +52,10 @@ export type Rock = [r: number, c: number, look: number];
 export type Move = [boat: number, from: number, to: number];
 
 /** Skippers who bring their barges in. */
-export const SKIPPERS = ["Wren", "Hollis", "Maren", "Tobin", "Isolde", "Cato", "Agnes", "Fenwick", "Sunniva", "Pell"] as const;
+const SKIPPERS = ["Wren", "Hollis", "Maren", "Tobin", "Isolde", "Cato", "Agnes", "Fenwick", "Sunniva", "Pell"] as const;
 
 /** Timber ships waiting outside the mouth for the barge. */
-export const SHIPS = [
+const SHIPS = [
   "the Oak Queen", "the Larch", "the Sawdust Sal", "the Good Elm", "the Brave Birch", "the Spruce Goose",
   "the Old Ash", "the Pine Marten", "the Cedar Lass", "the Driftwood", "the Alder Rose", "the Tall Beech",
 ] as const;
@@ -438,7 +438,7 @@ const stateOf = (comp: Component, n: number, nb: number): number[] => Array.from
  * slice per frame while the current charter is being played (see planCharter).
  * The result depends only on the RNG, never on how it was sliced.
  */
-export function* searchBasin(rng: RngState, solved: number): Generator<void, Layout> {
+function* searchBasin(rng: RngState, solved: number): Generator<void, Layout> {
   const t = targetFor(solved);
   let cur: Basin | null = null;
   let curMax = 0;
@@ -507,7 +507,7 @@ export function fishFor(optimal: number): number {
 }
 
 /** Extra timber for matching the shortest way out. */
-export const bonusFor = (optimal: number): number => (optimal >= 12 ? 2 : 1) * REWARD_SCALE;
+const bonusFor = (optimal: number): number => (optimal >= 12 ? 2 : 1) * REWARD_SCALE;
 
 /** Set out the next charter for the harbor's stage, a slice at a time (see searchBasin). */
 function* setOut(s: HarborState): Generator<void, void> {
@@ -613,7 +613,7 @@ function parseRocks(v: unknown): Rock[] | null {
 }
 
 /** Positions that fit the boats, in range and without overlaps; null otherwise. */
-export function parsePositions(v: unknown, boats: readonly Boat[], rocks: readonly Rock[]): number[] | null {
+function parsePositions(v: unknown, boats: readonly Boat[], rocks: readonly Rock[]): number[] | null {
   if (!Array.isArray(v) || v.length !== boats.length) return null;
   if (!v.every((p, i) => isInt(p, 0, span(boats[i]!)))) return null;
   const pos = v as number[];

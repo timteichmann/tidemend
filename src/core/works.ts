@@ -22,7 +22,7 @@ import { dayNumber, isDayKey, todayKey } from "./days";
 import { addBundle, bundleSize, entries, grant } from "./economy";
 import { RESOURCE_IDS, emptyWallet, type Bundle, type ResourceId, type Wallet } from "./resources";
 
-export interface WorkDef {
+interface WorkDef {
   id: string;
   name: string;
   /** Shown while it is being built. */
@@ -140,7 +140,7 @@ export function parseWorks(raw: unknown): WorksState {
 // ---- the ladder ----
 
 /** The state a few functions need: the wallet, restored buildings and the works. */
-export interface WorksHost {
+interface WorksHost {
   resources: Wallet;
   restored: string[];
   works: WorksState;

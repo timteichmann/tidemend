@@ -18,7 +18,7 @@ import { newSquares, parseSquares, type SquaresState } from "./squares";
 export const TABLES = ["tideturn", "pyramid", "squares"] as const;
 export type TableId = (typeof TABLES)[number];
 
-export interface TableInfo {
+interface TableInfo {
   /** Its name on the signs over the table. */
   name: string;
   /** The house rules on the chalkboard. */
@@ -41,7 +41,7 @@ export interface HouseState {
   stage?: number;
 }
 
-export const isTableId = (v: unknown): v is TableId => typeof v === "string" && (TABLES as readonly string[]).includes(v);
+const isTableId = (v: unknown): v is TableId => typeof v === "string" && (TABLES as readonly string[]).includes(v);
 
 /** The table today's tide puzzle is played at, from its seed. */
 export const tideTable = (seed: number): TableId => TABLES[(seed >>> 0) % TABLES.length]!;

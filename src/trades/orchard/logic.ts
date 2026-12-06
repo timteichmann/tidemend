@@ -42,7 +42,7 @@ export const KIND_DEFS: Record<Kind, { name: string; resource: "fruit" | "herbs"
 };
 
 /** "row"/"col": a bee that clears its row or column. "sun": a sunbeam that clears one kind. */
-export type Special = "row" | "col" | "sun";
+type Special = "row" | "col" | "sun";
 
 export interface Tile {
   /** For a stone the kind means nothing (it never matches). */
@@ -60,7 +60,7 @@ export const PATRONS = ["Hazel", "Fern", "Basil", "Juniper", "Rowan", "Ivy", "Cl
 export const TRICKLE: readonly ResourceId[] = ["timber", "iron", "cloth", "tincture", "goods"];
 
 /** Things a basket can ask for besides produce. */
-export const TASKS = ["bee", "sun", "bramble", "stone"] as const;
+const TASKS = ["bee", "sun", "bramble", "stone"] as const;
 export type Task = (typeof TASKS)[number];
 /** What a basket wants: produce of a kind, or a task. */
 export type Goal = Kind | Task;
@@ -105,7 +105,7 @@ export interface OrchardState extends RngState {
 }
 
 /** What a special did when it went off. */
-export type Effect =
+type Effect =
   | { type: "row" | "col"; at: number }
   | { type: "sun"; at: number; target: Kind | "all"; cells: number[] };
 
@@ -126,7 +126,7 @@ export interface Step {
   falls: { i: number; from: number; tile: Tile }[];
 }
 
-export interface Delivery {
+interface Delivery {
   slot: number;
   basket: Basket;
   reward: Bundle;
@@ -434,7 +434,7 @@ function collect(s: OrchardState, kind: Goal): number {
   return -1;
 }
 
-export function basketFull(b: Basket): boolean {
+function basketFull(b: Basket): boolean {
   return b.wants.every((w) => w.have >= w.n);
 }
 
@@ -603,12 +603,12 @@ export function sprout(s: OrchardState): number[] {
  * A move clears about 4.3 tiles, so each kind comes in at about 0.7 per move:
  * a basket stays up for roughly 15-30 moves while the others fill alongside.
  */
-export function basketSize(delivered: number): number {
+function basketSize(delivered: number): number {
   return 10 + Math.min(38, delivered * 4);
 }
 
 /** Fruit/herbs paid for a basket of `total` produce: 15 to 60. */
-export function basketValue(total: number): number {
+function basketValue(total: number): number {
   return Math.max(3, Math.min(12, Math.round(total / 4))) * REWARD_SCALE;
 }
 

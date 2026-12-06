@@ -17,7 +17,7 @@ import { dayFromNumber, dayNumber, isDayKey, springTide } from "./days";
 import { hash2, nextRandom, pick, type RngState } from "../engine/rng";
 import { RESOURCE_IDS, type Bundle, type ResourceId } from "./resources";
 
-export type Rarity = 0 | 1 | 2;
+type Rarity = 0 | 1 | 2;
 export const RARITY_NAMES = ["Common", "Uncommon", "Rare"] as const;
 
 export interface Keepsake {
@@ -175,7 +175,7 @@ export function washUp(b: BeachState, today: string, season?: (day: string) => s
   return n;
 }
 
-export interface PickedUp {
+interface PickedUp {
   keepsake: Keepsake;
   /** The first of its kind: new in the collection. */
   first: boolean;

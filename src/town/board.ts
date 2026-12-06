@@ -20,7 +20,7 @@ import type { Gfx } from "../engine/gfx";
 import { Button, drawSunk, type ButtonGroup } from "../engine/ui";
 import { Logbook, type Rect } from "./logbook";
 
-export type BoardTab = "logbook" | "works" | "exchange";
+type BoardTab = "logbook" | "works" | "exchange";
 
 export const BOARD_SHEET_H = 190;
 

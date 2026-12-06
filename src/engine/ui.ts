@@ -9,7 +9,7 @@ import type { Gfx } from "./gfx";
 import { DARK, type PaletteKey } from "./palette";
 
 /** "bare" draws nothing: a tap target over something the scene draws itself. */
-export type ButtonStyle = "primary" | "plain" | "quiet" | "danger" | "bare";
+type ButtonStyle = "primary" | "plain" | "quiet" | "danger" | "bare";
 
 const STYLES: Record<Exclude<ButtonStyle, "bare">, { fill: PaletteKey; text: PaletteKey; border: PaletteKey; hi: PaletteKey; press: PaletteKey }> = {
   primary: { fill: "g", text: "a", border: "a", hi: "f", press: "h" },
@@ -18,7 +18,7 @@ const STYLES: Record<Exclude<ButtonStyle, "bare">, { fill: PaletteKey; text: Pal
   danger: { fill: "i", text: "6", border: "a", hi: "k", press: "j" },
 };
 
-export interface ButtonOpts {
+interface ButtonOpts {
   style?: ButtonStyle;
   enabled?: boolean;
   icon?: (g: Gfx, x: number, y: number) => void;

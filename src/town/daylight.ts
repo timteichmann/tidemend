@@ -24,8 +24,8 @@ export interface Daylight {
 export const DAWN = [5.5, 7.5] as const;
 export const DUSK = [19, 21] as const;
 /** The hours shown when the player keeps it day or night: the sun's and the moon's highest. */
-export const DAY_HOUR = (DAWN[1] + DUSK[0]) / 2;
-export const NIGHT_HOUR = ((DUSK[1] + DAWN[0] + 24) / 2) % 24;
+const DAY_HOUR = (DAWN[1] + DUSK[0]) / 2;
+const NIGHT_HOUR = ((DUSK[1] + DAWN[0] + 24) / 2) % 24;
 
 function smooth(t: number): number {
   const c = Math.min(1, Math.max(0, t));

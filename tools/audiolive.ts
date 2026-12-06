@@ -31,7 +31,6 @@ await withGame(async (browser, url) => {
   await page.waitFor(`document.getElementById("game")?.width === 180`);
   await page.send("WebAudio.enable");
   await page.wait(800);
-  const { h } = await page.gameSize();
   // "Let's begin" on the intro letter; the tap also unlocks audio.
   await page.tapButton("Let's begin");
   await page.wait(1000);

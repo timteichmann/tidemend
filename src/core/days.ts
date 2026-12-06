@@ -51,7 +51,7 @@ export function monthOf(day: string): number {
 }
 
 /** Noon of a day, in ms, for the moon on that day. */
-export function noonOf(day: string): number {
+function noonOf(day: string): number {
   return dayNumber(day) * DAY_MS + DAY_MS / 2;
 }
 

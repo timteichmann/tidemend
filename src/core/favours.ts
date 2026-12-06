@@ -22,9 +22,9 @@ export const MAX_HEARTS = 5;
 /** Hearts at which a keeper tells one of their stories. */
 export const STORY_AT: readonly number[] = [1, 3, 5];
 /** A favour pays back this much times what it asks, in the keeper's own goods. */
-export const PAYBACK = 1.5;
+const PAYBACK = 1.5;
 
-export interface Favour {
+interface Favour {
   keeper: string;
   want: ResourceId;
   n: number;
@@ -86,7 +86,7 @@ function wants(own: OpenTrade, trades: readonly OpenTrade[]): ResourceId[] {
 }
 
 /** How much a favour asks for `want`: more where the trades making it are upgraded further. */
-export function askFor(want: ResourceId, trades: readonly OpenTrade[]): number {
+function askFor(want: ResourceId, trades: readonly OpenTrade[]): number {
   const stage = Math.max(1, ...trades.filter((t) => t.produces.includes(want)).map((t) => t.stage));
   return 5 * (2 + stage);
 }
@@ -124,7 +124,7 @@ export function canGive(s: FavoursState, wallet: Wallet): boolean {
   return !!s.open && wallet[s.open.want] >= s.open.n;
 }
 
-export interface Given {
+interface Given {
   favour: Favour;
   hearts: number;
   /** The keeper's story for the hearts just reached, if there is one. */
@@ -152,11 +152,6 @@ export function giveFavour(s: FavoursState, wallet: Wallet, day: string): Given 
 export function storiesOf(s: FavoursState, keeper: string): string[] {
   const hearts = s.hearts[keeper] ?? 0;
   return (STORIES[keeper] ?? []).filter((_, i) => hearts >= STORY_AT[i]!);
-}
-
-/** The keeper's building, where their favour is shown. */
-export function homeOf(keeper: string): string | undefined {
-  return CHARACTERS.find((c) => c.id === keeper)?.home;
 }
 
 /** Why a keeper wants a resource, short enough for the building's sheet. */

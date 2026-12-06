@@ -20,12 +20,12 @@ import { rampAt } from "../stage";
 
 export const MIN_SIZE = 2;
 export const MAX_SIZE = 5;
-export const MAX_COLS = 7;
-export const MAX_ROWS = 6;
+const MAX_COLS = 7;
+const MAX_ROWS = 6;
 /** Pastry looks (see sprites.ts); one per piece, neighbours on the tray differ. */
 export const KINDS = 8;
 /** Undo steps kept in saves. */
-export const MAX_MOVES = 200;
+const MAX_MOVES = 200;
 
 /** A cell as [x, y]. */
 export type Cell = [x: number, y: number];
@@ -525,7 +525,7 @@ function assignKinds(rng: RngState, cut: readonly Cell[][]): number[] {
 }
 
 /** Too samey: too many identical shapes, or more than one long straight piece. */
-export function isDull(cut: readonly Cell[][], twins: number): boolean {
+function isDull(cut: readonly Cell[][], twins: number): boolean {
   const counts = new Map<string, number>();
   let straight = 0;
   for (const p of cut) {

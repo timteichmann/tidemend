@@ -10,7 +10,7 @@
 import { defineSprite, defineSpriteFromGrid } from "../../engine/sprites";
 import type { PaletteKey } from "../../engine/palette";
 
-export interface FloatLook {
+interface FloatLook {
   name: string;
   /** Highlight, base and shadow tones, shared by the float and its twine. */
   hi: PaletteKey;
@@ -35,7 +35,6 @@ export const LOOKS: readonly FloatLook[] = [
   { name: "Rose", hi: "6", base: "k", shadow: "j", mark: ["xx.", "xx.", "..."], markColor: "j" },
 ];
 
-export const FLOAT = 11;
 /** Float sprite for a pair; big nets with small cells get the small float. */
 export const floatSprite = (pair: number, big = false) => `nt_${big ? "bigfloat" : "float"}_${pair % LOOKS.length}`;
 

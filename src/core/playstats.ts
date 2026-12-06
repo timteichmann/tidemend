@@ -26,7 +26,7 @@ const SAVE_EVERY_MS = 15_000;
 const TOTALS_KEY = "playstats";
 const LOG_KEY = "playstats-log";
 
-export interface Payout {
+interface Payout {
   /** Wall-clock time of the payout (ms since epoch). */
   at: number;
   version: string;
@@ -51,13 +51,13 @@ export interface TradeTotals {
   got: Bundle;
 }
 
-export interface StatsData {
+interface StatsData {
   /** When recording started (ms since epoch). */
   since: number;
   trades: Record<string, TradeTotals>;
 }
 
-export function emptyStats(now = Date.now()): StatsData {
+function emptyStats(now = Date.now()): StatsData {
   return { since: now, trades: {} };
 }
 
@@ -179,7 +179,7 @@ export class PlayStats {
  * paid for yet. Reward per active minute of a trade is
  * sum(granted_total) / sum(active_ms) * 60000 over its rows.
  */
-export function statsCsv(data: StatsData, payouts: readonly Payout[]): string {
+function statsCsv(data: StatsData, payouts: readonly Payout[]): string {
   const head = [
     "kind", "time", "version", "trade", "payout", "active_ms", "base_total", "granted_total",
     ...RESOURCE_IDS.map((id) => `base_${id}`), ...RESOURCE_IDS.map((id) => `granted_${id}`),

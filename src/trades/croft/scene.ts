@@ -170,7 +170,7 @@ function stitchImage(c: PaletteKey, s: number): Baked {
  * `fill` 0..1 is how much is wound; an empty spool shows a first band of its
  * colour so it can be told apart. `label` is printed on the yarn.
  */
-export function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null): void {
+function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null): void {
   const w = SPOOL_W;
   const h = SPOOL_H;
   // Flanges.

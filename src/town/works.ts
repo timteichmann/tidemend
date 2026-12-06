@@ -118,7 +118,7 @@ function shipGrid(): Grid {
 
 let registered = false;
 
-export function registerWorksArt(): void {
+function registerWorksArt(): void {
   if (registered) return;
   registered = true;
   defineSpriteFromGrid("cw_ship", SHIP.w, SHIP.h, shipGrid().px);

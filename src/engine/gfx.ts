@@ -6,9 +6,9 @@ import { bake, type Baked } from "./bake";
 import { DARK, PALETTE, type PaletteKey } from "./palette";
 import { getSprite, spriteImage, type Variant } from "./sprites";
 
-export type Align = "left" | "center" | "right";
+type Align = "left" | "center" | "right";
 
-export interface TextOpts {
+interface TextOpts {
   align?: Align;
   shadow?: PaletteKey;
   scale?: number;
@@ -16,7 +16,7 @@ export interface TextOpts {
   small?: boolean;
 }
 
-export interface SpriteOpts {
+interface SpriteOpts {
   variant?: Variant;
   /** Draw centred on (x, y) instead of top-left. */
   center?: boolean;

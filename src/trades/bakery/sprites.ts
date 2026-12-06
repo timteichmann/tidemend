@@ -10,7 +10,7 @@
 import type { PaletteKey } from "../../engine/palette";
 import { defineSprite } from "../../engine/sprites";
 
-export type PastryStyle = "bun" | "croissant" | "loaf" | "tart" | "iced" | "swirl" | "shortbread";
+type PastryStyle = "bun" | "croissant" | "loaf" | "tart" | "iced" | "swirl" | "shortbread";
 
 export interface Pastry {
   name: string;

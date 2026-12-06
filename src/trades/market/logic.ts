@@ -56,7 +56,7 @@ export const SHUFFLES = 1;
 export const MIN_TILES = 24;
 export const MAX_TILES = 60;
 export const MAX_CRATES = 9;
-export const MAX_HITS = 3;
+const MAX_HITS = 3;
 
 export const GOODS = [
   "jam", "cheese", "bread", "shell", "candle", "teapot", "soap", "buttons", "ribbon", "ink",
@@ -66,7 +66,7 @@ export const GOODS = [
 export const PATRONS = ["Bram", "Nell", "Pip", "Marisol", "Odalys", "Tove", "Wynn", "Ada", "Kofi", "Ruth"] as const;
 
 /** What the patron needs the stall stocked for (flavour on the order card). */
-export const OCCASIONS = [
+const OCCASIONS = [
   "market day", "the tide fair", "a rainy week", "the harvest", "visitors", "the lighthouse", "a wedding",
   "the ferry", "winter", "the school",
 ] as const;
@@ -74,7 +74,7 @@ export const OCCASIONS = [
 /** Off-trade resources the market yields as a trickle (soft interdependence). */
 export const TRICKLE: readonly ResourceId[] = ["timber", "iron", "cloth", "fruit", "herbs", "tincture"];
 
-export type Place = "heap" | "tray" | "gone";
+type Place = "heap" | "tray" | "gone";
 
 export interface Tile {
   x: number;
@@ -141,7 +141,7 @@ function besideOf(o: Spot, t: Spot, side: -1 | 1): boolean {
  * Tile `t` is free among the tiles `others` still in play: nothing in a higher
  * layer overlaps it, and at least one of its sides (left or right) is open.
  */
-export function freeAmong(t: Spot, others: readonly Spot[]): boolean {
+function freeAmong(t: Spot, others: readonly Spot[]): boolean {
   let left = false;
   let right = false;
   for (const o of others) {
@@ -154,7 +154,7 @@ export function freeAmong(t: Spot, others: readonly Spot[]): boolean {
 }
 
 /** Everything still on the heap: tiles and crates. */
-export function heapSpots(s: MarketState): Spot[] {
+function heapSpots(s: MarketState): Spot[] {
   const out: Spot[] = s.tiles.filter((o) => o.at === "heap");
   for (const c of s.crates) if (c.at === "heap") out.push(c);
   return out;
@@ -168,7 +168,7 @@ export function isFree(s: MarketState, i: number): boolean {
 }
 
 /** A crate on the heap is free on the same terms as a tile. */
-export function crateFree(s: MarketState, k: number): boolean {
+function crateFree(s: MarketState, k: number): boolean {
   const c = s.crates[k];
   return !!c && c.at === "heap" && freeAmong(c, heapSpots(s));
 }
@@ -187,7 +187,7 @@ export function trayCount(s: MarketState): number {
 }
 
 /** The round is lost when the tray is full after a take (and any clear). */
-export function isLost(s: MarketState): boolean {
+function isLost(s: MarketState): boolean {
   return trayCount(s) >= TRAY_SLOTS;
 }
 
@@ -203,7 +203,7 @@ export function heapCount(s: MarketState): number {
  */
 export const STAGE_AT: readonly number[] = [0, 2, 4, 7, 12];
 
-export function roundSize(stocked: number, s: RngState): number {
+function roundSize(stocked: number, s: RngState): number {
   // 24 tiles at first, then 6 more per order, so heaps reach the maximum by the seventh order.
   const base = MIN_TILES + 6 * stocked + (stocked > 0 ? 3 * randInt(s, 0, 1) : 0);
   return Math.min(MAX_TILES, base);
@@ -225,12 +225,12 @@ export function maxHits(stocked: number): number {
  * order), then on to all 16 by the thirteenth: past full size, the heap stops
  * growing but keeps getting harder.
  */
-export function kindCount(stocked: number): number {
+function kindCount(stocked: number): number {
   return Math.min(GOODS.length, 4 + stocked);
 }
 
 /** Twice the base pay of the other trades: the market is the hardest stall to stock. */
-export const PAY = 2;
+const PAY = 2;
 
 /** Goods paid for a heap of `n` tiles: 30 for the smallest, 80 for the biggest. */
 export function goodsFor(n: number): number {
@@ -368,7 +368,7 @@ export function makeLayout(s: RngState, n: number): Spot[] {
  * a tile that is free among the remaining ones. There is always one: the
  * leftmost tile of the highest layer has nothing above and nothing to its left.
  */
-export function removalOrder(s: RngState, spots: Spot[]): number[] {
+function removalOrder(s: RngState, spots: Spot[]): number[] {
   const left = new Set(spots.map((_, i) => i));
   const order: number[] = [];
   while (left.size) {
@@ -390,7 +390,7 @@ export interface Plan {
   squeezed: boolean[];
 }
 
-export interface PlanRules {
+interface PlanRules {
   /** Lids of crates already in the tray. */
   inTray: number[];
   /** Whether a set clears once this many tiles are taken. */
@@ -407,7 +407,7 @@ export interface PlanRules {
  * room for one, and always when nothing else is free. Returns null when the
  * plan got stuck.
  */
-export function planOrder(s: RngState, spots: readonly Spot[], lids: readonly number[], rules: PlanRules): Plan | null {
+function planOrder(s: RngState, spots: readonly Spot[], lids: readonly number[], rules: PlanRules): Plan | null {
   const left = new Set(spots.map((_, i) => i));
   const tiles = spots.length - lids.filter((h) => h > 0).length;
   let inTray = rules.inTray.slice();
@@ -453,7 +453,7 @@ function tripleKinds(s: RngState, triples: number, kinds: number): number[] {
  * At each count in `closeAt` no triple is left open, and where `squeezed` is
  * set only one triple is open at a time (it holds two tiles at most).
  */
-export function dealAlong(s: RngState, triples: number[], closeAt: readonly number[] = [], squeezed: readonly boolean[] = []): number[] {
+function dealAlong(s: RngState, triples: number[], closeAt: readonly number[] = [], squeezed: readonly boolean[] = []): number[] {
   const out: number[] = [];
   const open: { kind: number; left: number }[] = [];
   let next = 0;
@@ -557,7 +557,7 @@ export function newMarket(seed: number, stage = 1): MarketState {
   return s;
 }
 
-export interface TakeResult {
+interface TakeResult {
   /** The tile taken, or ~k for crate k. */
   tile: number;
   /** Where a tile went among the tray's tiles, before any clear. */

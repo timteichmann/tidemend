@@ -182,7 +182,7 @@ export abstract class TableScene implements Scene {
 }
 
 /** A fresh seed for a table opened for the first time: from the day for the tide puzzle, else at random. */
-export function tableSeed(game: Game): number {
+function tableSeed(game: Game): number {
   return game.tideTrade === "tavern" ? tideSeed(game.state.daily.tide) : freshSeed();
 }
 

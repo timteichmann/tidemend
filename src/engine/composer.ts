@@ -13,7 +13,7 @@ import { nextRandom, type RngState } from "./rng";
 
 export type Voice = "keys" | "bell" | "marimba" | "pluck" | "harp" | "pad" | "bass";
 export type Ambience = "waves" | "hearth" | "wind" | "none";
-export type Accompaniment = "block" | "arp" | "waltz";
+type Accompaniment = "block" | "arp" | "waltz";
 
 export interface Theme {
   id: string;

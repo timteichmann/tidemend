@@ -26,7 +26,7 @@ export interface Pt {
 /** The rows the animals walk along (base frame): the upper lane, the lower lane and the beach. */
 export const STREETS = [103, 168, 220] as const;
 /** Where they cross from one street to the next: past the notice board, and down the path to the beach. */
-export const LINKS = [116, 89] as const;
+const LINKS = [116, 89] as const;
 /** The design area the animals stay within. */
 export const MAP_X = [6, 174] as const;
 
@@ -62,7 +62,7 @@ export function clampX(x: number): number {
   return Math.round(Math.max(MAP_X[0], Math.min(MAP_X[1], x)));
 }
 
-export type Action =
+type Action =
   /** Walk (or run) along a path of corners. */
   | { do: "go"; path: Pt[]; speed: number }
   /** Hold a pose for `secs`, or until `until()`. `wag` alternates its a and b frames this many times a second. */

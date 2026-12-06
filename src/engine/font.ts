@@ -121,7 +121,7 @@ const SMALL: Record<string, string> = {
 /** Height of the compact numerals. */
 export const SMALL_H = 5;
 
-export interface Glyph {
+interface Glyph {
   /** Rows from the top, `#` for ink. */
   rows: string[];
   w: number;
@@ -149,7 +149,7 @@ export function glyph(ch: string, small = false): Glyph {
 }
 
 /** Horizontal step from one glyph to the next: its width and a blank column. */
-export function advance(ch: string, small = false): number {
+function advance(ch: string, small = false): number {
   return glyph(ch, small).w + 1;
 }
 

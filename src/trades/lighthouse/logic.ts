@@ -29,7 +29,7 @@ export const DY = [-1, 0, 1, 0] as const;
  * Where a beam travelling in `dir` goes after a mirror of orientation `o`:
  * 0 is "/" (right turns up), 1 is "\" (right turns down).
  */
-export const REFLECT: readonly (readonly Dir[])[] = [
+const REFLECT: readonly (readonly Dir[])[] = [
   [1, 0, 3, 2],
   [3, 2, 1, 0],
 ];
@@ -43,10 +43,10 @@ export const WATER = ".";
 export const ROCK = "#";
 export const LAMP = "L";
 export const BOAT = "o";
-export const FIXED_MIRROR = "M";
-export const MIRROR = "m";
-export const FIXED_SPLITTER = "S";
-export const SPLITTER = "s";
+const FIXED_MIRROR = "M";
+const MIRROR = "m";
+const FIXED_SPLITTER = "S";
+const SPLITTER = "s";
 const KINDS = new Set([WATER, ROCK, LAMP, BOAT, FIXED_MIRROR, MIRROR, FIXED_SPLITTER, SPLITTER]);
 
 export const isTurnable = (k: string | undefined): boolean => k === MIRROR || k === SPLITTER;
@@ -54,7 +54,7 @@ export const isMirrorLike = (k: string | undefined): boolean => k === MIRROR || 
 export const isSplitter = (k: string | undefined): boolean => k === SPLITTER || k === FIXED_SPLITTER;
 
 /** Boats that come home past the point at dusk. */
-export const VESSELS = [
+const VESSELS = [
   "the Kestrel", "the Marigold", "the Puffin", "the Salty Nell", "the Bramble", "the Grey Gull", "the Tern",
   "the Little Wren", "the Periwinkle", "the Dory Mae", "the Cormorant", "the Juniper",
 ] as const;
@@ -349,7 +349,7 @@ export function hint(s: LighthouseState): number | null {
 // ---- generation ----
 
 /** A puzzle's board, without the story and reward around it. */
-export type Bay = Omit<Puzzle, "tier" | "vessel" | "ask" | "reward">;
+type Bay = Omit<Puzzle, "tier" | "vessel" | "ask" | "reward">;
 
 interface Laid {
   cells: string[];

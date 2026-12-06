@@ -79,7 +79,7 @@ export function drawFlyer(g: Gfx, f: Flyer, stretch = false): void {
 // ---- floaters ----
 
 /** A label that rises and blinks out; `t` counts up from 0 (negative waits). */
-export interface Floater {
+interface Floater {
   text: string;
   /** Drawn left of the text, which then starts at `x` instead of centring on it. */
   icon?: string;
@@ -93,7 +93,7 @@ export interface Floater {
 
 const FLOAT_TIME = 1.2;
 
-export class Floaters {
+class Floaters {
   list: Floater[] = [];
 
   /** `pop`: rise a little further, starting with a one-pixel hop. */
@@ -133,7 +133,7 @@ export class Floaters {
 
 // ---- rewards ----
 
-export interface RewardStyle {
+interface RewardStyle {
   /** Icons start up to this far left or right of the reward's spot. */
   spread: number;
   /** Flight time of the first icon of a kind; each next one takes 0.02 s longer. */

@@ -48,7 +48,7 @@ export function buildingOf(tradeId: string): string {
 }
 
 /** The stage a trade plays at now: its building's. */
-export function tradeStage(game: Game, tradeId: string): number {
+function tradeStage(game: Game, tradeId: string): number {
   return Math.max(1, stageOf(game.state, buildingOf(tradeId)));
 }
 

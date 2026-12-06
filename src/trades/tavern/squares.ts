@@ -25,7 +25,7 @@ export const CELLS = SIZE * SIZE;
 
 // ---- hands ----
 
-export interface HandKind {
+interface HandKind {
   name: string;
   points: number;
 }
@@ -155,7 +155,7 @@ export interface SquaresState extends RngState {
 }
 
 /** The grid as it stands: the card in each square, or -1. */
-export function gridOf(d: SquaresDeal, moves: readonly number[]): Card[] {
+function gridOf(d: SquaresDeal, moves: readonly number[]): Card[] {
   const g = new Array<Card>(CELLS).fill(-1);
   moves.forEach((cell, k) => (g[cell] = d.deck[k]!));
   return g;

@@ -44,9 +44,9 @@ import { MOTIFS, type Motif } from "../sailloft/motifs";
 
 export const MIN_SIZE = 7;
 export const MAX_SIZE = 24;
-export const MIN_SLOTS = 3;
-export const MAX_SLOTS = 5;
-export const MAX_COLUMNS = 4;
+const MIN_SLOTS = 3;
+const MAX_SLOTS = 5;
+const MAX_COLUMNS = 4;
 /** Spools shown per basket column; the ones behind stay hidden until they move up. */
 export const VISIBLE = 3;
 /** Undos per picture; starting the picture again refills them. */
@@ -56,13 +56,13 @@ const RECENT = 10;
 
 /** Villagers whose old knits get unravelled. */
 export const PATRONS = ["Tove", "Nell", "Bram", "Pip", "Marisol", "Odalys", "Wynn", "Ada", "Kofi", "Ruth", "Ivo", "Saoirse"] as const;
-export const GARMENTS = ["jumper", "scarf", "tea cosy", "cushion", "blanket", "mittens", "wall hanging", "bobble hat", "cardigan", "shawl"] as const;
+const GARMENTS = ["jumper", "scarf", "tea cosy", "cushion", "blanket", "mittens", "wall hanging", "bobble hat", "cardigan", "shawl"] as const;
 
 /** Off-trade resources the croft yields as a trickle (soft interdependence): dye plants and odds and ends. */
 export const TRICKLE: readonly ResourceId[] = ["herbs", "goods"];
 
 /** Wool shades a picture's background and border can be knitted in. */
-export const WOOLS: readonly PaletteKey[] = ["f", "s", "6", "5", "4", "3", "2", "p", "o", "n", "k", "i", "j", "l", "m", "g", "h", "e", "7", "u"];
+const WOOLS: readonly PaletteKey[] = ["f", "s", "6", "5", "4", "3", "2", "p", "o", "n", "k", "i", "j", "l", "m", "g", "h", "e", "7", "u"];
 
 export interface Spool {
   /** Palette key of the yarn. */
@@ -209,7 +209,7 @@ function ringRank(size: number): Int32Array {
 }
 
 /** The free stitch of colour `c` a spool would pull next (outermost, then reading order), or -1. */
-export function nextStitch(play: Play, c: PaletteKey): number {
+function nextStitch(play: Play, c: PaletteKey): number {
   return play.free.get(c)?.[0] ?? -1;
 }
 
@@ -431,11 +431,11 @@ export function knit(m: readonly string[], pad: number, around: (r: number, c: n
  * plain weave two or more wools together, so their spools have to work side
  * by side.
  */
-export const GROUNDS = ["plain", "rows", "cols", "halves", "check", "diag", "dots"] as const;
+const GROUNDS = ["plain", "rows", "cols", "halves", "check", "diag", "dots"] as const;
 export type Ground = (typeof GROUNDS)[number];
 /** Borders round the edge: a ring, two rings, or a ring striped in two wools. */
-export const BORDERS = ["none", "ring", "double", "stripes"] as const;
-export type Border = (typeof BORDERS)[number];
+const BORDERS = ["none", "ring", "double", "stripes"] as const;
+type Border = (typeof BORDERS)[number];
 
 /**
  * The ground's wool at a stitch, from its wools and a variant (stripe width,
@@ -469,7 +469,7 @@ export function groundAt(g: Ground, wools: readonly PaletteKey[], v: number, r: 
 }
 
 /** Border rings a border style takes. */
-export const borderRings = (b: Border): number => (b === "none" ? 0 : b === "double" ? 2 : 1);
+const borderRings = (b: Border): number => (b === "none" ? 0 : b === "double" ? 2 : 1);
 
 /** Wool that reads apart from all of `taken`: not the same colour, nor one ramp step away. */
 function pickWool(rng: RngState, taken: Set<string>): PaletteKey {
@@ -614,7 +614,7 @@ function outlook(play: Play): number {
  * into a jam they can see coming. Ties are broken at random. Returns true if
  * it unravels it all.
  */
-export function lookahead(rng: RngState, p: Puzzle): boolean {
+function lookahead(rng: RngState, p: Puzzle): boolean {
   const play = startPlay(p);
   for (;;) {
     if (isDone(play)) return true;
@@ -643,7 +643,7 @@ export function lookahead(rng: RngState, p: Puzzle): boolean {
 }
 
 /** Share of `tries` sensible random playouts that get stuck. */
-export function stuckRate(rng: RngState, p: Puzzle, tries = 24): number {
+function stuckRate(rng: RngState, p: Puzzle, tries = 24): number {
   let stuck = 0;
   for (let k = 0; k < tries; k++) if (!playout(rng, p)) stuck++;
   return stuck / tries;

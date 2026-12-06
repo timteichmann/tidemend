@@ -122,7 +122,6 @@ await withGame(async (browser, url) => {
   await page.goto(url);
   await page.waitFor(`document.getElementById("game")?.width === 180`);
   await page.wait(800);
-  const { h } = await page.gameSize();
   await page.tapButton("Let's begin"); // also turns the audio on
   await page.wait(1500);
   await page.send("Profiler.enable");

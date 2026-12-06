@@ -19,7 +19,7 @@ import { defineSprite, defineSpriteFromGrid } from "../engine/sprites";
 export type CritterKind =
   | "dolphin" | "fish" | "hare" | "gull" | "crab" | "mouse" | "spider" | "bird" | "butterfly" | "coin";
 
-export interface PlayOpts {
+interface PlayOpts {
   /** 1 = moves right, -1 = left. Default: towards the side with more room. */
   dir?: 1 | -1;
   /** For the spider: the y its thread hangs from. */

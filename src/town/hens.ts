@@ -39,7 +39,7 @@ const ROOSTER: Gait = {
   run: ["flap_a", "flap_b"], runStride: 4, call: "crow", voice: ["crow", 0],
 };
 
-export interface HensWorld {
+interface HensWorld {
   restored: boolean;
   /** 0 by day, 1 at full night. */
   night: number;

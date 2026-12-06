@@ -195,7 +195,7 @@ defineSprite("gd_sign", [
 ]);
 
 /** A flower number: the numeral painted in its herb's colours, with or without a blossom on its corner. */
-export interface FlowerNumber {
+interface FlowerNumber {
   img: Baked;
   /** Width of the outlined numeral, and how far below the image's top it starts: centre on it, not on the blossom. */
   w: number;
@@ -207,7 +207,7 @@ export interface FlowerNumber {
 
 const AROUND: readonly (readonly [number, number])[] = [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 
-export interface FlowerNumberMap extends Omit<FlowerNumber, "img"> {
+interface FlowerNumberMap extends Omit<FlowerNumber, "img"> {
   /** Palette keys row by row, null for clear. */
   px: (PaletteKey | null)[];
   iw: number;

@@ -88,10 +88,6 @@ export function counts(p: Pick<Puzzle, "cols" | "rows" | "clams">): number[] {
   return out;
 }
 
-export function isClam(p: Pick<Puzzle, "clams">, i: number): boolean {
-  return p.clams.includes(i);
-}
-
 /** Open square `i` and, where it has no clams around it, its neighbours too, spreading on. Returns the newly opened squares. */
 export function open(p: Pick<Puzzle, "cols" | "rows" | "clams">, dug: number[], i: number, near = counts(p)): number[] {
   const opened: number[] = [];

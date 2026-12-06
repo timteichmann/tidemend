@@ -9,8 +9,8 @@
  */
 import { SEASONS, SEASON_NAMES, seasonOf, type Season } from "../core/seasons";
 
-export type TimeChoice = "clock" | "day" | "night";
-export type SeasonChoice = "calendar" | Season;
+type TimeChoice = "clock" | "day" | "night";
+type SeasonChoice = "calendar" | Season;
 
 export const TIME_CHOICES: readonly TimeChoice[] = ["clock", "day", "night"];
 export const SEASON_CHOICES: readonly SeasonChoice[] = ["calendar", ...SEASONS];

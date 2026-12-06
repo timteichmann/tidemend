@@ -22,15 +22,15 @@ import { rampAt } from "../stage";
 
 export const MIN_SIZE = 5;
 export const MAX_SIZE = 9;
-export const MIN_PAIRS = 3;
+const MIN_PAIRS = 3;
 export const MAX_PAIRS = 10;
 /** Undo steps kept in the save. */
 export const HISTORY = 40;
 
 /** Fisherfolk of Pellbury Cove who bring their nets by. */
-export const FISHERS = ["Old Tam", "Morwenna", "Jory", "Elowen", "Kit", "Bryok", "Senara", "Davy", "Loveday", "Pasco"] as const;
+const FISHERS = ["Old Tam", "Morwenna", "Jory", "Elowen", "Kit", "Bryok", "Senara", "Davy", "Loveday", "Pasco"] as const;
 
-export const JOBS = [
+const JOBS = [
   "the herring net", "a crab-pot net", "the old trawl", "a shrimping net", "the seine net", "a lobster net",
   "the drift net", "a landing net", "the mackerel net", "a sprat net", "the pilchard net", "a keep net",
 ] as const;
@@ -88,7 +88,7 @@ export function adjacent(size: number, a: number, b: number): boolean {
 }
 
 /** The pair whose float sits on `cell`, or -1. */
-export function pairAt(net: Net, cell: number): number {
+function pairAt(net: Net, cell: number): number {
   return net.ends.findIndex(([a, b]) => a === cell || b === cell);
 }
 
@@ -547,7 +547,7 @@ export function generateNet(rng: RngState, size: number, pairs: number, tries = 
 export const STAGE_AT: readonly number[] = [0, 3, 6, 9, 12];
 
 /** Size and pair count for the next net: the very first is 5x5 with 4 pairs, then one size up per stage, up to 9x9. */
-export function planFor(s: NetsState): { size: number; pairs: number } {
+function planFor(s: NetsState): { size: number; pairs: number } {
   if (s.mended === 0) return { size: 5, pairs: 4 };
   let size = Math.min(MAX_SIZE, MIN_SIZE + Math.floor(rampAt(STAGE_AT, s.stage) / 3));
   // Now and then a smaller net for a breather.

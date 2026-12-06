@@ -28,7 +28,7 @@ export const HISTORY_LIMIT = 200;
 export const PATRONS = ["Auntie Marrow", "Bram", "Hester", "Pip", "Odalys", "Tove", "Wynn", "Kofi", "Ruth", "Ivo", "Saoirse", "Old Jem"] as const;
 
 /** What the herbs are for. */
-export const DISHES = [
+const DISHES = [
   "the fish stew", "a herb loaf", "the harvest pie", "a pot of tea", "the cockle broth", "a salve", "the pickling jars",
   "a posy", "the Sunday roast", "a cough syrup", "the crab cakes", "a bowl of soup",
 ] as const;
@@ -116,26 +116,26 @@ export function shapeOf(size: Size): Shape {
   return s;
 }
 
-export const isSize = (n: unknown): n is Size => n === 4 || n === 6 || n === 9;
+const isSize = (n: unknown): n is Size => n === 4 || n === 6 || n === 9;
 
 /** Which kind of unit `u` is, and its number within that kind. */
-export function unitKind(shape: Shape, u: number): { kind: "row" | "col" | "box"; index: number } {
+function unitKind(shape: Shape, u: number): { kind: "row" | "col" | "box"; index: number } {
   const n = shape.size;
   return u < n ? { kind: "row", index: u } : u < 2 * n ? { kind: "col", index: u - n } : { kind: "box", index: u - 2 * n };
 }
 
 // ---- bits ----
 
-export const allBits = (size: number): number => (1 << size) - 1;
+const allBits = (size: number): number => (1 << size) - 1;
 
-export function popcount(m: number): number {
+function popcount(m: number): number {
   let n = 0;
   for (; m; m &= m - 1) n++;
   return n;
 }
 
 /** The herb (1-based) of a single-bit mask. */
-export const herbOf = (bit: number): number => 31 - Math.clz32(bit) + 1;
+const herbOf = (bit: number): number => 31 - Math.clz32(bit) + 1;
 export const bitOf = (v: number): number => 1 << (v - 1);
 
 /** The herbs that could still go in each patch, judged by what is planted in its row, column and bed (0 for planted patches). */
@@ -189,7 +189,7 @@ export function isValidSolution(size: Size, grid: readonly number[]): boolean {
 // ---- step-by-step solver ----
 
 /** Why a patch can be worked out: the only herb left for it, or the only place for its herb in a row, column or bed. */
-export type Reason = "cell" | "row" | "col" | "box";
+type Reason = "cell" | "row" | "col" | "box";
 
 export interface Placement {
   cell: number;
@@ -202,7 +202,7 @@ export interface Placement {
  * left in a bed (the easiest to spot), then in a row or column, then a patch
  * with only one herb left. Null if there is none, or the plot contradicts itself.
  */
-export function findSingle(shape: Shape, grid: readonly number[], cand: readonly number[]): Placement | null {
+function findSingle(shape: Shape, grid: readonly number[], cand: readonly number[]): Placement | null {
   const n = shape.size;
   // Beds first, then rows, then columns.
   const order = [...Array.from({ length: n }, (_, k) => 2 * n + k), ...Array.from({ length: 2 * n }, (_, k) => k)];
@@ -484,7 +484,7 @@ export function levelFor(s: GardenState): { size: Size; tier: Tier } {
 }
 
 /** Herbs paid for a plot: 10 for 4x4 up to 40 for a hard 9x9. */
-export function herbsFor(size: Size, tier: Tier): number {
+function herbsFor(size: Size, tier: Tier): number {
   const base = size === 4 ? 2 : size === 6 ? 3 + tier : 6 + tier;
   return base * REWARD_SCALE;
 }

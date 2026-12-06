@@ -89,7 +89,7 @@ export function sway(t: number, phase: number, max = 1): number {
  * it, which calms or freezes the idle animation in the trades. The town's
  * clocks are `steady` and ignore it: the setting is for the games.
  */
-export const CALM_HZ = 15;
+const CALM_HZ = 15;
 
 /** A clock that advances in steps of 1 / CALM_HZ seconds. */
 export class CalmClock {

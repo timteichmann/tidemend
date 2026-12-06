@@ -4,7 +4,7 @@
 export const RESOURCE_IDS = ["timber", "iron", "cloth", "fruit", "herbs", "tincture", "goods", "fish"] as const;
 export type ResourceId = (typeof RESOURCE_IDS)[number];
 
-export interface ResourceDef {
+interface ResourceDef {
   id: ResourceId;
   name: string;
   /** Sprite name of the 7x7 icon. */

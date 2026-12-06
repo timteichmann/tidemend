@@ -124,7 +124,7 @@ export function crossings(p: Plate, spans: readonly Span[]): number[][] {
 }
 
 /** Per rivet, the spans that touch it. */
-export function spansAt(p: Plate, spans: readonly Span[]): number[][] {
+function spansAt(p: Plate, spans: readonly Span[]): number[][] {
   const out: number[][] = p.rivets.map(() => []);
   spans.forEach((s, i) => {
     out[s.a]!.push(i);
@@ -210,7 +210,7 @@ export function restart(s: SmithyState): void {
  * fewest (lo) and most (hi) links it can still hold. Deductions are only ever
  * sound, so if they pin every span the plate has exactly that one answer.
  */
-export interface Bounds {
+interface Bounds {
   lo: Int8Array;
   hi: Int8Array;
 }
@@ -387,7 +387,7 @@ function probe(c: Ctx, b: Bounds, steps: { n: number }): boolean {
   return true;
 }
 
-export interface Reasoned {
+interface Reasoned {
   /** The links worked out, or null if reasoning alone does not settle every span. */
   links: number[] | null;
   /** Spans that needed trying a count to rule it out (0: plain counting does it all). */

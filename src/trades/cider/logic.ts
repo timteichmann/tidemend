@@ -44,7 +44,7 @@ export interface Puzzle {
 }
 
 /** Where everything stands: the cellar hand and each crate (in a fixed order, so crates keep who they are). */
-export interface Pose {
+interface Pose {
   worker: number;
   crates: number[];
 }
@@ -350,7 +350,7 @@ export function fruitFor(tier: number): number {
 // ---- generation ----
 
 /** A walled room with inner walls scattered so that all of its floor stays joined up. */
-export function makeRoom(rng: RngState, t: Tier): { cols: number; rows: number; map: string } {
+function makeRoom(rng: RngState, t: Tier): { cols: number; rows: number; map: string } {
   const cols = t.w + 2;
   const rows = t.h + 2;
   const cells: string[] = [];

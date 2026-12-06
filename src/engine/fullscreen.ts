@@ -23,7 +23,7 @@ export function isFullscreen(): boolean {
 }
 
 /** Enter or leave fullscreen. Must be called from a user gesture (a tap). */
-export async function toggleFullscreen(): Promise<void> {
+async function toggleFullscreen(): Promise<void> {
   const d = doc();
   if (!d) return;
   try {

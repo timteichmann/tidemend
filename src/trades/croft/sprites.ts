@@ -10,7 +10,7 @@ import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
 import { defineSprite, defineSpriteFromGrid, hasSprite } from "../../engine/sprites";
 
 /** A ball of yarn, `r` pixels in radius, wound in diagonal strands; light from the top left. */
-export function yarnBall(r: number, hi: PaletteKey, base: PaletteKey, dark: PaletteKey): { w: number; px: (PaletteKey | null)[] } {
+function yarnBall(r: number, hi: PaletteKey, base: PaletteKey, dark: PaletteKey): { w: number; px: (PaletteKey | null)[] } {
   const w = r * 2 + 1;
   const px: (PaletteKey | null)[] = new Array(w * w).fill(null);
   for (let y = 0; y < w; y++) {

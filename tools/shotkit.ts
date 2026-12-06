@@ -20,7 +20,7 @@ export function save(name: string, c: FakeCanvas, scale = 3): void {
   writeFileSync(new URL(`${name}.png`, OUT), toPng(c, scale));
 }
 
-export interface StageOpts {
+interface StageOpts {
   w?: number;
   h?: number;
   /** Frame time `step` advances by. */

@@ -47,13 +47,13 @@ export const ORDER_SLOTS = 3;
 
 /** Chains with a generator, in the order they are unlocked. */
 export const CHAINS = ["wood", "iron", "cloth", "carving", "brass", "rope"] as const;
-export type GenChainId = (typeof CHAINS)[number];
+type GenChainId = (typeof CHAINS)[number];
 /** The rare chain: dropped now and then by any generator, never ordered. */
 export const RARE = "beach";
 export type ChainId = GenChainId | typeof RARE;
 export const ALL_CHAINS: readonly ChainId[] = [...CHAINS, RARE];
 
-export interface ChainDef {
+interface ChainDef {
   name: string;
   /** What orders for this chain pay (generator chains only). */
   resource: ResourceId | null;
@@ -83,7 +83,7 @@ export const PATRONS = ["Bram", "Nell", "Pip", "Marisol", "Odalys", "Tove", "Wyn
 /** Off-trade resources that the workshop yields as a trickle (soft interdependence). */
 export const TRICKLE: readonly ResourceId[] = ["fruit", "herbs", "tincture", "goods"];
 
-export interface Item {
+interface Item {
   kind: "item";
   chain: ChainId;
   level: number;
@@ -105,11 +105,11 @@ export type Cell = Item | Generator | Flotsam | null;
 export const FLOTSAM_AT = 3;
 /** Orders delivered before iron-banded crates (two knocks) turn up. */
 export const BANDED_AT = 10;
-export const BANDED_CHANCE = 0.35;
+const BANDED_CHANCE = 0.35;
 /** Most crates on the board at once. */
 export const MAX_FLOTSAM = 4;
 /** Chance that a broken crate holds a find (now and then a beach find). */
-export const CRATE_FIND_CHANCE = 0.4;
+const CRATE_FIND_CHANCE = 0.4;
 
 /** Orders delivered before barnacles start crusting onto items. */
 export const BARNACLE_AT = 6;
@@ -163,7 +163,7 @@ export function spriteFor(c: Item | Generator | Flotsam): string {
 }
 
 /** Resource value of a finished item; grows roughly like merge cost (2^level). */
-export function itemValue(level: number): number {
+function itemValue(level: number): number {
   return [0, 0, 1, 2, 4, 7, 12, 20, 34][level] ?? 0;
 }
 
@@ -233,7 +233,7 @@ export function unlockedChains(s: Pick<WorkshopState, "delivered" | "stage">): G
 }
 
 /** A generator put on the board; `moved` is where the item that stood on its spot went. */
-export interface Placed {
+interface Placed {
   at: number;
   chain: GenChainId;
   moved?: number;
@@ -335,7 +335,7 @@ export function canMerge(a: Cell, b: Cell): boolean {
   return !!a && !!b && a.kind === "item" && b.kind === "item" && a.chain === b.chain && a.level === b.level && a.level < maxLevel(a.chain);
 }
 
-export type DropResult = "merge" | "move" | "swap" | "none";
+type DropResult = "merge" | "move" | "swap" | "none";
 
 /** Drag `from` onto `to`. */
 export function drop(s: WorkshopState, from: number, to: number): DropResult {
@@ -364,7 +364,7 @@ export function neighbours(i: number): number[] {
 }
 
 /** Pull the dust sheets off the cells next to `i`; returns the uncovered cells. Some hide a small find. */
-export function uncoverAround(s: WorkshopState, i: number): number[] {
+function uncoverAround(s: WorkshopState, i: number): number[] {
   const out: number[] = [];
   for (const n of neighbours(i)) {
     if (!s.dust[n]) continue;
@@ -404,8 +404,8 @@ export function findOrderItems(s: WorkshopState, order: Order): number[] | null 
 }
 
 /** Orders delivered before orders may ask for level 7 and level 8 items. */
-export const LEVEL7_AT = 12;
-export const LEVEL8_AT = 24;
+const LEVEL7_AT = 12;
+const LEVEL8_AT = 24;
 
 /** Highest level an order may ask for at point `delivered` of the old progress ramp. */
 export function topLevel(delivered: number): number {
@@ -415,7 +415,7 @@ export function topLevel(delivered: number): number {
   return Math.min(6, 3 + Math.floor(delivered / 2));
 }
 
-export function makeOrder(s: WorkshopState): Order {
+function makeOrder(s: WorkshopState): Order {
   const at = rampOf(s);
   const top = topLevel(at);
   const low = Math.max(2, Math.min(5, top - 2));

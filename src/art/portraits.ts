@@ -26,7 +26,7 @@ export const PORTRAIT_H = 26;
 /** Highlight, base and shadow of a material. */
 export type Ramp = readonly [PaletteKey, PaletteKey, PaletteKey];
 
-export const SKIN = {
+const SKIN = {
   fair: ["f", "e", "d"],
   tan: ["e", "d", "c"],
   brown: ["d", "c", "b"],
@@ -58,8 +58,8 @@ export const CLOTH = {
   leather: ["c", "b", "a"],
 } as const satisfies Record<string, Ramp>;
 
-export type HairStyle = "short" | "bob" | "long" | "bun" | "curly" | "bald" | "pony";
-export type HatStyle = "cap" | "captain" | "souwester" | "kerchief" | "chef" | "straw" | "beanie";
+type HairStyle = "short" | "bob" | "long" | "bun" | "curly" | "bald" | "pony";
+type HatStyle = "cap" | "captain" | "souwester" | "kerchief" | "chef" | "straw" | "beanie";
 
 export interface Look {
   skin: Ramp;
@@ -338,7 +338,7 @@ function features(c: Canvas, l: Look, frame: "open" | "blink" | "talk"): void {
 }
 
 /** The palette keys of a portrait, row by row; null is transparent. */
-export function portraitPixels(l: Look, frame: "open" | "blink" | "talk" = "open"): (PaletteKey | null)[] {
+function portraitPixels(l: Look, frame: "open" | "blink" | "talk" = "open"): (PaletteKey | null)[] {
   const c = new Canvas();
   for (const part of [backHair, neck, body, face, frontHair, beard, hat]) {
     c.front();

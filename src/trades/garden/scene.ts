@@ -51,7 +51,7 @@ const FURROW = 1;
 const MIN_CELL = 13;
 const MAX_CELL = 40;
 /** Size of the numbers in the patches: as large as a patch comfortably holds. */
-export function numberScale(cell: number): number {
+function numberScale(cell: number): number {
   return Math.max(2, Math.floor(cell / 9));
 }
 /** Free height above the plot from which the garden fence and shed are shown. */

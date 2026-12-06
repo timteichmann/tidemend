@@ -53,7 +53,7 @@ export function moonLit(phase: number): number {
 }
 
 /** One row of the moon's disc, relative to its centre: the disc spans x0..x1, the lit part l0..l1 (empty when equal). */
-export interface MoonRow {
+interface MoonRow {
   y: number;
   x0: number;
   x1: number;

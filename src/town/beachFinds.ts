@@ -70,7 +70,7 @@ export function drawFinds(g: Gfx, f: TownFrame, finds: readonly Find[], t: numbe
 /** Colour of a rarity's name. */
 const RARITY_COLOR: readonly PaletteKey[] = ["8", "3", "h"];
 
-export const CARD_W = 148;
+const CARD_W = 148;
 
 /** The card's height for `k`, with a line of `hint` or not. */
 function cardH(k: Keepsake, hint: string | null): number {

@@ -28,7 +28,7 @@ export type SfxName =
   // The town's other animals (town/wildlife.ts, town/hens.ts).
   | "cluck" | "crow" | "quack" | "peep" | "arf" | "hoot" | "squawk" | "snuffle";
 
-export interface AudioSettings {
+interface AudioSettings {
   music: boolean;
   sounds: boolean;
 }
@@ -920,7 +920,7 @@ class Synth {
 }
 
 /** Seconds from a note's start until its voice has stopped sounding (see playVoice). */
-export function voiceLength(voice: Voice, dur: number): number {
+function voiceLength(voice: Voice, dur: number): number {
   switch (voice) {
     case "keys": return Math.min(3.2, dur + 1.4) * 1.3;
     case "bell": return 2.6 * 1.3;

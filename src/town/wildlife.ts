@@ -89,7 +89,7 @@ interface Family {
   trail: (Pt & { d: number })[];
 }
 
-export interface WildWorld {
+interface WildWorld {
   /** 0 = derelict, 1 = waking up, 2 = lively. */
   stage: number;
   /** 0 by day, 1 at full night. */

@@ -12,9 +12,6 @@ import { defineSprite } from "../../engine/sprites";
 /** The colour each number is written in on a dug hole, from 1 to 8: never by colour alone, the digit is always there. */
 export const NUMBER_INK: readonly PaletteKey[] = ["5", "q", "g", "k", "6", "v", "f", "h"];
 
-export const CLAM_W = 11;
-export const CLAM_H = 8;
-
 // ---- Sign icon: a ribbed clam shell half out of the sand, with a little spade ----
 defineSprite("cf_sign", [
   "...........00...",

@@ -13,7 +13,7 @@ import { newGameState, parseState } from "./state";
 import { GLYPH_ORDER, wrapText } from "../engine/font";
 
 /** Characters of `text` the pixel font can't draw. */
-export function unprintable(text: string): string[] {
+function unprintable(text: string): string[] {
   return [...new Set([...text].filter((ch) => !GLYPH_ORDER.includes(ch)))];
 }
 

@@ -32,7 +32,7 @@ export type Move = [from: number, to: number, units: number];
 /** Townsfolk who come by for remedies. */
 export const PATRONS = ["Nell", "Bram", "Pip", "Marisol", "Odalys", "Tove", "Wynn", "Ada", "Kofi", "Ruth"] as const;
 
-export const REMEDIES = [
+const REMEDIES = [
   "a calming draught", "a cough syrup", "a sea-sick tonic", "a sleeping draught", "a salve for sore hands",
   "a warming cordial", "a tonic for the nerves", "a remedy for chills", "a soothing balm", "a fever tea",
   "a draught for courage", "an elixir of cheer", "a drop for tired eyes", "a sweet throat syrup",
@@ -66,7 +66,7 @@ export interface ApothecaryState extends RngState {
 export const top = (b: Bottle): number | undefined => b[b.length - 1];
 
 /** Length of the run of one colour at the top of the bottle. */
-export function topRun(b: Bottle): number {
+function topRun(b: Bottle): number {
   const c = top(b);
   let n = 0;
   for (let i = b.length - 1; i >= 0 && b[i] === c; i--) n++;
@@ -200,7 +200,7 @@ export function hint(s: ApothecaryState): Move | null {
 // ---- generation ----
 
 /** Number of single-colour runs on the shelf: a rough measure of how mixed it is. */
-export function runCount(bottles: readonly Bottle[]): number {
+function runCount(bottles: readonly Bottle[]): number {
   let n = 0;
   for (const b of bottles) b.forEach((c, i) => (i === 0 || b[i - 1] !== c ? n++ : 0));
   return n;
@@ -210,7 +210,7 @@ export function runCount(bottles: readonly Bottle[]): number {
 export const STAGE_AT: readonly number[] = [0, 2, 4, 6, 8];
 
 /** How the brews of one building stage are made. */
-export interface Recipe {
+interface Recipe {
   colors: number;
   /** Empty bottles on the shelf besides the `colors` full ones. */
   spares: number;
@@ -234,7 +234,7 @@ export const RECIPES: readonly Recipe[] = [
 ];
 
 /** The recipe for the next brew at the apothecary's stage; now and then the stage below's, for a breather. */
-export function recipeFor(s: ApothecaryState): Recipe {
+function recipeFor(s: ApothecaryState): Recipe {
   const k = clampStage(s.stage) - 1;
   if (k >= 3 && nextRandom(s) < 0.15) return RECIPES[k - 1]!;
   return RECIPES[k]!;

@@ -15,7 +15,7 @@ import { type Card } from "./logic";
 export const CW = 17;
 export const CH = 24;
 
-export interface Suit {
+interface Suit {
   name: string;
   /** Colour of the rank numeral, the only sign of the suit on a covered card. */
   ink: PaletteKey;

@@ -11,7 +11,7 @@ import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
 import { defineSprite, defineSpriteFromGrid } from "../../engine/sprites";
 
 /** Bell colours by number, lowest first, and the ink their number is written in. */
-export const BELL_COLORS: readonly PaletteKey[] = ["i", "h", "g", "p", "4", "l", "k"];
+const BELL_COLORS: readonly PaletteKey[] = ["i", "h", "g", "p", "4", "l", "k"];
 export const BELL_INK: readonly PaletteKey[] = ["6", "0", "0", "0", "0", "6", "0"];
 
 export const BELL_W = 17;

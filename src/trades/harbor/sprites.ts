@@ -18,7 +18,7 @@ export const CELL = 26;
 export const BOAT_W = 22;
 export const boatLen = (len: number): number => len * CELL - 4;
 
-export interface HullLook {
+interface HullLook {
   name: string;
   hi: PaletteKey;
   base: PaletteKey;
@@ -26,7 +26,7 @@ export interface HullLook {
 }
 
 /** Hull paint by look. Look 0 is the timber barge's, kept for it alone so it always stands out. */
-export const LOOKS_ART: readonly HullLook[] = [
+const LOOKS_ART: readonly HullLook[] = [
   { name: "Gold", hi: "f", base: "g", shadow: "h" },
   { name: "Red", hi: "k", base: "i", shadow: "j" },
   { name: "Green", hi: "p", base: "o", shadow: "n" },
@@ -154,7 +154,7 @@ const DECK = new Set<PaletteKey | null>(["d", "c", "e"]);
 const isDeck = (k: PaletteKey | null): boolean => DECK.has(k);
 
 /** A boat of `len` cells, bow up, in `look` with the fittings of `kind` (the barge for look 0). */
-export function boatGrid(len: number, look: number, kind: number): Grid {
+function boatGrid(len: number, look: number, kind: number): Grid {
   const W = BOAT_W;
   const L = boatLen(len);
   const paint = LOOKS_ART[look] ?? LOOKS_ART[1]!;
