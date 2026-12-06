@@ -159,7 +159,7 @@ interface BottleArt {
   grid: Cell[];
   /** The opaque cells as one image (see opaqueImage). */
   opaque?: Baked;
-  /** Runs of see-through glass, drawn live so they blend exactly: x, y, width, cell, repeated. */
+  /** Runs of see-through glass, drawn live so they blend exactly: x, y, width, height, cell, repeated. */
   glass?: (number | Cell)[];
 }
 
@@ -218,19 +218,38 @@ function drawGrid(g: Gfx, bottle: BottleArt, x: number, y: number, angle = 0): v
     g.ctx.drawImage((bottle.opaque ??= opaqueImage(grid)), Math.round(x), Math.round(y));
     if (!bottle.glass) {
       const runs: (number | Cell)[] = (bottle.glass = []);
+      // The same run on the next row down just grows taller: the runs never overlap, so one
+      // translucent rectangle blends exactly like its rows one by one.
+      const open = new Map<string, number>();
       for (let r = 0; r < BH; r++) {
         let start = 0;
         for (let c = 1; c <= BW; c++) {
           if (c === BW || grid[r * BW + c] !== grid[r * BW + start]) {
             const v = grid[r * BW + start]!;
-            if (v === "~" || v === "=") runs.push(start, r, c - start, v);
+            if (v === "~" || v === "=") {
+              const key = `${start},${c - start},${v}`;
+              const at = open.get(key);
+              if (at !== undefined && (runs[at + 1] as number) + (runs[at + 3] as number) === r) runs[at + 3] = (runs[at + 3] as number) + 1;
+              else {
+                open.set(key, runs.length);
+                runs.push(start, r, c - start, 1, v);
+              }
+            }
             start = c;
           }
         }
       }
     }
     const runs = bottle.glass;
-    for (let i = 0; i < runs.length; i += 4) cell(runs[i + 3] as Cell, x + (runs[i] as number), y + (runs[i + 1] as number), runs[i + 2] as number);
+    for (let i = 0; i < runs.length; i += 5) {
+      const v = runs[i + 4] as Cell;
+      const px = x + (runs[i] as number);
+      const py = y + (runs[i + 1] as number);
+      const w = runs[i + 2] as number;
+      const h = runs[i + 3] as number;
+      if (v === "~") g.rectA(px, py, w, h, "5", 0.3);
+      else g.rectA(px, py, w, h, "0", 0.22);
+    }
     return;
   }
   if (angle === 0) {
