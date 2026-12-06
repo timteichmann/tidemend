@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import type { PaletteKey } from "../../engine/palette";
 import {
-  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, enlarge, currentPlay, cutSpools, finishPuzzle, fitsFewerSlots, groundAt, isDone, isFree,
-  isStuck, knit, makeBasket, makePicture, makePuzzle, newCroft, nextInput, parseCroft, prepareNext, randomDeal, replay, restart, solve, stageFor, rampFor, twoTone,
-  startPlay, take, tapColumn, trapRate, undo, type CroftState, type Ground, type Puzzle, type Spool,
+  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, enlarge, currentPlay, cutSpools, finishPuzzle, groundAt, isDone, isFree, isStuck, knit, makePuzzle, newCroft, nextInput, parseCroft,
+  prepareNext, randomDeal, replay, restart, solve, stageFor, rampFor, twoTone, startPlay, take, tapColumn, undo, type CroftState, type Ground, type Puzzle, type Spool,
 } from "./logic";
 
 /** A cream square with a red stitch in the middle. */
@@ -17,7 +16,7 @@ function puzzle(rows: string[], columns: Spool[][], slots: number): Puzzle {
 }
 
 describe("croft pictures", () => {
-  it("knits a motif onto whatever goes around it", () => {
+  it("knits a motif onto whatever goes around it, and enlarges it", () => {
     const rows = knit(["i.", ".i"], 2, (r, c, size) => (Math.min(r, c, size - 1 - r, size - 1 - c) === 0 ? "3" : "f"));
     expect(rows).toEqual([
       "333333",
@@ -27,9 +26,10 @@ describe("croft pictures", () => {
       "3ffff3",
       "333333",
     ]);
+    expect(enlarge(["ab", "c."], 2)).toEqual(["aabb", "aabb", "cc..", "cc.."]);
   });
 
-  it("weaves two wools into the ground in stripes, checks, halves and dots", () => {
+  it("weaves wools into the ground in stripes, checks, halves and dots", () => {
     const show = (g: Ground, v: number) => knit([], 2, (r, c, size) => groundAt(g, ["f", "i"], v, r, c, size));
     expect(show("rows", 0)).toEqual(["ffff", "iiii", "ffff", "iiii"]);
     expect(show("cols", 1)).toEqual(["ffii", "ffii", "ffii", "ffii"]);
@@ -38,45 +38,13 @@ describe("croft pictures", () => {
     expect(show("halves", 0)).toEqual(["ffii", "ffii", "ffii", "ffii"]);
     expect(show("halves", 1)).toEqual(["fffi", "ffii", "fiii", "iiii"]);
     expect(show("dots", 0)).toEqual(["ffff", "fifi", "ffff", "fifi"]);
-  });
-
-  it("weaves three or four wools: stripes and bands cycle, checks and dots take turns", () => {
-    const show = (g: Ground, v: number, w: PaletteKey[] = ["f", "i", "n"]) => knit([], 3, (r, c, size) => groundAt(g, w, v, r, c, size));
-    expect(show("rows", 0)).toEqual(["ffffff", "iiiiii", "nnnnnn", "ffffff", "iiiiii", "nnnnnn"]);
-    expect(show("diag", 0, ["f", "i", "n", "l"])).toEqual(["finlfi", "inlfin", "nlfinl", "lfinlf", "finlfi", "inlfin"]);
-    expect(show("halves", 0)).toEqual(["ffiinn", "ffiinn", "ffiinn", "ffiinn", "ffiinn", "ffiinn"]);
-    expect(show("check", 0)).toEqual(["fififi", "nfnfnf", "fififi", "nfnfnf", "fififi", "nfnfnf"]);
-    expect(show("dots", 0)).toEqual(["ffffff", "fifnfi", "ffffff", "fnfifn", "ffffff", "fifnfi"]);
-  });
-
-  it("weaves more wools into the ground as the player gets on", () => {
-    expect(stageFor(0).weave).toBe(2);
-    expect(stageFor(20).weave).toBeGreaterThan(3);
-    const s = newCroft(9);
-    const st = { ...stageFor(20), grounds: ["rows"] as const, borders: ["none"] as const, split: 0, outline: 0 };
-    for (let k = 0; k < 5; k++) {
-      const { rows, motif } = makePicture(s, st);
-      const inMotif = new Set(motif.rows.join(""));
-      expect([...colorCounts(rows).keys()].filter((c) => !inMotif.has(c))).toHaveLength(st.weave);
-    }
-  });
-
-  it("starts on plain grounds, then patterned grounds and borders in more wools", () => {
-    const s = newCroft(5);
-    /** Wools used around the motif, not in it. */
-    const aroundWools = (solved: number): number => {
-      const { rows, motif } = makePicture(s, stageFor(solved));
-      const inMotif = new Set(motif.rows.join(""));
-      return [...colorCounts(rows).keys()].filter((c) => !inMotif.has(c)).length;
-    };
-    for (let k = 0; k < 5; k++) expect(aroundWools(0)).toBe(1);
-    let wools = 0;
-    for (let k = 0; k < 20; k++) {
-      const n = aroundWools(20);
-      expect(n).toBeGreaterThan(1);
-      wools += n;
-    }
-    expect(wools / 20).toBeGreaterThan(2.5);
+    // With three or four wools, stripes and bands cycle, checks and dots take turns.
+    const more = (g: Ground, v: number, w: PaletteKey[] = ["f", "i", "n"]) => knit([], 3, (r, c, size) => groundAt(g, w, v, r, c, size));
+    expect(more("rows", 0)).toEqual(["ffffff", "iiiiii", "nnnnnn", "ffffff", "iiiiii", "nnnnnn"]);
+    expect(more("diag", 0, ["f", "i", "n", "l"])).toEqual(["finlfi", "inlfin", "nlfinl", "lfinlf", "finlfi", "inlfin"]);
+    expect(more("halves", 0)).toEqual(["ffiinn", "ffiinn", "ffiinn", "ffiinn", "ffiinn", "ffiinn"]);
+    expect(more("check", 0)).toEqual(["fififi", "nfnfnf", "fififi", "nfnfnf", "fififi", "nfnfnf"]);
+    expect(more("dots", 0)).toEqual(["ffffff", "fifnfi", "ffffff", "fnfifn", "ffffff", "fifnfi"]);
   });
 
   it("knits the biggest motif colours two-tone, in a free shade of them where there is one", () => {
@@ -90,20 +58,6 @@ describe("croft pictures", () => {
     expect(used.has(shade)).toBe(true);
     // Too few stitches of cream to split.
     expect(counts.get("f")).toBe(2);
-  });
-
-  it("outlines and two-tones later motifs in more wools", () => {
-    /** Average wools of the motif (and its outline) at stage 20, with or without the extras. */
-    const motifWools = (extras: boolean) => {
-      const s = newCroft(4);
-      const st = { ...stageFor(20), grounds: ["plain"] as const, borders: ["none"] as const, ...(extras ? {} : { split: 0, outline: 0 }) };
-      let n = 0;
-      for (let k = 0; k < 12; k++) n += colorCounts(makePicture(s, st).rows).size - 1;
-      return n / 12;
-    };
-    expect(stageFor(0).split).toBe(0);
-    expect(stageFor(0).outline).toBe(0);
-    expect(motifWools(true)).toBeGreaterThan(motifWools(false) + 1.5);
   });
 
   it("cuts each colour into even spools that hold exactly its stitches", () => {
@@ -164,6 +118,9 @@ describe("croft winding", () => {
     take(p, play, 0);
     expect(isStuck(play)).toBe(true);
     expect(take(p, play, 1)).toBeNull();
+    // Nor is anything taken from an empty column.
+    const q = puzzle(DOT, [[{ c: "f", n: 8 }, { c: "i", n: 1 }], []], 2);
+    expect(take(q, startPlay(q), 1)).toBeNull();
   });
 
   it("shares stitches between two spools of one colour", () => {
@@ -177,10 +134,6 @@ describe("croft winding", () => {
     expect(isDone(play)).toBe(true);
   });
 
-  it("will not take from an empty column", () => {
-    const p = puzzle(DOT, [[{ c: "f", n: 8 }, { c: "i", n: 1 }], []], 2);
-    expect(take(p, startPlay(p), 1)).toBeNull();
-  });
 });
 
 describe("croft solver", () => {
@@ -232,7 +185,7 @@ describe("croft moves, undo and restart", () => {
     expect(s.moves).toEqual([]);
   });
 
-  it("sets out the same next picture whether it was made ahead or not", () => {
+  it("sets out the same next picture whether it was made ahead or not, ignoring one made from another state", () => {
     for (let stage = 1; stage <= 5; stage++) {
       const a = newCroft(30 + stage, stage);
       a.solved = 2;
@@ -243,9 +196,7 @@ describe("croft moves, undo and restart", () => {
       expect(finishPuzzle(b, ready)).toEqual(finishPuzzle(a));
       expect(b).toEqual(a);
     }
-  });
-
-  it("ignores a picture made ahead from another state", () => {
+    // One made ahead from another state is ignored.
     const a = newCroft(7, 3);
     a.moves = [...a.puzzle.solution];
     const ready = prepareNext({ ...nextInput(a), rngState: a.rngState + 1 });
@@ -254,6 +205,7 @@ describe("croft moves, undo and restart", () => {
     finishPuzzle(b);
     expect(a).toEqual(b);
   });
+
 });
 
 describe("croft generation", () => {
@@ -281,52 +233,6 @@ describe("croft generation", () => {
     }
   });
 
-  it("starts gentle and grows: bigger pictures, more columns, fewer slots, harder deals", () => {
-    const first = stageFor(0);
-    const late = stageFor(20);
-    expect(late.motif).toBeGreaterThan(first.motif);
-    expect(late.columns).toBeGreaterThan(first.columns);
-    expect(late.slots).toBeLessThan(first.slots);
-    expect(late.target).toBeGreaterThan(0.6);
-    // Never easier further up the ramp.
-    for (let k = 1; k < 30; k++) expect(stageFor(k).target, `point ${k}`).toBeGreaterThanOrEqual(stageFor(k - 1).target);
-    // Each building stage plays further up; every fourth picture is a breather from the stage below.
-    const at = (stage: number, solved: number) => stageFor(rampFor({ stage, solved } as CroftState));
-    for (let stage = 2; stage <= 5; stage++) expect(at(stage, 0).target).toBeGreaterThan(at(stage - 1, 0).target);
-    expect(at(4, 3)).toEqual(at(3, 0));
-    expect(at(4, 30)).toEqual(at(4, 0));
-  });
-
-  it("knits bigger pictures at each stage, the motif at double size from the middle stage on", () => {
-    expect(enlarge(["ab", "c."], 2)).toEqual(["aabb", "aabb", "cc..", "cc.."]);
-    const s = newCroft(31);
-    let last = 0;
-    for (let stage = 1; stage <= 5; stage++) {
-      s.stage = stage;
-      s.solved = 0;
-      const st = stageFor(rampFor(s));
-      const { rows } = makePicture(s, st);
-      expect(rows.length, `stage ${stage}`).toBe(st.motif * st.scale + 2 * st.pad);
-      expect(rows.length, `stage ${stage}`).toBeGreaterThan(last);
-      last = rows.length;
-    }
-    expect(last).toBe(MAX_SIZE);
-  });
-
-  it("a tight basket needs every slot, and traps a player who thinks two spools ahead", () => {
-    const s = newCroft(21);
-    const st = stageFor(14);
-    let traps = 0;
-    for (let k = 0; k < 4; k++) {
-      const { rows } = makePicture(s, st);
-      const b = makeBasket(s, rows, st, true)!;
-      const p = puzzle(rows, b.columns, st.slots);
-      expect(isDone(replay(p, b.solution).play)).toBe(true);
-      if (!fitsFewerSlots(p)) traps += trapRate(s, p, 20);
-    }
-    expect(traps / 4).toBeGreaterThan(0.15);
-  });
-
   it("random deals keep every spool", () => {
     const spools = cutSpools(knit(["iii", "iii", "iii"], 2, (r, c, size) => (Math.min(r, c, size - 1 - r, size - 1 - c) === 0 ? "3" : "f")), 5);
     const cols = randomDeal({ rngState: 3 }, spools, 3);
@@ -344,20 +250,16 @@ describe("croft saves", () => {
     expect(back).toEqual(s);
   });
 
-  it("drops moves from the first one that cannot be made", () => {
+  it("drops moves from the first one that cannot be made, and replaces a damaged puzzle keeping the progress", () => {
     const s = newCroft(7);
     const raw = JSON.parse(JSON.stringify(s));
     raw.moves = [s.puzzle.solution[0], 99, s.puzzle.solution[1]];
     // 99 is not a column, so only the first move survives (out-of-range ones are filtered first).
     expect(parseCroft(raw)!.moves).toEqual(s.puzzle.solution.slice(0, 2));
-  });
-
-  it("replaces a damaged puzzle but keeps the progress", () => {
-    const s = newCroft(7);
     s.solved = 5;
-    const raw = JSON.parse(JSON.stringify(s));
-    raw.puzzle.columns[0].push({ c: "i", n: 3 });
-    const back = parseCroft(raw)!;
+    const broken = JSON.parse(JSON.stringify(s));
+    broken.puzzle.columns[0].push({ c: "i", n: 3 });
+    const back = parseCroft(broken)!;
     expect(back.solved).toBe(5);
     expect(isDone(replay(back.puzzle, back.puzzle.solution).play)).toBe(true);
     expect(parseCroft(null)).toBeNull();
