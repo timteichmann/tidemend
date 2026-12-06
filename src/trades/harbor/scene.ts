@@ -26,6 +26,7 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pi
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Layer } from "../../engine/layer";
+import { falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import { undoIcon } from "../../engine/ui";
 import {
@@ -496,6 +497,11 @@ export class HarborScene extends TradeScene<HarborState> {
         }
       }
     }
+    // Sun on the open water: a glitter of light up towards the far shore,
+    // the sea darkening as it comes in under the breakwater.
+    const sea = this.shoreY() ?? this.seaTop;
+    lightMap(g, 0, sea, g.w, this.by - WALL - sea, OPEN_WATER, (x, y) =>
+      1.4 + 2.2 * falloff(x, y, g.w * 0.62, sea + 8, Math.max(60, (this.by - sea) * 0.9), 0.6) - 0.8 * ((y - sea) / Math.max(1, this.by - sea)));
     // The basin water is deeper and a little darker towards its walls.
     g.rectA(bx, by, BOARD, BOARD, "2", 0.25);
     g.rectA(bx, by, BOARD, 6, "1", 0.15);
@@ -512,7 +518,11 @@ export class HarborScene extends TradeScene<HarborState> {
 
   /** A far shore under the sky: drifting clouds, green hills, a beach, the lighthouse on its point. */
   private drawShore(g: Gfx, y: number): void {
+    // Sky deepening upwards in clean bands, with a pale haze over the hills.
     g.rect(0, 18, g.w, y - 18, "5");
+    const band = Math.max(6, Math.floor((y - 18) / 6));
+    for (let k = 0; k < 3; k++) g.rectA(0, 18 + k * band, g.w, band, "4", 0.45 - k * 0.15);
+    g.rectA(0, y - 30, g.w, 12, "6", 0.18);
     for (let k = 0; k < 3; k++) {
       const cy = 64 + ((k * 37) % Math.max(1, y - 100));
       if (cy > y - 26) continue;
@@ -522,13 +532,27 @@ export class HarborScene extends TradeScene<HarborState> {
       g.ellipse(cx - 5, cy - 3, 7, 4, "6");
       g.ellipse(cx + 4, cy - 2, 6, 3, "6");
     }
-    // Hills, back row darker.
+    // Hills: a far range hazed blue, then the green back row, then the
+    // front row lit on its crest, with hedgerows and a few trees.
+    const tall = Math.min(1.8, Math.max(1, (y - 18) / 120));
     for (let x = 0; x < g.w; x++) {
-      const back = Math.round(9 + Math.sin(x * 0.045 + 1) * 5 + Math.sin(x * 0.13) * 2);
-      const front = Math.round(5 + Math.sin(x * 0.07 + 3) * 3);
+      const far = Math.round((14 + Math.sin(x * 0.03 + 2) * 6 + Math.sin(x * 0.09) * 2) * tall);
+      const back = Math.round((9 + Math.sin(x * 0.045 + 1) * 5 + Math.sin(x * 0.13) * 2) * tall);
+      const front = Math.round((5 + Math.sin(x * 0.07 + 3) * 3) * tall);
+      g.rect(x, y - far, 1, far, "4");
+      g.pixel(x, y - far, "5");
       g.rect(x, y - back, 1, back, "n");
+      g.pixel(x, y - back, "o");
       g.rect(x, y - front, 1, front, "o");
       g.pixel(x, y - front, "p");
+      // Hedgerows dividing the fields on the back hills.
+      if (x % 37 === 11) g.rect(x, y - back + 2, 1, back - front - 2, "n");
+    }
+    for (const tx of [44, 70, 118]) {
+      const front = Math.round((5 + Math.sin(tx * 0.07 + 3) * 3) * tall);
+      g.rect(tx, y - front - 3, 1, 3, "b");
+      g.ellipse(tx, y - front - 5, 3, 3, "n");
+      g.ellipse(tx - 1, y - front - 6, 2, 2, "o");
     }
     g.rect(0, y, g.w, 2, "e");
     g.rect(0, y + 2, g.w, 1, "6");
@@ -860,6 +884,26 @@ export class HarborScene extends TradeScene<HarborState> {
         g.rect(x, yy + 3, 9, 1, "c");
       }
     }
+    // Fishing gear about the yard where there is room: rope, lobster pots,
+    // a net drying on its rack and a basket of fish.
+    const room = end - land;
+    if (room >= 18) {
+      ropeCoil(g, 52, land + 14);
+      lobsterPots(g, 100, land + 14);
+    }
+    if (room > 50) {
+      netRack(g, 10, land + Math.min(room - 6, 44));
+      fishBasket(g, 86, land + Math.min(room - 6, 44));
+    }
+    if (room > 90) {
+      lobsterPots(g, 40, land + Math.min(room - 6, 80));
+      ropeCoil(g, 76, land + Math.min(room - 6, 80));
+    }
+    // Sun on the paving: shade under the quay's edge and in the corners.
+    if (room > 0) {
+      lightMap(g, 0, land, g.w, room, YARD_LIGHT, (x, yy) =>
+        2.6 - 1.4 * Math.max(0, 1 - (yy - land) / 10) - 1.2 * Math.max(0, 1 - Math.min(x, g.w - x) / 30) + 0.6 * falloff(x, yy, g.w * 0.4, land + room * 0.4, room, 0.7));
+    }
     // A low wall of dark timbers along the foot, for the status line and the buttons.
     const foot = Math.max(land, end);
     g.rectA(0, foot - 3, g.w, 3, "0", 0.25);
@@ -939,5 +983,73 @@ export class HarborScene extends TradeScene<HarborState> {
     const rx = x0 + (left.length + 3) * 4;
     g.text(right, rx, y, over ? "8" : "g", { shadow: "0" });
     g.sprite(RESOURCES.timber.icon, rx + textWidth(right) + 2, y - 1, { alpha: over ? 0.5 : 1 });
+  }
+}
+
+/** Sun on the open water outside the basin: dark under the breakwater, glittering far out. */
+const OPEN_WATER: readonly Wash[] = [["0", 0.18], ["0", 0.08], ["0", 0], ["4", 0.14], ["5", 0.16]];
+/** Sun on the quay's paving: shade along its edges, warm in the open. */
+const YARD_LIGHT: readonly Wash[] = [["0", 0.24], ["0", 0.12], ["0", 0], ["f", 0.14]];
+
+/** A coil of rope lying on the paving. */
+function ropeCoil(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 6, base, 8, 0.3);
+  g.ellipse(x + 6, base - 3, 7, 4, "0");
+  g.ellipse(x + 6, base - 3, 6, 3, "d");
+  g.ellipse(x + 6, base - 3, 4, 2, "c");
+  g.ellipse(x + 6, base - 3, 2, 1, "0");
+  for (let k = 0; k < 10; k += 2) g.pixel(x + 1 + k, base - 5 + (k % 4 ? 0 : 1), "e");
+  // The loose end trailing off.
+  for (let k = 0; k < 6; k++) g.pixel(x + 13 + k, base - 1 + (k > 3 ? 1 : 0), "d");
+}
+
+/** Two lobster pots stacked: half-barrel frames of withies over a slatted base. */
+function lobsterPots(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 8, base, 10, 0.3);
+  const pot = (px: number, py: number) => {
+    g.rect(px, py - 2, 16, 2, "0");
+    g.rect(px + 1, py - 2, 14, 1, "c");
+    for (let t = 0; t < 16; t++) {
+      const hh = Math.round(6 * Math.sin((t / 15) * Math.PI) ** 0.5);
+      g.pixel(px + t, py - 2 - hh, "0");
+      if (t % 4 === 1) g.rect(px + t, py - 2 - hh, 1, hh, "b");
+    }
+    g.rect(px + 2, py - 6, 12, 1, "6");
+    g.pixel(px + 3, py - 7, "c");
+  };
+  pot(x, base);
+  pot(x + 2, base - 8);
+}
+
+/** A net hung to dry over a pole rack. */
+function netRack(g: Gfx, x: number, base: number): void {
+  g.ellipse(x + 17, base, 18, 2, "0", 0.3);
+  for (const px of [x, x + 32]) {
+    g.rect(px, base - 22, 2, 22, "0");
+    g.pixel(px, base - 21, "d");
+  }
+  g.rect(x, base - 22, 34, 2, "0");
+  g.rect(x + 1, base - 22, 32, 1, "d");
+  // The net sagging between the poles, in a loose diamond mesh with floats.
+  for (let t = 0; t < 30; t++) {
+    const sag = Math.round(Math.sin((t / 29) * Math.PI) * 4);
+    for (let yy = base - 20; yy < base - 6 + sag; yy++) {
+      if ((t + yy) % 4 === 0 || (t - yy + 100) % 4 === 0) g.pixel(x + 2 + t, yy, "3");
+    }
+    if (t % 7 === 3) g.rect(x + 2 + t, base - 7 + sag, 2, 2, "h");
+  }
+}
+
+/** A flat basket of silver fish. */
+function fishBasket(g: Gfx, x: number, base: number): void {
+  footShadow(g, x + 8, base, 10, 0.3);
+  g.rect(x, base - 6, 17, 6, "0");
+  g.rect(x + 1, base - 5, 15, 4, "c");
+  for (let k = 0; k < 15; k += 2) g.pixel(x + 1 + k, base - 3, "d");
+  for (const [fx, fy, flip] of [[2, -8, false], [7, -9, true], [10, -7, false]] as const) {
+    g.rect(x + fx, base + fy, 6, 2, "0");
+    g.rect(x + fx + 1, base + fy, 4, 1, "v");
+    g.pixel(x + fx + (flip ? 5 : 0), base + fy - 1, "0");
+    g.pixel(x + fx + (flip ? 1 : 4), base + fy, "0");
   }
 }
