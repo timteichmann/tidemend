@@ -194,6 +194,25 @@ function y_k(y: number, deep: number): PaletteKey {
   return y < deep ? "3" : "2";
 }
 
+/** The two sandy lanes across the town: the screen row each wanders about, and its wobble's seed. */
+export function townLanes(f: TownFrame): { base: number; seed: number }[] {
+  return [{ base: f.y(100), seed: 1.3 }, { base: f.y(165), seed: 4.1 }];
+}
+
+function wander(v: number, seed: number): number {
+  return Math.round(Math.sin(v / 13 + seed) * 2 + Math.sin(v / 5.7 + seed * 2) * 0.7);
+}
+
+/** The top row of a lane at column x. */
+export function laneTop(base: number, seed: number, x: number): number {
+  return base + wander(x, seed);
+}
+
+/** How many rows deep a lane is at column x: it widens a little here and there. */
+export function laneH(seed: number, x: number): number {
+  return 5 + (Math.sin(x / 9 + seed * 3) > 0.55 ? 1 : 0);
+}
+
 export class Scenery {
   time = 0;
   /** Steady, like the calm clock below: the motion setting is for the trades, not the town. */
@@ -507,14 +526,11 @@ export class Scenery {
     }
     // Sandy lanes that wander: a broad bend, a small wobble and a width that
     // comes and goes. Shaded by the grass bank on top, ragged edges, a few pebbles.
-    const wander = (v: number, seed: number) => Math.round(Math.sin(v / 13 + seed) * 2 + Math.sin(v / 5.7 + seed * 2) * 0.7);
-    const laneTop = (base: number, seed: number, x: number) => base + wander(x, seed);
-    const laneH = (seed: number, x: number) => 5 + (Math.sin(x / 9 + seed * 3) > 0.55 ? 1 : 0);
     const sand = (x: number, y: number, h: number, r: number) => {
       if (r % 11 === 0) g.pixel(x, y + 1 + (r % (h - 2)), "f");
       if (r % 13 === 0) g.pixel(x, y + 1 + (r % (h - 2)), "d");
     };
-    const lanes = [{ base: ty(100), seed: 1.3 }, { base: ty(165), seed: 4.1 }];
+    const lanes = townLanes(this.f);
     // The path down to the beach, drawn first so the lanes run over it. It
     // starts inside the upper lane and drifts from side to side.
     const pathX = (y: number) => 86 + Math.round(Math.sin(y / 11 + 2) * 1.5 + Math.sin(y / 4.3) * 0.5);
