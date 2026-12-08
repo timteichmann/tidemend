@@ -46,6 +46,10 @@ export const DECOR: Record<string, string> = {
     "{keeper} macht es bei Meisterschaft 2 ({trade}): {done} von {need} Rätseln gelöst.",
 
   // Mastery
+  "Mastery": "Meisterschaft",
+  "Mastered": "Gemeistert",
+  "{done} of {need} puzzles": "{done} von {need} Rätseln",
+  "Mastery {n} of {tiers}: {done} of {need} puzzles": "Meisterschaft {n} von {tiers}: {done} von {need} Rätseln",
   "{trade}: mastery {n} of {tiers}!": "{trade}: Meisterschaft {n} von {tiers}!",
   "You've got the knack of it now, I can tell! Here's a little something from me, to say thank you.":
     "Du hast den Dreh jetzt raus, das sehe ich! Hier ist eine Kleinigkeit von mir, als Dankeschön.",

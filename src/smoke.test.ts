@@ -185,7 +185,7 @@ describe("smoke", () => {
       frame(20);
 
       // Menu opens and closes; about renders.
-      tap(180 - 10, sheetY + 9); // X closes the building sheet
+      tap(180 - 10, sheetY - 18 + 9); // X closes the building sheet, now with a band for the trade's mastery
       tap(180 - 31 + 14, 7); // MENU
       audio.setMusic(FULL_VOLUME);
       tapLabel("Settings");
@@ -334,7 +334,8 @@ describe("smoke", () => {
       game.goTown();
       frame(3);
       const f = new TownFrame(180, h);
-      const sheetY = h - 136;
+      // The sheet, with the band for the trade's mastery.
+      const sheetY = h - 136 - 18;
       const town = () => scenes.current as unknown as { modal: { kind: string } };
 
       // Nothing to pay with: a tap opens the trade.
@@ -356,13 +357,13 @@ describe("smoke", () => {
       for (const id of RESOURCE_IDS) st.resources[id] = 1000;
       tap(84, f.y(140));
       expect(town().modal.kind).toBe("building");
-      tap(180 - 46 + 20, sheetY + 69 + 6); // Upgrade (first recipe)
+      tap(180 - 46 + 20, sheetY + 18 + 69 + 6); // Upgrade (first recipe), below the mastery band
       expect(st.stages.workshop).toBe(2);
       expect(st.resources.timber).toBe(1000 - 4 * 5);
       frame(5);
 
       // Open Workshop: the trade now plays at stage 2.
-      tap(90, sheetY + 136 - 23 + 7);
+      tap(90, h - 23 + 7);
       frame(5);
       expect(scenes.current).toBeInstanceOf(WorkshopScene);
       expect((st.trades.workshop as WorkshopState).stage).toBe(2);

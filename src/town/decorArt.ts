@@ -448,3 +448,22 @@ art("millstone", [
   "0ddddddddddc0",
   "0000000000000",
 ]);
+
+// ---- Mastery ribbons (core/mastery.ts), on building sheets and signs ----
+
+defineSprite("ribbon", [
+  ".0h0.",
+  "0hgh0",
+  "0gfg0",
+  ".0h0.",
+  ".i0j.",
+  "i0.0j",
+]);
+defineSprite("ribbon_empty", [
+  ".888.",
+  "87778",
+  "87778",
+  ".888.",
+  ".8.8.",
+  "8...8",
+]);

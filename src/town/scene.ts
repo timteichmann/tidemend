@@ -22,6 +22,7 @@ import { RESOURCE_IDS, RESOURCES, type Bundle } from "../core/resources";
 import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
 import { decorOpen } from "../core/decor";
+import { MASTERY_TIERS, masteryAt, tierOf } from "../core/mastery";
 import { todayKey } from "../core/days";
 import { tideOn, tideOpen } from "../core/tide";
 import { seasonOf } from "../core/seasons";
@@ -206,11 +207,13 @@ export class TownScene implements Scene {
     return this.tideAt(id) && tideOpen(this.game.state.daily.tide, todayKey(), this.game.state.daily.tide.trade);
   }
 
-  /** Bands the building's sheet shows over its upgrades: a favour, the tide puzzle. */
-  private bands(id: string): ("favour" | "tide")[] {
-    const out: ("favour" | "tide")[] = [];
+  /** Bands the building's sheet shows over its upgrades: a favour, the tide puzzle, the trade's mastery. */
+  private bands(id: string): ("favour" | "tide" | "mastery")[] {
+    const out: ("favour" | "tide" | "mastery")[] = [];
     if (this.favourAt(id)) out.push("favour");
     if (this.tideAt(id)) out.push("tide");
+    const trade = getBuilding(id).unlocksTrade;
+    if (this.isRestored(id) && trade && getTrade(trade)) out.push("mastery");
     return out;
   }
 
@@ -892,6 +895,8 @@ export class TownScene implements Scene {
         g.rectA(bx - 4, y - 2 + bob, 12, 1, "0", 0.25);
         g.panel(bx - 6, y - 14 + bob, 13, 12, "f", "a");
         g.sprite(getTrade(b.unlocksTrade)!.icon, bx, y - 8 + bob, { center: true, scale: 1 });
+        // A gold ribbon pinned to the sign of a trade mastered.
+        if (tierOf(this.game.state, b.unlocksTrade) >= MASTERY_TIERS) g.sprite("ribbon", bx + 5, y - 7 + bob);
         if (this.upgradable(b.id)) this.drawUpgradeBadge(g, bx + 4, y - 18 + bob);
         if (this.favourAt(b.id)) this.drawFavourBadge(g, bx - 12, y - 18 + bob, this.favourReady(b.id));
         if (this.tideReady(b.id)) this.drawTideBadge(g, bx - (this.favourAt(b.id) ? 22 : 12), y - 18 + bob);
@@ -918,6 +923,20 @@ export class TownScene implements Scene {
   private drawFavourBadge(g: Gfx, x: number, y: number, ready: boolean): void {
     g.panel(x, y, 9, 8, ready ? "f" : "s", "0", ready ? "6" : undefined);
     g.sprite(ready ? "heart" : "heart_empty", x + 2, y + 2);
+  }
+
+  /** The trade's mastery on its building's sheet: a ribbon per milestone, and the puzzles to the next. */
+  private drawMasteryBand(g: Gfx, trade: string, y: number): void {
+    const done = this.game.state.mastery[trade] ?? 0;
+    const tier = tierOf(this.game.state, trade);
+    drawSunk(g, 4, y, g.w - 8, 13);
+    const label = t("Mastery");
+    g.text(label, 7, y + 3, "b");
+    const rx = 7 + textWidth(label) + 4;
+    for (let i = 0; i < MASTERY_TIERS; i++) g.sprite(i < tier ? "ribbon" : "ribbon_empty", rx + i * 7, y + 3);
+    const at = masteryAt(trade);
+    const text = tier >= MASTERY_TIERS ? t("Mastered") : t("{done} of {need} puzzles", { done, need: at[tier]! });
+    g.text(text, g.w - 8, y + 3, tier >= MASTERY_TIERS ? "n" : "a", { align: "right" });
   }
 
   /** Stage pips: filled up to the building's stage. */
@@ -1022,6 +1041,8 @@ export class TownScene implements Scene {
     const hearts = keeper ? this.game.state.daily.favours.hearts[keeper.id] ?? 0 : 0;
     if (hearts > 0 || favour) drawHearts(g, g.w - 19 - MAX_HEARTS * 7, y + 6, hearts);
     wrapText(words, g.w - tx - 6).slice(0, 3).forEach((l, i) => g.text(l, tx, y + 26 + i * LINE_H, "a"));
+    const masteryRow = this.bands(b.id).indexOf("mastery");
+    if (masteryRow >= 0) this.drawMasteryBand(g, b.unlocksTrade!, y + 54 + masteryRow * BAND_H);
     const tideRow = this.bands(b.id).indexOf("tide");
     if (tideRow >= 0) {
       const ty = y + 54 + tideRow * BAND_H;

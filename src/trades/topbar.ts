@@ -8,6 +8,7 @@
  * reached in gold, and the next one filling up as its upgrade is saved for,
  * blinking green once it can be paid. Tapping the title spells that out.
  */
+import { MASTERY_TIERS, masteryAt, tierOf } from "../core/mastery";
 import { t } from "../engine/i18n";
 import type { Game } from "../core/game";
 import { textWidth } from "../engine/font";
@@ -75,6 +76,11 @@ function tellStage(game: Game, tradeId: string): void {
   const id = buildingOf(tradeId);
   const stage = Math.max(1, stageOf(game.state, id));
   game.toasts.show(t("Stage {stage} of {stages}", { stage, stages: STAGES }));
+  const tier = tierOf(game.state, tradeId);
+  const done = game.state.mastery[tradeId] ?? 0;
+  game.toasts.show(tier >= MASTERY_TIERS
+    ? t("Mastered")
+    : t("Mastery {n} of {tiers}: {done} of {need} puzzles", { n: tier, tiers: MASTERY_TIERS, done, need: masteryAt(tradeId)[tier]! }));
   const next = nextUpgrade(game.state, id);
   if (!next.length) return game.toasts.show(t("Fully upgraded"));
   const saved = savedFor(game.state.resources, next);
