@@ -974,12 +974,10 @@ function voiceSfx(ctx: BaseAudioContext, out: AudioNode, noiseBuf: AudioBuffer, 
       break;
     }
     case "woof": {
-      // "Ruff-ruff": two short gruff barks that drop in pitch. `level` raises them.
-      const base = 250 * 2 ** (level / 12) * vary();
-      for (const [dt, k] of [[0, 1], [0.17, 0.93]] as const) {
-        s.tone(t + dt, base * k * 1.25, { to: base * k * 0.8, glide: 0.08, attack: 0.008, decay: 0.07, gain: 0.07, fm: 0.5, index: 1.6 });
-        s.noise(t + dt, noiseBuf, { type: "bandpass", freq: 900, to: 500, q: 1.1, decay: 0.06, gain: 0.05, attack: 0.006 });
-      }
+      // "Ruff-ruff": two short barks, the second a touch lower. `level` raises them.
+      const base = 400 * 2 ** (level / 12) * vary();
+      s.bark(t, base, 0.42, noiseBuf);
+      s.bark(t + 0.2, base * 0.94 * vary(), 0.38, noiseBuf);
       break;
     }
     case "meow": {
@@ -1108,6 +1106,56 @@ class Synth {
     osc.connect(amp).connect(this.out);
     osc.start(t);
     osc.stop(end);
+  }
+
+  /**
+   * One dog's bark, pitch `f0`: a buzzy, growly voice through mouth formants
+   * that open wide and close again ("w-RUFF"), over a puff of breath.
+   */
+  bark(t: number, f0: number, gain: number, noiseBuf: AudioBuffer): void {
+    const ctx = this.ctx;
+    const len = 0.13;
+    const end = t + len + 0.1;
+    // The voice: a sawtooth that jumps up and falls away.
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(f0 * 0.8, t);
+    osc.frequency.linearRampToValueAtTime(f0 * 1.12, t + 0.025);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 0.7, t + len);
+    // The growl: the voice wobbling in loudness at half its pitch.
+    const rough = ctx.createGain();
+    rough.gain.value = 0.65;
+    const wob = ctx.createOscillator();
+    wob.frequency.setValueAtTime(f0 * 0.4, t);
+    wob.frequency.linearRampToValueAtTime(f0 * 0.56, t + 0.025);
+    wob.frequency.exponentialRampToValueAtTime(f0 * 0.35, t + len);
+    const depth = ctx.createGain();
+    depth.gain.value = 0.35;
+    wob.connect(depth).connect(rough.gain);
+    osc.connect(rough);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.linearRampToValueAtTime(gain, t + 0.006);
+    amp.gain.setValueAtTime(gain, t + 0.04);
+    amp.gain.setTargetAtTime(0, t + 0.04, 0.03);
+    amp.connect(this.out);
+    // The mouth: [closed, open, closing] Hz, sharpness and loudness of each formant.
+    for (const [shut, open, q, g] of [[450, 950, 4, 1], [1000, 1700, 6, 0.7], [2600, 2900, 8, 0.3]] as const) {
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = q;
+      bp.frequency.setValueAtTime(shut, t);
+      bp.frequency.exponentialRampToValueAtTime(open, t + 0.03);
+      bp.frequency.exponentialRampToValueAtTime((shut + open) / 2, t + len);
+      const fg = ctx.createGain();
+      fg.gain.value = g;
+      rough.connect(bp).connect(fg).connect(amp);
+    }
+    for (const o of [osc, wob]) {
+      o.start(t);
+      o.stop(end);
+    }
+    this.noise(t, noiseBuf, { type: "bandpass", freq: 1800, to: 1100, q: 1, decay: 0.05, gain: gain * 0.12, attack: 0.004 });
   }
 
   /** A soft music-box bell. */
