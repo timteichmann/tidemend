@@ -25,7 +25,6 @@ import { PALETTE, type PaletteKey } from "../../engine/palette";
 import { Layer, Stamps } from "../../engine/layer";
 import { edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { lobsterPots, netRack } from "../props";
-import { undoIcon } from "../../engine/ui";
 import {
   applyStroke, beginStroke, commitStroke, covered, extendStroke, finishNet, isJoined, isSolved, newNets, parseNets,
   restart, undo, useHint, type Net, type NetsState, type Path, type Stroke,
@@ -134,11 +133,7 @@ export class NetsScene extends TradeScene<NetsState> {
 
   protected layout(): void {
     this.resetButtons();
-    this.addFootButtons([
-      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
-      [t("Restart"), () => this.doRestart()],
-      [t("Hint"), () => this.doHint(), { style: "primary" }],
-    ]);
+    this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
   }
 
   // ---- geometry ----

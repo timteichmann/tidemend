@@ -26,7 +26,7 @@ import { Layer, Stamps } from "../../engine/layer";
 import { blockAt, ceilingShade, edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { undoIcon, drawHintArrow } from "../../engine/ui";
+import { drawHintArrow } from "../../engine/ui";
 import {
   blockers, finishPuzzle, held, hint, isSolved, newSmithy, parseSmithy, pieces, restart, spansOf, takeBrass, undo, work,
   type Hint, type Puzzle, type SmithyState, type Span,
@@ -145,11 +145,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     const room = bottom - top - bh;
     this.by = top + Math.max(6, Math.floor(room * (room > 70 ? 0.3 : 0.5)));
     this.resetButtons();
-    this.addFootButtons([
-      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
-      [t("Restart"), () => this.doRestart()],
-      [t("Hint"), () => this.doHint(), { style: "primary" }],
-    ]);
+    this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
     // Scenery in the gaps: tools hung above the plate, the hearth below it.
     const plateBottom = this.by + bh + 8;
     const below = h - 36 - plateBottom;

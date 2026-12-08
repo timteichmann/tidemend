@@ -25,7 +25,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { undoIcon, drawHintArrow } from "../../engine/ui";
+import { drawHintArrow } from "../../engine/ui";
 import {
   BOAT, BUOY, LAMP, ROCK, finishPuzzle, takeBuoy, hint, isMirrorLike, isSolved, isSplitter, isTurnable, newLighthouse, parseLighthouse,
   restart, trace, turn, undo, type LighthouseState, type Piece, type Puzzle, type Trace,
@@ -149,11 +149,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.bx = Math.floor((w - p.cols * this.cell) / 2);
     this.by = top + Math.max(4, Math.floor((bottom - top - p.rows * this.cell) / 2));
     this.resetButtons();
-    this.addFootButtons([
-      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
-      [t("Restart"), () => this.doRestart()],
-      [t("Hint"), () => this.doHint(), { style: "primary" }],
-    ]);
+    this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
     this.glints = Array.from({ length: Math.floor(h / 14) }, () => ({ x: rand(0, w), y: rand(top - 6, h - 24), ph: rand(0, 10) }));
     this.placeScenery(top, p.rows * this.cell);
   }

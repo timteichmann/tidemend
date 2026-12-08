@@ -25,7 +25,7 @@ import { Layer as CachedLayer } from "../../engine/layer";
 import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { undoIcon, drawHintArrow } from "../../engine/ui";
+import { drawHintArrow } from "../../engine/ui";
 import {
   cloneShelf, finishBrew, hasMoves, hint, isComplete, isSolved, moonPay, moonWaiting, newApothecary, parseApothecary, pour,
   restart, undo, type ApothecaryState, type Bottle, type Brew, type Move,
@@ -385,11 +385,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     // Always two shelves, centred between the herbs and the buttons; a small brew uses the lower one and props fill the upper.
     this.shelfTop = Math.max(96, Math.floor((h + 46) / 2) - Math.floor((ROW_H + BH) / 2));
     this.resetButtons();
-    this.addFootButtons([
-      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
-      [t("Restart"), () => this.doRestart()],
-      [t("Hint"), () => this.doHint(), { style: "primary" }],
-    ]);
+    this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
     this.dust = Array.from({ length: 10 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
   }
 

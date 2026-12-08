@@ -28,7 +28,6 @@ import { Layer } from "../../engine/layer";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import { undoIcon } from "../../engine/ui";
 import {
   SIDES, finishPuzzle, sharpened, takeStone, hint, isRock, isSolved, isWheel, leaks, newTideMill, next, parseTideMill, restart, togglePin,
   turn, undo, wheelCount, type Leak, type Puzzle, type TideMillState,
@@ -163,11 +162,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
 
   protected layout(): void {
     this.resetButtons();
-    this.addFootButtons([
-      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
-      [t("Restart"), () => this.doRestart()],
-      [t("Hint"), () => this.doHint(), { style: "primary" }],
-    ]);
+    this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
   }
 
   /**

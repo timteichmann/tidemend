@@ -25,7 +25,6 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import { undoIcon } from "../../engine/ui";
 import {
   finishPuzzle, hint, isFloor, isSolved, move, newCider, parseCider, restart, russetPay, russetWaiting, step, undo, walkTo,
   type CiderState, type Dir, type Hint, type Puzzle,
@@ -137,11 +136,7 @@ export class CiderScene extends TradeScene<CiderState> {
 
   protected layout(): void {
     this.resetButtons();
-    this.addFootButtons([
-      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
-      [t("Restart"), () => this.doRestart()],
-      [t("Hint"), () => this.doHint(), { style: "primary" }],
-    ]);
+    this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
   }
 
   // ---- geometry ----

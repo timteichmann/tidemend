@@ -10,7 +10,8 @@ import type { Bundle, ResourceId } from "../core/resources";
 import { audio } from "../engine/audio";
 import type { Gfx } from "../engine/gfx";
 import type { Scene } from "../engine/scene";
-import { Button, ButtonGroup, type ButtonOpts } from "../engine/ui";
+import { t } from "../engine/i18n";
+import { Button, ButtonGroup, type ButtonOpts, undoIcon } from "../engine/ui";
 import { Rewards, type RewardStyle } from "./rewards";
 import { storeTrade } from "./stage";
 import * as topBar from "./topbar";
@@ -52,6 +53,15 @@ export abstract class TradeScene<S> implements Scene {
     const bw = 52;
     const gap = Math.floor((w - buttons.length * bw) / (buttons.length + 1));
     buttons.forEach(([label, act, opts], k) => this.ui.add(new Button(gap * (k + 1) + bw * k, h - 19, bw, 14, label, act, opts)));
+  }
+
+  /** Undo, Restart and Hint along the foot of the screen, as most puzzles have them. */
+  protected addPlayButtons(undo: () => void, restart: () => void, hint: () => void): void {
+    this.addFootButtons([
+      [t("Undo"), undo, { icon: undoIcon }],
+      [t("Restart"), restart],
+      [t("Hint"), hint, { style: "primary" }],
+    ]);
   }
 
   /** Tell the player why that can't be done. */

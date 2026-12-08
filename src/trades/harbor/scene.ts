@@ -31,7 +31,6 @@ import { Layer, Stamps } from "../../engine/layer";
 import { falloff, lightMap, type Wash } from "../backdrop";
 import { fishBasket, leafBall, lobsterPots, netRack, ropeCoil } from "../props";
 import { hash2 } from "../../engine/rng";
-import { undoIcon } from "../../engine/ui";
 import {
   EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, raftLanded, restart, slide,
   slideRange, takeRaft, undo, type Boat, type Charter, type HarborState, type Move, type Plan,
@@ -146,11 +145,7 @@ export class HarborScene extends TradeScene<HarborState> {
     this.by = top + sea + WALL;
     this.bx = Math.floor((w - BOARD) / 2);
     this.resetButtons();
-    this.addFootButtons([
-      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
-      [t("Restart"), () => this.doRestart()],
-      [t("Hint"), () => this.doHint(), { style: "primary" }],
-    ]);
+    this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
     this.waves = Array.from({ length: Math.round((h - 80) / 9) }, () => ({ x: rand(0, w), y: rand(this.seaTop, this.by + BOARD), ph: rand(0, 10), len: pickOne([2, 3, 3, 4]) }));
     this.gulls = Array.from({ length: h > 400 ? 2 : 1 }, () => ({ x: rand(0, w), y: rand(this.seaTop + 4, this.by - 16), v: rand(5, 9), ph: rand(0, 10) }));
   }
