@@ -4,6 +4,7 @@
 import { msg } from "../engine/i18n";
 import { BUILDINGS } from "./buildings";
 import { newDaily, parseDaily, type DailyState } from "./daily";
+import { newDecorState, parseDecor, type DecorState } from "./decor";
 import { parseStages } from "./stages";
 import { RESOURCE_IDS, emptyWallet, type Wallet } from "./resources";
 import { newWorksState, parseWorks, type WorksState } from "./works";
@@ -33,6 +34,10 @@ export interface GameState {
   finds: Record<string, number>;
   /** The Net Mender's catch log, by kind: how many (see trades/nets/catches.ts). */
   catches: Record<string, number>;
+  /** Puzzles finished in each trade, for its mastery (see mastery.ts). */
+  mastery: Record<string, number>;
+  /** Decorations owned and where they stand in town (see decor.ts). */
+  decor: DecorState;
 }
 
 export function newGameState(now = Date.now()): GameState {
@@ -51,6 +56,8 @@ export function newGameState(now = Date.now()): GameState {
     heirlooms: {},
     finds: {},
     catches: {},
+    mastery: {},
+    decor: newDecorState(),
   };
 }
 
@@ -108,6 +115,8 @@ export function parseState(raw: unknown): GameState {
     heirlooms: parseCounts(raw.heirlooms),
     finds: parseCounts(raw.finds),
     catches: parseCounts(raw.catches),
+    mastery: parseCounts(raw.mastery),
+    decor: parseDecor(raw.decor),
   };
 }
 
