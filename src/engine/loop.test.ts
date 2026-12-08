@@ -15,6 +15,9 @@ class FakeTimers implements LoopTimers {
   wakeups = 0;
   private ids = 0;
 
+  /** `vsync`: ms between refreshes (60 Hz by default). */
+  constructor(private vsync = VSYNC) {}
+
   now(): number {
     return this.t;
   }
@@ -33,7 +36,7 @@ class FakeTimers implements LoopTimers {
   /** Run until `end` ms. */
   run(end: number, each?: (t: number) => void): void {
     while (this.t < end) {
-      const nextVsync = (Math.floor(this.t / VSYNC + 1e-9) + 1) * VSYNC;
+      const nextVsync = (Math.floor(this.t / this.vsync + 1e-9) + 1) * this.vsync;
       const timer = this.timeouts.sort((a, b) => a.at - b.at)[0];
       if (timer && timer.at <= nextVsync) {
         this.t = Math.max(this.t, timer.at);
@@ -150,5 +153,28 @@ describe("frame loop", () => {
     expect(() => timers.run(100)).toThrow("bad frame");
     timers.run(1_000);
     expect(state.time).toBeGreaterThan(0.8);
+  });
+
+  it("runs at most 60 frames a second on a 120 Hz screen when capped, keeping time", () => {
+    for (const capped of [false, true]) {
+      const timers = new FakeTimers(1000 / 120);
+      const { state, host } = idleGame();
+      state.moving = true;
+      const loop = new FrameLoop(host, timers);
+      loop.capped = capped;
+      let frames = 0;
+      const draw = host.draw;
+      host.draw = (present: boolean) => {
+        if (present) frames++;
+        return draw(present);
+      };
+      loop.start();
+      timers.run(10_000);
+      if (capped) {
+        expect(frames / 10).toBeGreaterThan(58);
+        expect(frames / 10).toBeLessThan(61);
+      } else expect(frames / 10).toBeGreaterThan(118);
+      expect(Math.abs(state.time - 10)).toBeLessThan(0.02);
+    }
   });
 });

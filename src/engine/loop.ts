@@ -29,6 +29,10 @@ export const INPUT_AWAKE_MS = 2000;
 export const MAX_SLEEP_MS = 1000 / 15;
 /** Seconds before something starts moving on its own that a scene should say it animates (Scene.animating). */
 export const WAKE_LEAD = MAX_SLEEP_MS / 1000 + 0.05;
+/** With the frame cap on (battery saver): frames this far apart, in milliseconds, at the closest. */
+const CAP_MS = 1000 / 60;
+/** How early a refresh may come and still count as due under the cap: refreshes jitter. */
+const CAP_SLACK_MS = 4;
 /** Shorter sleeps than this aren't worth a timer: just take the next refresh. */
 const MIN_SLEEP_MS = 20;
 /** The updates' longest step, in seconds: frame-sized, as at 60 Hz. */
@@ -82,6 +86,10 @@ export class FrameLoop {
   sleeps = 0;
   /** For tools: frames that changed between calm steps. */
   moves = 0;
+  /** At most 60 frames a second (the battery saver, see battery.ts); off unless set. */
+  capped = false;
+  /** Under the cap: when the next frame is due. */
+  private due = 0;
 
   constructor(private host: LoopHost, private timers: LoopTimers = browserTimers, private canSleep = true) {}
 
@@ -105,6 +113,13 @@ export class FrameLoop {
     this.framePending = true;
     this.timers.requestFrame((now) => {
       this.framePending = false;
+      // Capped, a refresh that comes before the next frame is due is let pass (120 Hz screens
+      // run every other one). The time isn't lost: the next frame's updates cover it.
+      if (this.capped && this.last !== null && now < this.due - CAP_SLACK_MS) {
+        this.requestFrame();
+        return;
+      }
+      if (this.capped) this.due = Math.max(this.due + CAP_MS, now);
       try {
         this.frame(now);
       } catch (e) {

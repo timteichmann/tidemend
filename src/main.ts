@@ -8,6 +8,7 @@ import { SaveManager } from "./core/saves";
 import { openBestStore } from "./core/storage";
 import { Display } from "./engine/display";
 import { audio } from "./engine/audio";
+import { batterySaverOn, onBatterySaver } from "./engine/battery";
 import { experiments } from "./engine/experiments";
 import { Gfx } from "./engine/gfx";
 import { attachInput } from "./engine/input";
@@ -92,6 +93,9 @@ async function boot(): Promise<void> {
     busy: () => scenes.animating,
   }, undefined, !experiments.nosleep);
   if (import.meta.env.DEV) (window as unknown as { __loop: FrameLoop }).__loop = loop;
+  // The battery saver caps the frame rate at 60 (see engine/battery.ts); off unless chosen.
+  loop.capped = batterySaverOn();
+  onBatterySaver((on) => (loop.capped = on));
   const wake = () => loop.wake();
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "keydown", "wheel", "resize"]) {
     window.addEventListener(type, wake, { capture: true, passive: true });

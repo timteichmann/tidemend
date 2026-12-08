@@ -39,6 +39,8 @@ export const MENU: Record<string, string> = {
   "Colour-blind: on": "Farbenblind: an",
   "Colour-blind: off": "Farbenblind: aus",
   "Motion: {v}": "Bewegung: {v}",
+  "Battery saver: on": "Akku sparen: an",
+  "Battery saver: off": "Akku sparen: aus",
   "normal": "normal",
   "reduced": "wenig",
   "off": "aus",
