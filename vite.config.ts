@@ -7,6 +7,8 @@ import { defineConfig } from "vite";
 import { pwa } from "./tools/pwa.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+/** Set by the Pages workflow to the release's x.y.z (tools/version.ts); local builds show package.json's. */
+const version = process.env.APP_VERSION || pkg.version;
 
 /**
  * The commit the game is built from, shown in About so it's easy to check
@@ -29,7 +31,7 @@ export default defineConfig({
   // Relative base so the build works under any GitHub Pages sub-path.
   base: "./",
   plugins: [pwa()],
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_BUILD__: JSON.stringify(buildInfo()) },
+  define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD__: JSON.stringify(buildInfo()) },
   test: {
     // Never fail on slow code: CI machines vary. Speed budgets only warn (src/slow.ts).
     testTimeout: 0,

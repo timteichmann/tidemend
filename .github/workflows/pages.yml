@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Tim Teichmann
 # SPDX-License-Identifier: AGPL-3.0-only
 # Tests, builds and publishes Tidemend to GitHub Pages on every push to main.
+# Each release gets the next x.y.z (tools/version.ts) and, once deployed, a
+# "vx.y.z" tag on its commit, so the next release counts up from there.
 name: Deploy to GitHub Pages
 
 on:
@@ -20,15 +22,24 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # All tags, to find the last release's number.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm test
+      - id: version
+        run: echo "version=$(node tools/version.ts)" >> "$GITHUB_OUTPUT"
       - run: npm run build
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -43,3 +54,17 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  tag:
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the release
+        env:
+          TAG: v${{ needs.build.outputs.version }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "$TAG"

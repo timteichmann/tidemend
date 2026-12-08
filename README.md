@@ -236,7 +236,10 @@ thread only plays buffers and phones don't crackle. See
   [docs/adding-a-trade.md](docs/adding-a-trade.md))
 
 Pushes to `main` are tested, built and deployed to GitHub Pages by
-`.github/workflows/pages.yml`.
+`.github/workflows/pages.yml`. Every deploy is a release: it gets the next
+version x.y.z, shown in About, and a `vx.y.z` tag. The patch number z counts
+up by itself; to start a new x.y, set it in `package.json` (e.g. `0.2.0`) and
+the next release is `0.2.0`, then `0.2.1` and so on.
 
 ## Contributing
 
