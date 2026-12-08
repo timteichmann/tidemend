@@ -381,7 +381,7 @@ export function takePearl(s: ClamState): Bundle | null {
 
 /**
  * Bury clams on a flat of tier `t` that reads to the end without a guess from
- * its dry patch. Tries fresh layouts until one does; very rarely that takes a
+ * its dry patch, but is not all opened by it. Tries fresh layouts until one does; very rarely that takes a
  * while, so after many tries it drops a clam and goes on.
  */
 export function makeFlat(rng: RngState, t: Tier): { clams: number[]; start: number } {
@@ -405,7 +405,8 @@ export function makeFlat(rng: RngState, t: Tier): { clams: number[]; start: numb
     const clams = free.slice(0, want).sort((a, b) => a - b);
     const p = { cols: t.cols, rows: t.rows, clams };
     const dug = new Array<number>(n).fill(0);
-    open(p, dug, start);
+    // A dry patch that opens the whole flat leaves nothing to dig.
+    if (open(p, dug, start).length === n - want) continue;
     if (solvable(p, dug)) return { clams, start };
   }
 }

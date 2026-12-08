@@ -177,6 +177,12 @@ describe("clam flats generation", () => {
     warnIfSlow("clam flats: 80 flats", performance.now() - t0, 1500);
   });
 
+  it("never opens the whole flat from the dry patch", () => {
+    // Found by the puzzle sweep (tools/sweep): the tide puzzle of 2027-04-03 at stage 1 was done before the first dig.
+    const s = newClams(-1872578205, 1);
+    expect(isSolved(s)).toBe(false);
+  });
+
   it("plays whole orders at every stage by hints alone", () => {
     for (let stage = 1; stage <= 5; stage++) {
       const s = newClams(stage * 101, stage);
