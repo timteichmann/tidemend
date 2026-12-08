@@ -90,7 +90,7 @@ async function boot(): Promise<void> {
       hud?.frameEnd(drew, workStart);
       return drew;
     },
-    busy: () => scenes.animating,
+    busy: () => scenes.animating || game.guide.animating,
   }, undefined, !experiments.nosleep);
   if (import.meta.env.DEV) (window as unknown as { __loop: FrameLoop }).__loop = loop;
   // The battery saver caps the frame rate at 60 (see engine/battery.ts); off unless chosen.

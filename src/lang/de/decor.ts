@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-/** German for the town's decorations. */
+/** German for the town's decorations and the trades' mastery. */
 export const DECOR: Record<string, string> = {
   // Decorations
   "Garden bench": "Gartenbank",
@@ -29,4 +29,16 @@ export const DECOR: Record<string, string> = {
   "Cider cask": "Mostfass",
   "Millstone": "Mühlstein",
 
+  // Mastery
+  "{trade}: mastery {n} of {tiers}!": "{trade}: Meisterschaft {n} von {tiers}!",
+  "You've got the knack of it now, I can tell! Here's a little something from me, to say thank you.":
+    "Du hast den Dreh jetzt raus, das sehe ich! Hier ist eine Kleinigkeit von mir, als Dankeschön.",
+  "Look at you, a real hand at it! I've made you something for the town: {item}.":
+    "Sieh mal einer an, du bist richtig geschickt! Ich habe dir etwas für die Stadt gemacht: {item}.",
+  "Tap Decorate in town and put it up wherever you like. And here's a bit extra to go with it.":
+    "Tipp in der Stadt auf Schmücken und stell es auf, wo du magst. Und hier noch etwas dazu.",
+  "There's nothing left I could teach you. A gold ribbon for the sign, so the whole cove knows!":
+    "Ich kann dir nichts mehr beibringen. Ein goldenes Band fürs Schild, damit die ganze Bucht es weiß!",
+  "And this, from the bottom of my heart. The cove is lucky to have you.":
+    "Und das hier, von Herzen. Die Bucht kann froh sein, dich zu haben.",
 };

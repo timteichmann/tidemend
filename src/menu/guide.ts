@@ -10,6 +10,10 @@
  * while the keeper talks; a tap on the box shows the rest of the page at
  * once, or turns to the next. With motion off, pages show whole and the
  * keeper keeps still.
+ *
+ * Keepers also have a word now and then outside the introductions (a
+ * trade's mastery, see core/mastery.ts): `tell` queues it, to be told a
+ * moment later over whatever is showing then.
  */
 import { t } from "../engine/i18n";
 import { hostOf, type Character } from "../core/characters";
@@ -29,6 +33,17 @@ const TYPE_RATE = 55;
 /** Mouth movements per second while typing. */
 const TALK_RATE = 7;
 
+/** A word from a keeper, waiting its turn (see Guide.tell). */
+interface Note {
+  host: Character;
+  pages: readonly string[];
+  /** Seconds left before it is told. */
+  wait: number;
+}
+
+/** The key a note is told under: never counted as an introduction heard. */
+const NOTE = "@note";
+
 export class Guide implements PointerHandler {
   /** The key of the introduction being told (see `story`), or null while closed. */
   private trade: string | null = null;
@@ -43,6 +58,8 @@ export class Guide implements PointerHandler {
   private unsubscribe: (() => void)[] = [];
   /** A press on the box (not a button) turns the page when it is let go. */
   private pressedBox = false;
+  /** Words from keepers still to be told, first first. */
+  private notes: Note[] = [];
 
   /** `scenes` gets the input while the guide is closed. */
   constructor(private game: Game, private scenes: PointerHandler) {}
@@ -88,10 +105,33 @@ export class Guide implements PointerHandler {
     if (story && !this.game.state.seenGuides.includes(story.key)) this.open(tradeId);
   }
 
+  /**
+   * Have keeper `host` tell `pages` (already translated) in `wait` seconds,
+   * once nothing else is open; notes queued together are told one after another.
+   */
+  tell(host: Character, pages: readonly string[], wait = 0): void {
+    this.notes.push({ host, pages, wait });
+  }
+
+  /** Something is still to be typed out or told: keep the frame loop awake for it. */
+  get animating(): boolean {
+    return this.notes.length > 0 || (this.isOpen && !this.done);
+  }
+
+  private tellNext(): void {
+    const n = this.notes.shift()!;
+    this.scenes.pointerCancel();
+    this.trade = NOTE;
+    this.host = n.host;
+    this.pages = n.pages;
+    this.unsubscribe = [this.game.display.onResize(() => this.layout())];
+    this.turnTo(0);
+  }
+
   /** Put the guide away; `seen` counts the introduction as heard. */
   close(seen = true): void {
     if (!this.trade) return;
-    if (seen && !this.game.state.seenGuides.includes(this.trade)) {
+    if (seen && this.trade !== NOTE && !this.game.state.seenGuides.includes(this.trade)) {
       this.game.state.seenGuides.push(this.trade);
       this.game.save();
     }
@@ -140,7 +180,7 @@ export class Guide implements PointerHandler {
     const last = this.page + 1 >= this.pages.length;
     this.ui.add(new Button(r.x + r.w - 19, r.y + 6, 13, 13, "X", () => this.close()));
     if (this.page > 0) this.ui.add(new Button(r.x + PAD, by, 44, 15, t("Back"), () => this.back()));
-    this.ui.add(new Button(r.x + r.w - PAD - 56, by, 56, 15, last ? t("Let's go") : t("Next"), () => this.next(), { style: "primary" }));
+    this.ui.add(new Button(r.x + r.w - PAD - 56, by, 56, 15, last ? (this.trade === NOTE ? t("Lovely") : t("Let's go")) : t("Next"), () => this.next(), { style: "primary" }));
   }
 
   // ---- input: the open guide takes everything, otherwise the scene gets it ----
@@ -180,6 +220,8 @@ export class Guide implements PointerHandler {
   // ---- animation and drawing ----
 
   update(dt: number): void {
+    const note = this.notes[0];
+    if (note && !this.isOpen && (note.wait -= dt) <= 0 && !this.game.menu.isOpen) this.tellNext();
     if (!this.isOpen) return;
     this.calm.tick(dt);
     if (this.done) return;

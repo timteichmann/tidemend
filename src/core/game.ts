@@ -7,8 +7,10 @@ import type { Display } from "../engine/display";
 import type { Scene, SceneManager } from "../engine/scene";
 import type { Toasts } from "../engine/ui";
 import { Guide } from "../menu/guide";
+import { celebrateMastery } from "../menu/mastery";
 import { Menu } from "../menu/menu";
 import { grant, addBundle } from "./economy";
+import { countSolve } from "./mastery";
 import { PlayStats } from "./playstats";
 import type { Bundle } from "./resources";
 import type { SaveManager } from "./saves";
@@ -65,7 +67,10 @@ export class Game {
     }
     grant(this.state.resources, got);
     this.stats.payout(b, got);
+    // A finished puzzle counts towards the trade's mastery.
+    const tier = finished && this.stats.trade ? countSolve(this.state, this.stats.trade) : 0;
     this.save();
+    if (tier) celebrateMastery(this, this.stats.trade!, tier);
     return got;
   }
 

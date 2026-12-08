@@ -421,4 +421,37 @@ describe("smoke", () => {
       pinDay(null);
     }
   });
+
+  it("counts finished puzzles towards mastery, and the keeper thanks the player at each milestone", async () => {
+    const { MASTERY_AT, MASTERY_GIFT } = await import("./core/mastery");
+    const { game, frame, guideButtons, tapGuide } = setup();
+    const st = game.state;
+    st.seenIntro = true;
+    st.seenGuides.push("workshop");
+    game.openTrade("workshop");
+    frame(2);
+    const at = MASTERY_AT.workshop!;
+    // Extras are no finished puzzle.
+    game.grant({ goods: 5 }, false);
+    expect(st.mastery.workshop ?? 0).toBe(0);
+    for (let n = 1; n < at[0]; n++) game.grant({ goods: 5 });
+    const before = st.resources.timber;
+    expect(st.mastery.workshop).toBe(at[0] - 1);
+    game.grant({ goods: 5 });
+    // The gift comes at once; the keeper's word a moment later.
+    expect(st.resources.timber - before).toBeGreaterThan(0);
+    expect(guideButtons().length).toBe(0);
+    frame(30);
+    expect(game.guide.isOpen).toBe(true);
+    tapGuide("Lovely");
+    expect(game.guide.isOpen).toBe(false);
+    expect(st.seenGuides).not.toContain("@note");
+    for (let n = at[0]; n < at[1]; n++) game.grant({ goods: 5 });
+    expect(st.decor.owned).toEqual(["sawhorse"]);
+    frame(30);
+    tapGuide("Next");
+    tapGuide("Lovely");
+    const gifts = MASTERY_GIFT[0] + MASTERY_GIFT[1];
+    expect(st.resources.timber + st.resources.iron + st.resources.cloth).toBeGreaterThanOrEqual(gifts);
+  });
 });
