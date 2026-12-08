@@ -23,7 +23,9 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pi
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
-import type { PaletteKey } from "../../engine/palette";
+import { DARK, type PaletteKey } from "../../engine/palette";
+import { registerOutbuilding, type BuildingArt } from "../../town/buildingArt";
+import { depthOf } from "../../town/depth";
 import { hash2 } from "../../engine/rng";
 import { Button, undoIcon } from "../../engine/ui";
 import {
@@ -860,45 +862,18 @@ export class GardenScene extends TradeScene<GardenState> {
     const top = CARD_Y + CARD_H + 16;
     const room = geo.py - 6 - top;
     if (room < 40) return;
-    const h = Math.min(44, room);
-    const w = 40;
+    // Built the way the town's houses are (src/town/buildingArt.ts), so it stands as solid as they do.
+    registerOutbuilding("gd_shed", SHED);
+    const d = depthOf(SHED);
     const x = 12;
-    const y = geo.py - 6 - h;
-    const roof = 10;
-    // Shadow, walls with boards, a door and a little window.
-    g.rectA(x + 3, y + h, w, 3, "0", 0.25);
-    g.rect(x, y + roof - 1, w, h - roof + 1, "0");
-    g.rect(x + 1, y + roof, w - 2, h - roof - 1, "3");
-    for (let bx = x + 4; bx < x + w - 2; bx += 5) g.rect(bx, y + roof, 1, h - roof - 1, "2");
-    g.rect(x + 1, y + roof, w - 2, 1, "4");
-    g.rect(x + 22, y + roof + 6, 12, h - roof - 7, "0");
-    g.rect(x + 23, y + roof + 7, 10, h - roof - 8, "c");
-    g.rect(x + 23, y + roof + 7, 10, 1, "d");
-    g.pixel(x + 31, y + roof + 16, "g");
-    g.rect(x + 6, y + roof + 6, 10, 8, "0");
-    g.rect(x + 7, y + roof + 7, 8, 6, "4");
-    g.rect(x + 7, y + roof + 7, 3, 2, "5");
-    g.rect(x + 10, y + roof + 7, 1, 6, "0");
-    g.rect(x + 7, y + roof + 9, 8, 1, "0");
-    // Roof: dark boards with a lit edge.
-    for (let r = 0; r < roof; r++) {
-      const inset = roof - 1 - r;
-      g.rect(x - 2 + inset, y + r, w + 4 - inset * 2, 1, r === 0 ? "0" : r < 3 ? "j" : "a");
-    }
-    g.rect(x - 3, y + roof - 1, w + 6, 1, "0");
-    // Water butt and a rake leaning on the wall.
-    const bx = x + w + 4;
-    const by = y + h - 14;
-    g.ellipse(bx + 6, y + h + 1, 7, 1.5, "0", 0.25);
-    g.rect(bx, by, 12, 14, "0");
-    g.rect(bx + 1, by + 1, 10, 12, "c");
-    g.rect(bx + 1, by + 1, 3, 12, "d");
-    g.rect(bx + 1, by + 4, 10, 1, "t");
-    g.rect(bx + 1, by + 10, 10, 1, "t");
-    g.rect(bx + 1, by + 1, 10, 1, "3");
-    for (let k = 0; k < 14; k++) g.pixel(x + w - 3 - Math.floor(k / 4), y + h - 2 - k * 2, "d");
+    const y = geo.py - 6 - SHED.h;
+    g.sprite("gd_shed_shadow", x, y - d.y, { alpha: 0.4 });
+    g.rectA(x + 1, y + SHED.h, SHED.w - 1, 1, "0", 0.2);
+    g.sprite("gd_shed", x, y - d.y);
+    const bx = x + SHED.w + d.x + 3;
+    waterButt(g, bx, y + SHED.h);
     // A bird bath on the far side of the lawn, a sparrow on its rim.
-    if (g.w - (bx + 14) >= 36) birdBath(g, g.w - 26, y + h);
+    if (g.w - (bx + 14) >= 36) birdBath(g, g.w - 26, y + SHED.h);
   }
 
   /** Butterflies fluttering around the garden, on the calm clock. */
@@ -1236,6 +1211,35 @@ export class GardenScene extends TradeScene<GardenState> {
 /** Sun and shade on the lawn. */
 const LAWN_LIGHT: readonly Wash[] = [["0", 0.28], ["0", 0.14], ["0", 0], ["p", 0.16], ["q", 0.18]];
 
+/** The garden shed: a house's walls and roof (see buildingArt.ts), painted blue, with a plank door. */
+const SHED: Extract<BuildingArt, { style: "house" }> = { style: "house", w: 36, h: 34, roofH: 12, wall: "4", wallDark: "3", roof: "j", roofDark: "a", windows: 0, shed: true };
+
+/** A water butt on the grass by the shed: oak staves lit down the left, two iron hoops and a lid. */
+function waterButt(g: Gfx, x: number, base: number): void {
+  const w = 12;
+  const h = 15;
+  g.ellipse(x + w / 2 + 2, base, w / 2 + 2, 1.5, "0", 0.3);
+  g.rect(x, base - h, w, h, "0");
+  // Staves: lit on the left, shaded on the right, a darker seam between each.
+  const tone: PaletteKey[] = ["d", "d", "c", "c", "c", "c", "c", "b", "c", "b", "b", "a"];
+  for (let i = 1; i < w - 1; i++) g.rect(x + i, base - h + 2, 1, h - 3, tone[i]!);
+  for (const i of [3, 6, 9]) g.rect(x + i, base - h + 3, 1, h - 5, DARK[tone[i]!]);
+  // Hoops: iron, lit on the left.
+  for (const hy of [base - h + 4, base - 4]) {
+    g.rect(x + 1, hy, w - 2, 1, "t");
+    g.rect(x + 1, hy, 3, 1, "u");
+    g.pixel(x + w - 2, hy, "2");
+  }
+  // The lid, lit along its front edge, and the shade it throws on the staves.
+  g.rect(x - 1, base - h - 1, w + 2, 3, "0");
+  g.rect(x, base - h, w, 1, "c");
+  g.rect(x, base - h, 4, 1, "d");
+  g.rect(x + 1, base - h + 2, w - 2, 1, "b");
+  // A tap low down at the front.
+  g.rect(x + w - 4, base - 7, 3, 2, "0");
+  g.pixel(x + w - 3, base - 7, "u");
+}
+
 /** A galvanised watering can with its rose, standing on the grass. */
 function wateringCan(g: Gfx, x: number, base: number): void {
   footShadow(g, x + 7, base, 9, 0.3);
@@ -1269,25 +1273,38 @@ function flowerPots(g: Gfx, x: number, base: number): void {
   g.pixel(x + 15, base - 12, "p");
 }
 
-/** A stone bird bath with water in its bowl and a sparrow on the rim. */
+/** A stone bird bath with water in its bowl and a sparrow on the rim, lit from the top left. */
 function birdBath(g: Gfx, x: number, base: number): void {
   footShadow(g, x + 8, base, 9, 0.3);
-  g.rect(x + 5, base - 12, 6, 12, "0");
-  g.rect(x + 6, base - 11, 4, 11, "8");
-  g.rect(x + 6, base - 11, 1, 11, "7");
-  g.rect(x + 3, base - 2, 10, 2, "0");
+  // Plinth.
+  g.rect(x + 3, base - 3, 10, 3, "0");
   g.rect(x + 4, base - 2, 8, 1, "8");
-  g.rect(x, base - 16, 16, 5, "0");
-  g.rect(x + 1, base - 15, 14, 3, "8");
-  g.rect(x + 1, base - 15, 14, 1, "7");
-  g.rect(x + 3, base - 15, 10, 1, "4");
-  g.pixel(x + 5, base - 15, "5");
+  g.rect(x + 4, base - 2, 2, 1, "7");
+  g.pixel(x + 11, base - 2, "9");
+  // Pedestal: lit left, shaded right, the bowl's shade on its top.
+  g.rect(x + 5, base - 12, 6, 10, "0");
+  g.rect(x + 6, base - 11, 1, 9, "7");
+  g.rect(x + 7, base - 11, 2, 9, "8");
+  g.rect(x + 9, base - 11, 1, 9, "9");
+  g.rect(x + 6, base - 11, 4, 1, "9");
+  // Bowl: a lit rim round the water, its underside curving into shade.
+  g.rect(x, base - 16, 16, 4, "0");
+  g.rect(x + 1, base - 17, 14, 1, "0");
+  g.rect(x + 1, base - 16, 14, 1, "7");
+  g.rect(x + 3, base - 16, 10, 1, "4");
+  g.rect(x + 4, base - 16, 2, 1, "5");
+  g.rect(x + 1, base - 15, 14, 1, "8");
+  g.pixel(x + 1, base - 15, "7");
+  g.rect(x + 12, base - 15, 3, 1, "9");
+  g.rect(x + 2, base - 14, 12, 1, "9");
+  g.rect(x + 2, base - 14, 3, 1, "8");
   // The sparrow.
-  g.rect(x + 11, base - 20, 4, 3, "0");
-  g.rect(x + 12, base - 19, 2, 2, "c");
-  g.pixel(x + 11, base - 21, "0");
-  g.pixel(x + 10, base - 20, "h");
-  g.pixel(x + 15, base - 19, "b");
+  g.rect(x + 11, base - 21, 4, 3, "0");
+  g.rect(x + 12, base - 20, 2, 2, "c");
+  g.pixel(x + 12, base - 20, "d");
+  g.pixel(x + 11, base - 22, "0");
+  g.pixel(x + 10, base - 21, "h");
+  g.pixel(x + 15, base - 20, "b");
 }
 
 /** A row of vegetables across the lawn at `y`: a strip of tilled soil, cabbages or beans climbing canes. */

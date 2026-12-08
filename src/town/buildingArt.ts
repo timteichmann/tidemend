@@ -62,7 +62,7 @@ function seedOf(id: string): RngState {
 }
 
 export type BuildingArt =
-  | { style: "house"; w: number; h: number; roofH: number; wall: PaletteKey; wallDark: PaletteKey; roof: PaletteKey; roofDark: PaletteKey; windows: number; chimney?: boolean }
+  | { style: "house"; w: number; h: number; roofH: number; wall: PaletteKey; wallDark: PaletteKey; roof: PaletteKey; roofDark: PaletteKey; windows: number; chimney?: boolean; shed?: boolean }
   | { style: "tower"; w: number; h: number }
   | { style: "forge"; w: number; h: number }
   | { style: "belfry"; w: number; h: number }
@@ -249,6 +249,10 @@ function house(a: Extract<BuildingArt, { style: "house" }>, ruined: boolean, rng
       g.set(x, r, k);
     }
   }
+  if (a.shed) {
+    shedFront(g, a, isWall);
+    return g;
+  }
   // Windows either side of the door.
   const doorW = 7;
   const doorX = Math.floor(cx - doorW / 2);
@@ -289,6 +293,62 @@ function house(a: Extract<BuildingArt, { style: "house" }>, ruined: boolean, rng
   }
   if (ruined) ruinHouse(g, a, rng);
   return g;
+}
+
+/**
+ * The front of a garden shed, on a house's walls and roof: a ledged and
+ * braced plank door to the right, iron hinges and a latch, and a small
+ * window of plain glass reflecting the sky, with a sill.
+ */
+function shedFront(g: Grid, a: Extract<BuildingArt, { style: "house" }>, isWall: (k: PaletteKey) => boolean) {
+  const top = a.roofH;
+  const R = a.w - 4;
+  // The door: planks in three tones, lit down the left, the lintel's shade along the top.
+  const dw = 9;
+  const dx = R - 3 - dw;
+  const dy = top + 4;
+  const dh = a.h - 1 - dy;
+  g.box(dx, dy, dw, dh + 1, "c", "0");
+  for (let y = dy + 1; y < dy + dh; y++) {
+    g.set(dx + 1, y, "d");
+    g.set(dx + 3, y, "b");
+    g.set(dx + 6, y, "b");
+  }
+  g.rect(dx + 1, dy + 1, dw - 2, 1, "b");
+  // Ledges across the planks, and a brace climbing from the bottom one to the top one.
+  const l0 = dy + 3;
+  const l1 = dy + dh - 4;
+  for (const ly of [l0, l1]) {
+    g.rect(dx + 1, ly, dw - 2, 1, "d");
+    g.rect(dx + 1, ly + 1, dw - 2, 1, "b");
+  }
+  for (let y = l1 - 1; y > l0 + 1; y--) {
+    const x = dx + 1 + Math.round(((l1 - 1 - y) * (dw - 3)) / (l1 - l0 - 3));
+    g.set(x, y, "d");
+    g.set(x + 1, y, "b");
+  }
+  // Strap hinges on the ledges, a latch on the right.
+  for (const ly of [l0, l1]) {
+    g.rect(dx - 1, ly, 3, 1, "t");
+    g.set(dx - 1, ly, "u");
+  }
+  g.set(dx + dw - 2, dy + Math.floor(dh / 2), "u");
+  g.set(dx + dw - 2, dy + Math.floor(dh / 2) + 1, "t");
+  // A worn step of stone in front of it.
+  g.rect(dx - 1, a.h - 2, dw + 2, 1, "7");
+  // A small window to the left: sky on the glass, lit upper left.
+  const wx = 3 + 3;
+  const wy = top + 4;
+  g.box(wx, wy, 7, 7, "3", "0");
+  g.rect(wx + 1, wy + 1, 2, 2, "5");
+  g.rect(wx + 4, wy + 1, 2, 2, "4");
+  g.rect(wx + 1, wy + 4, 2, 2, "4");
+  g.set(wx + 1, wy + 1, "6");
+  g.rect(wx + 3, wy + 1, 1, 5, "0");
+  g.rect(wx + 1, wy + 3, 5, 1, "0");
+  g.rect(wx - 1, wy + 7, 9, 1, "6");
+  g.set(wx + 7, wy + 7, "7");
+  for (let i = -1; i < 8; i++) shadeAt(g, wx + i, wy + 8, isWall);
 }
 
 function ruinHouse(g: Grid, a: Extract<BuildingArt, { style: "house" }>, rng: RngState) {
@@ -1127,6 +1187,23 @@ function castShadow(g: Grid): Grid {
     }
   }
   return out;
+}
+
+/**
+ * Register a building that stands outside the town, in a trade's backdrop,
+ * drawn the town's way: sprite `name`, restored and solid (depth.ts), and
+ * `${name}_shadow`, its cast shadow, to draw at 0.3-0.4 alpha `depthOf(art).y`
+ * rows above the sprite's top.
+ */
+export function registerOutbuilding(name: string, art: BuildingArt): void {
+  if (hasSprite(name)) return;
+  defineSpritesLater([name, `${name}_shadow`], () => {
+    const rng = seedOf(name);
+    const g = withDepth(draw(art, false, rng), art, false, seedOf(`${name}:depth`));
+    defineSpriteFromGrid(name, g.w, g.h, g.px);
+    const sh = castShadow(g);
+    defineSpriteFromGrid(`${name}_shadow`, sh.w, sh.h, sh.px);
+  });
 }
 
 /** Lit patches of each restored building's sprite, by sprite name (see buildingSprite). */
