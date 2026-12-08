@@ -148,10 +148,10 @@ export function barnacleChance(delivered: number): number {
   return Math.min(0.1, 0.05 + (delivered - BARNACLE_AT) * 0.003);
 }
 
-/** Chance per generator tap that a crate washes in: none at first, then rising to one in six. */
+/** Chance per generator tap that a crate washes in: none at first, then rising to one in 24. */
 export function flotsamChance(delivered: number): number {
   if (delivered < FLOTSAM_AT) return 0;
-  return Math.min(1 / 6, 0.06 + (delivered - FLOTSAM_AT) * 0.005);
+  return Math.min(1 / 24, 0.015 + (delivered - FLOTSAM_AT) * 0.00125);
 }
 
 export interface Want {

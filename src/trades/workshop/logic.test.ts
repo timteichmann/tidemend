@@ -211,7 +211,7 @@ describe("workshop", () => {
     expect(flotsamChance(FLOTSAM_AT - 1)).toBe(0);
     expect(flotsamChance(FLOTSAM_AT)).toBeGreaterThan(0);
     expect(flotsamChance(40)).toBeGreaterThan(flotsamChance(FLOTSAM_AT));
-    expect(flotsamChance(1000)).toBeLessThanOrEqual(1 / 6);
+    expect(flotsamChance(1000)).toBeLessThanOrEqual(1 / 24);
     const s = newWorkshop(4);
     const rng = s.rngState;
     for (let k = 0; k < 200; k++) expect(washIn(s)).toBeNull();
