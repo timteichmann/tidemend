@@ -48,6 +48,11 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      `icon`, `intro`, `createScene`).
    - `logic.test.ts`: rules tests. Speed budgets only warn (`warnIfSlow` in
      `src/slow.ts`); a test must never fail because code is slow.
+   - **Sweep:** add `tools/sweep/<id>.test.ts` (see `tools/sweep/kit.ts`):
+     a sentence saying what a fair puzzle of the trade is, and a check that
+     plays the answer through the trade's own moves. `npm run sweep` then
+     deals hundreds of puzzles at every stage, and every tide puzzle up to
+     the end of next year, and checks each one.
    - **Sound:** add a theme for the trade's id to `THEMES` in
      `src/engine/composer.ts` (otherwise it plays the town's), and call
      `audio.sfx(...)` from the scene for its key moments: one soft sound per
