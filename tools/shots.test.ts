@@ -123,6 +123,77 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       pinMoon(0.5);
     }
 
+    // Decorations: every spot filled by day, at night and in winter; the tray while decorating, under
+    // a spot and over a low one; a trade's mastery on its sheet; and a keeper's thanks at a milestone.
+    {
+      const { DECOR, DECOR_SPOTS } = await import("../src/core/decor");
+      const decorated = (h = H) => {
+        const r = setup(h);
+        const st = r.game.state;
+        st.restored = BUILDINGS.map((b) => b.id);
+        st.works.seenLetter = true;
+        st.decor.owned = DECOR.map((d) => d.id);
+        DECOR_SPOTS.forEach((sp, i) => (st.decor.placed[sp.id] = DECOR[(i * 3) % DECOR.length]!.id));
+        st.decor.placed.board = "lantern";
+        st.decor.placed.quay = "oven";
+        r.game.goTown();
+        r.step(1);
+        r.render();
+        return r;
+      };
+      save("decor_town", decorated(320).canvas);
+      pinHour(23);
+      save("decor_town_night", decorated().canvas);
+      pinHour(12);
+      pinDay("2026-01-15");
+      save("decor_town_winter", decorated().canvas);
+      pinDay("2026-06-15");
+
+      const r = setup();
+      const st = r.game.state;
+      st.restored = BUILDINGS.map((b) => b.id);
+      st.works.seenLetter = true;
+      st.resources = { timber: 300, iron: 30, cloth: 50, fruit: 40, herbs: 200, tincture: 10, goods: 120, fish: 9 };
+      st.decor.owned = ["bench", "anvil"];
+      st.decor.placed = { fold: "bench" };
+      st.mastery = { workshop: 20, orchard: 95 };
+      r.game.goTown();
+      r.step(1);
+      const town = r.scenes.current as unknown as {
+        setModal(m: unknown): void; layout(): void; decor: { open(): void; tapMap(s: string | null): void; pick: string | null };
+      };
+      town.decor.open();
+      town.setModal({ kind: "decor" });
+      r.render();
+      save("decor_spots", r.canvas);
+      town.decor.tapMap("smithy");
+      town.decor.pick = "tub";
+      town.layout();
+      r.render();
+      save("decor_tray", r.canvas);
+      town.decor.tapMap("loft");
+      town.decor.pick = "sawhorse";
+      town.layout();
+      r.render();
+      save("decor_tray_locked", r.canvas);
+      town.setModal({ kind: "building", id: "orchard" });
+      r.render();
+      save("mastery_sheet", r.canvas);
+
+      const { celebrateMastery } = await import("../src/menu/mastery");
+      const m = setup();
+      m.game.state.restored = BUILDINGS.map((b) => b.id);
+      m.game.state.works.seenLetter = true;
+      m.game.goTown();
+      m.step(1);
+      celebrateMastery(m.game, "garden", 2);
+      // The stage runs the scenes only: the guide, which tells the keeper's word, is stepped and drawn here.
+      for (let k = 0; k < 120; k++) m.game.guide.update(0.05);
+      m.render();
+      m.game.guide.draw(m.g);
+      save("mastery_note", m.canvas);
+    }
+
     // Workshop: a fresh dusty board, then a busier one.
     {
       const s = setup();
