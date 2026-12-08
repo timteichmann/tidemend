@@ -6,7 +6,8 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
 1. **Create `src/trades/<id>/`** with:
    - `logic.ts`: the rules as plain functions on a serialisable state object,
      with no rendering. Keep RNG state inside it (`engine/rng.ts`) so saves
-     resume exactly. Add a `parse<Trade>(raw)` that validates saved data.
+     resume exactly. Add a `parse<Trade>(raw)` that validates saved data,
+     starting from `savedState(raw)` (`src/trades/saved.ts`).
    - `sprites.ts`: the trade's sprites as text maps (`defineSprite`), using
      palette keys from `src/engine/palette.ts` only.
    - `scene.ts`: a `TradeScene` (`src/trades/tradeScene.ts`) that draws
@@ -14,6 +15,9 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      (`this.s`), lays the screen out again on resize (`layout()`, which
      starts with `resetButtons()` for the top bar's "< TOWN", title tap and
      MENU), and saves (`persist()`); see `src/trades/topbar.ts` for the bar.
+     `addPlayButtons(undo, restart, hint)` lays out the usual foot buttons,
+     and `src/trades/card.ts` draws the order card (`cardPanel`, `cardAsk`,
+     `cardPay`, `cardThanks`).
      Lay it out for any screen size, not just 180 x 320 (see "Canvas and
      palette" in `docs/art-style.md`), and check it with `npm run fit`.
      Build the screen as a room like the other trades: a textured backdrop
@@ -26,7 +30,10 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      counters and returns what was actually granted. Draw the bar with
      `rewards.drawTopBar(...)` so the counters wait for the icons.
      Scale everything the trade pays with `scalePay` or `payOf`
-     (`src/trades/pay.ts`) when the order is set out, and give the trade
+     (`src/trades/pay.ts`) when the order is set out (`orderReward` in
+     `src/trades/orders.ts` does that for the usual order: the trade's own
+     pay and now and then a trickle of another resource; `pickOther` picks
+     who asks next), and give the trade
      a `PAY_FACTOR` there (start at 1, then set it from play stats so it
      earns about `TARGET_PER_MINUTE` like the others).
    - **Difficulty follows the building's stage** (1 to 5, `src/core/stages.ts`),
