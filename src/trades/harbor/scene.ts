@@ -29,7 +29,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Layer, Stamps } from "../../engine/layer";
 import { falloff, lightMap, type Wash } from "../backdrop";
-import { fishBasket, lobsterPots, netRack, ropeCoil } from "../props";
+import { fishBasket, leafBall, lobsterPots, netRack, ropeCoil } from "../props";
 import { hash2 } from "../../engine/rng";
 import { undoIcon } from "../../engine/ui";
 import {
@@ -1085,21 +1085,43 @@ function paintShoreLand(g: Gfx, dx: number, dy: number, w: number, y0: number): 
   for (const tx of [44, 70, 118]) {
     const front = Math.round((5 + Math.sin(tx * 0.07 + 3) * 3) * tall);
     g.rect(tx + dx, y - front - 3, 1, 3, "b");
-    g.ellipse(tx + dx, y - front - 5, 3, 3, "n");
-    g.ellipse(tx - 1 + dx, y - front - 6, 2, 2, "o");
+    leafBall(g, tx + dx, y - front - 6, 3, 3, tx);
   }
   g.rect(dx, y, w, 2, "e");
   g.rect(dx, y + 2, w, 1, "6");
-  // The lighthouse.
+  // The lighthouse: striped, lit down its left side and turning into shade on its right.
   const lx = 150 + dx;
   g.rect(lx, y - 16, 5, 14, "0");
-  g.rect(lx + 1, y - 15, 3, 12, "6");
-  g.rect(lx + 1, y - 11, 3, 2, "i");
-  g.rect(lx + 1, y - 6, 3, 2, "i");
+  g.rect(lx + 1, y - 15, 2, 12, "6");
+  g.rect(lx + 3, y - 15, 1, 12, "7");
+  for (const sy of [y - 11, y - 6]) {
+    g.rect(lx + 1, sy, 2, 2, "i");
+    g.pixel(lx + 1, sy, "k");
+    g.rect(lx + 3, sy, 1, 2, "j");
+  }
   g.rect(lx - 1, y - 18, 7, 3, "0");
-  // A cottage on the shore.
-  g.rect(28 + dx, y - 6, 8, 6, "0");
-  g.rect(29 + dx, y - 5, 6, 5, "6");
-  g.rect(27 + dx, y - 9, 10, 3, "i");
-  g.pixel(31 + dx, y - 3, "4");
+  g.rect(lx, y - 17, 3, 1, "8");
+  // A cottage on the shore, a little town house: a gable lit on its left slope,
+  // white walls with their side running back in shade, a door and a window.
+  const cx = 28 + dx;
+  g.rect(cx + 8, y - 7, 3, 7, "0");
+  g.rect(cx + 8, y - 6, 2, 6, "7");
+  g.rect(cx + 8, y - 6, 2, 1, "8");
+  g.rect(cx, y - 6, 8, 6, "0");
+  g.rect(cx + 1, y - 5, 6, 5, "6");
+  g.rect(cx + 5, y - 5, 2, 5, "7");
+  g.rect(cx + 1, y - 5, 6, 1, "7");
+  for (let r = 0; r < 4; r++) {
+    const x0 = cx + 3 - r;
+    const rw = 2 + r * 2;
+    g.rect(x0, y - 10 + r, rw, 1, r === 0 ? "0" : "i");
+    g.pixel(x0, y - 10 + r, "0");
+    g.pixel(x0 + rw - 1, y - 10 + r, "0");
+    if (r > 0) g.pixel(x0 + 1, y - 10 + r, "k");
+    // The roof's far slope, running back over the side wall.
+    g.rect(x0 + rw, y - 10 + r, 3, 1, r === 3 ? "0" : "j");
+  }
+  g.rect(cx - 1, y - 7, 13, 1, "0");
+  g.pixel(cx + 2, y - 4, "4");
+  g.rect(cx + 5, y - 3, 1, 3, "b");
 }
