@@ -44,6 +44,7 @@ import { rampAt, rampBelow } from "../stage";
 import { MOTIFS, type Motif } from "../sailloft/motifs";
 import { maybeHeirloom } from "../heirlooms";
 import { countOf } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 export const MIN_SIZE = 7;
 export const MAX_SIZE = 24;
@@ -821,6 +822,7 @@ export function makePuzzle(s: CroftState): void {
     }
     const reward: Bundle = { cloth: st.cloth * REWARD_SCALE };
     if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, t >= 4 ? 2 : 1) * REWARD_SCALE;
+    scalePay("croft", reward);
     const last = s.puzzle?.patron;
     s.puzzle = {
       motif: motif.id,
@@ -977,7 +979,7 @@ export function parseCroft(raw: unknown, stage = 1): CroftState | null {
     makePuzzle(s);
     return s;
   }
-  if (!puzzle.reward.cloth) puzzle.reward.cloth = clothFor(rows.length, puzzle.slots);
+  if (!puzzle.reward.cloth) puzzle.reward.cloth = payOf("croft", clothFor(rows.length, puzzle.slots));
   s.puzzle = puzzle;
   const moves = intList(r.moves, columns.length);
   s.moves = moves.slice(0, replay(puzzle, moves).valid);

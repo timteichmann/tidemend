@@ -27,6 +27,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
 import { countOf, isInt } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 /** Up, right, down, left. */
 export type Dir = 0 | 1 | 2 | 3;
@@ -215,7 +216,7 @@ export function move(s: CiderState, d: Dir): MoveResult {
 
 /** What sending the russets down pays: half an order's fruit or so, more for harder cellars. */
 export function russetPay(tier: number): Bundle {
-  return { fruit: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+  return scalePay("cider", { fruit: (2 + Math.ceil(tier / 2)) * REWARD_SCALE });
 }
 
 /** Walk to square `to` the shortest way, as one move for undo. Returns the steps taken, or null if it can't be reached. */
@@ -583,6 +584,7 @@ export function makePuzzle(s: CiderState): void {
   const t = TIERS[tier]!;
   const reward: Bundle = { fruit: fruitFor(tier) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
+  scalePay("cider", reward);
   const last = s.puzzle?.who;
   const who = pick(s, FOLK.filter((f) => f !== last));
   const ask = pick(s, ASKS);
@@ -661,7 +663,7 @@ export function parseCider(raw: unknown, stage = 1): CiderState | null {
   };
   if (russet !== undefined) Object.assign(s.puzzle, { russet, hatch: p.hatch as number });
   if (r.russetGot === true && russet !== undefined) s.russetGot = true;
-  if (!s.puzzle.reward.fruit) s.puzzle.reward.fruit = fruitFor(tier);
+  if (!s.puzzle.reward.fruit) s.puzzle.reward.fruit = payOf("cider", fruitFor(tier));
   if (validPose(room, n, r.worker, r.crates, russet)) {
     s.worker = r.worker as number;
     s.crates = [...r.crates];

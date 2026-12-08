@@ -32,6 +32,7 @@ import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { COIN_CHANCE, COIN_STAGE, DECK, ORDERS, PATRONS, RANKS, TRICKLE, cardOf, coinPay, layout, rankOf, type Card, type Layout, parseCards, parseOrder } from "./logic";
 import { countOf } from "../saved";
+import { payOf } from "../pay";
 
 /** Move code for turning a stock card. */
 export const DRAW = -1;
@@ -432,7 +433,7 @@ export function buildPyramid(rng: RngState, layoutIndex: number, slack: number, 
 /** Tinctures for a deal of this tier, and how many of them are the clear bonus. */
 export function tinctureFor(tier: number): { tincture: number; bonus: number } {
   const tincture = TIERS[Math.max(0, Math.min(TIERS.length - 1, tier))]!.tincture;
-  return { tincture: tincture * REWARD_SCALE, bonus: Math.ceil(tincture * 0.4) * REWARD_SCALE };
+  return { tincture: payOf("tavern", tincture * REWARD_SCALE), bonus: payOf("tavern", Math.ceil(tincture * 0.4) * REWARD_SCALE) };
 }
 
 /** What a round pays when it ends with `cleared` cards gone, without a clear. */
@@ -465,7 +466,7 @@ export function makeDeal(s: PyramidState): void {
   }
   const { tincture, bonus } = tinctureFor(tier);
   const reward: Bundle = { tincture };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 3 ? 2 : 1) * REWARD_SCALE;
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = payOf("tavern", randInt(s, 1, tier >= 3 ? 2 : 1) * REWARD_SCALE);
   const last = s.deal?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const order = pick(s, ORDERS);

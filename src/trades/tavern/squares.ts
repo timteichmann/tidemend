@@ -25,6 +25,7 @@ import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { COIN_CHANCE, COIN_STAGE, DECK, ORDERS, PATRONS, RANKS, TRICKLE, coinPay, rankOf, suitOf, type Card, parseCards, parseOrder } from "./logic";
 import { countOf } from "../saved";
+import { payOf } from "../pay";
 
 export const SIZE = 5;
 export const CELLS = SIZE * SIZE;
@@ -272,7 +273,7 @@ function shuffled(rng: RngState): Card[] {
 
 export function tinctureFor(tier: number): { tincture: number; bonus: number } {
   const tincture = TIERS[Math.max(0, Math.min(TIERS.length - 1, tier))]!.tincture;
-  return { tincture: tincture * REWARD_SCALE, bonus: Math.ceil(tincture * 0.4) * REWARD_SCALE };
+  return { tincture: payOf("tavern", tincture * REWARD_SCALE), bonus: payOf("tavern", Math.ceil(tincture * 0.4) * REWARD_SCALE) };
 }
 
 /** What a full grid short of its target pays: a share of the reward less the bonus, by score. */
@@ -288,7 +289,7 @@ export function makeDeal(s: SquaresState): void {
   const { tincture, bonus } = tinctureFor(tier);
   const reward: Bundle = { tincture };
   const deck = shuffled(s);
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 3 ? 2 : 1) * REWARD_SCALE;
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = payOf("tavern", randInt(s, 1, tier >= 3 ? 2 : 1) * REWARD_SCALE);
   const last = s.deal?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const order = pick(s, ORDERS);

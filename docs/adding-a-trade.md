@@ -25,6 +25,10 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      added (`src/core/works.ts`), flies its icons up to the top bar's
      counters and returns what was actually granted. Draw the bar with
      `rewards.drawTopBar(...)` so the counters wait for the icons.
+     Scale everything the trade pays with `scalePay` or `payOf`
+     (`src/trades/pay.ts`) when the order is set out, and give the trade
+     a `PAY_FACTOR` there (start at 1, then set it from play stats so it
+     earns about `TARGET_PER_MINUTE` like the others).
    - **Difficulty follows the building's stage** (1 to 5, `src/core/stages.ts`),
      not the number of puzzles played: puzzles only get harder, and pay
      more, when the player upgrades the building. Give the state an optional

@@ -24,6 +24,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
 import { countOf, isInt } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 export interface Puzzle {
   cols: number;
@@ -360,7 +361,7 @@ export const PEARL_CHANCE = 0.5;
 
 /** What a found pearl pays: half an order's fish or so, more on harder flats. */
 export function pearlPay(tier: number): Bundle {
-  return { fish: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+  return scalePay("clams", { fish: (2 + Math.ceil(tier / 2)) * REWARD_SCALE });
 }
 
 /** Is there a pearl on this flat still to be found (no clam got away yet)? */
@@ -414,6 +415,7 @@ export function makePuzzle(s: ClamState): void {
   const t = TIERS[tier]!;
   const reward: Bundle = { fish: fishFor(tier) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
+  scalePay("clams", reward);
   const last = s.puzzle?.who;
   const who = pick(s, FOLK.filter((f) => f !== last));
   const ask = pick(s, ASKS);
@@ -478,7 +480,7 @@ export function parseClams(raw: unknown, stage = 1): ClamState | null {
     ask: typeof p.ask === "string" && p.ask.length <= 48 ? p.ask : pick(s, ASKS),
     reward: parseBundle(p.reward),
   };
-  if (!s.puzzle.reward.fish) s.puzzle.reward.fish = fishFor(tier);
+  if (!s.puzzle.reward.fish) s.puzzle.reward.fish = payOf("clams", fishFor(tier));
   if (typeof p.pearl === "number" && clams.includes(p.pearl)) s.puzzle.pearl = p.pearl;
   // Dug squares must be empty ones; otherwise start again from the dry patch.
   const dug = r.dug;

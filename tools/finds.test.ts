@@ -153,14 +153,14 @@ describe("finds handed in from a saved, finished puzzle", () => {
     sl.cells = h.rows.flatMap((row) => [...row].map((ch) => (ch === "." ? sail.BLANK : sail.FILL)));
     game = open("sailloft", "sailloft", sl, SailloftScene as never, 3);
     expect(game.state.heirlooms[h.id]).toBe(1);
-    expect(game.state.resources.cloth).toBe(20 + heirloomPay(3).cloth!);
+    expect(game.state.resources.cloth).toBe(20 + heirloomPay("sailloft", 3).cloth!);
 
     // An heirloom knit, unpicked to the last stitch by its own solution.
     let cr = croft.newCroft(1, 3);
     for (let seed = 2; !HEIRLOOMS.some((x) => x.id === cr.puzzle.motif); seed++) cr = croft.newCroft(seed, 3);
     cr.moves = [...cr.puzzle.solution];
     expect(croft.isDone(croft.currentPlay(cr))).toBe(true);
-    const cloth = cr.puzzle.reward.cloth! + heirloomPay(3).cloth!;
+    const cloth = cr.puzzle.reward.cloth! + heirloomPay("croft", 3).cloth!;
     const motif = cr.puzzle.motif;
     game = open("croft", "croft", cr, CroftScene as never, 3);
     expect(game.state.heirlooms[motif]).toBe(1);

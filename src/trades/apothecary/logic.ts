@@ -25,6 +25,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { clampStage } from "../../core/stages";
 import { countOf } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 export const CAPACITY = 4;
 export const MIN_COLORS = 3;
@@ -130,7 +131,7 @@ export const MOON_CHANCE = 0.4;
 
 /** What a bottled drop of moonwater pays: a rare tincture, worth more at later stages. */
 export function moonPay(s: ApothecaryState): Bundle {
-  return { tincture: (clampStage(s.stage) + 1) * REWARD_SCALE };
+  return scalePay("apothecary", { tincture: (clampStage(s.stage) + 1) * REWARD_SCALE });
 }
 
 /** Is the drop still waiting in its bottle? */
@@ -393,6 +394,7 @@ export function makeBrew(s: ApothecaryState): void {
   const { colors } = recipe;
   const reward: Bundle = { tincture: recipe.tincture * REWARD_SCALE };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, recipe.tincture >= 6 ? 2 : 1) * REWARD_SCALE;
+  scalePay("apothecary", reward);
   const last = s.brew?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const remedy = pick(s, REMEDIES);
@@ -484,7 +486,7 @@ export function parseApothecary(raw: unknown, stage = 1): ApothecaryState | null
   };
   if (typeof b.moon === "number" && Number.isInteger(b.moon) && start[b.moon] !== undefined && start[b.moon]!.length > 0) s.brew.moon = b.moon;
   if (r.moonGot === true && s.brew.moon !== undefined) s.moonGot = true;
-  if (!s.brew.reward.tincture) s.brew.reward.tincture = tinctureFor(s.brew.colors);
+  if (!s.brew.reward.tincture) s.brew.reward.tincture = payOf("apothecary", tinctureFor(s.brew.colors));
   const played = replay(start, r.moves);
   const saved = parseShelf(r.bottles, s.brew.colors);
   if (played && saved && JSON.stringify(played.bottles) === JSON.stringify(saved)) {

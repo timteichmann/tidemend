@@ -23,6 +23,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
 import { countOf, isInt } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 export interface Puzzle {
   /** Places in the peal. */
@@ -265,7 +266,7 @@ export const parOf = (p: Pick<Puzzle, "tier">): number => TIERS[p.tier]!.par;
 
 /** What a clean peal pays: half an order's goods or so, more for harder peals. */
 export function cleanPay(tier: number): Bundle {
-  return { goods: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+  return scalePay("belltower", { goods: (2 + Math.ceil(tier / 2)) * REWARD_SCALE });
 }
 
 /** Can this peal still be a clean one: past the first stage, no hint, tries to spare? */
@@ -300,6 +301,7 @@ export function makePuzzle(s: BellState): void {
   const t = TIERS[tier]!;
   const reward: Bundle = { goods: goodsFor(tier) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
+  scalePay("belltower", reward);
   const last = s.puzzle?.who;
   const who = pick(s, FOLK.filter((f) => f !== last));
   const ask = pick(s, ASKS);
@@ -356,7 +358,7 @@ export function parseBellTower(raw: unknown, stage = 1): BellState | null {
     ask: typeof p.ask === "string" && p.ask.length <= 48 ? p.ask : pick(s, ASKS),
     reward: parseBundle(p.reward),
   };
-  if (!s.puzzle.reward.goods) s.puzzle.reward.goods = goodsFor(tier);
+  if (!s.puzzle.reward.goods) s.puzzle.reward.goods = payOf("belltower", goodsFor(tier));
   const row = (v: unknown, empty: boolean): v is number[] =>
     Array.isArray(v) && v.length === slots && v.every((b) => bell(b) || (empty && b === -1));
   s.tries = Array.isArray(r.tries) && r.tries.length <= 200 ? (r.tries as unknown[]).filter((t) => row(t, false)).map((t) => [...t]) : [];

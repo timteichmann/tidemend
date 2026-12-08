@@ -30,6 +30,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
 import { countOf, isInt } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 /** Open sides of a flume, as bits: up, right, down, left. */
 export const N = 1;
@@ -345,7 +346,7 @@ export const FIRST_TIE = -1;
 
 /** What sharpening the saws pays: half an order's timber or so, more on harder mills. */
 export function stonePay(tier: number): Bundle {
-  return { timber: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+  return scalePay("tidemill", { timber: (2 + Math.ceil(tier / 2)) * REWARD_SCALE });
 }
 
 /** Wheels the water turns as the flumes lie. */
@@ -722,6 +723,7 @@ export function makePuzzle(s: TideMillState): void {
   const t = TIERS[tier]!;
   const reward: Bundle = { timber: timberFor(tier) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
+  scalePay("tidemill", reward);
   const last = s.puzzle?.who;
   const who = pick(s, FOLK.filter((f) => f !== last));
   const ask = pick(s, ASKS);
@@ -805,7 +807,7 @@ export function parseTideMill(raw: unknown, stage = 1): TideMillState | null {
     reward: parseBundle(p.reward),
   };
   for (const i of nailed) s.puzzle.start[i] = base.solution[i]!;
-  if (!s.puzzle.reward.timber) s.puzzle.reward.timber = timberFor(tier);
+  if (!s.puzzle.reward.timber) s.puzzle.reward.timber = payOf("tidemill", timberFor(tier));
   if (isInt(p.stone, 0, n - 1) && !base.rocks.includes(p.stone) && isWheel(base.solution[p.stone]!)) s.puzzle.stone = p.stone;
   s.tiles = validTiles(base, r.tiles) ? [...r.tiles] : [...s.puzzle.start];
   for (const i of nailed) s.tiles[i] = base.solution[i]!;

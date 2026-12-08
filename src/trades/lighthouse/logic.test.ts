@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { payOf } from "../pay";
 import { warnIfSlow } from "../../slow";
 import {  } from "../../engine/sprites";
 import {
@@ -288,7 +289,7 @@ describe("lamp room saves", () => {
     raw.puzzle.reward = { iron: "lots" };
     raw.puzzle.vessel = "x".repeat(200);
     const fixed = parseLighthouse(raw)!;
-    expect(fixed.puzzle.reward.iron).toBe(ironFor(fixed.puzzle.tier));
+    expect(fixed.puzzle.reward.iron).toBe(payOf("lighthouse", ironFor(fixed.puzzle.tier)));
     expect(fixed.puzzle.vessel.length).toBeLessThanOrEqual(20);
   });
 });

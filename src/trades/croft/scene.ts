@@ -560,7 +560,7 @@ export class CroftScene extends TradeScene<CroftState> {
    * ways of handing in go through here, so neither forgets the heirloom.
    */
   private collect(ready?: Prepared | null): { reward: Bundle; heirloom: { first: boolean; pay: Bundle } | null } {
-    const heirloom = takeHeirloom(this.game, this.s.puzzle.motif, this.s.stage);
+    const heirloom = takeHeirloom(this.game, "croft", this.s.puzzle.motif, this.s.stage);
     return { reward: finishPuzzle(this.s, ready)!, heirloom };
   }
 

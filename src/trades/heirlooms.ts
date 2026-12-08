@@ -17,6 +17,7 @@ import type { Game } from "../core/game";
 import { REWARD_SCALE, type Bundle } from "../core/resources";
 import { nextRandom, pick, type RngState } from "../engine/rng";
 import type { Motif } from "./sailloft/motifs";
+import { scalePay } from "./pay";
 
 export const HEIRLOOMS: readonly Motif[] = [
   { id: "heirloom_lantern", name: msg("the lamplighters' lantern"), mirror: false, rows: [
@@ -132,19 +133,19 @@ export function maybeHeirloom(rng: RngState, stage: number | undefined, size: nu
   return pick(rng, sized);
 }
 
-/** What finishing an heirloom pays: more at later stages. */
-export function heirloomPay(stage: number | undefined): Bundle {
-  return { cloth: (2 + Math.max(1, Math.min(5, stage ?? 1))) * REWARD_SCALE };
+/** What finishing an heirloom in `trade` pays: more at later stages. */
+export function heirloomPay(trade: string, stage: number | undefined): Bundle {
+  return scalePay(trade, { cloth: (2 + Math.max(1, Math.min(5, stage ?? 1))) * REWARD_SCALE });
 }
 
 /**
- * A picture `id` finished at `stage`: if it is an heirloom, note it in the
+ * A picture `id` finished in `trade` at `stage`: if it is an heirloom, note it in the
  * logbook and return what it pays (not granted yet) and whether it is the
  * first of its kind; null otherwise.
  */
-export function takeHeirloom(game: Pick<Game, "state">, id: string, stage: number | undefined): { first: boolean; pay: Bundle } | null {
+export function takeHeirloom(game: Pick<Game, "state">, trade: string, id: string, stage: number | undefined): { first: boolean; pay: Bundle } | null {
   if (!isHeirloom(id)) return null;
   const found = game.state.heirlooms;
   found[id] = (found[id] ?? 0) + 1;
-  return { first: found[id] === 1, pay: heirloomPay(stage) };
+  return { first: found[id] === 1, pay: heirloomPay(trade, stage) };
 }

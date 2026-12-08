@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { payOf } from "../pay";
 import { REWARD_SCALE } from "../../core/resources";
 import { warnIfSlow } from "../../slow";
 import {
@@ -121,7 +122,7 @@ describe("clam flats play", () => {
     expect(finishPuzzle(s)).toBeNull();
     playByHints(s);
     const r = finishPuzzle(s)!;
-    expect(r.fish).toBe(fishFor(0));
+    expect(r.fish).toBe(payOf("clams", fishFor(0)));
     expect(s.solved).toBe(1);
     expect(isSolved(s)).toBe(false);
   });

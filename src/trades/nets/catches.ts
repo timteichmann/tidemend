@@ -11,6 +11,7 @@ import type { Game } from "../../core/game";
 import { REWARD_SCALE, type Bundle } from "../../core/resources";
 import { msg } from "../../engine/i18n";
 import { nextRandom, type RngState } from "../../engine/rng";
+import { scalePay } from "../pay";
 
 /** 0 common, 1 uncommon, 2 rare (as the beach's keepsakes). */
 export type Rarity = 0 | 1 | 2;
@@ -48,7 +49,7 @@ export const getCatch = (id: string): Catch | undefined => CATCHES.find((c) => c
 
 /** What a catch pays: a little fish, more for rarer ones. */
 export function catchPay(c: Catch): Bundle {
-  return { fish: [1, 2, 4][c.rarity]! * REWARD_SCALE };
+  return scalePay("nets", { fish: [1, 2, 4][c.rarity]! * REWARD_SCALE });
 }
 
 /**

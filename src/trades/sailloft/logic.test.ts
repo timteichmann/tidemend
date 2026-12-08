@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { payOf } from "../pay";
 import { warnIfSlow } from "../../slow";
 import { isPaletteKey } from "../../engine/palette";
 import {
@@ -292,7 +293,7 @@ describe("sail loft saves", () => {
     const back = parseSailloft(raw)!;
     expect(back.cells).toEqual(new Array(n).fill(BLANK));
     expect(back.history).toEqual([]);
-    expect(back.puzzle.reward.cloth).toBe(clothFor(back.puzzle.rows.length));
+    expect(back.puzzle.reward.cloth).toBe(payOf("sailloft", clothFor(back.puzzle.rows.length)));
     expect(typeof back.puzzle.patron).toBe("string");
     expect(back.solved).toBe(0);
     expect(back.recent).toEqual(["ok"]);

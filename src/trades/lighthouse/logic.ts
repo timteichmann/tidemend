@@ -26,6 +26,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { orderTier, tierPay } from "../orders";
 import { countOf, isInt } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 /** 0 up, 1 right, 2 down, 3 left. */
 export type Dir = 0 | 1 | 2 | 3;
@@ -553,7 +554,7 @@ const BUOY_TRIES = 200;
 
 /** What lighting the buoy pays: half a night's iron or so, more on harder nights. */
 export function buoyPay(tier: number): Bundle {
-  return { iron: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+  return scalePay("lighthouse", { iron: (2 + Math.ceil(tier / 2)) * REWARD_SCALE });
 }
 
 /** Is the buoy lit by the beam as the bay stands? */
@@ -632,6 +633,7 @@ export function makePuzzle(s: LighthouseState): void {
   const tier = tierFor(s);
   const reward: Bundle = { iron: ironFor(tier) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
+  scalePay("lighthouse", reward);
   const last = s.puzzle?.vessel;
   const vessel = pick(s, VESSELS.filter((v) => v !== last));
   const ask = pick(s, ASKS);
@@ -696,7 +698,7 @@ export function parseLighthouse(raw: unknown, stage = 1): LighthouseState | null
     ask: typeof p.ask === "string" && p.ask.length <= 40 ? p.ask : pick(s, ASKS),
     reward: parseBundle(p.reward),
   };
-  if (!s.puzzle.reward.iron) s.puzzle.reward.iron = ironFor(tier);
+  if (!s.puzzle.reward.iron) s.puzzle.reward.iron = payOf("lighthouse", ironFor(tier));
   restart(s);
   // Replay the turn history; it must only touch turnable cells and match the saved orientation.
   const moves = r.moves;

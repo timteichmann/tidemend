@@ -451,7 +451,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
    * ways of handing in go through here, so neither forgets the heirloom.
    */
   private collect(): { reward: Bundle; heirloom: { first: boolean; pay: Bundle } | null } {
-    const heirloom = takeHeirloom(this.game, this.s.puzzle.motif, this.s.stage);
+    const heirloom = takeHeirloom(this.game, "sailloft", this.s.puzzle.motif, this.s.stage);
     return { reward: finishPuzzle(this.s)!, heirloom };
   }
 

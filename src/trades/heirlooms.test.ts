@@ -58,9 +58,9 @@ describe("heirlooms", () => {
 
   it("are counted in the game state, the first of each kind told apart, and saved", () => {
     const game = { state: newGameState() } as unknown as Game;
-    expect(takeHeirloom(game, "anchor", 3)).toBeNull();
-    expect(takeHeirloom(game, HEIRLOOMS[0]!.id, 3)).toEqual({ first: true, pay: heirloomPay(3) });
-    expect(takeHeirloom(game, HEIRLOOMS[0]!.id, 3)).toEqual({ first: false, pay: heirloomPay(3) });
+    expect(takeHeirloom(game, "croft", "anchor", 3)).toBeNull();
+    expect(takeHeirloom(game, "croft", HEIRLOOMS[0]!.id, 3)).toEqual({ first: true, pay: heirloomPay("croft", 3) });
+    expect(takeHeirloom(game, "croft", HEIRLOOMS[0]!.id, 3)).toEqual({ first: false, pay: heirloomPay("croft", 3) });
     expect(game.state.heirlooms[HEIRLOOMS[0]!.id]).toBe(2);
     const back = parseState(JSON.parse(JSON.stringify(game.state)));
     expect(back.heirlooms).toEqual({ [HEIRLOOMS[0]!.id]: 2 });

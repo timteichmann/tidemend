@@ -27,6 +27,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
 import { isInt } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 export const SIZE = 6;
 /** Column of the harbor mouth (on the top edge), and of the barge. */
@@ -528,7 +529,7 @@ export function fishFor(optimal: number): number {
 }
 
 /** Extra timber for matching the shortest way out. */
-const bonusFor = (optimal: number): number => (optimal >= 12 ? 2 : 1) * REWARD_SCALE;
+const bonusFor = (optimal: number): number => payOf("harbor", (optimal >= 12 ? 2 : 1) * REWARD_SCALE);
 
 // ---- the log raft ----
 
@@ -541,7 +542,7 @@ const RAFT_EXTRA: readonly [number, number] = [1, 6];
 
 /** Timber for landing the raft's logs: more than the best-route bonus it costs. */
 export function raftPay(optimal: number): Bundle {
-  return { timber: (optimal >= 12 ? 4 : 3) * REWARD_SCALE };
+  return scalePay("harbor", { timber: (optimal >= 12 ? 4 : 3) * REWARD_SCALE });
 }
 
 /** Slipway positions for boat `i`: the side walls at either end of an east-west line, the quay below a north-south one. */
@@ -594,6 +595,7 @@ function* setOut(s: HarborState): Generator<void, void> {
   const layout = yield* searchBasin(s, at);
   const reward: Bundle = { timber: timberFor(layout.optimal), fish: fishFor(layout.optimal) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, layout.optimal >= 12 ? 2 : 1) * REWARD_SCALE;
+  scalePay("harbor", reward);
   const last = s.charter?.skipper;
   const skipper = pick(s, SKIPPERS.filter((p) => p !== last));
   const ship = pick(s, SHIPS);
@@ -765,8 +767,8 @@ export function parseHarbor(raw: unknown, stage = 1): HarborState | null {
   };
   const raft = parseRaft(c.raft, s.charter);
   if (raft) s.charter.raft = raft;
-  if (!s.charter.reward.timber) s.charter.reward.timber = timberFor(optimal);
-  if (!s.charter.reward.fish) s.charter.reward.fish = fishFor(optimal);
+  if (!s.charter.reward.timber) s.charter.reward.timber = payOf("harbor", timberFor(optimal));
+  if (!s.charter.reward.fish) s.charter.reward.fish = payOf("harbor", fishFor(optimal));
   const played = replay(s.charter, r.moves);
   const saved = parsePositions(r.pos, boats, rocks);
   if (played && saved && played.pos.every((p, i) => p === saved[i])) {

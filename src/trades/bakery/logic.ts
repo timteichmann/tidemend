@@ -24,6 +24,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { isInt } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 export const MIN_SIZE = 2;
 export const MAX_SIZE = 5;
@@ -436,7 +437,7 @@ export const TART_CHANCE = 0.4;
 
 /** What a tart baked golden pays: half a batch's goods or so, more for bigger trays. */
 export function tartPay(tier: number): Bundle {
-  return { goods: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+  return scalePay("bakery", { goods: (2 + Math.ceil(tier / 2)) * REWARD_SCALE });
 }
 
 /** Is the tart over the warm spot right now? */
@@ -652,6 +653,7 @@ export function makeBatch(s: BakeryState): void {
   if (tier >= 5 && nextRandom(s) < 0.15) tier -= 2;
   const reward: Bundle = { goods: goodsFor(tier) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
+  scalePay("bakery", reward);
   const last = s.batch?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const order = pick(s, ORDERS);
@@ -768,7 +770,7 @@ export function parseBakery(raw: unknown, stage = 1): BakeryState | null {
     return s;
   }
   s.batch = candidate;
-  if (!s.batch.reward.goods) s.batch.reward.goods = goodsFor(s.batch.tier);
+  if (!s.batch.reward.goods) s.batch.reward.goods = payOf("bakery", goodsFor(s.batch.tier));
   // A tart needs its warm spot on free tray; only the tart wears its look.
   const free = (c: unknown): c is number => isInt(c, 0, candidate.cols * candidate.rows - 1) && !candidate.blocked.includes(c);
   if (isInt(b.tart, 0, candidate.pieces.length - 1) && candidate.pieces[b.tart]!.kind === TART_KIND && free(b.warm)) {

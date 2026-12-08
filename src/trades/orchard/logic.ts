@@ -32,6 +32,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { countOf } from "../saved";
+import { scalePay } from "../pay";
 
 export const COLS = 7;
 export const ROWS = 8;
@@ -186,7 +187,7 @@ export const GOLDEN_CHANCE = 0.35;
 
 /** What a picked golden apple pays: a good basket's worth of fruit, more at later stages. */
 export function goldenPay(s: OrchardState): Bundle {
-  return { fruit: Math.round(6 + rampOf(s) / 2) * REWARD_SCALE };
+  return scalePay("orchard", { fruit: Math.round(6 + rampOf(s) / 2) * REWARD_SCALE });
 }
 
 /** A sunbeam can't be swapped with the golden apple: there is no kind to clear. */
@@ -729,6 +730,7 @@ export function makeBasket(s: OrchardState): Basket {
   const reward: Bundle = {};
   addBundle(reward, { fruit, herbs: value - fruit });
   if (nextRandom(s) < 0.35) addBundle(reward, { [pick(s, TRICKLE)]: (sum >= 24 ? 2 : 1) * REWARD_SCALE });
+  scalePay("orchard", reward);
 
   const busy = new Set(s.baskets.map((b) => b.patron));
   const free = PATRONS.filter((p) => !busy.has(p));

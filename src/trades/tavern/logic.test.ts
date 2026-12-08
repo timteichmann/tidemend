@@ -278,6 +278,6 @@ describe("tavern saves", () => {
     const p2 = parseTavern({ ...raw, solved: -3, rounds: "lots", deal: { ...raw.deal, reward: { tincture: 1e9, junk: 4, fish: -1 } } })!;
     expect(p2.solved).toBe(0);
     expect(p2.rounds).toBe(0);
-    expect(p2.deal.reward).toEqual({ tincture: 100 });
+    expect(p2.deal.reward).toEqual({ tincture: 300 });
   });
 });

@@ -25,6 +25,7 @@ import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { countOf } from "../saved";
 import { getCatch, maybeCatch } from "./catches";
+import { payOf, scalePay } from "../pay";
 
 export const MIN_SIZE = 5;
 export const MAX_SIZE = 9;
@@ -573,6 +574,7 @@ export function makeNet(s: NetsState): void {
   const { size, pairs } = planFor(s);
   const reward: Bundle = { fish: fishFor(size) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 7 ? 2 : 1) * REWARD_SCALE;
+  scalePay("nets", reward);
   const last = s.net?.fisher;
   const fisher = pick(s, FISHERS.filter((f) => f !== last));
   const job = pick(s, JOBS);
@@ -657,7 +659,7 @@ function parseNet(v: unknown): Net | null {
   net.fisher = typeof r.fisher === "string" && r.fisher.length > 0 && r.fisher.length <= 12 ? r.fisher : FISHERS[0];
   net.job = typeof r.job === "string" && r.job.length > 0 && r.job.length <= 24 ? r.job : JOBS[0];
   net.reward = parseBundle(r.reward);
-  if (!net.reward.fish) net.reward.fish = fishFor(size);
+  if (!net.reward.fish) net.reward.fish = payOf("nets", fishFor(size));
   if (typeof r.catch === "string" && getCatch(r.catch)) net.catch = r.catch;
   return net;
 }

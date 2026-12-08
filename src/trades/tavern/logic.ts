@@ -34,6 +34,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { countOf } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 export const SUITS = 4;
 export const RANKS = 13;
@@ -326,7 +327,7 @@ export const COIN_CHANCE = 0.4;
 
 /** What the lucky coin pays at any table: a few tinctures, more on harder deals. */
 export function coinPay(tier: number): Bundle {
-  return { tincture: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+  return scalePay("tavern", { tincture: (2 + Math.ceil(tier / 2)) * REWARD_SCALE });
 }
 
 /**
@@ -562,7 +563,7 @@ export function buildDeal(rng: RngState, layoutIndex: number, run: readonly [num
 /** Tinctures for a deal of this tier (15 for the easiest, 40 for the hardest), and how many are the clear bonus. */
 export function tinctureFor(tier: number): { tincture: number; bonus: number } {
   const tincture = TIERS[Math.max(0, Math.min(TIERS.length - 1, tier))]!.tincture;
-  return { tincture: tincture * REWARD_SCALE, bonus: Math.ceil(tincture * 0.4) * REWARD_SCALE };
+  return { tincture: payOf("tavern", tincture * REWARD_SCALE), bonus: payOf("tavern", Math.ceil(tincture * 0.4) * REWARD_SCALE) };
 }
 
 /** What a round pays when it ends with `cleared` of `total` cards gone, without a clear. */
@@ -595,7 +596,7 @@ export function makeDeal(s: TavernState): void {
   built = best;
   const { tincture, bonus } = tinctureFor(tier);
   const reward: Bundle = { tincture };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 4 ? 2 : 1) * REWARD_SCALE;
+  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = payOf("tavern", randInt(s, 1, tier >= 4 ? 2 : 1) * REWARD_SCALE);
   const last = s.deal?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const order = pick(s, ORDERS);

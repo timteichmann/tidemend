@@ -28,7 +28,7 @@ export function orderTier(rng: RngState, at: readonly number[], stage: number | 
   return base;
 }
 
-/** What an order of a tier pays in the trade's own resource: 15 for the easiest, 40 for the hardest. */
+/** What an order of a tier pays in the trade's own resource, before PAY_FACTOR (pay.ts): 15 for the easiest, 40 for the hardest. */
 export function tierPay(tier: number, maxTier: number): number {
   return Math.round(3 + (Math.max(0, Math.min(maxTier, tier)) * 5) / maxTier) * REWARD_SCALE;
 }

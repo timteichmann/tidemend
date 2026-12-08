@@ -26,6 +26,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { countOf } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 export const SIZES = [4, 6, 9] as const;
 export type Size = (typeof SIZES)[number];
@@ -527,6 +528,7 @@ export function makePuzzle(s: GardenState): void {
   const { givens, solution } = generate(s, size, tier);
   const reward: Bundle = { herbs: herbsFor(size, tier) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = (size === 9 ? 2 : 1) * REWARD_SCALE;
+  scalePay("garden", reward);
   const last = s.puzzle?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const dish = pick(s, DISHES);
@@ -636,7 +638,7 @@ export const FIRST_TIE = -1;
 
 /** What the honey pays: herbs, more on a big plot. */
 export function honeyPay(size: Size): Bundle {
-  return { herbs: (size === 9 ? 3 : 2) * REWARD_SCALE };
+  return scalePay("garden", { herbs: (size === 9 ? 3 : 2) * REWARD_SCALE });
 }
 
 /** The unit index of the skep's bed, if the plot has one. */
@@ -793,7 +795,7 @@ export function parseGarden(raw: unknown, stage = 1): GardenState | null {
     dish: shortString(p.dish, 24) ? p.dish : pick(s, DISHES),
     reward: parseBundle(p.reward),
   };
-  if (!s.puzzle.reward.herbs) s.puzzle.reward.herbs = herbsFor(size, tier);
+  if (!s.puzzle.reward.herbs) s.puzzle.reward.herbs = payOf("garden", herbsFor(size, tier));
   if (size >= 6 && Number.isInteger(p.bee) && (p.bee as number) >= 0 && (p.bee as number) < size) s.puzzle.bee = p.bee as number;
   const n = size * size;
   if (intArray(r.cells, n, size) && r.cells.every((v, i) => !givens[i] || v === givens[i]) && intArray(r.notes, n, allBits(size))) {

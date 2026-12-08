@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
+import { payOf } from "../pay";
 import { warnIfSlow } from "../../slow";
 import { getSprite } from "../../engine/sprites";
 import {
@@ -276,7 +277,7 @@ describe("harbor saves", () => {
     raw.charter.reward = { timber: 1e9, iron: -3, bogus: 4 };
     const fixed = parseHarbor(raw)!;
     expect(fixed.charter.optimal).toBe(s.charter.optimal);
-    expect(fixed.charter.reward).toEqual({ timber: 100, fish: fishFor(s.charter.optimal) });
+    expect(fixed.charter.reward).toEqual({ timber: 300, fish: payOf("harbor", fishFor(s.charter.optimal)) });
   });
 });
 describe("harbor art", () => {

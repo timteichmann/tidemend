@@ -53,6 +53,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { isInt } from "../saved";
+import { scalePay } from "../pay";
 
 /** Heap grid size in half tiles (8 x 7 tiles). */
 export const GW = 16;
@@ -242,9 +243,6 @@ function kindCount(stocked: number): number {
   return Math.min(GOODS.length, 4 + stocked);
 }
 
-/** Twice the base pay of the other trades: the market is the hardest stall to stock. */
-const PAY = 2;
-
 /** Building stage from which orders may ask for a tidy stall. */
 export const TIDY_STAGE = 2;
 /** Chance that an order does. */
@@ -254,21 +252,21 @@ export const TIDY = 3;
 
 /** The tip for a tidy stall of `n` tiles: half the order's goods. */
 export function tidyPay(n: number): Bundle {
-  return { goods: Math.round(goodsFor(n) / (2 * REWARD_SCALE)) * REWARD_SCALE };
+  return scalePay("market", { goods: Math.round(goodsFor(n) / (2 * REWARD_SCALE)) * REWARD_SCALE });
 }
 
 /** Can this go at the order still be a tidy stall? */
 export const tidyPossible = (s: MarketState): boolean => !!s.tidy && !s.messy;
 
-/** Goods paid for a heap of `n` tiles: 30 for the smallest, 80 for the biggest. */
+/** Goods paid for a heap of `n` tiles, before PAY_FACTOR: 15 for the smallest, 40 for the biggest. */
 export function goodsFor(n: number): number {
-  return Math.max(3, Math.min(8, 3 + Math.round(((n - MIN_TILES) * 5) / (MAX_TILES - MIN_TILES)))) * REWARD_SCALE * PAY;
+  return Math.max(3, Math.min(8, 3 + Math.round(((n - MIN_TILES) * 5) / (MAX_TILES - MIN_TILES)))) * REWARD_SCALE;
 }
 
 function makeReward(s: RngState, n: number): Bundle {
   const r: Bundle = { goods: goodsFor(n) };
-  if (nextRandom(s) < 0.35) r[pick(s, TRICKLE)] = (n >= 42 && nextRandom(s) < 0.5 ? 2 : 1) * REWARD_SCALE * PAY;
-  return r;
+  if (nextRandom(s) < 0.35) r[pick(s, TRICKLE)] = (n >= 42 && nextRandom(s) < 0.5 ? 2 : 1) * REWARD_SCALE;
+  return scalePay("market", r);
 }
 
 // ---- layout generation ----

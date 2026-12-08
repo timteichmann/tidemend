@@ -38,7 +38,7 @@ export function isResourceId(s: string): s is ResourceId {
 }
 
 /** A bundle from saved data: whole positive amounts of known resources, each at most `max` (by default the most a scaled trade reward can be). */
-export function parseBundle(v: unknown, max = 20 * REWARD_SCALE): Bundle {
+export function parseBundle(v: unknown, max = 60 * REWARD_SCALE): Bundle {
   const out: Bundle = {};
   if (typeof v !== "object" || v === null) return out;
   for (const id of RESOURCE_IDS) {

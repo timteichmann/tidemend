@@ -24,6 +24,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay } from "../orders";
 import { countOf, isInt } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 export interface Rivet {
   x: number;
@@ -485,7 +486,7 @@ const touches = (sp: Span, rivet: number | undefined): boolean => rivet !== unde
 
 /** What sealing the chain in brass pays: half an order's iron or so, more on harder plates. */
 export function brassPay(tier: number): Bundle {
-  return { iron: (2 + Math.ceil(tier / 2)) * REWARD_SCALE };
+  return scalePay("smithy", { iron: (2 + Math.ceil(tier / 2)) * REWARD_SCALE });
 }
 
 /** Whether the last change laid a link on the brass rivet. */
@@ -640,6 +641,7 @@ export function makePuzzle(s: SmithyState): void {
   const tier = tierFor(s);
   const reward: Bundle = { iron: ironFor(tier) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
+  scalePay("smithy", reward);
   const last = s.puzzle?.who;
   const who = pick(s, FOLK.filter((f) => f !== last));
   const ask = pick(s, ASKS);
@@ -710,7 +712,7 @@ export function parseSmithy(raw: unknown, stage = 1): SmithyState | null {
     ask: typeof p.ask === "string" && p.ask.length <= 40 ? p.ask : pick(s, ASKS),
     reward: parseBundle(p.reward),
   };
-  if (!s.puzzle.reward.iron) s.puzzle.reward.iron = ironFor(tier);
+  if (!s.puzzle.reward.iron) s.puzzle.reward.iron = payOf("smithy", ironFor(tier));
   if (isInt(p.brass, 0, plate.rivets.length - 1)) s.puzzle.brass = p.brass;
   const n = spansOf(plate).length;
   s.links = new Array<number>(n).fill(0);

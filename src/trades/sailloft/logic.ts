@@ -22,6 +22,7 @@ import { rampAt } from "../stage";
 import { MOTIFS, type Motif } from "./motifs";
 import { maybeHeirloom } from "../heirlooms";
 import { countOf } from "../saved";
+import { payOf, scalePay } from "../pay";
 
 /** Cell states in the player's grid. */
 export const BLANK = 0;
@@ -434,6 +435,7 @@ export function makePuzzle(s: SailloftState): void {
   }
   const reward: Bundle = { cloth: clothFor(size) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 8 ? 2 : 1) * REWARD_SCALE;
+  scalePay("sailloft", reward);
   const last = s.puzzle?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const boat = pick(s, BOATS);
@@ -515,7 +517,7 @@ export function parseSailloft(raw: unknown, stage = 1): SailloftState | null {
     rows,
     reward: parseBundle(p.reward),
   };
-  if (!s.puzzle.reward.cloth) s.puzzle.reward.cloth = clothFor(size);
+  if (!s.puzzle.reward.cloth) s.puzzle.reward.cloth = payOf("sailloft", clothFor(size));
   const cells = r.cells;
   if (Array.isArray(cells) && cells.length === size * size && cells.every((m) => m === BLANK || m === FILL || m === CROSS)) {
     s.cells = [...(cells as number[])];
