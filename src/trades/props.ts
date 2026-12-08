@@ -238,3 +238,34 @@ export function netRack(g: Gfx, x: number, base: number): void {
     if (t % 7 === 3) g.rect(x + 2 + t, base - 7 + sag, 2, 2, "h");
   }
 }
+
+/** The leaf greens of `leafBall`: rim, shade, base, lit, highlight. */
+const LEAVES: readonly PaletteKey[] = ["n", "n", "o", "p", "q"];
+
+/**
+ * A round mass of leaves, `rx` by `ry` round (cx, cy), shaded the way the
+ * town's tree crowns are (buildingArt.ts): a dark rim, lit upper left,
+ * shade lower right, broken into leafy clumps by `seed` so it never reads
+ * as a smooth ball. `tones` swaps the greens for another ramp, darkest first.
+ */
+export function leafBall(g: Gfx, cx: number, cy: number, rx: number, ry: number, seed: number, tones: readonly PaletteKey[] = LEAVES): void {
+  for (let y = -ry; y <= ry; y++) {
+    let run = -rx - 1;
+    let k: PaletteKey | null = null;
+    for (let x = -rx; x <= rx + 1; x++) {
+      const d = (x / (rx + 0.5)) ** 2 + (y / (ry + 0.5)) ** 2;
+      let n: PaletteKey | null = null;
+      if (x <= rx && d <= 1) {
+        // Light falls on the upper left; clumps of 2x2 leaves wobble it a little.
+        const clump = ((hash2((x + 64) >> 1, ((y + 64) >> 1) + seed * 97) % 100) / 100 - 0.5) * 0.5;
+        const lit = (-x / rx - y / ry) / 1.6 + clump;
+        const rimmed = d > 1 - 2.2 / Math.max(rx, ry);
+        n = rimmed ? tones[0]! : lit > 0.62 ? tones[4]! : lit > 0.28 ? tones[3]! : lit < -0.4 ? tones[1]! : tones[2]!;
+      }
+      if (n === k) continue;
+      if (k) g.rect(cx + run, cy + y, x - run, 1, k);
+      run = x;
+      k = n;
+    }
+  }
+}

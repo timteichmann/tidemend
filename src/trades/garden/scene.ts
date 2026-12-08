@@ -23,6 +23,7 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pi
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
+import { leafBall } from "../props";
 import { DARK, type PaletteKey } from "../../engine/palette";
 import { registerOutbuilding, type BuildingArt } from "../../town/buildingArt";
 import { depthOf } from "../../town/depth";
@@ -1307,6 +1308,9 @@ function birdBath(g: Gfx, x: number, base: number): void {
   g.pixel(x + 15, base - 20, "b");
 }
 
+/** A cabbage's greens for leafBall: blue-green outer leaves, a pale heart. */
+const CABBAGE: readonly PaletteKey[] = ["n", "n", "o", "p", "q"];
+
 /** A row of vegetables across the lawn at `y`: a strip of tilled soil, cabbages or beans climbing canes. */
 function vegRow(g: Gfx, y: number, kind: "cabbage" | "beans"): void {
   const w = g.w;
@@ -1323,11 +1327,11 @@ function vegRow(g: Gfx, y: number, kind: "cabbage" | "beans"): void {
       const cx = x + ((hsh >>> 4) % 3) - 1;
       g.ellipse(cx + 2, y + 2, r, 2, "0", 0.25);
       g.ellipse(cx, y - 1, r + 1, r - 1, "0");
-      g.ellipse(cx, y - 1, r, r - 2, "o");
-      g.ellipse(cx - 1, y - 2, r - 2, Math.max(1, r - 3), "p");
-      g.pixel(cx - 2, y - 3, "q");
-      g.pixel(cx + 2, y, "n");
-      g.pixel(cx + r - 1, y - 2, "n");
+      leafBall(g, cx, y - 1, r, r - 2, k, CABBAGE);
+      // The tight heart, and the veins of the outer leaves curling round it.
+      g.rect(cx - 1, y - 2, 2, 1, "q");
+      g.pixel(cx - r + 2, y - 1, "o");
+      g.pixel(cx + r - 2, y, "n");
     } else {
       const tall = 14 + (hsh % 6);
       // A wigwam of canes with runner beans twining up, red flowers.
@@ -1350,37 +1354,49 @@ function vegRow(g: Gfx, y: number, kind: "cabbage" | "beans"): void {
   }
 }
 
-/** A wooden wheelbarrow with a load of dark soil and a fork stuck in it. */
+/** A wooden wheelbarrow with a load of dark soil and a fork stuck in it, lit from the top left. */
 function wheelbarrow(g: Gfx, x: number, base: number): void {
   footShadow(g, x + 13, base, 14, 0.3);
-  // Handles and legs.
+  // Handles back to the right, and the leg under them.
   g.rect(x + 18, base - 7, 10, 2, "0");
   g.rect(x + 19, base - 7, 9, 1, "d");
+  g.pixel(x + 27, base - 7, "c");
   g.rect(x + 18, base - 5, 2, 5, "0");
-  // The tray.
-  g.rect(x + 2, base - 12, 18, 8, "0");
-  g.rect(x + 3, base - 11, 16, 6, "c");
-  g.rect(x + 3, base - 11, 16, 1, "d");
-  g.rect(x + 3, base - 6, 16, 1, "b");
-  g.rect(x + 4, base - 13, 14, 2, "a");
-  g.pixel(x + 7, base - 14, "b");
-  g.pixel(x + 12, base - 14, "b");
-  // The wheel.
+  g.pixel(x + 18, base - 5, "c");
+  // The tray: a sloping box of planks, its lip lit, its front in light and its end in shade.
+  g.rect(x + 2, base - 13, 18, 9, "0");
+  g.rect(x + 3, base - 12, 16, 1, "e");
+  g.rect(x + 3, base - 11, 13, 5, "c");
+  g.rect(x + 3, base - 11, 1, 5, "d");
+  g.rect(x + 3, base - 9, 13, 1, "b");
+  g.rect(x + 16, base - 11, 3, 5, "b");
+  g.rect(x + 16, base - 9, 3, 1, "a");
+  g.rect(x + 3, base - 6, 16, 1, "a");
+  // Soil heaped over the lip, crumbs lit on top.
+  g.rect(x + 4, base - 15, 14, 3, "0");
+  g.rect(x + 5, base - 14, 12, 2, "a");
+  g.rect(x + 6, base - 15, 8, 1, "0");
+  g.rect(x + 7, base - 14, 4, 1, "b");
+  g.pixel(x + 7, base - 14, "c");
+  g.pixel(x + 14, base - 13, "b");
+  // The wheel: an iron tyre round a wooden wheel, lit upper left, with a hub.
   g.ellipse(x + 4, base - 3, 3, 3, "0");
   g.ellipse(x + 4, base - 3, 2, 2, "b");
-  g.pixel(x + 4, base - 3, "t");
-  // A fork in the soil.
-  g.rect(x + 13, base - 24, 1, 11, "d");
-  g.rect(x + 12, base - 25, 3, 1, "a");
+  g.pixel(x + 3, base - 4, "c");
+  g.pixel(x + 5, base - 2, "a");
+  g.pixel(x + 4, base - 3, "u");
+  // A fork in the soil, its handle lit on the left.
+  g.rect(x + 12, base - 26, 2, 11, "0");
+  g.rect(x + 12, base - 25, 1, 10, "d");
+  g.rect(x + 11, base - 27, 4, 2, "0");
+  g.pixel(x + 12, base - 26, "c");
 }
 
 /** A round gooseberry bush with a few pale berries. */
 function bush(g: Gfx, x: number, base: number): void {
   footShadow(g, x + 9, base, 11, 0.3);
   g.ellipse(x, base - 7, 10, 8, "0");
-  g.ellipse(x, base - 7, 9, 7, "n");
-  g.ellipse(x - 2, base - 9, 6, 4, "o");
-  g.ellipse(x - 3, base - 10, 3, 2, "p");
+  leafBall(g, x, base - 7, 9, 7, 3);
   for (const [bx, by] of [[3, -5], [-4, -4], [5, -10], [0, -3], [-6, -8]] as const) {
     g.pixel(x + bx, base + by, "q");
     g.pixel(x + bx, base + by + 1, "o");
