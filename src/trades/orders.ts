@@ -47,6 +47,6 @@ export function orderReward(rng: RngState, trade: string, own: Bundle, trickle: 
 }
 
 /** Someone from `list` other than `last`, so the same face doesn't come twice running. */
-export function pickOther<T>(rng: RngState, list: readonly T[], last: T | undefined): T {
+export function pickOther<T>(rng: RngState, list: readonly T[], last: unknown): T {
   return pick(rng, list.filter((x) => x !== last));
 }

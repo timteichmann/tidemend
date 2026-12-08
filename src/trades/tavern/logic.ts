@@ -35,6 +35,7 @@ import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { countOf } from "../saved";
 import { payOf, scalePay } from "../pay";
+import { pickOther } from "../orders";
 
 export const SUITS = 4;
 export const RANKS = 13;
@@ -597,8 +598,7 @@ export function makeDeal(s: TavernState): void {
   const { tincture, bonus } = tinctureFor(tier);
   const reward: Bundle = { tincture };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = payOf("tavern", randInt(s, 1, tier >= 4 ? 2 : 1) * REWARD_SCALE);
-  const last = s.deal?.patron;
-  const patron = pick(s, PATRONS.filter((p) => p !== last));
+  const patron = pickOther(s, PATRONS, s.deal?.patron);
   const order = pick(s, ORDERS);
   s.deal = { layout: layoutIndex, tier, ...built, patron, order, reward, bonus };
   s.moves = [];

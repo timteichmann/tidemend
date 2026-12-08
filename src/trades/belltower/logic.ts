@@ -21,7 +21,7 @@
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { pick, randInt, type RngState } from "../../engine/rng";
-import { FOLK, orderTier, tierPay, orderReward } from "../orders";
+import { FOLK, orderTier, tierPay, orderReward, pickOther } from "../orders";
 import { countOf, isInt } from "../saved";
 import { payOf, scalePay } from "../pay";
 
@@ -300,8 +300,7 @@ export function makePuzzle(s: BellState): void {
   const tier = tierFor(s);
   const t = TIERS[tier]!;
   const reward = orderReward(s, "belltower", { goods: goodsFor(tier) }, TRICKLE, tier >= 5 ? 2 : 1);
-  const last = s.puzzle?.who;
-  const who = pick(s, FOLK.filter((f) => f !== last));
+  const who = pickOther(s, FOLK, s.puzzle?.who);
   const ask = pick(s, ASKS);
   s.puzzle = { slots: t.slots, bells: t.bells, repeats: t.repeats, peal: makePeal(s, t), tier, who, ask, reward };
   s.tries = [];

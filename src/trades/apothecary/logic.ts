@@ -26,7 +26,7 @@ import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { clampStage } from "../../core/stages";
 import { countOf } from "../saved";
 import { payOf, scalePay } from "../pay";
-import { orderReward } from "../orders";
+import { orderReward, pickOther } from "../orders";
 
 export const CAPACITY = 4;
 export const MIN_COLORS = 3;
@@ -394,8 +394,7 @@ export function makeBrew(s: ApothecaryState): void {
   const recipe = recipeFor(s);
   const { colors } = recipe;
   const reward = orderReward(s, "apothecary", { tincture: recipe.tincture * REWARD_SCALE }, TRICKLE, recipe.tincture >= 6 ? 2 : 1);
-  const last = s.brew?.patron;
-  const patron = pick(s, PATRONS.filter((p) => p !== last));
+  const patron = pickOther(s, PATRONS, s.brew?.patron);
   const remedy = pick(s, REMEDIES);
   const start = generateShelf(s, colors, recipe.spares, recipe.stuck);
   s.brew = { patron, remedy, colors, reward, start };

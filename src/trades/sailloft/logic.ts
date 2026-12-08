@@ -23,7 +23,7 @@ import { MOTIFS, type Motif } from "./motifs";
 import { maybeHeirloom } from "../heirlooms";
 import { countOf } from "../saved";
 import { payOf } from "../pay";
-import { orderReward } from "../orders";
+import { orderReward, pickOther } from "../orders";
 
 /** Cell states in the player's grid. */
 export const BLANK = 0;
@@ -435,8 +435,7 @@ export function makePuzzle(s: SailloftState): void {
     rows = m.mirror !== false && nextRandom(s) < 0.5 ? flipRows(m.rows) : [...m.rows];
   }
   const reward = orderReward(s, "sailloft", { cloth: clothFor(size) }, TRICKLE, size >= 8 ? 2 : 1);
-  const last = s.puzzle?.patron;
-  const patron = pick(s, PATRONS.filter((p) => p !== last));
+  const patron = pickOther(s, PATRONS, s.puzzle?.patron);
   const boat = pick(s, BOATS);
   s.puzzle = { motif, name, patron, boat, rows, reward };
   s.cells = new Array<number>(size * size).fill(BLANK);

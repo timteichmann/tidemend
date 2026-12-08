@@ -33,6 +33,7 @@ import { rampAt } from "../stage";
 import { COIN_CHANCE, COIN_STAGE, DECK, ORDERS, PATRONS, RANKS, TRICKLE, cardOf, coinPay, layout, rankOf, type Card, type Layout, parseCards, parseOrder } from "./logic";
 import { countOf } from "../saved";
 import { payOf } from "../pay";
+import { pickOther } from "../orders";
 
 /** Move code for turning a stock card. */
 export const DRAW = -1;
@@ -467,8 +468,7 @@ export function makeDeal(s: PyramidState): void {
   const { tincture, bonus } = tinctureFor(tier);
   const reward: Bundle = { tincture };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = payOf("tavern", randInt(s, 1, tier >= 3 ? 2 : 1) * REWARD_SCALE);
-  const last = s.deal?.patron;
-  const patron = pick(s, PATRONS.filter((p) => p !== last));
+  const patron = pickOther(s, PATRONS, s.deal?.patron);
   const order = pick(s, ORDERS);
   s.deal = { layout: layoutIndex, tier, ...best, patron, order, reward, bonus };
   s.moves = [];

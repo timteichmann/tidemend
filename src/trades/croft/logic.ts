@@ -45,7 +45,7 @@ import { MOTIFS, type Motif } from "../sailloft/motifs";
 import { maybeHeirloom } from "../heirlooms";
 import { countOf } from "../saved";
 import { payOf } from "../pay";
-import { orderReward } from "../orders";
+import { orderReward, pickOther } from "../orders";
 
 export const MIN_SIZE = 7;
 export const MAX_SIZE = 24;
@@ -826,7 +826,7 @@ export function makePuzzle(s: CroftState): void {
     s.puzzle = {
       motif: motif.id,
       name: motif.name,
-      patron: pick(s, PATRONS.filter((p) => p !== last)),
+      patron: pickOther(s, PATRONS, last),
       garment: pick(s, GARMENTS),
       rows,
       columns: basket.columns,

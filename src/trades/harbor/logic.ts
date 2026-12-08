@@ -28,7 +28,7 @@ import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
 import { isInt } from "../saved";
 import { payOf, scalePay } from "../pay";
-import { orderReward } from "../orders";
+import { orderReward, pickOther } from "../orders";
 
 export const SIZE = 6;
 /** Column of the harbor mouth (on the top edge), and of the barge. */
@@ -595,8 +595,7 @@ function* setOut(s: HarborState): Generator<void, void> {
   if (at > 8 && nextRandom(s) < 0.15) at = rampBelow(STAGE_AT, s.stage);
   const layout = yield* searchBasin(s, at);
   const reward = orderReward(s, "harbor", { timber: timberFor(layout.optimal), fish: fishFor(layout.optimal) }, TRICKLE, layout.optimal >= 12 ? 2 : 1);
-  const last = s.charter?.skipper;
-  const skipper = pick(s, SKIPPERS.filter((p) => p !== last));
+  const skipper = pickOther(s, SKIPPERS, s.charter?.skipper);
   const ship = pick(s, SHIPS);
   const raft = (s.stage ?? 1) >= RAFT_STAGE && nextRandom(s) < RAFT_CHANCE ? yield* pickRaft(s, layout) : null;
   s.charter = { skipper, ship, optimal: layout.optimal, reward, bonus: bonusFor(layout.optimal), boats: layout.boats, rocks: layout.rocks, start: layout.start };

@@ -27,6 +27,7 @@ import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { countOf } from "../saved";
 import { payOf, scalePay } from "../pay";
+import { pickOther } from "../orders";
 
 export const SIZES = [4, 6, 9] as const;
 export type Size = (typeof SIZES)[number];
@@ -529,8 +530,7 @@ export function makePuzzle(s: GardenState): void {
   const reward: Bundle = { herbs: herbsFor(size, tier) };
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = (size === 9 ? 2 : 1) * REWARD_SCALE;
   scalePay("garden", reward);
-  const last = s.puzzle?.patron;
-  const patron = pick(s, PATRONS.filter((p) => p !== last));
+  const patron = pickOther(s, PATRONS, s.puzzle?.patron);
   const dish = pick(s, DISHES);
   s.puzzle = { size, tier, givens, solution, patron, dish, reward };
   s.cells = [...givens];

@@ -27,7 +27,7 @@ import { rampAt } from "../stage";
 import { countOf } from "../saved";
 import { getCatch, maybeCatch } from "./catches";
 import { payOf } from "../pay";
-import { orderReward } from "../orders";
+import { orderReward, pickOther } from "../orders";
 
 export const MIN_SIZE = 5;
 export const MAX_SIZE = 9;
@@ -579,8 +579,7 @@ export function fishFor(size: number): number {
 export function makeNet(s: NetsState): void {
   const { size, pairs } = planFor(s);
   const reward = orderReward(s, "nets", { fish: fishFor(size) }, TRICKLE, size >= 7 ? 2 : 1);
-  const last = s.net?.fisher;
-  const fisher = pick(s, FISHERS.filter((f) => f !== last));
+  const fisher = pickOther(s, FISHERS, s.net?.fisher);
   const job = pick(s, JOBS);
   const solution = generateNet(s, size, pairs);
   const ends = solution.map((p) => [p[0]!, p[p.length - 1]!] as [number, number]);

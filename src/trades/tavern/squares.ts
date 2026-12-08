@@ -26,6 +26,7 @@ import { rampAt } from "../stage";
 import { COIN_CHANCE, COIN_STAGE, DECK, ORDERS, PATRONS, RANKS, TRICKLE, coinPay, rankOf, suitOf, type Card, parseCards, parseOrder } from "./logic";
 import { countOf } from "../saved";
 import { payOf } from "../pay";
+import { pickOther } from "../orders";
 
 export const SIZE = 5;
 export const CELLS = SIZE * SIZE;
@@ -290,8 +291,7 @@ export function makeDeal(s: SquaresState): void {
   const reward: Bundle = { tincture };
   const deck = shuffled(s);
   if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = payOf("tavern", randInt(s, 1, tier >= 3 ? 2 : 1) * REWARD_SCALE);
-  const last = s.deal?.patron;
-  const patron = pick(s, PATRONS.filter((p) => p !== last));
+  const patron = pickOther(s, PATRONS, s.deal?.patron);
   const order = pick(s, ORDERS);
   s.deal = { tier, deck, target: t.target, preview: t.preview, patron, order, reward, bonus };
   s.moves = [];
