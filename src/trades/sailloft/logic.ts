@@ -21,7 +21,7 @@ import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { MOTIFS, type Motif } from "./motifs";
 import { maybeHeirloom } from "../heirlooms";
-import { countOf } from "../saved";
+import { countOf, savedState } from "../saved";
 import { payOf } from "../pay";
 import { orderReward, pickOther } from "../orders";
 
@@ -494,9 +494,8 @@ function parseHistory(v: unknown, cells: number): number[][] {
  * keeping the player's progress in `solved`.
  */
 export function parseSailloft(raw: unknown, stage = 1): SailloftState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const solved = countOf(r, "solved");
   const recent = Array.isArray(r.recent) ? r.recent.filter((id): id is string => shortString(id, 24)).slice(-RECENT) : [];
   const s = { rngState: r.rngState | 0, stage, solved, cells: [], history: [], recent } as unknown as SailloftState;

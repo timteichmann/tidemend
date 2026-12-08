@@ -24,7 +24,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { clampStage } from "../../core/stages";
-import { countOf } from "../saved";
+import { countOf, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
 import { orderReward, pickOther } from "../orders";
 
@@ -463,9 +463,8 @@ function replay(start: Bottle[], moves: unknown): { bottles: Bottle[]; moves: Mo
  * player's progress in `brewed`.
  */
 export function parseApothecary(raw: unknown, stage = 1): ApothecaryState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number") return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const brewed = countOf(r, "brewed");
   const s = { rngState: r.rngState | 0, stage, brewed, moves: [], bottles: [] } as unknown as ApothecaryState;
   const b = (typeof r.brew === "object" && r.brew !== null ? r.brew : {}) as Record<string, unknown>;

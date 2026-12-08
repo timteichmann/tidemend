@@ -26,7 +26,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
-import { isInt } from "../saved";
+import { isInt, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
 import { orderReward, pickOther } from "../orders";
 
@@ -737,9 +737,8 @@ function replay(c: Charter, moves: unknown): { pos: number[]; moves: Move[] } | 
  * player's progress in `solved`.
  */
 export function parseHarbor(raw: unknown, stage = 1): HarborState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const solved = typeof r.solved === "number" && Number.isFinite(r.solved) && r.solved >= 0 ? Math.min(1e6, Math.floor(r.solved)) : 0;
   const s = { rngState: r.rngState | 0, stage, solved, moves: [], pos: [] } as unknown as HarborState;
   const c = (typeof r.charter === "object" && r.charter !== null ? r.charter : {}) as Record<string, unknown>;

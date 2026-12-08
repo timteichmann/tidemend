@@ -22,7 +22,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay, orderReward, pickOther } from "../orders";
-import { countOf, isInt } from "../saved";
+import { countOf, isInt, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
 
 export interface Puzzle {
@@ -334,9 +334,8 @@ export function finishPuzzle(s: BellState): Bundle | null {
  * or hints are dropped.
  */
 export function parseBellTower(raw: unknown, stage = 1): BellState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number") return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, stage, solved } as unknown as BellState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;

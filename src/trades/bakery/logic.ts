@@ -23,7 +23,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
-import { isInt } from "../saved";
+import { isInt, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
 import { orderReward, pickOther } from "../orders";
 
@@ -748,9 +748,8 @@ function legal(b: Batch, spots: readonly Spot[]): boolean {
  * `baked`. The undo history is kept only if every step back is legal.
  */
 export function parseBakery(raw: unknown, stage = 1): BakeryState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const baked = typeof r.baked === "number" && Number.isFinite(r.baked) && r.baked >= 0 ? Math.min(1e6, Math.floor(r.baked)) : 0;
   const s = { rngState: r.rngState | 0, stage, baked, moves: [], spots: [] } as unknown as BakeryState;
   const b = (typeof r.batch === "object" && r.batch !== null ? r.batch : {}) as Record<string, unknown>;

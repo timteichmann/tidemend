@@ -52,7 +52,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
-import { isInt } from "../saved";
+import { isInt, savedState } from "../saved";
 import { scalePay } from "../pay";
 
 /** Heap grid size in half tiles (8 x 7 tiles). */
@@ -809,9 +809,8 @@ function roundOk(s: MarketState): boolean {
  * replaced with a fresh heap but keeps the player's progress.
  */
 export function parseMarket(raw: unknown, stage = 1): MarketState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const s: MarketState = {
     rngState: r.rngState | 0, stage,
     stocked: isInt(r.stocked, 0, 1e6) ? r.stocked : 0,

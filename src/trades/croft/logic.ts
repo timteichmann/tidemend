@@ -43,7 +43,7 @@ import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
 import { MOTIFS, type Motif } from "../sailloft/motifs";
 import { maybeHeirloom } from "../heirlooms";
-import { countOf } from "../saved";
+import { countOf, savedState } from "../saved";
 import { payOf } from "../pay";
 import { orderReward, pickOther } from "../orders";
 
@@ -948,9 +948,8 @@ const intList = (v: unknown, max: number): number[] =>
  * `solved` is kept either way.
  */
 export function parseCroft(raw: unknown, stage = 1): CroftState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const solved = countOf(r, "solved");
   const recent = Array.isArray(r.recent) ? r.recent.filter((id): id is string => shortString(id, 24)).slice(-RECENT) : [];
   const s = { rngState: r.rngState | 0, stage, solved, moves: [], undosLeft: UNDOS, recent } as unknown as CroftState;

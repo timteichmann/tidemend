@@ -25,7 +25,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { orderTier, tierPay, orderReward, pickOther } from "../orders";
-import { countOf, isInt } from "../saved";
+import { countOf, isInt, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
 
 /** 0 up, 1 right, 2 down, 3 left. */
@@ -676,9 +676,8 @@ function parseBay(v: Record<string, unknown>): Bay | null {
  * unsolvable bay is replaced by a fresh one, keeping the player's progress.
  */
 export function parseLighthouse(raw: unknown, stage = 1): LighthouseState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number") return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, stage, solved, moves: [], orient: [] } as unknown as LighthouseState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;

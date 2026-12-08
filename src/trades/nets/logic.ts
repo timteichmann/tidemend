@@ -24,7 +24,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { clampStage } from "../../core/stages";
 import { rampAt } from "../stage";
-import { countOf } from "../saved";
+import { countOf, savedState } from "../saved";
 import { getCatch, maybeCatch } from "./catches";
 import { payOf } from "../pay";
 import { orderReward, pickOther } from "../orders";
@@ -673,9 +673,8 @@ function parseNet(v: unknown): Net | null {
  * in `mended`. Undo steps that don't fit the net are dropped.
  */
 export function parseNets(raw: unknown, stage = 1): NetsState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const mended = countOf(r, "mended");
   const s = { rngState: r.rngState | 0, stage, mended, paths: [], history: [] } as unknown as NetsState;
   const net = parseNet(r.net);

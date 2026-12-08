@@ -33,7 +33,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
-import { countOf } from "../saved";
+import { countOf, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
 import { pickOther } from "../orders";
 
@@ -697,9 +697,8 @@ function parseDeal(v: unknown): Deal | null {
  * player's progress in `solved`.
  */
 export function parseTavern(raw: unknown, stage = 1): TavernState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const s = {
     rngState: r.rngState | 0, stage,
     solved: countOf(r, "solved"),

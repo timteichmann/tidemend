@@ -11,3 +11,14 @@ export function countOf(raw: unknown, key: string): number {
 
 /** A whole number from `lo` to `hi`. */
 export const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
+
+/**
+ * Raw saved trade data as a record, or null unless it is an object with an
+ * RNG state to resume from (JSON never holds NaN or Infinity, so any number
+ * a save holds there is finite).
+ */
+export function savedState(raw: unknown): (Record<string, unknown> & { rngState: number }) | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  return typeof r.rngState === "number" && Number.isFinite(r.rngState) ? (r as Record<string, unknown> & { rngState: number }) : null;
+}

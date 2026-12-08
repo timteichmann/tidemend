@@ -24,7 +24,7 @@ import { REWARD_SCALE, type Bundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { COIN_CHANCE, COIN_STAGE, DECK, ORDERS, PATRONS, RANKS, TRICKLE, coinPay, rankOf, suitOf, type Card, parseCards, parseOrder } from "./logic";
-import { countOf } from "../saved";
+import { countOf, savedState } from "../saved";
 import { payOf } from "../pay";
 import { pickOther } from "../orders";
 
@@ -360,9 +360,8 @@ function parseDeal(v: unknown): SquaresDeal | null {
 
 /** Restore a saved Poker Squares table, or null if unusable. A damaged deal is replaced, keeping the counts. */
 export function parseSquares(raw: unknown, stage = 1): SquaresState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const s = {
     rngState: r.rngState | 0, stage,
     solved: countOf(r, "solved"),

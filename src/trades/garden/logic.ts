@@ -25,7 +25,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
-import { countOf } from "../saved";
+import { countOf, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
 import { pickOther } from "../orders";
 
@@ -772,9 +772,8 @@ function parseHistory(v: unknown, size: Size, givens: readonly number[]): number
  */
 /** Validates saved data; a plot that has to be set out again is made for `stage`. */
 export function parseGarden(raw: unknown, stage = 1): GardenState | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.rngState !== "number" || !Number.isFinite(r.rngState)) return null;
+  const r = savedState(raw);
+  if (!r) return null;
   const solved = countOf(r, "solved");
   const s = { rngState: r.rngState | 0, solved, stage, cells: [], notes: [], history: [], numbers: r.numbers === true } as unknown as GardenState;
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
