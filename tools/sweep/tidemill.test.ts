@@ -57,6 +57,8 @@ function raceOnce(s: TideMillState, to: readonly number[], order: readonly numbe
   const top = p.sluice;
   if (!p.nailed.includes(top)) for (let k = 0; k < 3 && s.tiles[top]! & N && safe(top); k++) turn(s, top);
   for (let guard = 0; guard < 4 * order.length + 4; guard++) {
+    // Once the grindstone's wheel has turned first, the race is won, whatever comes next.
+    if (s.first === p.stone) return true;
     const left = order.filter((i) => s.tiles[i] !== to[i]);
     if (!left.length) return true;
     const next = left.find(safe);
