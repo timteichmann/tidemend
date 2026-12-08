@@ -244,6 +244,8 @@ export class Scenery {
   private seasonT = 0;
   /** The weather (weather.ts): drawn into the sky, it hurries the clouds and waves, hides the stars and fogs the beam. */
   weather: WeatherFx | null = null;
+  /** The animal has come (core/animals.ts): the gulls overhead, the butterflies, the sheep. Set by the town. */
+  has: (id: string) => boolean = () => true;
   /** How far (in seconds of drift) the weather's wind has pushed the wave crests on. */
   private seaAhead = 0;
   /** The moon as painted in this frame's sky, or null when it is down, new, or day. */
@@ -304,7 +306,7 @@ export class Scenery {
       }
     }
     // Gulls come and go.
-    if (this.gulls.length < 3 && chance(dt * (stage >= 1 ? 0.12 : 0.04))) {
+    if (this.gulls.length < 3 && this.has("gulls") && chance(dt * (stage >= 1 ? 0.12 : 0.04))) {
       const left = chance(0.5);
       this.gulls.push({ x: left ? this.left - 8 : this.right + 8, y: rand(20, 60), vx: (left ? 1 : -1) * rand(12, 20), t: rand(0, 1) });
     }
@@ -339,7 +341,7 @@ export class Scenery {
       this.leafT = stage >= 2 ? rand(1.6, 3.2) : rand(0.9, 1.8);
       if (stage < 2) {
         this.fx.add({ x: this.left - 3, y: this.f.y(rand(60, SHORE_Y)), vx: rand(10, 20), vy: rand(-3, 3), g: 4, windy: 30, life: 12, color: pickOne<PaletteKey>(["h", "c", "d"]), calm: true });
-      } else {
+      } else if (this.has("butterflies")) {
         const f = pickOne(this.flowers);
         this.fx.add({ x: f.x, y: this.f.y(f.y) - 2, vx: rand(-6, 6), vy: rand(-8, -3), windy: 4, life: rand(3, 5), sprite: undefined, color: pickOne<PaletteKey>(["6", "k", "q"]), twinkle: true, calm: true });
       }
@@ -409,7 +411,7 @@ export class Scenery {
         g.pixel(f.x + s, y - 2, this.season === "autumn" ? AUTUMN_FLOWER[f.k] ?? f.k : this.season === "spring" ? SPRING_FLOWER[f.k] ?? f.k : f.k);
       }
     }
-    if (restored("croft")) this.flock.draw(g, this.f);
+    if (restored("croft") && this.has("sheep")) this.flock.draw(g, this.f);
     this.drawSea(g, shore, stage);
     for (const tr of TREES) this.drawTree(g, tr, stage);
   }

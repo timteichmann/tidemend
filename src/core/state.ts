@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** The whole persistent game state, plus validation and migration of loaded data. */
 import { msg } from "../engine/i18n";
+import { parseAnimals } from "./animals";
 import { BUILDINGS } from "./buildings";
 import { newDaily, parseDaily, type DailyState } from "./daily";
 import { newDecorState, parseDecor, type DecorState } from "./decor";
@@ -38,6 +39,8 @@ export interface GameState {
   mastery: Record<string, number>;
   /** Decorations owned and where they stand in town (see decor.ts). */
   decor: DecorState;
+  /** Animals bought at the board, by id (see animals.ts). */
+  animals: string[];
 }
 
 export function newGameState(now = Date.now()): GameState {
@@ -58,6 +61,7 @@ export function newGameState(now = Date.now()): GameState {
     catches: {},
     mastery: {},
     decor: newDecorState(),
+    animals: [],
   };
 }
 
@@ -117,6 +121,7 @@ export function parseState(raw: unknown): GameState {
     catches: parseCounts(raw.catches),
     mastery: parseCounts(raw.mastery),
     decor: parseDecor(raw.decor),
+    animals: parseAnimals(raw.animals),
   };
 }
 

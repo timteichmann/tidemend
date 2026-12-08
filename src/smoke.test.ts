@@ -516,9 +516,35 @@ describe("smoke", () => {
     tapTown("Done");
     expect(labels()).toContain("Decorate");
   });
-});
 
+  it("keeps the dog away until it is brought in at the board's Animals tab", () => {
+    const { game, frame, tap, tapTown } = setup();
+    const st = game.state;
+    st.seenIntro = true;
+    st.works.seenLetter = true;
+    st.restored.push("orchard", "apothecary", "market");
+    game.goTown();
+    frame(10);
+    const town = game.scenes.current as unknown as { pets: { dog: { hidden: boolean; x: number } }; board: { tab: string }; setModal(m: unknown): void };
+    expect(town.pets.dog.hidden).toBe(true);
+    town.board.tab = "animals";
+    town.setModal({ kind: "board" });
+    const cells = scenes(game).ui.buttons.filter((b) => b.label === "" && b.w === 26);
+    expect(cells.length).toBe(18);
+    // The dog is the first.
+    tap(cells[0]!.x + 5, cells[0]!.y + 5);
+    st.resources.timber = 100;
+    st.resources.goods = 100;
+    town.setModal({ kind: "board" });
+    tapTown("Bring in");
+    expect(st.animals).toEqual(["dog"]);
+    expect(st.resources.goods).toBe(40);
+    tapTown("X");
+    frame(5);
+    // In it trots along the lane from the edge of the map.
+    expect(town.pets.dog.hidden).toBe(false);
+  });
+});
 function scenes(game: Game) {
   return game.scenes.current as unknown as { ui: { buttons: { label: string; x: number; y: number; w: number; enabled: boolean }[] } };
 }
-

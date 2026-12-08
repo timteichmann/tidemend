@@ -19,9 +19,10 @@ import { LOGICAL_W, contentX } from "../engine/display";
 import { LINE_H, shortCount, textWidth, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { Button, drawSunk, type ButtonGroup } from "../engine/ui";
+import { AnimalsTab } from "./animalsTab";
 import { Logbook, type Rect } from "./logbook";
 
-type BoardTab = "logbook" | "works" | "exchange";
+type BoardTab = "logbook" | "works" | "exchange" | "animals";
 
 export const BOARD_SHEET_H = 190;
 
@@ -33,6 +34,7 @@ export class BoardSheet {
   private from: ResourceId = "timber";
   private to: ResourceId = "fish";
   readonly logbook: Logbook;
+  readonly animals: AnimalsTab;
 
   constructor(
     private game: Game,
@@ -42,6 +44,7 @@ export class BoardSheet {
     private finished: (f: Finished) => void,
   ) {
     this.logbook = new Logbook(game);
+    this.animals = new AnimalsTab(game, relayout);
   }
 
   top(): number {
@@ -86,17 +89,20 @@ export class BoardSheet {
   layout(ui: ButtonGroup): void {
     const { w } = this.game.display;
     const y = this.top();
-    const tab = (x: number, bw: number, label: string, t: BoardTab) =>
+    const tab = (x: number, bw: number, label: string, t: BoardTab, icon?: (g: Gfx, x: number, y: number) => void) =>
       ui.add(new Button(x, y + 4, bw, 13, label, () => {
         this.tab = t;
         this.relayout();
-      }, { style: this.tab === t ? "primary" : "plain" }));
+      }, { style: this.tab === t ? "primary" : "plain", icon }));
     tab(this.ox() + 4, 46, t("Logbook"), "logbook");
     tab(this.ox() + 53, 36, t("Works"), "works");
     tab(this.ox() + 92, 48, t("Exchange"), "exchange");
+    // The animals' tab is a paw print: there is no room left for a word.
+    tab(this.ox() + 143, 17, "", "animals", (g, x, iy) => g.sprite("paw", x + 1, iy));
     ui.add(new Button(w - 16, y + 4, 12, 11, "X", this.close, { style: "plain" }));
     if (this.tab === "works") this.layoutWorks(ui);
     else if (this.tab === "exchange") this.layoutExchange(ui);
+    else if (this.tab === "animals") this.animals.layout(ui, this.ox(), y);
     else this.logbook.layout(ui, this.logRect(), this.relayout);
   }
 
@@ -167,6 +173,7 @@ export class BoardSheet {
     if (this.tab === "logbook") return this.logbook.draw(g, this.logRect());
     g.content(this.ox(), () => {
       if (this.tab === "works") this.drawWorks(g, y);
+      else if (this.tab === "animals") this.animals.draw(g, y);
       else this.drawExchange(g, y);
     });
   }

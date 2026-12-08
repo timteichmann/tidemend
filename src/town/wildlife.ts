@@ -12,6 +12,9 @@
  *   and a hedgehog snuffles along the lane in front of the garden.
  * - On summer nights fireflies blink over the meadows.
  *
+ * Each only comes once it has been bought at the notice board (see
+ * core/animals.ts).
+ *
  * Each is an Animal (animal.ts) on a queue of small actions; a tap makes one
  * hop and call. Ambient motion steps on the town's calm clock. Purely
  * visual: Math.random, no game state.
@@ -97,7 +100,12 @@ interface WildWorld {
   /** Raining: the fireflies stay down. */
   wet?: boolean;
   season: Season;
+  /** The animal has come (core/animals.ts); without it, all have once the town wakes up (stage 1). */
+  has?: (id: string) => boolean;
 }
+
+/** Whether animal `id` has come. */
+const has = (w: WildWorld, id: string) => (w.has ? w.has(id) : w.stage >= 1);
 
 export class Wildlife {
   private family: Family | null = null;
@@ -162,7 +170,7 @@ export class Wildlife {
   private ducks(dt: number, w: WildWorld): void {
     const f = this.family;
     if (!f) {
-      if (w.stage < 1 || w.night > 0.3 || (this.duckT -= dt) > 0) return;
+      if (!has(w, "ducks") || w.night > 0.3 || (this.duckT -= dt) > 0) return;
       this.duckT = rand(60, 150);
       this.family = this.newFamily();
       return;
@@ -218,7 +226,7 @@ export class Wildlife {
   private sealStep(dt: number, w: WildWorld): void {
     const s = this.seal;
     if (!s) {
-      if (w.stage < 1 || (this.sealT -= dt) > 0) return;
+      if (!has(w, "seal") || (this.sealT -= dt) > 0) return;
       this.sealT = rand(50, 120);
       this.seal = this.newSeal();
       return;
@@ -281,7 +289,7 @@ export class Wildlife {
   /** Out at dusk one by one, round and round the belfry, and back in at dawn. */
   private batsStep(dt: number, w: WildWorld): void {
     this.bats.forEach((b, i) => {
-      const want = w.stage >= 1 && w.night > 0.3 + i * 0.12 ? 1 : 0;
+      const want = has(w, "bats") && w.night > 0.3 + i * 0.12 ? 1 : 0;
       b.out = Math.max(0, Math.min(1, b.out + Math.sign(want - b.out) * dt * 0.4));
       b.a += b.speed * dt;
       b.wob += dt;
@@ -300,7 +308,7 @@ export class Wildlife {
   /** On the gate from nightfall: it blinks, looks round, hoots now and then; gone by morning. */
   private owlStep(dt: number, w: WildWorld): void {
     const o = this.owl;
-    const want = w.stage >= 1 && w.night > 0.55 ? 1 : 0;
+    const want = has(w, "owl") && w.night > 0.55 ? 1 : 0;
     o.alpha = Math.max(0, Math.min(1, o.alpha + Math.sign(want - o.alpha) * dt * 0.8));
     if (!o.alpha) return o.stop();
     o.step(dt, this.ground());
@@ -316,7 +324,7 @@ export class Wildlife {
   private hogStep(dt: number, w: WildWorld): void {
     const h = this.hog;
     h.step(dt, this.ground());
-    const night = w.stage >= 1 && w.night > 0.6;
+    const night = has(w, "hedgehog") && w.night > 0.6;
     if (h.hidden) {
       // Out a while after nightfall.
       if (!night || !chance(dt * 0.15)) return;
@@ -345,7 +353,7 @@ export class Wildlife {
 
   /** Summer nights: a dozen fireflies over the meadows, each blinking on its own beat. */
   private firefliesStep(dt: number, w: WildWorld): void {
-    const want = w.season === "summer" && w.stage >= 1 && w.night > 0.4 && !w.wet ? 14 : 0;
+    const want = w.season === "summer" && has(w, "fireflies") && w.night > 0.4 && !w.wet ? 14 : 0;
     for (const f of this.fireflies) {
       f.t += dt;
       f.life -= dt;

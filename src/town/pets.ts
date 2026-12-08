@@ -13,7 +13,11 @@
  * crate and makes off with it; if the dog spots it, it races over barking
  * and the gull flies off at once.
  *
- * Once the town wakes up (stage 1), cats come out of the restored buildings
+ * Each animal only comes once it has been bought at the notice board (see
+ * core/animals.ts): the dog, each cat, the hens, the gulls and the sparrow
+ * the harbour cat stalks (one of the songbirds).
+ *
+ * Cats come out of the restored buildings
  * now and then: two chase each other, pounce and tumble about on a lane, or
  * one comes out for a nap in the sun. If the dog trots by, they bolt. Once
  * the boardwalk is mended, a cat sometimes goes down to the end of the pier
@@ -101,7 +105,12 @@ interface PetsWorld {
   wet?: boolean;
   /** The croft's sheep, once it is restored. */
   flock?: Flock;
+  /** The animal has come (core/animals.ts); without it, all have. */
+  has?: (id: string) => boolean;
 }
+
+/** The cats' coats, in the order they are picked from. */
+const CAT_COATS: readonly Coat[] = ["ginger", "grey"];
 
 export class Pets {
   readonly dog: Animal;
@@ -112,6 +121,8 @@ export class Pets {
   /** Sand from the dog's digging, fur from a tumble, the sleepers' z's. */
   readonly fx = new Particles(true);
   private world: PetsWorld = { restored: () => false, stage: 0, night: 0 };
+  /** The dog has not come yet (or not been seen to come): it stays away. */
+  private dogAway = false;
   private raid: Raid | null = null;
   /** Seconds until a gull tries the market again. */
   private gullT = rand(30, 70);
@@ -146,11 +157,12 @@ export class Pets {
   step(dt: number, world: PetsWorld): void {
     this.world = world;
     this.time += dt;
+    this.dogComes(this.has("dog"));
     for (const a of [this.dog, ...(this.outing?.cats ?? []), ...(this.outing?.bird ? [this.outing.bird] : [])]) a.step(dt, this.ground());
     if (!this.dog.busy) this.planDog();
     this.dogStep(dt);
     this.catsStep(dt);
-    this.hens.step(dt, { restored: world.restored("croft"), night: world.night, wet: !!world.wet, dog: this.dog });
+    this.hens.step(dt, { restored: world.restored("croft") && this.has("hens"), night: world.night, wet: !!world.wet, dog: this.dog });
     this.gullStep(dt);
     this.fx.update(dt, this.time);
   }
@@ -161,6 +173,22 @@ export class Pets {
   }
 
   // ---- the dog ----
+
+  /** Keep the dog away until it has come; then it trots in along the middle lane. */
+  private dogComes(here: boolean): void {
+    const d = this.dog;
+    if (!here && !this.dogAway) {
+      this.dogAway = true;
+      d.stop();
+      d.acts.push({ do: "away", secs: Infinity });
+    } else if (here && this.dogAway) {
+      this.dogAway = false;
+      d.stop();
+      d.x = this.bounds().left - 12;
+      d.y = STREETS[1]!;
+      d.dir = 1;
+    }
+  }
 
   private planDog(): void {
     const d = this.dog;
@@ -277,7 +305,8 @@ export class Pets {
       return;
     }
     // Cats stay in out of the rain.
-    if (this.world.stage < 1 || this.world.wet || (this.catT -= dt) > 0) return;
+    const coats = this.coats();
+    if (!coats.length || this.world.wet || (this.catT -= dt) > 0) return;
     this.catT = rand(10, 28);
     const doors = this.doors().filter((d) => d.street < 2 || chance(0.4));
     const harbour = this.doors().filter((d) => d.street === 2);
@@ -287,9 +316,20 @@ export class Pets {
     this.goOut(pickOne(doors), chance(0.65) ? "play" : "nap");
   }
 
-  /** Cats come out of a door, play or nap a while, and go back in. */
+  private has(id: string): boolean {
+    return this.world.has?.(id) ?? true;
+  }
+
+  /** The cats that have come. */
+  private coats(): Coat[] {
+    return CAT_COATS.filter((c) => this.has(c));
+  }
+
+  /** Cats come out of a door, play (if both have come) or nap a while, and go back in. */
   private goOut(door: Door, kind: Outing["kind"]): void {
-    const coats = Math.random() < 0.5 ? (["ginger", "grey"] as const) : (["grey", "ginger"] as const);
+    const mine = this.coats();
+    const coats = mine.length < 2 ? mine : Math.random() < 0.5 ? (["ginger", "grey"] as const) : (["grey", "ginger"] as const);
+    if (coats.length < 2) kind = "nap";
     const street = STREETS[door.street]!;
     const cats = (kind === "play" ? coats : coats.slice(0, 1)).map((coat, i) => {
       const c = new Animal(coat, cat(coat), { x: door.x + (i ? 4 : -2), y: door.y });
@@ -320,7 +360,7 @@ export class Pets {
   /** A cat out to the sleeping dog: a sniff, a wash, and curled up beside it till dawn. */
   private truce(door: Door): void {
     const d = this.dog;
-    const coat = pickOne<Coat>(["ginger", "grey"]);
+    const coat = pickOne<Coat>(this.coats());
     const c = new Animal(coat, cat(coat), { x: door.x, y: door.y });
     c.alpha = 0;
     c.acts.push({ do: "fade", to: 1, secs: 0.5 });
@@ -338,7 +378,7 @@ export class Pets {
 
   /** A cat out along the pier to its end, to fish or stalk a sparrow; then home along the beach. */
   private toHarbour(door: Door): void {
-    const coat = pickOne<Coat>(["ginger", "grey"]);
+    const coat = pickOne<Coat>(this.coats());
     const c = new Animal(coat, cat(coat), { x: door.x, y: door.y });
     c.alpha = 0;
     c.acts.push({ do: "fade", to: 1, secs: 0.5 });
@@ -354,8 +394,8 @@ export class Pets {
     c.acts.push({ do: "go", path: [end], speed: TROT - 4 });
     c.acts.push({ do: "call", fn: () => (c.dir = 1) });
     c.pose("sit", rand(2.5, 5), 1.2);
-    if (chance(0.55)) {
-      // Watching the water; a swipe, and maybe a fish.
+    // Watching the water (always, while no sparrows come by); a swipe, and maybe a fish.
+    if (chance(0.55) || !this.has("songbirds")) {
       c.pose("crouch", rand(1.5, 3));
       c.acts.push({ do: "call", fn: () => {
         o.fish = chance(0.55);
@@ -480,7 +520,7 @@ export class Pets {
     const r = this.raid;
     const w = this.world;
     if (!r) {
-      if (w.stage < 1 || w.night > 0.3 || !w.restored("market") || (this.gullT -= dt) > 0) return;
+      if (!this.has("gulls") || w.night > 0.3 || !w.restored("market") || (this.gullT -= dt) > 0) return;
       this.gullT = rand(60, 140);
       this.raid = this.newRaid();
       return;

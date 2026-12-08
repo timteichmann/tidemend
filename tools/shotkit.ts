@@ -40,6 +40,7 @@ export async function shotKit() {
   const { Game } = await import("../src/core/game");
   const { SaveManager } = await import("../src/core/saves");
   const { newGameState } = await import("../src/core/state");
+  const { ANIMALS } = await import("../src/core/animals");
   const { MemoryStore } = await import("../src/core/storage");
   const { Gfx } = await import("../src/engine/gfx");
   const { SceneManager } = await import("../src/engine/scene");
@@ -58,6 +59,8 @@ export async function shotKit() {
     const toasts = new Toasts();
     const state = newGameState();
     state.seenIntro = true;
+    // Every animal has come, so the town's shots show them all (a shot can take them away again).
+    state.animals = ANIMALS.map((a) => a.id);
     Object.assign(state.trades, o.trades);
     const game = new Game(state, display as never, scenes, toasts, new SaveManager(new MemoryStore(), 0),
       (g) => new TownScene(g), o.tradeScene ?? (() => null));

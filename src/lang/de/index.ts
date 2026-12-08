@@ -4,6 +4,7 @@
  * German, keyed by the English it translates (engine/i18n.ts). Informal
  * "du", as the keepers talk to a neighbour. Split by where the text shows.
  */
+import { ANIMALS } from "./animals";
 import { CORE } from "./core";
 import { DAILY } from "./daily";
 import { DECOR } from "./decor";
@@ -17,4 +18,4 @@ import { CROFT_HARBOR_GARDEN } from "./trades/croft-garden";
 import { TAVERN } from "./trades/tavern";
 import { ORDER_TRADES } from "./trades/orders";
 
-export const DE: Readonly<Record<string, string>> = { ...MENU, ...CORE, ...DAILY, ...TOWN, ...DECOR, ...SHARED, ...WORKSHOP, ...ORCHARD_TO_NETS, ...BAKERY_SAILLOFT, ...CROFT_HARBOR_GARDEN, ...TAVERN, ...ORDER_TRADES };
+export const DE: Readonly<Record<string, string>> = { ...MENU, ...CORE, ...DAILY, ...TOWN, ...DECOR, ...ANIMALS, ...SHARED, ...WORKSHOP, ...ORCHARD_TO_NETS, ...BAKERY_SAILLOFT, ...CROFT_HARBOR_GARDEN, ...TAVERN, ...ORDER_TRADES };

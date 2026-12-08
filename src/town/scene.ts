@@ -22,6 +22,7 @@ import { RESOURCE_IDS, RESOURCES, type Bundle } from "../core/resources";
 import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
 import { decorOpen } from "../core/decor";
+import { hasAnimal } from "../core/animals";
 import { MASTERY_TIERS, masteryAt, tierOf } from "../core/mastery";
 import { todayKey } from "../core/days";
 import { tideOn, tideOpen } from "../core/tide";
@@ -36,6 +37,7 @@ import type { Point } from "../engine/display";
 import { shortCount, wrapText, textWidth, LINE_H } from "../engine/font";
 import { CalmClock, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
+import type { PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
 import { Layer } from "../engine/layer";
 import { Button, ButtonGroup, drawPaper, drawSunk } from "../engine/ui";
@@ -137,6 +139,7 @@ export class TownScene implements Scene {
     this.weather = new WeatherFx(this.f, (near) => audio.thunder(near));
     this.harbour = new Harbour(this.f);
     this.scenery.weather = this.weather;
+    this.scenery.has = (id) => this.has(id);
     this.board = new BoardSheet(game, () => this.layout(), () => this.setModal({ kind: "none" }), (f) => this.finish(f));
     this.decor = new DecorSheet(game, () => this.layout(), () => this.setModal({ kind: "none" }), (spot) => this.decorPutUp(spot));
   }
@@ -220,6 +223,11 @@ export class TownScene implements Scene {
   /** Something at the building wants a word: a tap opens its sheet rather than the trade. */
   private calls(id: string): boolean {
     return this.upgradable(id) || this.favourReady(id) || this.tideReady(id);
+  }
+
+  /** Animal `id` has come to the town (core/animals.ts). */
+  private has(id: string): boolean {
+    return hasAnimal(this.game.state, id);
   }
 
   private isRestored(id: string): boolean {
@@ -421,7 +429,7 @@ export class TownScene implements Scene {
     const id = this.game.state.decor.placed[spot];
     if (!s || !id) return;
     const b = decorBox(this.f, s, id);
-    if (id === "birdtable") return this.critters.play("bird", b.x + b.w / 2, b.y + 7);
+    if (id === "birdtable" && this.has("songbirds")) return this.critters.play("bird", b.x + b.w / 2, b.y + 7);
     if (id === "bellframe") audio.sfx("ping", 4);
     else audio.sfx("tick");
     this.scenery.fx.burst(b.x + b.w / 2, b.y + b.h / 3, 6, 25, { life: 0.6, twinkle: true, drag: 0.15 }, ["6", "f", "g"]);
@@ -636,7 +644,7 @@ export class TownScene implements Scene {
     this.downAt = null;
   }
 
-  /** A tap on open scenery (map point `m`): something lives there. */
+  /** A tap on open scenery (map point `m`): something lives there, once it has come (core/animals.ts). */
   private tapScenery(m: Point): void {
     const d = this.downAt;
     if (!d || Math.abs(d.x - this.f.ox - m.x) > 6 || Math.abs(d.y - m.y) > 6) return;
@@ -646,17 +654,27 @@ export class TownScene implements Scene {
     if (m.y < 27) return;
     if (m.y >= shore + 3) {
       // Fish dart about the shallows; out in the bay a dolphin leaps.
-      return c.play(m.y < shore + 16 ? "fish" : "dolphin", m.x, m.y);
+      const kind = m.y < shore + 16 ? "shoal" : "dolphin";
+      return this.has(kind) ? c.play(kind === "shoal" ? "fish" : "dolphin", m.x, m.y) : this.stir(m, ["5", "6"]);
     }
-    if (m.y >= shore - 10) return c.play("crab", m.x, Math.min(m.y, shore - 3));
-    if (m.y < f.y(46)) return c.play("gull", m.x, m.y);
+    if (m.y >= shore - 10) return this.has("crabs") ? c.play("crab", m.x, Math.min(m.y, shore - 3)) : this.stir(m, ["e", "d"]);
+    if (m.y < f.y(46)) return this.has("gulls") ? c.play("gull", m.x, m.y) : undefined;
     for (const t of TREES) {
-      if (Math.abs(m.x - t.x) <= t.r + 3 && m.y >= f.y(t.y) - t.r - 3 && m.y <= f.y(t.y) + t.r + 4) return c.play("bird", t.x, f.y(t.y) - 1);
+      if (Math.abs(m.x - t.x) <= t.r + 3 && m.y >= f.y(t.y) - t.r - 3 && m.y <= f.y(t.y) + t.r + 4) {
+        return this.has("songbirds") ? c.play("bird", t.x, f.y(t.y) - 1) : this.stir(m, ["o", "p"]);
+      }
     }
-    if (this.isRestored("croft") && this.scenery.flock.tap(m.x, m.y, f)) return;
+    if (this.isRestored("croft") && this.has("sheep") && this.scenery.flock.tap(m.x, m.y, f)) return;
     // The meadow: a hare, or in the lively town now and then a butterfly.
-    if (this.stage() >= 1 && chance(0.25)) return c.play("butterfly", m.x, m.y);
-    c.play("hare", m.x, m.y);
+    const hares = this.has("hares");
+    if (this.has("butterflies") && (!hares || (this.stage() >= 1 && chance(0.25)))) return c.play("butterfly", m.x, m.y);
+    if (hares) return c.play("hare", m.x, m.y);
+    this.stir(m, ["o", "p"]);
+  }
+
+  /** Nothing has come to live there yet: the grass, sand or water just stirs. */
+  private stir(m: Point, colors: PaletteKey[]): void {
+    this.scenery.fx.burst(m.x, m.y, 4, 14, { g: 30, drag: 0.3, life: 0.4 }, colors);
   }
 
   /** Follow the forecast (or the menu's pick) for the hour, and let the rain and wind be heard. */
@@ -702,7 +720,7 @@ export class TownScene implements Scene {
     if (calmStep > 0) this.works.step(calmStep, this.time);
     if (calmStep > 0) this.pets.step(calmStep, {
       restored: (id) => this.isRestored(id), stage: this.stage(), night: this.light.night, wet: this.weather.sheltering,
-      flock: this.isRestored("croft") ? this.scenery.flock : undefined,
+      flock: this.isRestored("croft") && this.has("sheep") ? this.scenery.flock : undefined, has: (id) => this.has(id),
     });
     this.pets.update(dt);
     if (calmStep > 0) {
@@ -711,7 +729,7 @@ export class TownScene implements Scene {
         market: traderCalls(todayKey(), this.game.state.works.festivals),
       });
     }
-    if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night, season: this.scenery.season, wet: this.weather.sheltering });
+    if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night, season: this.scenery.season, wet: this.weather.sheltering, has: (id) => this.has(id) });
     this.wildlife.update(dt);
     if (this.queued && (this.queued.t -= dt) <= 0) {
       const busy = this.modal.kind !== "none" && this.modal.kind !== "building";
