@@ -115,6 +115,14 @@ notice board's traders, and the keepers' own once their trade is mastered.
 Each decoration stands in one spot at a time; take it down and it is kept
 for later.
 
+The cove's **animals** come one by one: the notice board's Animals tab (the
+paw print) sells all eighteen, from the dog and the two cats to the hens
+and sheep (once the Wool Croft is mended), the gulls, the hares and crabs
+that answer a tap, the dolphin in the bay, the ducks and the seal, and the
+owl, hedgehog, bats and fireflies of the night. Until an animal has come,
+the town has none of it. Once it has, it keeps its own ways: the owl only
+comes out at night, the fireflies on summer nights.
+
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and
 finally the cove's old ship) that each need thousands of every resource: the
