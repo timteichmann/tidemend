@@ -882,10 +882,14 @@ function dinghy(g: Gfx, x: number, y: number): void {
     // Inside: dark boards, a thwart across.
     g.rect(x + t, top + 1, 1, 2, t === 16 || t === 33 || t === 34 ? "d" : "b");
     // Outside: a blue strake under the gunwale, white paint below, lit top.
-    g.pixel(x + t, top + 3, "4");
-    g.rect(x + t, top + 4, 1, depth + sheer - 2, "6");
-    g.pixel(x + t, top + depth + sheer + 1, "7");
-    g.pixel(x + t, top, "c");
+    // Lit towards the bow on the left, turning into shade towards the stern and under the bilge.
+    const aft = t > len * 0.68;
+    const side = depth + sheer - 2;
+    g.pixel(x + t, top + 3, aft ? "3" : "4");
+    g.rect(x + t, top + 4, 1, side, aft ? "7" : "6");
+    if (side > 3) g.rect(x + t, top + 2 + side, 1, 2, aft ? "8" : "7");
+    g.pixel(x + t, top + depth + sheer + 1, aft ? "9" : "8");
+    g.pixel(x + t, top, t < len * 0.4 ? "d" : "c");
   }
   // Oars laid across the thwarts, blades over the side.
   g.rect(x + 6, y - 13, 40, 1, "d");
