@@ -22,6 +22,7 @@
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { clampStage } from "../../core/stages";
 import { rampAt } from "../stage";
 import { countOf } from "../saved";
 import { getCatch, maybeCatch } from "./catches";
@@ -555,9 +556,13 @@ export function generateNet(rng: RngState, size: number, pairs: number, tries = 
 /** Where on the old progress ramp (nets mended) each building stage plays: 5x5, 6x6, 7x7, 8x8 and 9x9. */
 export const STAGE_AT: readonly number[] = [0, 3, 6, 9, 12];
 
-/** Size and pair count for the next net: the very first is 5x5 with 4 pairs, then one size up per stage, up to 9x9. */
+/**
+ * Size and pair count for the next net: one size up per stage, up to 9x9. The
+ * very first net at the first stage is 5x5 with 4 pairs, to learn on; a fresh
+ * net at a later stage (the tide puzzle's, say) is that stage's size.
+ */
 function planFor(s: NetsState): { size: number; pairs: number } {
-  if (s.mended === 0) return { size: 5, pairs: 4 };
+  if (s.mended === 0 && clampStage(s.stage) === 1) return { size: 5, pairs: 4 };
   let size = Math.min(MAX_SIZE, MIN_SIZE + Math.floor(rampAt(STAGE_AT, s.stage) / 3));
   // Now and then a smaller net for a breather.
   if (size >= 8 && nextRandom(s) < 0.15) size--;

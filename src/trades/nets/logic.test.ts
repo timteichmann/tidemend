@@ -205,6 +205,13 @@ describe("net generation", () => {
     // Well under 50 ms per net on average, even here with the checks above.
     warnIfSlow("average net", (performance.now() - t0) / made, 25);
   });
+
+  it("deals the 5x5 net to learn on only at the first stage", () => {
+    expect(newNets(1, 1).net.size).toBe(5);
+    expect(newNets(1, 1).net.ends).toHaveLength(4);
+    // Found by the puzzle sweep (tools/sweep): a fresh net, as the tide puzzle deals, was 5x5 at every stage.
+    for (let stage = 2; stage <= 5; stage++) expect(newNets(986539596, stage).net.size).toBeGreaterThan(5);
+  });
 });
 
 describe("net saves", () => {
