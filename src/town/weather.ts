@@ -118,6 +118,8 @@ export class WeatherFx {
   private drops: Drop[] = [];
   private splashes: Splash[] = [];
   private flash = 0;
+  /** See wetLanes. */
+  private wetCache: { key: string; lanes: { runs: number[]; puddles: number[] }[] } | null = null;
   private bolt: Bolt | null = null;
   /** Seconds until the next lightning, while there is a storm. */
   private strikeT = 8;
@@ -266,24 +268,16 @@ export class WeatherFx {
   drawGround(g: Gfx): void {
     if (this.wet <= 0) return;
     const wet = this.wet;
-    for (const { base, seed } of townLanes(this.f)) {
-      // Wet sand is darker.
-      // One translucent column a pixel wide each, never overlapping: neighbours alike merge into one.
-      for (let x = g.left; x < g.right; ) {
-        const top = laneTop(base, seed, x);
-        const h = laneH(seed, x);
-        let n = 1;
-        while (x + n < g.right && laneTop(base, seed, x + n) === top && laneH(seed, x + n) === h) n++;
-        g.rectA(x, top + 1, n, h - 1, "c", 0.3 * wet);
-        x += n;
-      }
-      // Puddles where the lane dips, always the same places.
-      for (let x = g.left - (((g.left % 23) + 23) % 23); x < g.right; x += 23) {
-        const h = hash(x, Math.round(seed * 10));
-        if (h % 3 === 0) continue;
-        const px = x + (h % 9);
-        const w = 4 + ((h >>> 4) % 6);
-        const y = laneTop(base, seed, px) + 2 + ((h >>> 8) % 2);
+    for (const lane of this.wetLanes(g)) {
+      // Wet sand is darker: the lane's runs, then its puddles.
+      const runs = lane.runs;
+      for (let k = 0; k < runs.length; k += 4) g.rectA(runs[k]!, runs[k + 1]!, runs[k + 2]!, runs[k + 3]!, "c", 0.3 * wet);
+      const pools = lane.puddles;
+      for (let k = 0; k < pools.length; k += 4) {
+        const px = pools[k]!;
+        const y = pools[k + 1]!;
+        const w = pools[k + 2]!;
+        const h = pools[k + 3]!;
         g.rectA(px - 1, y, w + 2, 2, "9", 0.45 * wet);
         g.rectA(px, y, w, 1, "4", 0.8 * wet);
         g.rectA(px + 1, y, Math.max(1, Math.floor(w / 3)), 1, "5", 0.7 * wet);
@@ -293,6 +287,38 @@ export class WeatherFx {
         }
       }
     }
+  }
+
+  /**
+   * Where each lane is darkened when wet, worked out once per layout: runs of
+   * columns of one top and height (x, y, width, height; translucent, never
+   * overlapping, so one rectangle blends like its columns), and puddles
+   * where the lane dips, always the same places (x, y, width, hash).
+   */
+  private wetLanes(g: Gfx): { runs: number[]; puddles: number[] }[] {
+    const key = `${this.f.key}|${g.left}|${g.right}`;
+    if (this.wetCache?.key === key) return this.wetCache.lanes;
+    const lanes = townLanes(this.f).map(({ base, seed }) => {
+      const runs: number[] = [];
+      for (let x = g.left; x < g.right; ) {
+        const top = laneTop(base, seed, x);
+        const h = laneH(seed, x);
+        let n = 1;
+        while (x + n < g.right && laneTop(base, seed, x + n) === top && laneH(seed, x + n) === h) n++;
+        runs.push(x, top + 1, n, h - 1);
+        x += n;
+      }
+      const puddles: number[] = [];
+      for (let x = g.left - (((g.left % 23) + 23) % 23); x < g.right; x += 23) {
+        const h = hash(x, Math.round(seed * 10));
+        if (h % 3 === 0) continue;
+        const px = x + (h % 9);
+        puddles.push(px, laneTop(base, seed, px) + 2 + ((h >>> 8) % 2), 4 + ((h >>> 4) % 6), h);
+      }
+      return { runs, puddles };
+    });
+    this.wetCache = { key, lanes };
+    return lanes;
   }
 
   /** In front of everything in the town, under the night: the grey light, fog banks, and the rain. */
