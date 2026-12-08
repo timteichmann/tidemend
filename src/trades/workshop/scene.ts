@@ -281,7 +281,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
         this.fx.burst(cr.x + cr.w / 2, cr.y + 2, 8, 35, { life: 0.7, twinkle: true, drag: 0.05 }, RARE_GLINT);
         if (c.level >= 4) this.shake = 0.08;
       }
-      this.rewards.pay(refund, cr.x + cr.w / 2, cr.y);
+      // Selling an item is no finished order: it neither solves the tide puzzle nor counts as one.
+      this.rewards.pay(refund, cr.x + cr.w / 2, cr.y, 0, false);
       this.selected = null;
       this.unlockGenerators();
       this.persist();
