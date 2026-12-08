@@ -596,19 +596,10 @@ function forge(a: Extract<BuildingArt, { style: "forge" }>, ruined: boolean, rng
 function belfry(a: Extract<BuildingArt, { style: "belfry" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
   const cx = Math.floor(a.w / 2);
-  const SLATE: [PaletteKey, PaletteKey, PaletteKey, PaletteKey] = ["4", "3", "2", "1"];
   const STONE: [PaletteKey, PaletteKey, PaletteKey, PaletteKey] = ["6", "s", "r", "8"];
-  // Spire: a tall pyramid of slate with a gold finial.
+  // The spire, a pyramid of slate, stands back over the middle of the tower, so
+  // depth.ts draws it with the tower's side (belfryDepth); the front starts at its eaves.
   const spire = 14;
-  g.set(cx, 0, "g");
-  g.set(cx, 1, "0");
-  for (let r = 0; r < spire; r++) {
-    const hw = 1 + Math.floor((r * (cx - 1)) / (spire - 1));
-    for (let x = cx - hw; x <= cx + hw; x++) {
-      const edge = x === cx - hw || x === cx + hw || r === spire - 1;
-      g.set(x, r + 2, edge ? "0" : roundTone((x - (cx - hw)) / (2 * hw), x, r, SLATE));
-    }
-  }
   // Body: sandstone courses from the eaves to the ground.
   const top = spire + 2;
   for (let y = top; y < a.h - 3; y++) {

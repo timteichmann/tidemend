@@ -163,8 +163,15 @@ function forgeDepth(out: Grid, a: Extract<BuildingArt, { style: "forge" }>, ruin
   }
 }
 
+/** Is (x, y) inside the triangle a, b, c (either winding)? */
+function inTriangle(x: number, y: number, a: readonly [number, number], b: readonly [number, number], c: readonly [number, number]): boolean {
+  const s1 = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+  const s2 = (c[0] - b[0]) * (y - b[1]) - (c[1] - b[1]) * (x - b[0]);
+  const s3 = (a[0] - c[0]) * (y - c[1]) - (a[1] - c[1]) * (x - c[0]);
+  return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0);
+}
+
 function belfryDepth(out: Grid, a: Extract<BuildingArt, { style: "belfry" }>, ruined: boolean, d: Depth, mark: Set<number>) {
-  const cx = Math.floor(a.w / 2);
   const spire = 14;
   const top = spire + 2;
   // The tower's side: sandstone courses in shade.
@@ -176,32 +183,43 @@ function belfryDepth(out: Grid, a: Extract<BuildingArt, { style: "belfry" }>, ru
     if (r < top + 1) return "9";
     return (r - top) % 4 === 3 ? "9" : "8";
   }, mark);
-  if (ruined) {
-    // The snapped spire leaves the top of the walls open.
-    return;
-  }
-  // The spire's right-hand face: from the finial down to the back corner.
-  const ax = cx + 0.5;
-  const ay = 2;
-  const bx = a.w;
-  const by = top;
-  const tri = (x: number, y: number) => {
-    // Inside the triangle apex, front-right corner, back-right corner.
-    const cxr = bx + d.x;
-    const cyr = by - d.y;
-    const s1 = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
-    const s2 = (cxr - bx) * (y - by) - (cyr - by) * (x - bx);
-    const s3 = (ax - cxr) * (y - cyr) - (ay - cyr) * (x - cxr);
-    return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0);
-  };
-  for (let y = 0; y < out.h; y++) {
+  // The spire: a square pyramid on the tower, overhanging it a pixel all round. Its
+  // tip stands over the middle of the square, half the depth back, so two faces
+  // show: the front, in the light, and the right-hand one, turned away into shade.
+  // Rows here are the front's plus d.y; the eaves run along row `eave`.
+  const eave = top - 1 + d.y;
+  const fl = [0, eave + 1] as const;
+  const fr = [a.w, eave + 1] as const;
+  const br = [a.w + d.x, eave + 1 - d.y] as const;
+  const tip = [a.w / 2 + d.x / 2, 3] as const;
+  // The snapped spire keeps only its stump.
+  const from = ruined ? 7 + d.y : 0;
+  for (let y = from; y <= eave; y++) {
     for (let x = 0; x < out.w; x++) {
-      const fx = x + 0.5;
-      const fy = y - d.y + 0.5;
-      if (!tri(fx, fy) || fy >= top) continue;
-      out.set(x, y, (x + y) % 2 === 0 && fy > ay + 6 ? "1" : "2");
+      const px = x + 0.5;
+      const py = y + 0.5;
+      const front = inTriangle(px, py, fl, fr, tip);
+      if (!front && !inTriangle(px, py, fr, br, tip)) continue;
+      // Courses of slate every third row; the front is lit along its left slope.
+      const course = (y - 3) % 3 === 2;
+      let k: PaletteKey;
+      if (y === eave) k = "0";
+      else if (front) {
+        const left = tip[0] + ((py - tip[1]) * (fl[0] - tip[0])) / (fl[1] - tip[1]);
+        k = px - left < 2.5 ? "4" : "3";
+        if (course) k = DARK[k];
+      } else k = course ? "1" : "2";
+      out.set(x, y, k);
       mark.add(y * out.w + x);
     }
+  }
+  if (!ruined) {
+    // The gold finial on the tip.
+    const fx = Math.floor(tip[0]);
+    out.set(fx, 2, "0");
+    out.set(fx, 1, "g");
+    out.set(fx, 0, "f");
+    mark.add(2 * out.w + fx);
   }
 }
 
