@@ -70,7 +70,15 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
 4. **Keep it optional.** Each trade should also pay out a small trickle of
    other trades' resources. `src/trades/registry.test.ts` checks that every
    building can still be restored when any single trade is skipped.
-5. Add the trade to the smoke test if it changes the town flow.
+5. **Mastery:** give the trade its three milestone counts in `MASTERY_AT`
+   (`src/core/mastery.ts`), set from play stats so each takes about 20
+   minutes, an hour and three hours of active play, and a decoration its
+   keeper makes at the second one in `DECOR` (`src/core/decor.ts`, with
+   `trade: "<id>"`), drawn in `src/town/decorArt.ts` at most 14x15.
+   `src/core/mastery.test.ts` checks every trade has both. A puzzle counts
+   when it is paid with `finished` true (`Game.grant`, `Rewards.pay`), so pay
+   extras and anything that is no finished puzzle with `finished` false.
+6. Add the trade to the smoke test if it changes the town flow.
 
 ## Text and translations
 

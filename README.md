@@ -98,6 +98,23 @@ Some trades hold something extra for those who go out of their way for it:
   old emblem of the cove's guilds, comes in to stitch or unpick. Each one pays
   extra canvas, and the first of each kind goes into the logbook.
 
+Every trade counts the puzzles finished in it towards its **mastery**, with
+three milestones a trade. Puzzles take very different times from trade to
+trade, so each one's milestones are set to take about the same play: some
+20 minutes, an hour, and three hours. At each one the keeper says thanks
+with a gift; at the second they also make a decoration for the town (an
+anvil from the Smithy, a scarecrow from the Kitchen Garden), and at the
+third a gold ribbon goes on the building's sign. A building's sheet shows
+its trade's mastery, and so does a tap on the stage pips in the trade.
+
+Once a few buildings are mended (or a keeper has made something), the
+**Decorate** button in the town's header marks ten spots on the grass and
+along the lanes. Tap one to try any decoration there: benches, a flower
+tub, a lantern post that lights up at night, a well and more from the
+notice board's traders, and the keepers' own once their trade is mastered.
+Each decoration stands in one spot at a time; take it down and it is kept
+for later.
+
 Once a few buildings are mended, the notice board opens the **Cove Works**:
 bigger town projects (a breakwater, lamplit lanes, a fountain, a windmill and
 finally the cove's old ship) that each need thousands of every resource: the
