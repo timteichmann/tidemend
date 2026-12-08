@@ -28,6 +28,7 @@ import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
 import { WAKE_LEAD } from "../../engine/loop";
 import { falloff, footShadow, lightMap, type Wash } from "../backdrop";
+import { leafBall } from "../props";
 import {
   BASKET_SLOTS, COLS, KIND_DEFS, ROWS, TASK_DEFS, adjacent, findMove, fixed, goalSprite, isTask, newOrchard, parseOrchard, spriteFor, trySwap, xy,
   type Basket, type Goal, type Kind, type Task, type Want, type MoveResult, type OrchardState, type Step, type Tile,
@@ -885,12 +886,10 @@ export class OrchardScene extends TradeScene<OrchardState> {
       g.rect(x - 1, base - 16, 3, 16, "b");
       g.rect(x - 1, base - 16, 1, 16, "c");
       g.rect(x - 3, base - 1, 7, 1, "a");
-      // Canopy: dark underside, mid leaf, lit crown to the top left.
+      // Canopy: shaded like the town's tree crowns, lit to the top left.
       const cy = top + r;
       g.ellipse(x, cy + 1, r + 1, r - 2, "0");
-      g.ellipse(x, cy, r, r - 3, "n");
-      g.ellipse(x - 2, cy - 2, r - 3, r - 6, "o");
-      g.ellipse(x - 5, cy - 5, r - 9, r - 10, "p");
+      leafBall(g, x, cy, r, r - 3, k + seed * 7);
       for (let j = 0; j < 12; j++) {
         const v = hash2(k * 13 + j, seed);
         const ax = x - r + 3 + (v % (2 * r - 6));

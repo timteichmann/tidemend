@@ -260,7 +260,7 @@ export function leafBall(g: Gfx, cx: number, cy: number, rx: number, ry: number,
         const clump = ((hash2((x + 64) >> 1, ((y + 64) >> 1) + seed * 97) % 100) / 100 - 0.5) * 0.5;
         const lit = (-x / rx - y / ry) / 1.6 + clump;
         const rimmed = d > 1 - 2.2 / Math.max(rx, ry);
-        n = rimmed ? tones[0]! : lit > 0.62 ? tones[4]! : lit > 0.28 ? tones[3]! : lit < -0.4 ? tones[1]! : tones[2]!;
+        n = rimmed ? tones[0]! : lit > 0.8 ? tones[4]! : lit > 0.28 ? tones[3]! : lit < -0.4 ? tones[1]! : tones[2]!;
       }
       if (n === k) continue;
       if (k) g.rect(cx + run, cy + y, x - run, 1, k);
