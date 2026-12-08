@@ -454,4 +454,70 @@ describe("smoke", () => {
     const gifts = MASTERY_GIFT[0] + MASTERY_GIFT[1];
     expect(st.resources.timber + st.resources.iron + st.resources.cloth).toBeGreaterThanOrEqual(gifts);
   });
+
+  it("decorates the town: picks a spot, buys a bench and puts it up, moves it, takes it down", async () => {
+    const { DECOR_SPOTS } = await import("./core/decor");
+    const { spotBox } = await import("./town/decor");
+    const { game, frame, tap, tapTown } = setup();
+    const st = game.state;
+    st.seenIntro = true;
+    game.goTown();
+    frame(10);
+    const town = () => scenes(game);
+    const labels = () => town().ui.buttons.map((b) => b.label);
+    // Nothing to decorate before the notice board is up.
+    expect(labels()).not.toContain("Decorate");
+    st.restored.push("orchard", "apothecary", "market");
+    st.works.seenLetter = true;
+    game.goTown();
+    frame(10);
+    tapTown("Decorate");
+    expect(labels()).toContain("Done");
+    const f = new TownFrame(180, 320);
+    const at = (id: string) => {
+      const b = spotBox(f, DECOR_SPOTS.find((s) => s.id === id)!);
+      return { x: f.ox + b.x + b.w / 2, y: b.y + b.h / 2 };
+    };
+    let p = at("smithy");
+    tap(p.x, p.y);
+    expect(labels()).toContain("X");
+    // Too dear yet.
+    // The bench is the first cell of the tray (which docks above a spot low on the screen).
+    const bench = () => {
+      const cell = town().ui.buttons.find((b) => b.label === "" && b.w === 20)!;
+      tap(cell.x + 5, cell.y + 5);
+    };
+    bench();
+    const buy = () => town().ui.buttons.find((b) => b.label === "Buy");
+    expect(buy()?.enabled).toBe(false);
+    st.resources.timber = 500;
+    st.resources.iron = 500;
+    game.goTown();
+    frame(10);
+    tapTown("Decorate");
+    tap(p.x, p.y);
+    bench();
+    tapTown("Buy");
+    expect(st.decor.owned).toEqual(["bench"]);
+    expect(st.decor.placed).toEqual({ smithy: "bench" });
+    expect(st.resources.timber).toBe(380);
+    // Moved to another spot.
+    tapTown("X");
+    p = at("quay");
+    tap(p.x, p.y);
+    bench();
+    tapTown("Put up");
+    expect(st.decor.placed).toEqual({ quay: "bench" });
+    tapTown("Take down");
+    expect(st.decor.placed).toEqual({});
+    expect(st.decor.owned).toEqual(["bench"]);
+    tapTown("X");
+    tapTown("Done");
+    expect(labels()).toContain("Decorate");
+  });
 });
+
+function scenes(game: Game) {
+  return game.scenes.current as unknown as { ui: { buttons: { label: string; x: number; y: number; w: number; enabled: boolean }[] } };
+}
+

@@ -21,6 +21,7 @@ import type { Game } from "../core/game";
 import { RESOURCE_IDS, RESOURCES, type Bundle } from "../core/resources";
 import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
+import { decorOpen } from "../core/decor";
 import { todayKey } from "../core/days";
 import { tideOn, tideOpen } from "../core/tide";
 import { seasonOf } from "../core/seasons";
@@ -42,6 +43,8 @@ import { menuButton, drawBar, drawWell } from "../trades/topbar";
 import { adoptLegacyStages, getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
+import { decorBox, drawDecor, drawDecorLight, drawDecorShadow, getSpot, spotAt, spotFoot, standing, type Standing } from "./decor";
+import { DecorSheet } from "./decorSheet";
 import { cardButton, drawFinds, drawKeepsakeCard, findAt, findBox, giftText } from "./beachFinds";
 import { buildingSprite, glowsOf } from "./buildingArt";
 import { depthOf } from "./depth";
@@ -58,6 +61,7 @@ type Modal =
   | { kind: "intro" }
   | { kind: "building"; id: string }
   | { kind: "board" }
+  | { kind: "decor" }
   | { kind: "letter" }
   | { kind: "finished"; f: Finished }
   | { kind: "keepsake"; id: string; hint: string | null }
@@ -106,6 +110,8 @@ export class TownScene implements Scene {
   /** The works' still parts (breakwater, lamp posts, fountain basin). */
   private worksLayer = new Layer();
   private board: BoardSheet;
+  /** Decorating the town: the spots and the tray of decorations (decorSheet.ts). */
+  private decor: DecorSheet;
   /** Seconds until a queued modal (the works letter, a finished work) shows. */
   private queued: { modal: Modal; t: number } | null = null;
   /** Seconds of festival fireworks left. */
@@ -131,6 +137,7 @@ export class TownScene implements Scene {
     this.harbour = new Harbour(this.f);
     this.scenery.weather = this.weather;
     this.board = new BoardSheet(game, () => this.layout(), () => this.setModal({ kind: "none" }), (f) => this.finish(f));
+    this.decor = new DecorSheet(game, () => this.layout(), () => this.setModal({ kind: "none" }), (spot) => this.decorPutUp(spot));
   }
 
   enter(): void {
@@ -272,6 +279,14 @@ export class TownScene implements Scene {
     const m = this.modal;
     // The resource row fills the header's width, so the button is a little shorter than in the trades.
     this.ui.add(menuButton(this.game, 1, 11));
+    if (m.kind === "none" && decorOpen(this.game.state)) {
+      const label = t("Decorate");
+      const bw = textWidth(label) + 8;
+      this.ui.add(new Button(w - 34 - bw, 1, bw, 11, label, () => {
+        this.decor.open();
+        this.setModal({ kind: "decor" });
+      }, { style: "quiet" }));
+    }
     if (m.kind === "intro") {
       this.ui.add(new Button(w / 2 - 32, dialogFoot(this.letterBox()), 64, 15, t("Let's begin"), () => {
         this.game.state.seenIntro = true;
@@ -282,6 +297,8 @@ export class TownScene implements Scene {
       this.layoutBuilding(getBuilding(m.id));
     } else if (m.kind === "board") {
       this.board.layout(this.ui);
+    } else if (m.kind === "decor") {
+      this.decor.layout(this.ui, this.f);
     } else if (m.kind === "letter") {
       this.ui.add(new Button(w / 2 - 36, dialogFoot(this.letterBox()), 72, 15, t("To the board"), () => {
         this.game.state.works.seenLetter = true;
@@ -377,6 +394,34 @@ export class TownScene implements Scene {
     this.game.toasts.show(t("{name}: stage {stage}!", { name: t(b.name), stage }));
     this.game.toasts.show(t("Harder puzzles, bigger pay"));
     this.setModal({ kind: "building", id: b.id });
+  }
+
+  /** What stands in town now, with the decoration being tried while decorating. */
+  private standing(): Standing[] {
+    return standing(this.game.state.decor.placed, this.modal.kind === "decor" ? this.decor.preview() : null);
+  }
+
+  /** A decoration was just put up in `spot`. */
+  private decorPutUp(spot: string): void {
+    const s = getSpot(spot);
+    const id = this.game.state.decor.placed[spot];
+    if (!s || !id) return;
+    const b = decorBox(this.f, s, id);
+    const fx = this.scenery.fx;
+    fx.burst(b.x + b.w / 2, b.y + b.h / 2, 16, 45, { g: 60, drag: 0.15, life: 0.9 }, ["g", "k", "p", "6"]);
+    fx.burst(b.x + b.w / 2, b.y + b.h / 2, 8, 30, { life: 0.7, twinkle: true, drag: 0.1 }, ["6", "f"]);
+  }
+
+  /** A tap on a decoration standing in `spot`: a little answer from it. */
+  private tapDecor(spot: string): void {
+    const s = getSpot(spot);
+    const id = this.game.state.decor.placed[spot];
+    if (!s || !id) return;
+    const b = decorBox(this.f, s, id);
+    if (id === "birdtable") return this.critters.play("bird", b.x + b.w / 2, b.y + 7);
+    if (id === "bellframe") audio.sfx("ping", 4);
+    else audio.sfx("tick");
+    this.scenery.fx.burst(b.x + b.w / 2, b.y + b.h / 3, 6, 25, { life: 0.6, twinkle: true, drag: 0.15 }, ["6", "f", "g"]);
   }
 
   /** A Cove Work or festival was just paid off. */
@@ -483,6 +528,12 @@ export class TownScene implements Scene {
     return null;
   }
 
+  /** The spot of the decoration standing under map point `m`, or null. */
+  private decorAt(m: Point): string | null {
+    const s = spotAt(this.f, m.x, m.y);
+    return s && this.game.state.decor.placed[s.id] ? s.id : null;
+  }
+
   /** A screen point in map coordinates. */
   private onMap(p: Point): Point {
     return { x: p.x - this.f.ox, y: p.y };
@@ -501,6 +552,7 @@ export class TownScene implements Scene {
       : find ? `@find:${find.x}`
       : this.onBoard(m) ? "@board"
       : this.onShip(m) ? "@ship"
+      : this.decorAt(m) ? `@decor:${this.decorAt(m)}`
       : this.pets.at(m.x, m.y, this.f) ? "@pet"
       : this.wildlife.at(m.x, m.y, this.f) ? "@wild"
       : this.placementAt(m)?.id ?? null;
@@ -524,6 +576,11 @@ export class TownScene implements Scene {
     if (this.modal.kind === "board" && this.board.pointerUp()) return this.ui.cancel();
     if (this.ui.up(p)) return;
     const m = this.modal;
+    if (m.kind === "decor") {
+      if (this.decor.covers(this.f, p) || p.y < 26) return;
+      const at = this.onMap(p);
+      return this.decor.tapMap(spotAt(this.f, at.x, at.y)?.id ?? null);
+    }
     if ((m.kind === "building" && p.y < this.sheetY()) || (m.kind === "board" && p.y < this.board.top())) {
       this.setModal({ kind: "none" });
       return;
@@ -537,6 +594,11 @@ export class TownScene implements Scene {
       return this.setModal({ kind: "board" });
     }
     if (this.downOn === "@ship" && this.onShip(p)) return this.unloadCargo();
+    if (this.downOn?.startsWith("@decor:")) {
+      const spot = this.downOn.slice(7);
+      if (this.decorAt(p) === spot) this.tapDecor(spot);
+      return;
+    }
     if (this.downOn?.startsWith("@find:")) {
       const x = Number(this.downOn.slice(6));
       if (findAt(this.f, this.game.state.daily.beach.finds, p)?.x === x) this.pickUpFind(x);
@@ -688,6 +750,7 @@ export class TownScene implements Scene {
       this.weather.drawAir(g);
     });
     this.drawNight(g);
+    if (this.modal.kind === "decor") g.content(f.ox, () => this.decor.drawSpots(g, f, this.time));
     this.weather.drawFlash(g);
     this.scenery.drawVignette(g);
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
@@ -720,6 +783,7 @@ export class TownScene implements Scene {
         }
       }
       this.works.drawLights(g, f, this.time, this.game.state.works, night);
+      for (const d of this.standing()) drawDecorLight(g, f, d, night);
       this.scenery.drawLights(g, night, (id) => this.isRestored(id), (x, y) => this.works.covers(f, this.game.state.works, x, y));
       this.wildlife.drawNight(g, f, night);
       this.harbour.drawLights(g, night);
@@ -765,19 +829,30 @@ export class TownScene implements Scene {
       g.sprite(`${name}_shadow`, p.x, y - depthOf(p.art).y, { alpha: 0.4 });
       g.rectA(p.x + 1, y + p.art.h, p.art.w - 1, 1, "0", 0.2);
     }
+    const decor = this.standing();
+    for (const d of decor) drawDecorShadow(g, this.f, d);
     let row = -Infinity;
-    // The board stands among them too, so a critter walking behind it goes behind it.
+    // The board and the decorations stand among them too, so a critter walking behind one goes behind it.
     const boardY = this.f.y(BOARD.y);
-    let board = this.worksOpen();
+    const props: { base: number; draw: () => void }[] = [];
+    if (this.worksOpen()) props.push({ base: boardY + BOARD.h, draw: () => g.sprite("cw_board", BOARD.x, boardY) });
+    const winter = this.scenery.season === "winter";
+    for (const d of decor) props.push({ base: spotFoot(this.f, d.spot) + 1, draw: () => drawDecor(g, this.f, d, winter) });
+    props.sort((a, b) => a.base - b.base);
+    let next = 0;
+    /** Draw the props standing before row `base`, each after the critters behind it. */
+    const propsBefore = (base: number) => {
+      for (; next < props.length && props[next]!.base < base; next++) {
+        const pr = props[next]!;
+        this.critterRows(g, row, pr.base);
+        row = Math.max(row, pr.base);
+        pr.draw();
+      }
+    };
     for (const p of BY_DEPTH) {
       const y = this.f.y(p.y);
       const base = y + p.art.h;
-      if (board && base > boardY + BOARD.h) {
-        board = false;
-        this.critterRows(g, row, boardY + BOARD.h);
-        row = Math.max(row, boardY + BOARD.h);
-        g.sprite("cw_board", BOARD.x, boardY);
-      }
+      propsBefore(base);
       this.critterRows(g, row, base);
       row = Math.max(row, base);
       const restored = this.isRestored(p.id);
@@ -788,6 +863,7 @@ export class TownScene implements Scene {
         g.sprite("town_dinghy", p.x + p.art.w + 4, y + PIER_TOP + 2 + bob, { center: false });
       }
     }
+    propsBefore(Infinity);
     return row;
   }
 
@@ -872,6 +948,7 @@ export class TownScene implements Scene {
     if (m.kind === "none") return;
     if (m.kind === "building") return this.drawBuildingSheet(g, getBuilding(m.id));
     if (m.kind === "board") return this.board.draw(g);
+    if (m.kind === "decor") return this.decor.draw(g, this.f);
     if (m.kind === "keepsake") return drawKeepsakeCard(g, getKeepsake(m.id)!, m.hint);
     if (m.kind === "story") {
       g.dim(0.5);

@@ -29,6 +29,22 @@ export const DECOR: Record<string, string> = {
   "Cider cask": "Mostfass",
   "Millstone": "Mühlstein",
 
+  // Decorating
+  "Decorate": "Schmücken",
+  "Done": "Fertig",
+  "Take down": "Abbauen",
+  "Put up": "Aufstellen",
+  "Buy": "Kaufen",
+  "{name} bought!": "{name} gekauft!",
+  "Tap a spot to decorate it.": "Tipp auf einen Platz, um ihn zu schmücken.",
+  "Choose a decoration": "Wähle einen Schmuck",
+  "Tap one to try it here.": "Tipp auf eins, um es hier anzusehen.",
+  "It stands here.": "Es steht hier.",
+  "It stands elsewhere and moves here.": "Es steht woanders und zieht hierher um.",
+  "Yours, ready to put up.": "Deins, bereit zum Aufstellen.",
+  "{keeper} makes it at {trade} mastery 2: {done} of {need} puzzles done.":
+    "{keeper} macht es bei Meisterschaft 2 ({trade}): {done} von {need} Rätseln gelöst.",
+
   // Mastery
   "{trade}: mastery {n} of {tiers}!": "{trade}: Meisterschaft {n} von {tiers}!",
   "You've got the knack of it now, I can tell! Here's a little something from me, to say thank you.":
