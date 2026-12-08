@@ -159,10 +159,26 @@ for (const S of CELLS) {
 
 // ---- The hedgehog who pushes the crates, facing right ----
 export const HOG_W = 20;
-export const HOG_H = 15;
-/** Poses: two steps of a trot, head down shoving a crate, and a blink while it waits. */
-export type HogPose = "walk0" | "walk1" | "push" | "blink";
-const HOG_POSES: readonly HogPose[] = ["walk0", "walk1", "push", "blink"];
+export const HOG_H = 17;
+/**
+ * Poses: standing, a four-beat trot (legs splayed, then gathered under a
+ * body lifted a pixel, near legs leading and then the far ones), head down
+ * shoving a crate, and a blink while it waits.
+ */
+export type HogPose = "stand" | "walk0" | "walk1" | "walk2" | "walk3" | "push" | "blink";
+const HOG_POSES: readonly HogPose[] = ["stand", "walk0", "walk1", "walk2", "walk3", "push", "blink"];
+/** Legs as [x at the body, x at the foot, shade]: near legs lighter ("b") than far ones ("a"). */
+type Leg = [top: number, foot: number, k: PaletteKey];
+const STAND: Leg[] = [[4, 4, "b"], [6, 6, "a"], [11, 11, "a"], [13, 13, "b"]];
+const HOG_LEGS: Record<HogPose, { lift: number; legs: Leg[] }> = {
+  stand: { lift: 0, legs: STAND },
+  blink: { lift: 0, legs: STAND },
+  walk0: { lift: 0, legs: [[3, 2, "b"], [6, 7, "a"], [11, 10, "a"], [13, 14, "b"]] },
+  walk1: { lift: 1, legs: [[4, 4, "a"], [6, 6, "b"], [11, 11, "b"], [13, 13, "a"]] },
+  walk2: { lift: 0, legs: [[3, 2, "a"], [6, 7, "b"], [11, 10, "b"], [13, 14, "a"]] },
+  walk3: { lift: 1, legs: STAND },
+  push: { lift: 0, legs: [[3, 2, "b"], [5, 4, "a"], [12, 12, "a"], [14, 14, "b"]] },
+};
 
 /** Quill tips beyond the dome: up and leaning back over the top, out and down round the back. */
 const SPIKES: [number, number][] = [
@@ -180,17 +196,21 @@ function hedgehog(pose: HogPose): K[] {
   const fill: K[] = new Array<K>(W * H).fill(null);
   const at = (x: number, y: number) => (x >= 0 && y >= 0 && x < W && y < H ? fill[y * W + x] : null);
   // Drawn one pixel in from the left, so the ink fits round the tail spikes.
-  const set = (x: number, y: number, k: K) => {
+  const put = (x: number, y: number, k: K) => {
     x++;
     if (x >= 0 && y >= 0 && x < W && y < H) fill[y * W + x] = k;
   };
+  const { lift, legs } = HOG_LEGS[pose];
+  // The body is drawn a row down, to leave room above for lifting it as it trots.
+  const dy = 1 - lift;
+  const set = (x: number, y: number, k: K) => put(x, y + dy, k);
   const push = pose === "push";
   const lean = push ? 1 : 0;
-  // Short dark legs: hind and fore, each a pair seen as one.
-  const legs = pose === "walk1" ? [3, 6, 10, 13] : push ? [2, 5, 12, 14] : [4, 5, 11, 12];
-  for (const x of legs) {
-    set(x, 12, "b");
-    set(x, 13, "a");
+  // Short legs from under the body (its last row is 12) down to the ground, the row above the ink.
+  for (const [top, foot, k] of legs) {
+    const y0 = 13 + dy;
+    const y1 = H - 2;
+    for (let y = y0; y <= y1; y++) put(y1 === y0 ? foot : Math.round(top + ((foot - top) * (y - y0)) / (y1 - y0)), y, k);
   }
   // The quills: a dome, its tips poking out round the back and leaning back.
   const cx = 8 + lean;

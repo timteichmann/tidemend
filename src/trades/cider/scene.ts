@@ -47,7 +47,9 @@ const SLIDE_OUT = 0.35;
 const SLIDE_IN = 0.5;
 const THANKS = 1.8;
 /** Seconds per square the hedgehog trots, and a crate takes to slide. */
-const WALK = 0.07;
+const WALK = 0.09;
+/** Trot frames per square: a whole stride (four frames) every two squares. */
+const STRIDE = 2;
 const SLIDE = 0.1;
 /** Seconds the russets take to sink through the hatch. */
 const SINK = 0.45;
@@ -99,6 +101,9 @@ export class CiderScene extends TradeScene<CiderState> {
   /** The hedgehog's walk still to show: the squares it passes, and time into the current step. */
   private route: number[] = [];
   private routeT = 0;
+  /** The way of each step still to show, to turn as it goes, and the squares walked so far (its stride). */
+  private routeDirs: Dir[] = [];
+  private walked = 0;
   /** Where the hedgehog is drawn from, while it steps. */
   private shownWorker = -1;
   /** Crates sliding: index -> square they came from and time since. */
@@ -305,16 +310,28 @@ export class CiderScene extends TradeScene<CiderState> {
     for (const d of route) {
       at = step(p, at, d);
       cells.push(at);
-      if (d === 1) this.facing = 1;
-      if (d === 3) this.facing = -1;
     }
     this.shownWorker = from;
     this.route = cells;
+    this.routeDirs = [...route];
     this.routeT = 0;
+    this.walked = 0;
+    this.turn();
+  }
+
+  /** Face the way of the step it is on, if that's left or right. */
+  private turn(): void {
+    const d = this.routeDirs[0];
+    if (d === 1) this.facing = 1;
+    if (d === 3) this.facing = -1;
   }
 
   /** Snap any walk still showing to where the rules already are. */
   private finishAnimation(): void {
+    while (this.routeDirs.length) {
+      this.turn();
+      this.routeDirs.shift();
+    }
     this.route = [];
     this.shownWorker = this.s.worker;
     this.slides.clear();
@@ -394,6 +411,9 @@ export class CiderScene extends TradeScene<CiderState> {
       while (this.route.length && this.routeT >= WALK) {
         this.routeT -= WALK;
         this.shownWorker = this.route.shift()!;
+        this.routeDirs.shift();
+        this.walked++;
+        this.turn();
       }
       if (!this.route.length) this.routeT = 0;
     }
@@ -887,9 +907,9 @@ export class CiderScene extends TradeScene<CiderState> {
     const drawHog = () => {
       const pose: HogPose =
         live && this.shoveT > 0 ? "push"
-        : walking ? (Math.floor(this.routeT / (WALK / 2)) % 2 === 1 ? "walk1" : "walk0")
+        : walking ? (`walk${Math.floor((this.walked + this.routeT / WALK) * STRIDE) % 4}` as HogPose)
         : this.time % BLINK_EVERY < 0.15 ? "blink"
-        : "walk0";
+        : "stand";
       g.ellipse(hog.x + S / 2 + 1, hog.y + S - 2, 7, 1, "0", 0.35);
       g.sprite(`cp_hog_${pose}`, hog.x + Math.floor((S - HOG_W) / 2), hog.y + S - HOG_H, { flipX: this.facing < 0 });
       hogDrawn = true;
