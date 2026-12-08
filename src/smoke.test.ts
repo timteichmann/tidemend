@@ -525,8 +525,9 @@ describe("smoke", () => {
     st.restored.push("orchard", "apothecary", "market");
     game.goTown();
     frame(10);
-    const town = game.scenes.current as unknown as { pets: { dog: { hidden: boolean; x: number } }; board: { tab: string }; setModal(m: unknown): void };
+    const town = game.scenes.current as unknown as { pets: { dog: { hidden: boolean; x: number }; dogAway: boolean }; board: { tab: string }; setModal(m: unknown): void };
     expect(town.pets.dog.hidden).toBe(true);
+    expect(town.pets.dogAway).toBe(true);
     town.board.tab = "animals";
     town.setModal({ kind: "board" });
     const cells = scenes(game).ui.buttons.filter((b) => b.label === "" && b.w === 26);
@@ -540,9 +541,10 @@ describe("smoke", () => {
     expect(st.animals).toEqual(["dog"]);
     expect(st.resources.goods).toBe(40);
     tapTown("X");
-    frame(5);
-    // In it trots along the lane from the edge of the map.
-    expect(town.pets.dog.hidden).toBe(false);
+    frame(1);
+    // In it trots along the lane from the edge of the map. (Not `hidden`: its
+    // first whim may be to wander straight back off for a while.)
+    expect(town.pets.dogAway).toBe(false);
   });
 });
 function scenes(game: Game) {
