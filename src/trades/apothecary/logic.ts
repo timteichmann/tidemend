@@ -22,10 +22,11 @@
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
-import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { clampStage } from "../../core/stages";
 import { countOf } from "../saved";
 import { payOf, scalePay } from "../pay";
+import { orderReward } from "../orders";
 
 export const CAPACITY = 4;
 export const MIN_COLORS = 3;
@@ -392,9 +393,7 @@ export function tinctureFor(colors: number): number {
 export function makeBrew(s: ApothecaryState): void {
   const recipe = recipeFor(s);
   const { colors } = recipe;
-  const reward: Bundle = { tincture: recipe.tincture * REWARD_SCALE };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, recipe.tincture >= 6 ? 2 : 1) * REWARD_SCALE;
-  scalePay("apothecary", reward);
+  const reward = orderReward(s, "apothecary", { tincture: recipe.tincture * REWARD_SCALE }, TRICKLE, recipe.tincture >= 6 ? 2 : 1);
   const last = s.brew?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const remedy = pick(s, REMEDIES);

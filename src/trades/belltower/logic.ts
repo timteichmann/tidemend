@@ -20,8 +20,8 @@
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
-import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
-import { FOLK, orderTier, tierPay } from "../orders";
+import { pick, randInt, type RngState } from "../../engine/rng";
+import { FOLK, orderTier, tierPay, orderReward } from "../orders";
 import { countOf, isInt } from "../saved";
 import { payOf, scalePay } from "../pay";
 
@@ -299,9 +299,7 @@ function makePeal(rng: RngState, t: Tier): number[] {
 export function makePuzzle(s: BellState): void {
   const tier = tierFor(s);
   const t = TIERS[tier]!;
-  const reward: Bundle = { goods: goodsFor(tier) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
-  scalePay("belltower", reward);
+  const reward = orderReward(s, "belltower", { goods: goodsFor(tier) }, TRICKLE, tier >= 5 ? 2 : 1);
   const last = s.puzzle?.who;
   const who = pick(s, FOLK.filter((f) => f !== last));
   const ask = pick(s, ASKS);

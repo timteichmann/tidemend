@@ -44,7 +44,8 @@ import { rampAt, rampBelow } from "../stage";
 import { MOTIFS, type Motif } from "../sailloft/motifs";
 import { maybeHeirloom } from "../heirlooms";
 import { countOf } from "../saved";
-import { payOf, scalePay } from "../pay";
+import { payOf } from "../pay";
+import { orderReward } from "../orders";
 
 export const MIN_SIZE = 7;
 export const MAX_SIZE = 24;
@@ -820,9 +821,7 @@ export function makePuzzle(s: CroftState): void {
       if (attempt < 20) continue;
       throw new Error("croft: no solvable basket");
     }
-    const reward: Bundle = { cloth: st.cloth * REWARD_SCALE };
-    if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, t >= 4 ? 2 : 1) * REWARD_SCALE;
-    scalePay("croft", reward);
+    const reward = orderReward(s, "croft", { cloth: st.cloth * REWARD_SCALE }, TRICKLE, t >= 4 ? 2 : 1);
     const last = s.puzzle?.patron;
     s.puzzle = {
       motif: motif.id,

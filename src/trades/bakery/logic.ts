@@ -25,6 +25,7 @@ import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { isInt } from "../saved";
 import { payOf, scalePay } from "../pay";
+import { orderReward } from "../orders";
 
 export const MIN_SIZE = 2;
 export const MAX_SIZE = 5;
@@ -651,9 +652,7 @@ export function makeBatch(s: BakeryState): void {
   let tier = tierFor(rampAt(STAGE_AT, s.stage));
   // Now and then an easier batch for a breather.
   if (tier >= 5 && nextRandom(s) < 0.15) tier -= 2;
-  const reward: Bundle = { goods: goodsFor(tier) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
-  scalePay("bakery", reward);
+  const reward = orderReward(s, "bakery", { goods: goodsFor(tier) }, TRICKLE, tier >= 5 ? 2 : 1);
   const last = s.batch?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const order = pick(s, ORDERS);

@@ -22,7 +22,7 @@
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
-import { FOLK, orderTier, tierPay } from "../orders";
+import { FOLK, orderTier, tierPay, orderReward } from "../orders";
 import { countOf, isInt } from "../saved";
 import { payOf, scalePay } from "../pay";
 
@@ -414,9 +414,7 @@ export function makeFlat(rng: RngState, t: Tier): { clams: number[]; start: numb
 export function makePuzzle(s: ClamState): void {
   const tier = tierFor(s);
   const t = TIERS[tier]!;
-  const reward: Bundle = { fish: fishFor(tier) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
-  scalePay("clams", reward);
+  const reward = orderReward(s, "clams", { fish: fishFor(tier) }, TRICKLE, tier >= 5 ? 2 : 1);
   const last = s.puzzle?.who;
   const who = pick(s, FOLK.filter((f) => f !== last));
   const ask = pick(s, ASKS);

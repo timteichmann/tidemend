@@ -17,12 +17,13 @@
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { isPaletteKey } from "../../engine/palette";
-import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { MOTIFS, type Motif } from "./motifs";
 import { maybeHeirloom } from "../heirlooms";
 import { countOf } from "../saved";
-import { payOf, scalePay } from "../pay";
+import { payOf } from "../pay";
+import { orderReward } from "../orders";
 
 /** Cell states in the player's grid. */
 export const BLANK = 0;
@@ -433,9 +434,7 @@ export function makePuzzle(s: SailloftState): void {
     // Mirrored pictures read just as well and are just as solvable, and double the variety.
     rows = m.mirror !== false && nextRandom(s) < 0.5 ? flipRows(m.rows) : [...m.rows];
   }
-  const reward: Bundle = { cloth: clothFor(size) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, size >= 8 ? 2 : 1) * REWARD_SCALE;
-  scalePay("sailloft", reward);
+  const reward = orderReward(s, "sailloft", { cloth: clothFor(size) }, TRICKLE, size >= 8 ? 2 : 1);
   const last = s.puzzle?.patron;
   const patron = pick(s, PATRONS.filter((p) => p !== last));
   const boat = pick(s, BOATS);

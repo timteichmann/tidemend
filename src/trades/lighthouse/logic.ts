@@ -24,7 +24,7 @@
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
-import { orderTier, tierPay } from "../orders";
+import { orderTier, tierPay, orderReward } from "../orders";
 import { countOf, isInt } from "../saved";
 import { payOf, scalePay } from "../pay";
 
@@ -631,9 +631,7 @@ export function generateBay(rng: RngState, tier: number): Bay {
 
 export function makePuzzle(s: LighthouseState): void {
   const tier = tierFor(s);
-  const reward: Bundle = { iron: ironFor(tier) };
-  if (nextRandom(s) < 0.35) reward[pick(s, TRICKLE)] = randInt(s, 1, tier >= 5 ? 2 : 1) * REWARD_SCALE;
-  scalePay("lighthouse", reward);
+  const reward = orderReward(s, "lighthouse", { iron: ironFor(tier) }, TRICKLE, tier >= 5 ? 2 : 1);
   const last = s.puzzle?.vessel;
   const vessel = pick(s, VESSELS.filter((v) => v !== last));
   const ask = pick(s, ASKS);
