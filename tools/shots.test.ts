@@ -73,6 +73,22 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       town.setModal({ kind: "board" });
       s.render();
       save("works_exchange", s.canvas);
+      // The Animals tab: a few come, the sheep waiting for the Wool Croft, the hedgehog to bring in.
+      s.game.state.animals = ["dog", "ginger", "gulls", "owl"];
+      const tab = town as unknown as { board: { tab: string; animals: { pick: string | null } }; layout(): void };
+      tab.board.tab = "animals";
+      town.setModal({ kind: "board" });
+      s.render();
+      save("animals_tab", s.canvas);
+      tab.board.animals.pick = "sheep";
+      tab.layout();
+      s.render();
+      save("animals_home", s.canvas);
+      s.game.state.resources = { ...s.game.state.resources, fruit: 80, herbs: 80 };
+      tab.board.animals.pick = "hedgehog";
+      tab.layout();
+      s.render();
+      save("animals_buy", s.canvas);
       const r = setup();
       r.game.state.restored = BUILDINGS.map((b) => b.id);
       r.game.state.works.done = WORKS.length;
