@@ -17,7 +17,6 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
 import { MAX_H, type Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -37,7 +36,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { catchPay, getCatch, recordCatch, type Catch } from "./catches";
 import "./catchArt";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["fish"];
 /** Mending frame thickness around the net. */
@@ -667,10 +666,7 @@ export class NetsScene extends TradeScene<NetsState> {
     }
     // The fisher's request on the left, the payment on the right.
     g.sprite("nt_sign", x + 3, y + 8);
-    const tx = x + 22;
-    g.text(t(net.fisher), tx, y + 3, "a");
-    const lines = wrapText(t("needs {job} mended", { job: t(net.job) }), w - 22 - 34);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
+    cardAsk(g, x, y, w, t(net.fisher), t("needs {job} mended", { job: t(net.job) }));
     cardPay(g, x + w, y, h, net.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
   }
 

@@ -7,6 +7,7 @@
  */
 import { entries } from "../core/economy";
 import { RESOURCES, type Bundle, type ResourceId } from "../core/resources";
+import { wrapText } from "../engine/font";
 import { clamp01, easeInQuad, easeOutBack } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
@@ -41,6 +42,17 @@ export function cardThanks(g: Gfx, x: number, y: number, who: string, text: stri
 /** A heart bobbing round (x, y) on a thanked card. */
 export function cardHeart(g: Gfx, x: number, y: number, time: number): void {
   g.sprite("ui_heart", x, y + Math.round(Math.sin(time * 4)), { center: true });
+}
+
+/**
+ * Who is asking and what for, left of the payment and right of the trade's
+ * sign: the name, then the ask wrapped onto two lines at most.
+ */
+export function cardAsk(g: Gfx, x: number, y: number, w: number, who: string, ask: string): void {
+  const tx = x + 22;
+  g.text(who, tx, y + 3, "a");
+  const lines = wrapText(ask, w - 22 - 34);
+  lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
 }
 
 /**

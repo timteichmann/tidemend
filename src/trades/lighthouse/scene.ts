@@ -17,7 +17,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { capitalize, wrapText } from "../../engine/font";
+import { capitalize } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -35,7 +35,7 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
 import { ceilingShade, falloff, lightMap, type Wash } from "../backdrop";
 import { registerTownArt } from "../../town/layout";
 import { buildingSprite } from "../../town/buildingArt";
@@ -754,10 +754,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     // The boat's call on the left, the payment on the right.
     const bob = Math.round(Math.sin(this.time * 1.3) * 0.6);
     g.sprite(boat, x + 3, y + 9 + bob);
-    const tx = x + 22;
-    g.text(capitalize(t(puzzle.vessel)), tx, y + 3, "a");
-    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
+    cardAsk(g, x, y, w, capitalize(t(puzzle.vessel)), t(puzzle.ask));
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
 

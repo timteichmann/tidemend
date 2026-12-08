@@ -20,7 +20,6 @@ import type { Game } from "../../core/game";
 import type { ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
-import { wrapText } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -38,7 +37,7 @@ import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { bucket, broom, cobweb, herbs, limewash, timber } from "../props";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["fruit"];
 const CARD_Y = 22;
@@ -990,10 +989,7 @@ export class CiderScene extends TradeScene<CiderState> {
       return;
     }
     g.sprite("cp_sign", x + 3, y + 8);
-    const tx = x + 22;
-    g.text(t(puzzle.who), tx, y + 3, "a");
-    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
+    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask));
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
 

@@ -22,7 +22,7 @@ import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
-import { wrapText, textWidth } from "../../engine/font";
+import { textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -37,7 +37,7 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { ceilingShade, edgeShade, falloff, floorShade, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { timber } from "../props";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
@@ -621,10 +621,7 @@ export class BellTowerScene extends TradeScene<BellState> {
       return;
     }
     g.sprite("bt_sign", x + 3, y + 8);
-    const tx = x + 22;
-    g.text(t(puzzle.who), tx, y + 3, "a");
-    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
+    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask));
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
 
