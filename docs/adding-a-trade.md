@@ -60,6 +60,11 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      plays the answer through the trade's own moves. `npm run sweep` then
      deals hundreds of puzzles at every stage, and every tide puzzle up to
      the end of next year, and checks each one.
+   - **Text fit:** add the trade's maker to `MAKERS` (as for pacing) so its
+     widest names are dealt, and check `npm test`'s text fit test
+     (`tools/textfit/quick.test.ts`). `npm run textfit` then judges the trade
+     at every size, in both languages, with the widest names and biggest
+     counts: no text past its box, the screen or other text, and none cut off.
    - **Pacing:** add the trade's `new...(seed, stage)` to `MAKERS` in
      `tools/pacing/model.ts`. `npm run pacing` then plays a fresh save to a
      finished town with the new trade in it, and with players who skip it.
