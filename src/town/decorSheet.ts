@@ -172,8 +172,21 @@ export class DecorSheet {
     g.panel(0, r.y, g.w, r.h, "f", "a");
     g.content(this.ox, () => {
       if (!this.spot) {
-        g.text(t("Decorate"), 6, r.y + 5, "b");
-        g.text(t("Tap a spot to decorate it."), 6, r.y + 16, "a");
+        const title = t("Decorate");
+        g.text(title, 6, r.y + 5, "b");
+        // Left of the Done button. A hint too long for its line starts on the title's, after it.
+        const room = g.w - 46 - this.ox - 3 - 6;
+        const hint = t("Tap a spot to decorate it.");
+        if (textWidth(hint) <= room) {
+          g.text(hint, 6, r.y + 16, "a");
+          return;
+        }
+        const words = hint.split(" ");
+        const after = 6 + textWidth(title) + 4;
+        let k = 0;
+        while (k < words.length && after + textWidth(words.slice(0, k + 1).join(" ")) <= 6 + room) k++;
+        if (k > 0) g.text(words.slice(0, k).join(" "), after, r.y + 5, "a");
+        upTo(wrapText(words.slice(k).join(" "), room), 1).forEach((l) => g.text(l, 6, r.y + 16, "a"));
         return;
       }
       this.drawTray(g, r.y);
@@ -232,6 +245,7 @@ export class DecorSheet {
     const need = masteryAt(trade.id)[1];
     const done = Math.min(need, st.mastery[trade.id] ?? 0);
     const text = t("{keeper} makes it at {trade} mastery 2: {done} of {need} puzzles done.", { keeper: t(keeper.name), trade: t(trade.name), done, need });
-    upTo(wrapText(text, LOGICAL_W - 12), 2).forEach((l, i) => line(l, i, "3"));
+    // A third line where no Take down button sits under it (nothing else can be bought or put up here).
+    upTo(wrapText(text, LOGICAL_W - 12), st.decor.placed[this.spot ?? ""] ? 2 : 3).forEach((l, i) => line(l, i, "3"));
   }
 }
