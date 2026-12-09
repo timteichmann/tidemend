@@ -18,7 +18,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
-import { LINE_H, wrapText, textWidth } from "../../engine/font";
+import { LINE_H, textWidth, upTo, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -1193,7 +1193,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     } else {
       lines = [...wrapText(t("Swap neighbours to line up 3 or more."), tw), ...wrapText(t("Tap a basket to fill it first."), tw), t("Baskets: {n}", { n: this.s.delivered })];
     }
-    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, y0 - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
+    upTo(lines, 5).forEach((l, k) => g.text(l, tx, y0 - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
   }
 }
 

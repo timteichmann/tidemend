@@ -14,7 +14,7 @@ import type { Game } from "../core/game";
 import { RESOURCES } from "../core/resources";
 import { audio } from "../engine/audio";
 import { LOGICAL_W } from "../engine/display";
-import { LINE_H, shortCount, textWidth, wrapText } from "../engine/font";
+import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { defineSprite, getSprite } from "../engine/sprites";
@@ -132,12 +132,12 @@ export class AnimalsTab {
     const ty = top + GRID_Y + rows * (CELL_H + GAP) + 2;
     const a = this.pick ? getAnimal(this.pick) : undefined;
     if (!a) {
-      wrapText(t("Tap an animal to see where it lives and bring it to the cove."), LOGICAL_W - 12).slice(0, 2)
+      upTo(wrapText(t("Tap an animal to see where it lives and bring it to the cove."), LOGICAL_W - 12), 2)
         .forEach((l, i) => g.text(l, 6, ty + i * LINE_H, "3"));
       return;
     }
     g.text(t(a.name), 6, ty, "b");
-    wrapText(t(a.about), LOGICAL_W - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, ty + 10 + i * LINE_H, "a"));
+    upTo(wrapText(t(a.about), LOGICAL_W - 12), 2).forEach((l, i) => g.text(l, 6, ty + 10 + i * LINE_H, "a"));
     const fy = top + 173;
     if (hasAnimal(st, a.id)) return void g.text(t("Lives in the cove."), 6, fy, "n");
     if (a.home && !st.restored.includes(a.home)) {

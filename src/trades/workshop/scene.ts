@@ -16,7 +16,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
-import { LINE_H, wrapText, textWidth } from "../../engine/font";
+import { LINE_H, textWidth, upTo, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -984,7 +984,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     } else {
       lines = wrapText(t("Tap a pile or basket for items. Drag twin items together to merge."), tw);
     }
-    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
+    upTo(lines, 5).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
     if (sel?.kind === "item") {
       // Level pips, below the crate's foot or below the text if that runs longer.
       const py = c.y + Math.max(c.h + 3, Math.min(lines.length, 5) * LINE_H + 1);

@@ -8,7 +8,7 @@
  * Buttons go in its foot, which callers lay out from `foot()`.
  */
 import { BIG_PORTRAIT_H, BIG_PORTRAIT_W, drawBigPortrait } from "../art/bigPortraits";
-import { textWidth, wrapText } from "../engine/font";
+import { textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { drawPaper, drawRule } from "../engine/ui";
 
@@ -104,7 +104,7 @@ export function drawDialog(
       g.text(rest, nx, py + 19, "a", { scale: TITLE_SCALE, shadow: "e" });
       g.text(who.sub, nx, py + 37, "c");
     } else {
-      wrapText(who.title, room).slice(0, 2).forEach((l, k) => g.text(l, nx, py + 11 + k * LINE_H, "a"));
+      upTo(wrapText(who.title, room), 2).forEach((l, k) => g.text(l, nx, py + 11 + k * LINE_H, "a"));
       g.text(who.sub, nx, py + 32, "c");
     }
   }

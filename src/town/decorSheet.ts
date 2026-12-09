@@ -17,7 +17,7 @@ import { masteryAt } from "../core/mastery";
 import { RESOURCES } from "../core/resources";
 import { audio } from "../engine/audio";
 import { LOGICAL_W, contentX, type Point } from "../engine/display";
-import { LINE_H, shortCount, textWidth, wrapText } from "../engine/font";
+import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { getSprite } from "../engine/sprites";
 import { Button, drawSunk, type ButtonGroup } from "../engine/ui";
@@ -232,6 +232,6 @@ export class DecorSheet {
     const need = masteryAt(trade.id)[1];
     const done = Math.min(need, st.mastery[trade.id] ?? 0);
     const text = t("{keeper} makes it at {trade} mastery 2: {done} of {need} puzzles done.", { keeper: t(keeper.name), trade: t(trade.name), done, need });
-    wrapText(text, LOGICAL_W - 12).slice(0, 2).forEach((l, i) => line(l, i, "3"));
+    upTo(wrapText(text, LOGICAL_W - 12), 2).forEach((l, i) => line(l, i, "3"));
   }
 }

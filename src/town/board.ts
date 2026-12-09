@@ -16,7 +16,7 @@ import {
 } from "../core/works";
 import { audio } from "../engine/audio";
 import { LOGICAL_W, contentX } from "../engine/display";
-import { LINE_H, shortCount, textWidth, wrapText } from "../engine/font";
+import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { Button, drawSunk, type ButtonGroup } from "../engine/ui";
 import { AnimalsTab } from "./animalsTab";
@@ -185,9 +185,9 @@ export class BoardSheet {
     g.text(work ? t(work.name) : t("Cove Festival {n}", { n: w.festivals + 1 }), 6, y + 23, "b");
     g.text(work ? `${w.done + 1}/${WORKS.length}`   : t("Festivals"), LOGICAL_W - 6, y + 23, "3", { align: "right" });
     const blurb = work ? t(work.blurb) : t("Lanterns, music and dancing on the lanes. Each festival is grander than the last.");
-    wrapText(blurb, LOGICAL_W - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 34 + i * LINE_H, "a"));
+    upTo(wrapText(blurb, LOGICAL_W - 12), 2).forEach((l, i) => g.text(l, 6, y + 34 + i * LINE_H, "a"));
     const perk = work ? t("Perk: {perk} Exchange {n} for 1.", { perk: t(work.perk), n: work.swap }) : t("Held so far: {n}", { n: w.festivals });
-    wrapText(perk, LOGICAL_W - 12).slice(0, 3).forEach((l, i) => g.text(l, 6, y + 56 + i * LINE_H, "n"));
+    upTo(wrapText(perk, LOGICAL_W - 12), 3).forEach((l, i) => g.text(l, 6, y + 56 + i * LINE_H, "n"));
     RESOURCE_IDS.forEach((id, i) => {
       const p = this.cellPos(i);
       const given = w.given[id];
@@ -208,7 +208,7 @@ export class BoardSheet {
     const rate = exchangeRate(this.game.state.works);
     g.text(t("Traders swap {n} for 1", { n: rate }), 6, y + 23, "b");
     const hint = rate > 2 ? t("Every Cove Work brings more boats and better prices.") : t("The boats behind the breakwater trade fairly.");
-    wrapText(hint, LOGICAL_W - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 34 + i * LINE_H, "a"));
+    upTo(wrapText(hint, LOGICAL_W - 12), 2).forEach((l, i) => g.text(l, 6, y + 34 + i * LINE_H, "a"));
     g.text(t("Give"), 6, y + 57, "3");
     g.text(t("Get"), 6, y + 97, "3");
     const res = this.game.state.resources;

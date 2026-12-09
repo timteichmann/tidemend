@@ -181,6 +181,15 @@ export function shortCount(n: number): string {
   return `${Math.min(999, Math.floor(n / 1e6))}M`;
 }
 
+/** For tools and tests only (tools/textfit.ts): told of wrapped text cut short by upTo. Null in the game. */
+export const cutWatch: { on: ((lines: readonly string[], n: number) => void) | null } = { on: null };
+
+/** The first `n` of wrapped `lines`, as many as have room. Tools hear of any cut off. */
+export function upTo(lines: readonly string[], n: number): string[] {
+  if (lines.length > n) cutWatch.on?.(lines, n);
+  return lines.slice(0, n);
+}
+
 /** Wrapped text by width and text (see wrapText). */
 const wrapped = new Map<string, readonly string[]>();
 

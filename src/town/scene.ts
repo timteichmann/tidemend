@@ -34,7 +34,7 @@ import { Harbour, traderCalls } from "./harbour";
 import { cargoReady, cratesWaiting, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
-import { shortCount, wrapText, textWidth, LINE_H } from "../engine/font";
+import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import { CalmClock, chance, pickOne, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
@@ -1052,7 +1052,7 @@ export class TownScene implements Scene {
     g.text(t(b.name), restored && keeperOf(b.id) ? SHEET_TEXT_X : 6, y + 5, "b");
     if (restored) return this.drawStageSheet(g, b, y);
     g.text(t("Needs mending"), 6, y + 15, "8");
-    wrapText(t(b.blurb), g.w - 12).slice(0, 2).forEach((l, i) => g.text(l, 6, y + 27 + i * LINE_H, "a"));
+    upTo(wrapText(t(b.blurb), g.w - 12), 2).forEach((l, i) => g.text(l, 6, y + 27 + i * LINE_H, "a"));
     g.text(t("Mend with any one of:"), 6, y + 50, "b");
     b.recipes.forEach((r, i) => {
       let x = 6;
@@ -1088,7 +1088,7 @@ export class TownScene implements Scene {
     const hearts = keeper ? this.game.state.daily.favours.hearts[keeper.id] ?? 0 : 0;
     if (hearts > 0 || favour) drawHearts(g, g.w - 19 - MAX_HEARTS * 7, y + 6, hearts);
     // A row higher than the stage line's descenders reach, so a third line's stay off the band under it.
-    wrapText(words, g.w - tx - 6).slice(0, 3).forEach((l, i) => g.text(l, tx, y + 25 + i * LINE_H, "a"));
+    upTo(wrapText(words, g.w - tx - 6), 3).forEach((l, i) => g.text(l, tx, y + 25 + i * LINE_H, "a"));
     const masteryRow = this.bands(b.id).indexOf("mastery");
     if (masteryRow >= 0) this.drawMasteryBand(g, b.unlocksTrade!, y + 54 + masteryRow * BAND_H);
     const tideRow = this.bands(b.id).indexOf("tide");
