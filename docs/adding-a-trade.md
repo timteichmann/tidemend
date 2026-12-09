@@ -60,6 +60,9 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      plays the answer through the trade's own moves. `npm run sweep` then
      deals hundreds of puzzles at every stage, and every tide puzzle up to
      the end of next year, and checks each one.
+   - **Pacing:** add the trade's `new...(seed, stage)` to `MAKERS` in
+     `tools/pacing/model.ts`. `npm run pacing` then plays a fresh save to a
+     finished town with the new trade in it, and with players who skip it.
    - **Sound:** add a theme for the trade's id to `THEMES` in
      `src/engine/composer.ts` (otherwise it plays the town's), and call
      `audio.sfx(...)` from the scene for its key moments: one soft sound per
