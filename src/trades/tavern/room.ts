@@ -20,7 +20,7 @@ import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks,
 export const WALL_TOP = 58;
 /** The signs to switch tables hang just under the order card, this tall; the wall's things move down below them. */
 export const SIGN_Y = WALL_TOP;
-export const SIGN_H = 11;
+export const SIGN_H = 12;
 const SIGNS_ROOM = SIGN_H + 3;
 
 /** Where each of `n` signs `w` wide hangs on a screen `screenW` wide. */
@@ -84,7 +84,7 @@ export class Room {
       lanterns.forEach((x, k) => this.drawGlow(lg, x, WALL_TOP - 4, (flick + k) % 2));
     });
     // The house rules on a chalkboard, a window on the harbour if there is room, and a shelf of stock.
-    if (room >= (signs ? 58 : 70)) this.drawChalkboard(g, Math.round(g.w / 2) - 38, top + 3, chalk);
+    if (room >= (signs ? 58 : 70)) this.drawChalkboard(g, Math.round(g.w / 2) - 42, top + 3, chalk);
     if (room >= 125) this.drawWindow(g, Math.round(g.w / 2) - 30, top + 40);
     this.drawShelf(g, this.feltTop - 8, 0);
     // Lanterns hang on either side; their light pools on the wall.
@@ -104,7 +104,8 @@ export class Room {
       g.rectA(x + 2, y + 2, w, SIGN_H, "0", 0.3);
       g.panel(x, y, w, SIGN_H, on ? "f" : "d", on ? "a" : "0", on ? "6" : "e");
       if (!on) g.rect(x + 3, y + SIGN_H - 3, w - 6, 1, "c");
-      g.text(names[k]!, x + Math.floor(w / 2), y + 3, on ? "a" : "f", { align: "center" });
+      // High enough that a descender (the y of "Pyramid") stays off the sign's bottom edge.
+      g.text(names[k]!, x + Math.floor(w / 2), y + 2, on ? "a" : "f", { align: "center" });
     });
   }
 
@@ -231,8 +232,9 @@ export class Room {
   }
 
   private drawChalkboard(g: Gfx, x: number, y: number, chalk: Chalk): void {
-    const w = 76;
-    const h = 34;
+    // Wide enough for the German rules ("Paare ergeben 13"), tall enough for the third line's descenders inside the slate.
+    const w = 84;
+    const h = 36;
     g.rectA(x + 3, y + 3, w, h, "0", 0.3);
     g.rect(x, y, w, h, "0");
     g.rect(x + 1, y + 1, w - 2, h - 2, "d");

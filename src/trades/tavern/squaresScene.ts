@@ -539,10 +539,10 @@ export class SquaresScene extends TableScene {
     else text = tn(CELLS - this.sq.moves.length, "{n} card to go", "{n} cards to go");
     if (text) g.text(text, g.w / 2, this.deckY - 11, c, { align: "center", shadow: "0" });
     const reached = pts >= deal.target;
-    g.text(t("Score {n}", { n: pts }), INFO_X, this.deckY + 1, reached ? "g" : "f", { shadow: "0" });
-    g.text(t("Target {n}", { n: deal.target }), INFO_X, this.deckY + 11, "e", { shadow: "0" });
+    g.text(t("Score {n}", { n: pts }), INFO_X, this.deckY, reached ? "g" : "f", { shadow: "0" });
+    g.text(t("Target {n}", { n: deal.target }), INFO_X, this.deckY + 10, "e", { shadow: "0" });
     const placed = this.party ? CELLS : this.sq.moves.length;
-    g.text(t("Card {n} of {all}", { n: Math.min(CELLS, placed + 1), all: CELLS }), INFO_X, this.deckY + 21, "p", { shadow: "0" });
+    g.text(t("Card {n} of {all}", { n: Math.min(CELLS, placed + 1), all: CELLS }), INFO_X, this.deckY + 20, "p", { shadow: "0" });
   }
 
   /** The scoring card: every hand and what it scores. */
