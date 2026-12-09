@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "shots": "SHOTS=1 vitest run tools/",
     "sweep": "SWEEP=1 vitest run tools/sweep/",
+    "pacing": "PACING=1 vitest run tools/pacing/",
     "browse": "node tools/browse.ts",
     "fit": "node tools/fit.ts",
     "taps": "node tools/taps.ts",
