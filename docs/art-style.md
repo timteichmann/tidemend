@@ -94,7 +94,9 @@ right.
   the room's material (floorboards, a counter, flagstones, tarred timbers, a
   night beach). The status line sits on it at `g.h - FOOT + 9` in `"f"` with
   an ink shadow, so it reads on any background. Keep busy detail such as
-  joints and nails out from behind the text.
+  joints and nails out from behind the text. The workshop and the orchard,
+  which have an info panel instead of buttons, give it a taller foot
+  (`FOOT_H`) at the bottom of the screen.
 - **Calm the background:** the board is what the player looks at. Keep
   texture low in contrast, and thin it out if a screenshot looks busy;
   stripes, dotted rows and blotches are the usual culprits.
