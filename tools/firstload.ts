@@ -17,8 +17,8 @@
  *    N's cache and keep the save byte for byte; once after closing the game,
  *    once with the tab left open and reloaded.
  *
- * The files are served the way GitHub Pages serves them: `Cache-Control:
- * max-age=600` and ETags. Timings are reported, never judged. The offline
+ * The files are served the way GitHub Pages serves them: gzipped,
+ * `Cache-Control: max-age=600` and ETags. Timings are reported, never judged. The offline
  * and update checks fail the run (exit code 1) when they don't hold.
  *
  * Needs `chromium` (see tools/browser.ts). Writes shots/firstload/report.json.
@@ -77,9 +77,14 @@ function serve(): Promise<{ server: Server; url: string; setRoot: (dir: string) 
       return;
     }
     const etag = `"${createHash("md5").update(body).digest("hex")}"`;
-    const headers = { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream", "Cache-Control": "max-age=600", ETag: etag };
-    if (req.headers["if-none-match"] === etag) res.writeHead(304, headers).end();
-    else res.writeHead(200, headers).end(body);
+    const headers: Record<string, string> = { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream", "Cache-Control": "max-age=600", ETag: etag, Vary: "Accept-Encoding" };
+    if (req.headers["if-none-match"] === etag) return void res.writeHead(304, headers).end();
+    // Gzipped for browsers that take it, as Pages does for text files.
+    if (/gzip/.test(String(req.headers["accept-encoding"] ?? "")) && !path.endsWith(".png")) {
+      headers["Content-Encoding"] = "gzip";
+      body = gzipSync(body);
+    }
+    res.writeHead(200, headers).end(body);
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => {
     const port = (server.address() as { port: number }).port;
