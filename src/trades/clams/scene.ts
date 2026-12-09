@@ -613,7 +613,8 @@ export class ClamsScene extends TradeScene<ClamState> {
         this.drawHole(g, x, y, cs, i, n === 0);
         if (n > 0) {
           const s = big ? 2 : 1;
-          g.text(String(n), x + Math.floor(cs / 2), y + Math.floor((cs - 5 * s) / 2) + 1, NUMBER_INK[n - 1]!, { align: "center", shadow: "0", scale: s, small: true });
+          // The big numbers' two-row shadow would reach the grid line a row lower down.
+          g.text(String(n), x + Math.floor(cs / 2), y + Math.floor((cs - 5 * s) / 2) + (big ? 0 : 1), NUMBER_INK[n - 1]!, { align: "center", shadow: "0", scale: s, small: true });
         }
         continue;
       }
@@ -795,7 +796,8 @@ export class ClamsScene extends TradeScene<ClamState> {
       const w = half - 2;
       const on = this.tool === m;
       if (on) {
-        g.rect(x, y, w, b.h - 4, "g");
+        // Down to the button's foot, so the g of "Dig" stays on the light.
+        g.rect(x, y, w, b.h - 3, "g");
         g.rect(x, y, w, 1, "h");
       }
       g.sprite(m === "dig" ? "cf_spade" : "cf_flag", x + 3, y + 1);
