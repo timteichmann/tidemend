@@ -262,7 +262,11 @@ export function dig(s: ClamState, i: number): DigResult {
     s.escaped.sort((a, b) => a - b);
     return { kind: "escaped", cell: i };
   }
-  return { kind: "opened", cells: open(p, s.dug, i) };
+  const cells = open(p, s.dug, i);
+  // Empty sand opened round the dig loses any mark on it: it would stay on a dug square,
+  // count as a clam and could never be taken off.
+  if (s.marks.some((m) => s.dug[m])) s.marks = s.marks.filter((m) => !s.dug[m]);
+  return { kind: "opened", cells };
 }
 
 /**

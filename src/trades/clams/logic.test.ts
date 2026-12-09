@@ -242,3 +242,26 @@ describe("clam flats saves", () => {
     expect(back.puzzle.pearl).toBeUndefined();
   });
 });
+
+describe("clams marks", () => {
+  it("go with the sand a dig opens: no mark is left on a dug square for the hint to point at", () => {
+    // The first deal with open sand round a dig: a wrong mark next to a square with no clams near.
+    for (let seed = 1; seed < 200; seed++) {
+      const s = newClams(seed, 3);
+      const p = s.puzzle;
+      const near = counts(p);
+      const zero = near.findIndex((n, i) => n === 0 && !p.clams.includes(i) && !s.dug[i]);
+      if (zero < 0) continue;
+      const wrong = around(p.cols, p.rows, zero).find((j) => !p.clams.includes(j) && !s.dug[j]);
+      if (wrong === undefined) continue;
+      expect(toggleMark(s, wrong)).toBe(true);
+      expect(dig(s, zero).kind).toBe("opened");
+      expect(s.dug[wrong]).toBeTruthy();
+      expect(s.marks).not.toContain(wrong);
+      const h = hint(s);
+      expect(h === null || !s.dug[h.cell]).toBe(true);
+      return;
+    }
+    throw new Error("no deal with open sand");
+  });
+});
