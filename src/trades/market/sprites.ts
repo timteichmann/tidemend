@@ -355,16 +355,7 @@ defineSprite("mk_sign", [
   "................",
 ]);
 
-/** Button icons, 7x7, in the button text colour. */
-defineSprite("mk_icon_undo", [
-  "..a....",
-  ".aa....",
-  "aaaaaa.",
-  ".aa...a",
-  "..a...a",
-  "......a",
-  "..aaaa.",
-]);
+/** The Shuffle button's icon, 7x7, in the button text colour. */
 defineSprite("mk_icon_shuffle", [
   "....a..",
   "aaaaaa.",

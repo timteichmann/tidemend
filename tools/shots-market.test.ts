@@ -16,6 +16,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
     const { MarketScene } = await import("../src/trades/market/scene");
     const L = await import("../src/trades/market/logic");
     const { goodSprite } = await import("../src/trades/market/sprites");
+    const { undoIcon } = await import("../src/engine/ui");
 
     type Scn = InstanceType<typeof MarketScene>;
     type Internals = { s: ReturnType<typeof L.newMarket>; tilePos(t: unknown): { x: number; y: number } };
@@ -177,7 +178,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       const gi = new Gfx(icons.getContext() as never, 60, 24);
       gi.clear("f");
       gi.sprite("mk_sign", 4, 4);
-      gi.sprite("mk_icon_undo", 28, 8);
+      undoIcon(gi, 28, 8);
       gi.sprite("mk_icon_shuffle", 42, 8);
       save("market_icons", icons, 6);
     }

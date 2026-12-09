@@ -17,11 +17,9 @@
  */
 import { t, tn } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
-import { entries } from "../../core/economy";
-import { textWidth } from "../../engine/font";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
+import { type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
@@ -32,7 +30,7 @@ import { WAKE_LEAD } from "../../engine/loop";
 import { edgeShade, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, ButtonGroup } from "../../engine/ui";
+import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   GOODS, GW, MAX_Z, TIDY, TRAY_SLOTS, freeCrates, tidyPossible, freeTiles, newMarket, parseMarket, restart, shuffle, take, undo, type MarketState,
   type Spot,
@@ -43,7 +41,7 @@ import { CALM, flyerPos, stepFlyers, type Arc } from "../rewards";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardHeart } from "../card";
+import { cardHeart, cardPanel, cardPay, cardThanks } from "../card";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
 const FW = 21;
@@ -262,7 +260,7 @@ export class MarketScene extends TradeScene<MarketState> {
     const row = Math.max(TRAY_SLOTS * SLOT - 1, BUTTON_ROW);
     const rowX = Math.floor((w - row) / 2);
     this.undoBtn = this.ui.add(new Button(rowX, btnY, 54, 14, t("Undo"), () => this.doUndo(), {
-      icon: (g, x, y) => g.sprite("mk_icon_undo", x, y),
+      icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a"),
     }));
     this.shuffleBtn = this.ui.add(new Button(rowX + row - 64, btnY, 64, 14, t("Shuffle"), () => this.doShuffle(), {
       icon: (g, x, y) => g.sprite("mk_icon_shuffle", x, y),
@@ -1068,7 +1066,7 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private drawCard(g: Gfx): void {
-    const r = { x: 6, y: this.cardY, w: g.w - 12, h: 32 };
+    const r = { x: 4, y: this.cardY, w: g.w - 8, h: 32 };
     let info: CardAnim["old"] = { patron: this.s.patron, occasion: this.s.occasion, reward: this.s.reward };
     let dy = 0;
     let thanks = false;
@@ -1090,33 +1088,25 @@ export class MarketScene extends TradeScene<MarketState> {
       }
     }
     const y = r.y + dy;
-    if (dy === 0) g.shadow(r.x, r.y, r.w, r.h);
-    g.panel(r.x, y, r.w, r.h, thanks ? "p" : "f", thanks ? "n" : "a");
-    g.text(info.patron, r.x + 6, y + 3, "a");
+    cardPanel(g, r.x, y, r.w, r.h, thanks);
     if (thanks) {
-      g.text(t("Thank you!"), r.x + 6, y + 12, "n");
-      g.text(t("Just in time."), r.x + 6, y + 21, "n");
-      cardHeart(g, r.x + r.w - 16, y + 13, this.time);
+      cardThanks(g, r.x, y + 6, info.patron, `${t("Thank you!")} ${t("Just in time.")}`);
+      cardHeart(g, r.x + r.w - 12, y + 13, this.time);
       return;
     }
+    // The patron's order on the left, the payment on the right.
+    g.sprite("mk_sign", r.x + 3, y + 8);
+    const tx = r.x + 22;
+    g.text(info.patron, tx, y + 3, "a");
     // A tidy stall asked for, while it still can be one.
     const tidy = !c && tidyPossible(this.s);
-    g.text(tidy ? t("Stock a tidy stall for") : t("Stock my stall for"), r.x + 6, y + 12, tidy ? "n" : "8");
-    g.text(t(info.occasion), r.x + 6, y + 21, "b");
-    // Reward, right-aligned.
-    const items = entries(info.reward);
-    let x = r.x + r.w - 5;
-    for (const [id, n] of [...items].reverse()) {
-      x -= (textWidth(String(n)) + 1);
-      g.text(String(n), x, y + 3, "a");
-      x -= 9;
-      g.sprite(RESOURCES[id].icon, x, y + 3);
-      x -= 4;
-    }
-    // Progress: a little shelf filling with goods.
-    const bw = 40;
-    const bx = r.x + r.w - 5 - bw;
-    const by = y + 24;
+    g.text(tidy ? t("Stock a tidy stall for") : t("Stock my stall for"), tx, y + 12, tidy ? "n" : "c");
+    g.text(t(info.occasion), tx, y + 21, "c");
+    cardPay(g, r.x + r.w, y, r.h, info.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
+    // Progress: a little shelf filling with goods, left of the payment.
+    const bw = 24;
+    const bx = r.x + r.w - 34 - 4 - bw;
+    const by = y + 23;
     g.rect(bx, by, bw, 4, "a");
     g.rect(bx + 1, by + 1, bw - 2, 2, "e");
     const fillW = Math.round((bw - 2) * clamp01(this.progress));

@@ -114,7 +114,7 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   "Thank you!": "Danke!",
   "Just in time.": "Gerade rechtzeitig.",
   "Stock my stall for": "Füll meinen Stand für",
-  "Stock a tidy stall for": "Füll ordentlich meinen Stand für",
+  "Stock a tidy stall for": "Ein ordentlicher Stand für",
   "A tidy stall! A tip": "Ordentlich! Ein Trinkgeld",
   "The tray is full": "Das Tablett ist voll",
   "No harm done -": "Nichts passiert -",
