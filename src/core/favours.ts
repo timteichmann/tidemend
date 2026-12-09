@@ -265,8 +265,8 @@ export const STORIES: Record<string, readonly [string, string, string]> = {
     msg("I've painted a buoy with your name on it. It's the one that bobs the most cheerfully."),
   ],
   bryn: [
-    msg("Stone's patient. It waited a thousand years in the cliff for me. I can wait for the mortar to set."),
-    msg("My father built the old quay. When it fell, he said: good, now you can build a better one."),
-    msg("I've cut your initials into a stone low on the quay wall. Only the crabs will see it. That's how it should be."),
+    msg("Crates are honest. Pack them square and they never shift, not even in a gale."),
+    msg("My father loaded the old cargo ships. When the crane fell, he said: good, now you can build a better one."),
+    msg("I've chalked your name on a crate bound for the far ports. It'll travel further than either of us."),
   ],
 };

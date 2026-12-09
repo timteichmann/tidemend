@@ -8,8 +8,8 @@ import "./sprites";
 
 export const quay: TradeDef = {
   id: "quay",
-  name: msg("Stone Quay"),
-  kind: msg("Stone laying"),
+  name: msg("Cargo Dock"),
+  kind: msg("Crate loading"),
   produces: ["timber"],
   icon: "qs_sign",
   intro: INTRO,

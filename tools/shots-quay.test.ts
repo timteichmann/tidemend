@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Screenshots of the Stone Quay, rendered with the software canvas into
+ * Screenshots of the Cargo Dock, rendered with the software canvas into
  * shots/quay_*.png. Run with `SHOTS=1 npx vitest run tools/shots-quay.test.ts`.
  */
 import { describe, it } from "vitest";

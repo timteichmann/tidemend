@@ -1,20 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Stone Quay screen: the order on a card on top, then the mason's yard on
- * the quay: a timber frame of bays laid on the flagstones, and below it the
- * barrow with the three stones to set. Undo / restart / hint along the wet
- * stone foot.
+ * Cargo Dock screen: the order on a card on top, then the loading yard on
+ * the quay: a timber loading frame of pallet bays on the flagstones, and
+ * below it the cart with the three crates to load. Undo / restart / hint
+ * along the wet stone foot.
  *
- * Drag a stone from the barrow into the frame; it is held a little above
- * the finger, and a pale outline shows where it would go and which courses
- * it would finish. A row or column filled from end to end is a course: its
- * stones rise and are lifted away to the wall. Hint shows a good place for
- * one of the stones.
+ * The rules (logic.ts) still speak of stones, courses and the barrow, from
+ * when this was the Stone Quay: a stone is a crate (one per bay), a course
+ * is a sling load, rubble an old barrel left in the frame and the carved
+ * stone a sealed crate.
+ *
+ * Drag a crate from the cart into the frame; it is held a little above the
+ * finger, and a pale outline shows where it would go and which sling loads
+ * it would finish. A row or column filled from end to end is a sling load:
+ * its crates rise as the crane swings them aboard. Hint shows a good place
+ * for one of the crates.
  *
  * The rules live in logic.ts and change instantly; everything here only
- * animates the result. When the order's courses are laid, the frame's
- * stones go up too, the card says thanks and a fresh frame slides in.
+ * animates the result. When the order is loaded, the frame's crates go up
+ * too, the card says thanks and a fresh frame slides in.
  * Resource counters lag behind until the reward icons arrive.
  */
 import { Critters, isTap } from "../../art/critters";
@@ -104,13 +109,12 @@ interface Rising {
   t: number;
 }
 
-/** The colours of each look: highlight, base, shadow, and the grain. */
+/** The colours of each crate: highlight, base, shadow, and the plank joints. Plain deal, painted blue, painted green; the sealed crate is pale deal. */
 const TONES: Record<number, readonly [PaletteKey, PaletteKey, PaletteKey, PaletteKey]> = {
-  1: ["7", "8", "9", "u"],
-  2: ["f", "e", "d", "c"],
-  3: ["4", "3", "2", "1"],
-  [RUBBLE]: ["8", "9", "2", "o"],
-  [CARVED]: ["f", "e", "d", "h"],
+  1: ["e", "d", "c", "b"],
+  2: ["4", "3", "2", "1"],
+  3: ["p", "o", "n", "n"],
+  [CARVED]: ["f", "e", "d", "c"],
 };
 
 /** Width and height of a stone shape, in bays. */
@@ -288,7 +292,7 @@ export class QuayScene extends TradeScene<QuayState> {
       // A tap on a stone: a wiggle, and how to set it.
       this.fresh.set(dn.slot, 0);
       audio.sfx("tick", 2);
-      this.note = { text: t("Drag a stone into the frame"), t: 0, warn: false };
+      this.note = { text: t("Drag a crate into the frame"), t: 0, warn: false };
       return;
     }
     if (dn && isTap(dn.at, p)) this.tapScenery(p);
@@ -342,21 +346,21 @@ export class QuayScene extends TradeScene<QuayState> {
       r.cleared.forEach((cell, k) => this.rising.push({ cell, was: r.was[k]!, t: -0.08 - 0.012 * ((cell % COLS) + Math.floor(cell / COLS)) }));
       const lines = r.rows.length + r.cols.length;
       audio.sfx("clang", lines > 1 ? 4 : 3);
-      this.note = { text: lines > 1 ? t("{n} courses at once!", { n: lines }) : t("A course laid!"), t: 0, warn: false };
+      this.note = { text: lines > 1 ? t("{n} slings at once!", { n: lines }) : t("A sling loaded!"), t: 0, warn: false };
       if (r.carved) {
         const g = this.geo();
         const k = r.was.indexOf(CARVED);
         const cell = r.cleared[k]!;
-        this.findLabel.say(t("The carved stone is set!"), g.x + (cell % COLS) * g.S + g.S / 2, g.y + Math.floor(cell / COLS) * g.S - 4, 0.2);
+        this.findLabel.say(t("The sealed crate is aboard!"), g.x + (cell % COLS) * g.S + g.S / 2, g.y + Math.floor(cell / COLS) * g.S - 4, 0.2);
         audio.sfx("ping", 4);
       }
     }
     if (r.dealt) for (let k = 0; k < BARROW; k++) this.fresh.set(k, -0.25 - 0.08 * k);
     if (r.swapped) {
       s.barrow.forEach((b, k) => b && b !== before[k] && this.fresh.set(k, -0.2));
-      this.note = { text: t("Nothing fitted, so the mason swapped them"), t: 0, warn: false };
+      this.note = { text: t("Nothing fitted, so Bryn swapped them"), t: 0, warn: false };
     }
-    if (!wasWaiting && carvedWaiting(s)) this.note = { text: t("A carved stone! Lay it in a course"), t: -0.3, warn: false };
+    if (!wasWaiting && carvedWaiting(s)) this.note = { text: t("A sealed crate! Load it in a sling"), t: -0.3, warn: false };
     if (isSolved(s)) this.finish();
     this.persist();
   }
@@ -403,7 +407,7 @@ export class QuayScene extends TradeScene<QuayState> {
     if (!h) return;
     this.shownHint = h;
     audio.sfx("tick", 5);
-    this.note = { text: t("Try that stone there"), t: 0, warn: false };
+    this.note = { text: t("Try that crate there"), t: 0, warn: false };
   }
 
   private finish(): void {
@@ -525,7 +529,7 @@ export class QuayScene extends TradeScene<QuayState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, msg("Stone Quay"), "g");
+    this.rewards.drawTopBar(g, msg("Cargo Dock"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.findLabel.draw(g, 2, g.w - 2);
@@ -536,7 +540,7 @@ export class QuayScene extends TradeScene<QuayState> {
    * The yard on the quay: the harbour water along the top behind the card,
    * the quay's edge of big dressed blocks, then flagstones lit from the top
    * left, with the frame's and the barrow's shadows, a crane and a stack of
-   * dressed stone where there is room, and wet dark stone along the foot.
+   * crates where there is room, and wet dark stone along the foot.
    * Painted once per layout.
    */
   private paintYard(g: Gfx, geo: Geo): void {
@@ -574,10 +578,10 @@ export class QuayScene extends TradeScene<QuayState> {
       g.pixel(hsh % w, y0 + ((hsh >>> 8) % Math.max(1, foot - y0)), (hsh >>> 4) % 3 ? "o" : "n");
     }
     lightMap(g, 0, y0, w, foot - y0, YARD_LIGHT, (x, y) => 2 + 1.4 * falloff(x, y, w * 0.15, y0, Math.max(w, 200), 0.8) - 0.9 * clamp01((y - y0) / Math.max(1, foot - y0)), 0);
-    // A crane at the quay's edge and a stack of dressed stone, where the frame leaves room.
+    // A crane at the quay's edge and a stack of crates, where the frame leaves room.
     const above = geo.y - FRAME - edge;
     if (above >= 36) crane(g, w - 30, edge + 6);
-    if (above >= 22) stoneStack(g, 8, geo.y - FRAME - 4);
+    if (above >= 22) crateStack(g, 8, geo.y - FRAME - 4);
     // The frame's and the barrow's shadows on the flagstones.
     boardShadow(g, geo.x - FRAME, geo.y - FRAME, COLS * geo.S + 2 * FRAME, ROWS * geo.S + 2 * FRAME, 3, 0.3);
     const bx = geo.slots[0]! - 30;
@@ -595,9 +599,9 @@ export class QuayScene extends TradeScene<QuayState> {
     g.rect(0, foot, w, h - foot, "2");
     g.rect(0, foot, w, 1, "9");
     for (let x = -4; x < w; x += 19) g.rect(x, foot + 1, 1, h - foot - 1, "1");
-    mallet(g, 10, foot - 2);
+    cargoHook(g, 10, foot - 2);
     footShadow(g, w - 18, foot - 1, 6, 0.3);
-    bucket(g, w - 24, foot - 1);
+    ropeCoil(g, w - 24, foot - 1);
   }
 
   /** Glints on the water beyond the quay. */
@@ -612,7 +616,7 @@ export class QuayScene extends TradeScene<QuayState> {
     }
   }
 
-  /** The timber frame, its bays of gravel, the stones set in it, a hint, and where a dragged stone would go. */
+  /** The timber loading frame, its pallet bays, the crates in it, a hint, and where a dragged crate would go. */
   private drawFrame(g: Gfx, v: View, geo: Geo): void {
     const { S, x, y } = geo;
     const fw = COLS * S;
@@ -645,7 +649,7 @@ export class QuayScene extends TradeScene<QuayState> {
       const by = y + Math.floor(i / COLS) * S;
       const val = v.grid[i]!;
       if (val === EMPTY) {
-        this.stamps.draw(g, `bed${S}:${i % 3}`, bx, by, S, S, (sg, sx, sy) => gravel(sg, sx, sy, S, i));
+        this.stamps.draw(g, `bed${S}:${i % 3}`, bx, by, S, S, (sg, sx, sy) => slats(sg, sx, sy, S, i));
         if (lit.has(i)) g.rectA(bx + 1, by + 1, S - 2, S - 2, "f", 0.35);
         continue;
       }
@@ -671,12 +675,12 @@ export class QuayScene extends TradeScene<QuayState> {
     }
   }
 
-  /** One bay of stone, bevelled and lit from the top left, in its look; rubble mossy, the carved one with a shell. */
+  /** One bay: a crate in its paint, the sealed crate, or an old barrel. */
   private drawBay(g: Gfx, val: number, x: number, y: number, S: number, seed: number): void {
-    this.stamps.draw(g, `st${S}:${val}:${seed % 4}`, x, y, S, S, (sg, sx, sy) => stoneBay(sg, sx, sy, S, val, seed));
+    this.stamps.draw(g, `st${S}:${val}:${seed % 4}`, x, y, S, S, (sg, sx, sy) => crateBay(sg, sx, sy, S, val, seed));
   }
 
-  /** Stones of a laid course rising out of the frame and fading, as the crane lifts them away. */
+  /** Crates of a sling load rising out of the frame and fading, as the crane swings them aboard. */
   private drawRising(g: Gfx, geo: Geo): void {
     const { S, x, y } = geo;
     const off = this.boardOff();
@@ -691,7 +695,7 @@ export class QuayScene extends TradeScene<QuayState> {
     }
   }
 
-  /** The stones on the barrow, small, and those gliding back to it. */
+  /** The crates on the cart, small, and those gliding back to it. */
   private drawBarrow(g: Gfx, geo: Geo): void {
     if (this.party && this.party.t < THANKS + SLIDE_OUT) return;
     this.s.barrow.forEach((st, k) => {
@@ -724,7 +728,7 @@ export class QuayScene extends TradeScene<QuayState> {
     this.drawStone(g, st, tl.x, tl.y, Math.round(d.s), 2);
   }
 
-  /** A whole stone at `s` px a bay, its top left at (x, y), with its shadow `lift` px below. */
+  /** A whole crate shape at `s` px a bay, its top left at (x, y), with its shadow `lift` px below. */
   private drawStone(g: Gfx, st: Stone, x: number, y: number, s: number, lift: number): void {
     const sh = SHAPES[st.shape]!;
     for (const [cx, cy] of sh) g.rectA(x + cx * s + 2 + lift, y + cy * s + 2 + lift, s - 1, s - 1, "0", 0.25);
@@ -744,7 +748,7 @@ export class QuayScene extends TradeScene<QuayState> {
     } else y -= cardDrop(this.cardT);
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, t(p!.who), t("Solid as the cliffs! Thank you!"));
+      cardThanks(g, x, y + 5, t(p!.who), t("Stowed tight! Thank you!"));
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
@@ -759,12 +763,12 @@ export class QuayScene extends TradeScene<QuayState> {
     const s = this.s;
     let text: string;
     let color: PaletteKey = "f";
-    if (this.party) text = t("The quay stands firm!");
+    if (this.party) text = t("The ship is loaded!");
     else if (this.note && this.note.t >= 0) {
       text = this.note.text;
       color = this.note.warn ? "k" : "f";
-    } else if (s.solved < 1 && s.history.length === 0) text = t("Fill a row or column to lay a course");
-    else text = t("Courses to lay {n}", { n: coursesLeft(s) });
+    } else if (s.solved < 1 && s.history.length === 0) text = t("Fill a row or column to load a sling");
+    else text = t("Slings to load {n}", { n: coursesLeft(s) });
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
 }
@@ -772,52 +776,70 @@ export class QuayScene extends TradeScene<QuayState> {
 /** Light over the yard: shade far from the sun, a warm sheen near it. */
 const YARD_LIGHT: readonly Wash[] = [["0", 0.14], ["0", 0.06], ["0", 0], ["f", 0.06], ["f", 0.12]];
 
-/** An empty bay: a bed of gravel and sand, sunk a little, shaded along its top and left. */
-function gravel(g: Gfx, x: number, y: number, S: number, seed: number): void {
-  g.rect(x, y, S, S, "b");
-  g.rect(x + 1, y + 1, S - 1, S - 1, "c");
+/** An empty bay: pallet slats, sunk a little, shaded along their top and left. */
+function slats(g: Gfx, x: number, y: number, S: number, seed: number): void {
+  g.rect(x, y, S, S, "a");
+  g.rect(x + 1, y + 1, S - 1, S - 1, "b");
+  // Slats across, a dark gap between them.
+  const n = S >= 12 ? 3 : 2;
+  for (let k = 1; k < n; k++) g.rect(x + 1, y + 1 + Math.round((k * (S - 1)) / n), S - 1, 1, "a");
   g.rect(x + 1, y + 1, S - 1, 1, "a");
   g.rect(x + 1, y + 1, 1, S - 1, "a");
-  for (let k = 0; k < 4; k++) {
-    const v = hash2(seed % 3, 20 + k);
-    g.pixel(x + 3 + (v % Math.max(1, S - 5)), y + 3 + ((v >>> 6) % Math.max(1, S - 5)), k % 2 ? "d" : "b");
+  if (S >= 10) {
+    const v = hash2(seed % 3, 20);
+    g.pixel(x + 3 + (v % Math.max(1, S - 5)), y + 3, "c");
   }
 }
 
-/** A bay of stone, `S` px: bevelled, lit top and left, grain or moss, or the carved shell. */
-function stoneBay(g: Gfx, x: number, y: number, S: number, val: number, seed: number): void {
-  const [hi, base, lo, grain] = TONES[val] ?? TONES[1]!;
+/** A bay of the frame, `S` px: a crate (bevelled, lit top and left, planked), the sealed crate, or an old barrel. */
+function crateBay(g: Gfx, x: number, y: number, S: number, val: number, seed: number): void {
+  if (val === RUBBLE) return barrel(g, x, y, S, seed);
+  const [hi, base, lo, joint] = TONES[val] ?? TONES[1]!;
   const s = S - 1;
   g.rect(x, y, s, s, "0");
   g.rect(x + 1, y + 1, s - 2, s - 2, base);
-  g.rect(x + 1, y + 1, s - 2, 1, hi);
-  g.rect(x + 1, y + 1, 1, s - 2, hi);
-  g.rect(x + 2, y + s - 2, s - 3, 1, lo);
-  g.rect(x + s - 2, y + 2, 1, s - 3, lo);
-  if (S < 8) return;
-  if (val === CARVED) {
-    // A scallop shell cut into the face.
-    const cx = x + Math.floor(s / 2);
-    const cy = y + Math.floor(s / 2);
-    const r = Math.max(2, Math.floor(s / 4));
-    for (let k = -r; k <= r; k++) g.pixel(cx + k, cy - r + Math.abs(k) / 2, lo);
-    for (let k = -r + 1; k <= r - 1; k += 2) g.rect(cx + k, cy - r + 1, 1, r, grain);
-    g.rect(cx - 1, cy + 1, 3, 1, lo);
-    return;
+  if (S >= 10) {
+    // Planks across, then the battens round the edge and a brace corner to corner.
+    for (let k = 1; k < 3; k++) g.rect(x + 2, y + 1 + Math.round((k * (s - 2)) / 3), s - 4, 1, joint);
+    g.frame(x + 1, y + 1, s - 2, s - 2, lo);
+    g.rect(x + 1, y + 1, s - 2, 1, hi);
+    g.rect(x + 1, y + 1, 1, s - 2, hi);
+    for (let k = 2; k < s - 2; k++) g.pixel(x + k, y + s - 1 - k, k === 2 ? lo : hi);
+    if (S >= 14) for (const [nx, ny] of [[2, 2], [s - 3, 2], [2, s - 3], [s - 3, s - 3]] as const) g.pixel(x + nx, y + ny, "t");
+  } else {
+    g.rect(x + 1, y + 1, s - 2, 1, hi);
+    g.rect(x + 1, y + 1, 1, s - 2, hi);
+    g.rect(x + 2, y + s - 2, s - 3, 1, lo);
+    g.rect(x + s - 2, y + 2, 1, s - 3, lo);
   }
-  const hsh = hash2(seed % 4, val);
-  if (val === RUBBLE) {
-    // Moss in a corner and a crack.
-    g.rect(x + 2, y + s - 3, Math.max(2, s >> 2), 1, grain);
-    g.pixel(x + 2, y + s - 4, "p");
-    for (let k = 0; k < Math.max(2, s >> 2); k++) g.pixel(x + s - 4 - k, y + 3 + k, lo);
-    return;
+  if (val !== CARVED || S < 8) return;
+  // Twine tied round it, and a red wax seal where it crosses.
+  const cx = x + Math.floor(s / 2);
+  const cy = y + Math.floor(s / 2);
+  g.rect(x + 1, cy, s - 2, 1, "s");
+  g.rect(cx, y + 1, 1, s - 2, "s");
+  const r = Math.max(1, Math.floor(s / 6));
+  g.rect(cx - r, cy - r, 2 * r + 1, 2 * r + 1, "j");
+  g.rect(cx - r, cy - r, 2 * r, 2 * r, "i");
+  g.pixel(cx - r, cy - r, "k");
+}
+
+/** An old barrel left standing in the frame, seen from above: a round lid of staves in an iron hoop, on the slats. */
+function barrel(g: Gfx, x: number, y: number, S: number, seed: number): void {
+  slats(g, x, y, S, seed);
+  const s = S - 1;
+  const r = s / 2;
+  const cx = x + r - 0.5;
+  const cy = y + r - 0.5;
+  for (let py = 0; py < s; py++) {
+    for (let px = 0; px < s; px++) {
+      const d = Math.hypot(px - r + 0.5, py - r + 0.5);
+      if (d > r) continue;
+      const k: PaletteKey = d > r - 1 ? "0" : d > r - 2 ? "t" : (px - (py % 2)) % 4 === 0 ? "b" : px + py < s * 0.7 ? "d" : "c";
+      g.pixel(x + px, y + py, k);
+    }
   }
-  // A few flecks of grain.
-  for (let k = 0; k < (S >= 16 ? 3 : 1); k++) {
-    const v = hash2(hsh, k);
-    g.pixel(x + 3 + (v % Math.max(1, s - 6)), y + 3 + ((v >>> 5) % Math.max(1, s - 6)), grain);
-  }
+  if (S >= 10) g.pixel(Math.round(cx), Math.round(cy), "a");
 }
 
 /** A wooden crane at the quay's edge: a post, a jib out over the water and a block hanging from it. */
@@ -836,40 +858,43 @@ function crane(g: Gfx, x: number, base: number): void {
   const top = base - 34;
   for (let y = top + 1; y < base - 14; y++) g.pixel(hx, y, "s");
   g.rect(hx - 4, base - 14, 9, 7, "0");
-  g.rect(hx - 3, base - 13, 7, 5, "8");
-  g.rect(hx - 3, base - 13, 7, 1, "7");
+  g.rect(hx - 3, base - 13, 7, 5, "d");
+  g.rect(hx - 3, base - 13, 7, 1, "e");
+  g.rect(hx - 3, base - 11, 7, 1, "c");
   // The winch drum on the post.
   g.rect(x - 2, base - 10, 7, 4, "0");
   g.rect(x - 1, base - 9, 5, 2, "t");
   g.pixel(x - 1, base - 9, "u");
 }
 
-/** Dressed stones stacked ready, standing on row `base`. */
-function stoneStack(g: Gfx, x: number, base: number): void {
+/** Crates stacked ready for the next ship, standing on row `base`. */
+function crateStack(g: Gfx, x: number, base: number): void {
   footShadow(g, x + 10, base, 12, 0.3);
-  for (const [dx, dy, w] of [[0, -6, 10], [10, -6, 10], [5, -12, 10]] as const) {
-    g.rect(x + dx, base + dy, w, 6, "0");
-    g.rect(x + dx + 1, base + dy + 1, w - 2, 4, "8");
-    g.rect(x + dx + 1, base + dy + 1, w - 2, 1, "7");
-    g.rect(x + dx + w - 2, base + dy + 2, 1, 3, "9");
+  for (const [dx, dy, k] of [[0, -9, 1], [10, -9, 2], [5, -18, 1]] as const) crateBay(g, x + dx, base + dy, 10, k, dx);
+}
+
+/** A docker's cargo hook lying on the stone: a wooden grip and a curved iron hook. */
+function cargoHook(g: Gfx, x: number, base: number): void {
+  g.rectA(x + 1, base + 1, 12, 1, "0", 0.3);
+  g.rect(x, base - 2, 6, 3, "0");
+  g.rect(x + 1, base - 1, 4, 1, "d");
+  g.rect(x + 6, base - 1, 5, 1, "0");
+  g.rect(x + 10, base - 4, 1, 4, "0");
+  g.rect(x + 8, base - 5, 3, 1, "0");
+  g.pixel(x + 8, base - 4, "0");
+  g.rect(x + 6, base, 4, 1, "t");
+  g.pixel(x + 9, base - 3, "u");
+}
+
+/** A coil of mooring rope, seen from above. */
+function ropeCoil(g: Gfx, x: number, base: number): void {
+  const cx = x + 4;
+  const cy = base - 3;
+  for (let py = -4; py <= 3; py++) {
+    for (let px = -4; px <= 4; px++) {
+      const d = Math.hypot(px, py * 1.2);
+      if (d > 4.5) continue;
+      g.pixel(cx + px, cy + py, d > 3.6 ? "0" : d < 1.2 ? "0" : Math.round(d) % 2 ? "s" : "r");
+    }
   }
-}
-
-/** A mason's mallet lying on the stone. */
-function mallet(g: Gfx, x: number, base: number): void {
-  g.rectA(x + 1, base + 1, 14, 1, "0", 0.3);
-  g.rect(x, base - 4, 6, 5, "0");
-  g.rect(x + 1, base - 3, 4, 3, "c");
-  g.rect(x + 1, base - 3, 4, 1, "d");
-  g.rect(x + 6, base - 2, 9, 2, "0");
-  g.rect(x + 6, base - 2, 8, 1, "d");
-}
-
-/** A bucket of water for wetting the stone. */
-function bucket(g: Gfx, x: number, base: number): void {
-  g.rect(x, base - 7, 8, 7, "0");
-  g.rect(x + 1, base - 6, 6, 5, "c");
-  g.rect(x + 1, base - 6, 6, 1, "4");
-  g.rect(x + 1, base - 4, 6, 1, "t");
-  g.pixel(x + 1, base - 6, "5");
 }

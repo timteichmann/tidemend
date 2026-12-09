@@ -47,16 +47,16 @@ export const BAY: Readonly<Record<string, string>> = {
   "Boats to moor {n}": "Boote übrig {n}",
 
   // Stone Quay
-  "Mind your toes, these are heavy. I'm Bryn. Every stone of this quay went through my frame before it went into the wall.":
-    "Pass auf deine Zehen auf, die sind schwer. Ich bin Bryn. Jeder Stein dieses Kais ging durch meinen Rahmen, bevor er in die Mauer kam.",
-  "Drag a stone from the barrow into the frame. Stones go in as they are: no turning them.":
-    "Zieh einen Stein von der Schubkarre in den Rahmen. Steine kommen so hinein, wie sie sind: drehen geht nicht.",
-  "Fill a row or a column from end to end and that's a course laid. The crane lifts it away and the bays are free again.":
-    "Füll eine Reihe oder Spalte von Ende zu Ende, und eine Schicht ist gelegt. Der Kran hebt sie weg, und die Fächer sind wieder frei.",
-  "Set all three and the barrow brings more. If none of them fits, I'll swap them for ones that do. Nothing's ever wasted here.":
-    "Setz alle drei, und die Karre bringt neue. Passt keiner mehr, tausche ich sie gegen welche, die passen. Hier geht nichts verloren.",
-  "Lay the courses on the order and the timber barges can land. Hint shows a good spot. A carved stone? Lay it in a course for a bonus.":
-    "Leg die Schichten aus dem Auftrag, dann können die Holzkähne anlegen. Tipp zeigt einen guten Platz. Ein gemeißelter Stein? Leg ihn in eine Schicht, für einen Bonus.",
+  "Mind your toes, these are heavy. I'm Bryn. Every crate that leaves this cove goes through my loading frame first.":
+    "Pass auf deine Zehen auf, die sind schwer. Ich bin Bryn. Jede Kiste, die diese Bucht verlässt, geht zuerst durch meinen Laderahmen.",
+  "Drag a crate from the cart into the frame. Crates go in as they are: no turning them.":
+    "Zieh eine Kiste vom Karren in den Rahmen. Kisten kommen so hinein, wie sie sind: drehen geht nicht.",
+  "Fill a row or a column from end to end and that's a sling load. The crane swings it aboard and the bays are free again.":
+    "Füll eine Reihe oder Spalte von Ende zu Ende, und eine Ladung ist fertig. Der Kran schwenkt sie an Bord, und die Fächer sind wieder frei.",
+  "Set all three and the cart brings more. If none of them fits, I'll swap them for ones that do. Nothing's ever wasted here.":
+    "Setz alle drei, und der Karren bringt neue. Passt keine mehr, tausche ich sie gegen welche, die passen. Hier geht nichts verloren.",
+  "Load what the order asks and the ship sails, and timber comes back on the tide. Hint shows a good spot. A sealed crate? Load it in a sling for a bonus.":
+    "Verlade, was der Auftrag verlangt, dann legt das Schiff ab, und mit der Flut kommt Holz zurück. Tipp zeigt einen guten Platz. Eine versiegelte Kiste? Verlade sie in einer Ladung, für einen Bonus.",
   "wants timber for a boathouse": "möchte Holz für ein Bootshaus",
   "asks for planks for the quay steps": "bittet um Planken für die Kaitreppe",
   "wants beams for a crane": "möchte Balken für einen Kran",
@@ -67,15 +67,15 @@ export const BAY: Readonly<Record<string, string>> = {
   "asks for fender logs": "bittet um Fenderhölzer",
   "wants staves for the salt barrels": "möchte Dauben für die Salzfässer",
   "asks for a ridge beam": "bittet um einen Firstbalken",
-  "Drag a stone into the frame": "Zieh einen Stein in den Rahmen",
-  "{n} courses at once!": "{n} Schichten auf einmal!",
-  "A course laid!": "Eine Schicht gelegt!",
-  "The carved stone is set!": "Der gemeißelte Stein sitzt!",
-  "Nothing fitted, so the mason swapped them": "Nichts passte, also hat Bryn getauscht",
-  "A carved stone! Lay it in a course": "Ein gemeißelter Stein! Leg ihn in eine Schicht",
-  "Try that stone there": "Versuch den Stein dort",
-  "Solid as the cliffs! Thank you!": "Fest wie die Klippen! Danke!",
-  "The quay stands firm!": "Der Kai steht fest!",
-  "Fill a row or column to lay a course": "Füll eine Reihe für eine Schicht",
-  "Courses to lay {n}": "Schichten übrig {n}",
+  "Drag a crate into the frame": "Zieh eine Kiste in den Rahmen",
+  "{n} slings at once!": "{n} Ladungen auf einmal!",
+  "A sling loaded!": "Eine Ladung an Bord!",
+  "The sealed crate is aboard!": "Die versiegelte Kiste ist an Bord!",
+  "Nothing fitted, so Bryn swapped them": "Nichts passte, also hat Bryn getauscht",
+  "A sealed crate! Load it in a sling": "Eine versiegelte Kiste! Verlade sie in einer Ladung",
+  "Try that crate there": "Versuch die Kiste dort",
+  "Stowed tight! Thank you!": "Fest verstaut! Danke!",
+  "The ship is loaded!": "Das Schiff ist beladen!",
+  "Fill a row or column to load a sling": "Füll eine Reihe für eine Ladung",
+  "Slings to load {n}": "Ladungen übrig {n}",
 };

@@ -195,10 +195,10 @@ export const DAILY: Record<string, string> = {
     "Früher bin ich den Obstkahn selbst gesegelt. Dann merkte ich, dass ich Boote lieber festmache als losmache.",
   "I've painted a buoy with your name on it. It's the one that bobs the most cheerfully.":
     "Ich habe eine Boje mit deinem Namen bemalt. Es ist die, die am fröhlichsten schaukelt.",
-  "Stone's patient. It waited a thousand years in the cliff for me. I can wait for the mortar to set.":
-    "Stein hat Geduld. Er hat tausend Jahre im Fels auf mich gewartet. Da kann ich warten, bis der Mörtel abbindet.",
-  "My father built the old quay. When it fell, he said: good, now you can build a better one.":
-    "Mein Vater hat den alten Kai gebaut. Als er einstürzte, sagte er: Gut, jetzt kannst du einen besseren bauen.",
-  "I've cut your initials into a stone low on the quay wall. Only the crabs will see it. That's how it should be.":
-    "Ich habe deine Initialen in einen Stein unten an der Kaimauer gehauen. Nur die Krabben sehen sie. So soll es sein.",
+  "Crates are honest. Pack them square and they never shift, not even in a gale.":
+    "Kisten sind ehrlich. Pack sie gerade, und sie verrutschen nie, nicht mal im Sturm.",
+  "My father loaded the old cargo ships. When the crane fell, he said: good, now you can build a better one.":
+    "Mein Vater hat die alten Frachtschiffe beladen. Als der Kran einstürzte, sagte er: Gut, jetzt kannst du einen besseren bauen.",
+  "I've chalked your name on a crate bound for the far ports. It'll travel further than either of us.":
+    "Ich habe deinen Namen auf eine Kiste für die fernen Häfen gekreidet. Die kommt weiter herum als wir beide.",
 };

@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Stone Quay (stone laying) rules, free of any rendering so they can be
- * tested.
+ * Cargo Dock (crate loading) rules, free of any rendering so they can be
+ * tested. They still speak of the Stone Quay this trade began as: on screen
+ * a stone is crates, a course a sling load craned aboard, the barrow the
+ * cart, rubble old barrels and the carved stone a sealed crate (scene.ts).
  *
  * The mason's frame is a square of COLS x ROWS bays. Three dressed stones
  * wait on the barrow, each a shape of one to nine bays. A stone goes into
