@@ -192,13 +192,14 @@ export class TextWatch {
         add("clipped", Math.max(t.clip.x - t.box.x, t.box.x + t.box.w - (t.clip.x + t.clip.w)), t.clip);
       }
       // Its container: the topmost box under its middle that is at least its size
-      // (a smaller one, like a progress bar's fill, is part of what it sits on, not what holds it).
+      // and at least as tall as a capital (a smaller one, like a progress bar's fill or a rim's
+      // shading, is part of what it sits on, not what holds it).
       const cx = t.box.x + t.box.w / 2;
       const cy = t.box.y + t.box.h / 2;
       let home: BoxDraw | null = null;
       for (let i = t.under - 1; i >= 0 && !home; i--) {
         const b = this.boxes[i]!;
-        if (backdrop(b.box) || b.box.w < 4 || b.box.h < 4 || b.box.w * b.box.h < t.box.w * t.box.h) continue;
+        if (backdrop(b.box) || b.box.h < Math.min(t.ink.h, 7) || b.box.w * b.box.h < t.box.w * t.box.h) continue;
         if (contains(b.box, cx, cy)) home = b;
       }
       if (cover) add("covered", coverPx, cover.box, undefined, cover.kind);
