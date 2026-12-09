@@ -466,19 +466,21 @@ art("buoy", [
   "00000000000",
 ]);
 
-art("birdbath", [
-  "..00000000..",
-  ".0777777770.",
-  "075555555590",
-  "088888888890",
-  ".0999999990.",
-  "...088890...",
-  "...078890...",
-  "...078890...",
-  "...078890...",
-  "..00788900..",
-  ".0788888890.",
-  "000000000000",
+// A deal crate and a green one, a blue one on top: the cargo dock's crates, braced corner to corner.
+art("crates", [
+  "...0000000...",
+  "...0444440...",
+  "...0433420...",
+  "...0434320...",
+  "...0443320...",
+  "...0222220...",
+  "0000000000000",
+  "0eeeee0ppppp0",
+  "0eddec0poopn0",
+  "0ededc0popon0",
+  "0eeddc0ppoon0",
+  "0ccccc0nnnnn0",
+  "0000000000000",
 ]);
 
 // ---- Mastery ribbons (core/mastery.ts), on building sheets and signs ----
