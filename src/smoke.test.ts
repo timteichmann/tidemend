@@ -26,7 +26,7 @@ import { PyramidScene } from "./trades/tavern/pyramidScene";
 import { SIGN_Y } from "./trades/tavern/room";
 import { SquaresScene } from "./trades/tavern/squaresScene";
 import { COLS, ROWS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
-import { BOARD_Y, WorkshopScene } from "./trades/workshop/scene";
+import { BOARD_Y, FOOT_H, WorkshopScene } from "./trades/workshop/scene";
 
 function stubCtx(): CanvasRenderingContext2D {
   const noop = () => {};
@@ -143,7 +143,7 @@ describe("smoke", () => {
       const ws = game.state.trades.workshop as WorkshopState;
       const CELL = 24;
       const bx = Math.floor((180 - COLS * CELL) / 2);
-      const by = BOARD_Y + Math.floor((h - 320) / 2);
+      const by = Math.min(BOARD_Y + Math.floor((h - 320) / 2), h - FOOT_H - 2 - ROWS * CELL);
       const center = (i: number) => ({ x: bx + (i % COLS) * CELL + 12, y: by + Math.floor(i / COLS) * CELL + 12 });
 
       // Starter pair merges by dragging, and pulls a dust sheet off.
@@ -159,7 +159,7 @@ describe("smoke", () => {
 
       // Drag an item into the crate.
       const item = ws.cells.findIndex((c) => c?.kind === "item");
-      drag(center(item), { x: bx + 15, y: by + ROWS * CELL + 6 + 14 });
+      drag(center(item), { x: bx + 15, y: h - FOOT_H + 6 + 14 });
       expect(ws.cells[item]).toBeNull();
 
       // Cheat items onto the board and deliver orders through the UI until we can afford the boardwalk.

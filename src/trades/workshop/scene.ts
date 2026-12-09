@@ -42,7 +42,7 @@ const ORDER_H = 44 + REWARD_H;
 /** Top of the board on the shortest screen, just below the order cards. */
 export const BOARD_Y = 19 + ORDER_H + 5;
 /** The dark foot along the bottom, where the crate and the info text sit. */
-const FOOT_H = 65;
+export const FOOT_H = 65;
 const DRAG_START = 3;
 /** Seconds without input before a merge hint wiggles. */
 const HINT_AFTER = 6;
