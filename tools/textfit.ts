@@ -16,14 +16,15 @@
  * - clipped: it is cut off sideways by a clip (cut off at the top or bottom
  *   is how scrolled lists look, and is fine);
  * - overlap: it overlaps another text drawn in the same frame;
- * - covered: something opaque drawn after it (a button, an icon) hides part of it.
+ * - covered: something opaque drawn after it (a button, an icon) hides part of it;
+ * - truncated: wrapped text had more lines than room, and the rest was left out (font.ts's upTo).
  *
  * Used by tools/textfit.test.ts (`npm run textfit`, every scene, size,
  * language and stress state) and tools/textfit-quick.test.ts (the worst
  * case at the design size, in `npm test`). Drawing must not be cached for
  * this (bake.ts's `caching.on = false`): a cached look is copied, not drawn.
  */
-import { glyph, textWidth } from "../src/engine/font";
+import { cutWatch, glyph, textWidth } from "../src/engine/font";
 import { drawWatch, type Gfx } from "../src/engine/gfx";
 
 export interface Box {
@@ -33,7 +34,7 @@ export interface Box {
   h: number;
 }
 
-export type FindingKind = "overflow" | "nobox" | "offscreen" | "clipped" | "overlap" | "covered";
+export type FindingKind = "overflow" | "nobox" | "offscreen" | "clipped" | "overlap" | "covered" | "truncated";
 
 export interface Finding {
   scene: string;
@@ -85,6 +86,7 @@ type Transform = { a: number; d: number; e: number; f: number };
 export class TextWatch {
   private texts: TextDraw[] = [];
   private boxes: BoxDraw[] = [];
+  private cuts: { lines: readonly string[]; n: number }[] = [];
   /** Texts drawn somewhere else (into a cache), which can't be judged here. */
   baked: string[] = [];
   /** Every text judged, for the coverage counts. */
@@ -93,6 +95,7 @@ export class TextWatch {
   constructor(private ctx: unknown) {}
 
   install(): void {
+    cutWatch.on = (lines, n) => this.cuts.push({ lines, n });
     drawWatch.on = {
       text: (g, s, x, y, scale, small, shadow) => {
         if (!s.trim()) return;
@@ -122,12 +125,14 @@ export class TextWatch {
 
   uninstall(): void {
     drawWatch.on = null;
+    cutWatch.on = null;
   }
 
   /** Forget the frame so far (call before drawing one). */
   reset(): void {
     this.texts = [];
     this.boxes = [];
+    this.cuts = [];
   }
 
   private map(g: Gfx, b: Box): Box {
@@ -206,6 +211,9 @@ export class TextWatch {
       if (!home) add("nobox", 0);
       else if (!inside(t.box, home.box)) add("overflow", past(t.box, home.box), home.box, undefined, home.kind);
     }
+    for (const c of this.cuts) {
+      out.push({ ...where, kind: "truncated", text: c.lines.slice(c.n).join(" "), box: { x: 0, y: 0, w: 0, h: 0 }, px: c.lines.length - c.n, otherText: c.lines.slice(0, c.n).join(" ") });
+    }
     // Overlaps: two different texts whose ink crosses, unless something opaque drawn between them covers the crossing.
     for (let i = 0; i < visible.length; i++) {
       for (let j = i + 1; j < visible.length; j++) {
@@ -267,6 +275,7 @@ export function describeFinding(f: Finding): string {
     f.kind === "overflow" ? `${f.px}px past its ${f.otherKind} at ${b(f.other!)}` :
     f.kind === "clipped" ? `${f.px}px cut off sideways` :
     f.kind === "offscreen" ? `${f.px}px off the screen` :
-    f.kind === "covered" ? `${f.px}px under a ${f.otherKind} at ${b(f.other!)}` : "on no panel";
+    f.kind === "covered" ? `${f.px}px under a ${f.otherKind} at ${b(f.other!)}` :
+    f.kind === "truncated" ? `${f.px} line(s) left out after "${f.otherText}"` : "on no panel";
   return `${f.scene} [${f.lang} ${f.size} ${f.data}] ${f.kind}: "${f.text}" at ${b(f.box)}: ${what}`;
 }
