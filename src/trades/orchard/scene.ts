@@ -123,6 +123,13 @@ interface Nudge {
   dur: number;
 }
 
+/** How a basket's pay is spaced, roomiest first: icon to number, item to item, compact numerals. */
+const PAY_LOOKS: readonly { icon: number; gap: number; small: boolean }[] = [
+  { icon: 9, gap: 4, small: false },
+  { icon: 8, gap: 2, small: false },
+  { icon: 8, gap: 2, small: true },
+];
+
 export class OrchardScene extends TradeScene<OrchardState> {
   private time = 0;
   private calm = new CalmClock();
@@ -979,13 +986,17 @@ export class OrchardScene extends TradeScene<OrchardState> {
       if (left <= 0) g.sprite("ui_check", c.x - 3, cy + 11);
       else g.text(String(left), c.x + 1, cy + 11, "a", { align: "center", small: true });
     });
+    // The pay, centred; three items close up, then take the compact numerals, to stay on the card.
     const items = entries(basket.reward);
-    const totalW = items.reduce((s, [, m]) => s + 9 + (textWidth(String(m)) + 1) + 3, -3);
+    // Counting the blank column after the last digit, as the card always has.
+    const payW = (l: (typeof PAY_LOOKS)[number]) => items.reduce((s, [, m]) => s + l.icon + textWidth(String(m), l.small) + l.gap, 1 - l.gap);
+    const look = PAY_LOOKS.find((l) => payW(l) <= r.w - 2) ?? PAY_LOOKS[PAY_LOOKS.length - 1]!;
+    const totalW = payW(look);
     let x = r.x + Math.floor((r.w - totalW) / 2);
     for (const [id, m] of items) {
       g.sprite(RESOURCES[id].icon, x, y + 35);
-      g.text(String(m), x + 9, y + 35, "a");
-      x += 9 + (textWidth(String(m)) + 1) + 3;
+      g.text(String(m), x + look.icon, y + (look.small ? 36 : 35), "a", { small: look.small });
+      x += look.icon + textWidth(String(m), look.small) + look.gap;
     }
     // Woven progress bar: fills with each piece of produce that lands.
     const bw = r.w - 12;
