@@ -14,6 +14,7 @@
     "shots": "SHOTS=1 vitest run tools/",
     "sweep": "SWEEP=1 vitest run tools/sweep/",
     "pacing": "PACING=1 vitest run tools/pacing/",
+    "hints": "HINTS=1 vitest run tools/hints/",
     "textfit": "TEXTFIT=1 vitest run tools/textfit/ && node tools/textfit/report.ts",
     "browse": "node tools/browse.ts",
     "fit": "node tools/fit.ts",
