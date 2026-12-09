@@ -46,7 +46,8 @@ import { menuButton, drawBar, drawWell } from "../trades/topbar";
 import { adoptLegacyStages, getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
-import { decorBox, drawDecor, drawDecorLight, drawDecorShadow, getSpot, spotAt, spotFoot, standing, type Standing } from "./decor";
+import type { Ground } from "./animal";
+import { decorBlock, decorBox, drawDecor, drawDecorLight, drawDecorShadow, getSpot, spotAt, spotFoot, standing, type Standing } from "./decor";
 import { DecorSheet } from "./decorSheet";
 import { cardButton, drawFinds, drawKeepsakeCard, findAt, findBox, giftText } from "./beachFinds";
 import { buildingSprite, glowsOf } from "./buildingArt";
@@ -115,9 +116,11 @@ export class TownScene implements Scene {
   /** Animals that answer a tap on the scenery (art/critters.ts). */
   private critters = new Critters(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }));
   /** The dog and cats going about the town (pets.ts). */
-  private pets = new Pets(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }), () => this.f);
+  private pets = new Pets(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }), () => this.walkway());
   /** The wild animals that come and go (wildlife.ts). */
-  private wildlife = new Wildlife(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }), () => this.f);
+  private wildlife = new Wildlife(() => ({ left: -this.f.ox, right: this.f.w - this.f.ox }), () => this.walkway());
+  /** The animals' ground, cached by the frame and what stands where (see walkway). */
+  private walk: { key: string; ground: Ground } | null = null;
   /** Brief brightening of the screen when a building is restored. */
   private flash = 0;
   private unsubscribe: (() => void)[] = [];
@@ -429,6 +432,26 @@ export class TownScene implements Scene {
     return standing(this.game.state.decor.placed, this.modal.kind === "decor" ? this.decor.preview() : null);
   }
 
+  /**
+   * The ground the animals walk on: the frame's rows, with the decorations
+   * put up (not one being tried) to walk round, as they do the buildings,
+   * and the screen's edges to go round out of sight.
+   */
+  private walkway(): Ground {
+    const f = this.f;
+    const placed = this.game.state.decor.placed;
+    const key = `${f.key} ${Object.entries(placed).join(" ")}`;
+    if (this.walk?.key !== key) {
+      const blocks = Object.entries(placed).flatMap(([spot, id]) => {
+        const s = getSpot(spot);
+        return s ? [decorBlock(s, id)] : [];
+      });
+      const edges = { left: -f.ox, right: f.w - f.ox };
+      this.walk = { key, ground: { ground: (y) => f.ground(y), unground: (sy) => f.unground(sy), blocks, edges } };
+    }
+    return this.walk.ground;
+  }
+
   /** A decoration was just put up in `spot`. */
   private decorPutUp(spot: string): void {
     const s = getSpot(spot);
@@ -724,6 +747,8 @@ export class TownScene implements Scene {
       if (this.modal.kind === "none") this.newDay();
     }
     this.weather.step(dt);
+    // The sheep walk round the decorations too.
+    this.scenery.flock.blocks = this.walkway().blocks ?? [];
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
     this.critters.update(dt);
     // A long press on a restored building opens its sheet, with the stages and upgrades.

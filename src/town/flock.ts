@@ -15,6 +15,7 @@ import { audio } from "../engine/audio";
 import { chance, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import { defineSprite } from "../engine/sprites";
+import type { Block } from "./animal";
 import type { TownFrame } from "./layout";
 
 // Facing right; flipped for left. Wool in cloth tones, face and legs in wet stone.
@@ -133,8 +134,15 @@ function ewe(patch: Patch): Sheep {
   };
 }
 
+/** Whether a sheep with its left edge at `x` and feet on row `y` stands on block `b`. */
+function on(s: Sheep, x: number, y: number, b: Block): boolean {
+  return x + (s.lamb ? W.lamb : W.sheep) - 1 >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+}
+
 export class Flock {
   private sheep: Sheep[] = [];
+  /** Ground to walk round, like the animals (animal.ts): the decorations. Set by the town. */
+  blocks: readonly Block[] = [];
 
   constructor() {
     const [a, nursery, b, far] = PATCHES as [Patch, Patch, Patch, Patch];
@@ -151,8 +159,11 @@ export class Flock {
         s.stepT -= dt;
         if (s.stepT <= 0) {
           s.stepT = s.mode === "trot" ? 0.09 : s.lamb ? 0.25 : 0.4;
-          if (s.x !== s.tx) s.x += Math.sign(s.tx - s.x);
+          // Across, then up or down; up or down first if across would walk onto a block.
+          const across = s.x !== s.tx && !this.blocks.some((b) => on(s, s.x + Math.sign(s.tx - s.x), s.y, b));
+          if (across) s.x += Math.sign(s.tx - s.x);
           else if (s.y !== s.ty) s.y += Math.sign(s.ty - s.y);
+          else if (s.x !== s.tx) s.x += Math.sign(s.tx - s.x);
           s.steps++;
           if (s.x === s.tx && s.y === s.ty) this.settle(s, "graze");
         }
@@ -182,11 +193,18 @@ export class Flock {
       const cy = m ? m.y + rand(2, 7) : s.y + rand(-3, 3);
       s.tx = Math.round(Math.max(p.x0, Math.min(p.x1, cx)));
       s.ty = Math.round(Math.max(p.y0, Math.min(p.y1, cy)));
+      this.clear(s);
       if (s.tx === s.x && s.ty === s.y) return this.settle(s, "graze");
       if (s.tx !== s.x) s.dir = s.tx > s.x ? 1 : -1;
       s.stepT = 0;
       s.steps = 0;
     }
+  }
+
+  /** Moves a sheep's target off any block: to the row behind it, or in front if nearer. */
+  private clear(s: Sheep): void {
+    const b = this.blocks.find((b) => on(s, s.tx, s.ty, b));
+    if (b) s.ty = s.ty - (b.y0 - 1) <= b.y1 + 1 - s.ty ? b.y0 - 1 : b.y1 + 1;
   }
 
   /**
@@ -204,6 +222,7 @@ export class Flock {
       s.hop = 0;
       s.tx = Math.round(to.x + (s.lamb ? rand(-3, 3) : rand(-7, 7)));
       s.ty = Math.round(to.y + (s.lamb ? rand(3, 6) : rand(-3, 3)));
+      this.clear(s);
       if (s.tx !== s.x) s.dir = s.tx > s.x ? 1 : -1;
       s.stepT = rand(0, 0.15);
       s.steps = 0;

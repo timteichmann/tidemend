@@ -26,16 +26,16 @@ export interface Pt {
 /** The rows the animals walk along (base frame): the upper lane, the lower lane and the beach. */
 export const STREETS = [103, 168, 220] as const;
 /**
- * Where they cross from one street to the next, as corners from the upper street down: round the
- * notice board's right-hand side and between the Workshop and the orchard gate, and down the path to
- * the beach.
+ * Where they cross from the lower lane down to the beach: the path between
+ * the Tavern and the harbour. Between the upper and the lower lane there is
+ * no way through that is clear of the fountain and the decorations, so they
+ * go round off the screen's edge (see route).
  */
-const LINKS: readonly (readonly Pt[])[] = [
-  [{ x: 130, y: STREETS[0] }, { x: 130, y: 121 }, { x: 116, y: 129 }, { x: 116, y: STREETS[1] }],
-  [{ x: 89, y: STREETS[1] }, { x: 89, y: STREETS[2] }],
-];
+const BEACH_PATH: readonly Pt[] = [{ x: 89, y: STREETS[1] }, { x: 89, y: STREETS[2] }];
 /** The design area the animals stay within. */
 export const MAP_X = [6, 174] as const;
+/** How far past the screen's edge a walker is out of sight. */
+const OFF = 12;
 
 export function streetOf(y: number): number {
   return y < 135 ? 0 : y < 194 ? 1 : 2;
@@ -51,18 +51,115 @@ export const DOORS: Door[] = PLACEMENTS.filter((p) => p.art.style !== "pier" && 
   return { id: p.id, x: Math.round(p.x + p.art.w / 2), y: bottom + 2, street: streetOf(bottom + 2) };
 });
 
-/** The way from one point to another along the streets, as corners to walk to. */
-function route(from: Pt, to: Pt): Pt[] {
+/** The screen's edges in map coordinates (TownFrame), or the design area's off the town. */
+export interface Edges {
+  left: number;
+  right: number;
+}
+const DESIGN: Edges = { left: 0, right: 180 };
+
+/**
+ * The way from one point to another along the streets, as corners to walk
+ * to. Between the upper and the lower lane that is off past the nearer edge
+ * of the screen and back along the other lane, out of sight.
+ */
+export function route(from: Pt, to: Pt, edges: Edges = DESIGN): Pt[] {
   const a = streetOf(from.y);
   const b = streetOf(to.y);
   const pts: Pt[] = [{ x: from.x, y: STREETS[a]! }];
   for (let s = a; s !== b; s += Math.sign(b - a)) {
     const next = s + Math.sign(b - a);
-    const link = LINKS[Math.min(s, next)]!;
-    pts.push(...(next > s ? link : [...link].reverse()));
+    if (Math.min(s, next) === 1) {
+      pts.push(...(next > s ? BEACH_PATH : [...BEACH_PATH].reverse()));
+      continue;
+    }
+    // Round the back: whichever edge makes the shorter walk there and back.
+    const x0 = pts[pts.length - 1]!.x;
+    const x1 = b === next ? to.x : BEACH_PATH[0]!.x;
+    const left = edges.left - OFF;
+    const right = edges.right + OFF;
+    const x = Math.abs(x0 - left) + Math.abs(x1 - left) <= Math.abs(x0 - right) + Math.abs(x1 - right) ? left : right;
+    pts.push({ x, y: STREETS[s]! }, { x, y: STREETS[next]! });
   }
   pts.push({ x: to.x, y: STREETS[b]! }, to);
   return pts.filter((p, i) => i === 0 ? p.x !== from.x || p.y !== from.y : p.x !== pts[i - 1]!.x || p.y !== pts[i - 1]!.y);
+}
+
+/** `b` widened by `half` columns either side: where the feet of an animal that wide may not go. */
+function widen(b: Block, half: number): Block {
+  return { x0: b.x0 - half, x1: b.x1 + half, y0: b.y0, y1: b.y1 };
+}
+
+function inside(p: Pt, b: Block): boolean {
+  return p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
+}
+
+/** Whether the line from `p` to `q` touches block `b` (Liang-Barsky clipping). */
+function crosses(p: Pt, q: Pt, b: Block): boolean {
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [d, lo, hi, v] of [[dx, b.x0, b.x1, p.x], [dy, b.y0, b.y1, p.y]] as const) {
+    if (d === 0) {
+      if (v < lo || v > hi) return false;
+      continue;
+    }
+    const a = (lo - v) / d;
+    const c = (hi - v) / d;
+    t0 = Math.max(t0, Math.min(a, c));
+    t1 = Math.min(t1, Math.max(a, c));
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+/** Point `p`, or if it is on a block, the nearest point just off it. */
+function clear(p: Pt, blocks: readonly Block[]): Pt {
+  const b = blocks.find((b) => inside(p, b));
+  if (!b) return p;
+  const ways: Pt[] = [{ x: p.x, y: b.y0 - 1 }, { x: p.x, y: b.y1 + 1 }, { x: b.x0 - 1, y: p.y }, { x: b.x1 + 1, y: p.y }];
+  const free = ways.filter((w) => !blocks.some((o) => inside(w, o)));
+  return (free.length ? free : ways).reduce((m, w) => (Math.hypot(w.x - p.x, w.y - p.y) < Math.hypot(m.x - p.x, m.y - p.y) ? w : m));
+}
+
+/** The shortest way from `p` to `q` round block `b`'s corners, as the corners to walk to. */
+function around(p: Pt, q: Pt, b: Block): Pt[] {
+  const c = [{ x: b.x0 - 1, y: b.y0 - 1 }, { x: b.x1 + 1, y: b.y0 - 1 }, { x: b.x1 + 1, y: b.y1 + 1 }, { x: b.x0 - 1, y: b.y1 + 1 }];
+  const ways: Pt[][] = c.map((k) => [k]);
+  c.forEach((k, i) => ways.push([k, c[(i + 1) % 4]!], [c[(i + 1) % 4]!, k]));
+  let best: Pt[] = [];
+  let len = Infinity;
+  for (const w of ways) {
+    const pts = [p, ...w, q];
+    if (pts.some((a, i) => i > 0 && crosses(pts[i - 1]!, a, b))) continue;
+    const l = pts.reduce((n, a, i) => (i ? n + Math.hypot(a.x - pts[i - 1]!.x, a.y - pts[i - 1]!.y) : 0), 0);
+    if (l < len) [best, len] = [w, l];
+  }
+  return best;
+}
+
+/**
+ * A path of corners from `from` bent round the blocks (already widened for
+ * the walker): each corner on one is moved just off it, and each leg that
+ * would cross one goes round it instead, the shorter way. A walker already
+ * standing on one (it was put up under it) just walks off.
+ */
+export function detour(from: Pt, path: readonly Pt[], blocks: readonly Block[]): Pt[] {
+  if (!blocks.length) return [...path];
+  const todo = path.map((p) => clear(p, blocks));
+  const out: Pt[] = [];
+  let at = from;
+  for (let n = 0; todo.length && n < 64; n++) {
+    const to = todo[0]!;
+    const b = blocks.find((b) => !inside(at, b) && crosses(at, to, b));
+    const way = b ? around(at, to, b) : [];
+    if (!way.length) {
+      out.push(to);
+      at = todo.shift()!;
+    } else todo.unshift(...way);
+  }
+  return [...out, ...todo];
 }
 
 export function clampX(x: number): number {
@@ -71,7 +168,11 @@ export function clampX(x: number): number {
 
 type Action =
   /** Walk (or run) along a path of corners. */
-  | { do: "go"; path: Pt[]; speed: number }
+  /**
+   * Walk (or run) along a path of corners; with `streets`, to its last corner
+   * along the streets. Either way it is set (routed) as the walk begins.
+   */
+  | { do: "go"; path: Pt[]; speed: number; streets?: boolean; routed?: boolean }
   /** Hold a pose for `secs`, or until `until()`. `wag` alternates its a and b frames this many times a second. */
   | { do: "pose"; pose: string; secs: number; wag?: number; until?: () => boolean }
   /** Jump in an arc to a point. */
@@ -82,10 +183,26 @@ type Action =
   | { do: "away"; secs: number }
   | { do: "call"; fn: () => void };
 
-/** Maps base-frame rows to screen rows and back, continuously (TownFrame.ground). */
+/**
+ * Ground the animals walk round, like the buildings (base frame, inclusive):
+ * no animal's feet stand on rows `y0`..`y1` while its body overlaps columns
+ * `x0`..`x1`. Behind such a patch or in front of it is fine.
+ */
+export interface Block {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/** Maps base-frame rows to screen rows and back, continuously (TownFrame.ground); and what stands on it. */
 export interface Ground {
   ground(y: number): number;
   unground(sy: number): number;
+  /** Ground to walk round: where the decorations stand. */
+  readonly blocks?: readonly Block[];
+  /** The screen's edges, to go round out of sight; the design area's if absent. */
+  readonly edges?: Edges;
 }
 /** No gaps: screen rows are base rows. */
 export const FLAT: Ground = { ground: (y) => y, unground: (y) => y };
@@ -142,6 +259,8 @@ export class Animal {
   airborne = false;
   /** Rows added to its feet when sorting it among the buildings: to stand in front of one it is on. */
   front = 0;
+  /** Half its width, for walking round the blocks; from its resting sprite. */
+  private half = -1;
 
   constructor(readonly kind: string, public gait: Gait, at: Pt) {
     this.x = at.x;
@@ -168,7 +287,7 @@ export class Animal {
 
   /** Walk to `to` along the streets. */
   goTo(to: Pt, speed = TROT): void {
-    this.acts.push({ do: "go", path: route(this.last(), to), speed });
+    this.acts.push({ do: "go", path: [to], speed, streets: true });
   }
 
   /** Where the queued actions leave the animal. */
@@ -203,6 +322,14 @@ export class Animal {
     this.t += dt;
     switch (a.do) {
       case "go": {
+        if (!a.routed) {
+          // Set off along the streets, and round whatever stands in the way (on the ground: not in the air, the water or up on the pier).
+          a.routed = true;
+          const here = { x: this.x, y: this.y };
+          if (a.streets && a.path.length) a.path = route(here, a.path[a.path.length - 1]!, ground.edges);
+          const blocks = this.blocks(ground);
+          if (blocks.length) a.path = detour(here, a.path, blocks);
+        }
         let move = a.speed * dt;
         while (move > 0 && a.path.length) {
           const p = a.path[0]!;
@@ -231,6 +358,8 @@ export class Animal {
         if (a.until ? a.until() && this.t >= a.secs : this.t >= a.secs) this.next();
         return;
       case "leap": {
+        // It jumps over things, but lands clear of them.
+        if (!a.from) a.to = clear(a.to, this.blocks(ground));
         a.from ??= { x: this.x, y: this.y };
         if (a.to.x !== a.from.x) this.dir = a.to.x > a.from.x ? 1 : -1;
         const p = Math.min(1, this.t / a.secs);
@@ -251,6 +380,13 @@ export class Animal {
         a.fn();
         return;
     }
+  }
+
+  /** The ground's blocks widened to its size, while it walks on the ground. */
+  private blocks(ground: Ground): Block[] {
+    if (!ground.blocks?.length || this.airborne || this.swim || this.front) return [];
+    if (this.half < 0) this.half = Math.floor(getSprite(this.sprite(this.gait.rest)).w / 2);
+    return ground.blocks.map((b) => widen(b, this.half));
   }
 
   /** Hops and calls from taps, at the full frame rate. */

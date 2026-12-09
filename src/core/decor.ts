@@ -39,7 +39,8 @@ export const DECOR_H = 15;
 
 /**
  * Clear of the buildings, their signs, the lamp posts, the beach's finds and
- * the paths the animals take most. Rows below 110 stay with the upper lane on
+ * the paths the animals take most; the animals walk round whatever stands in
+ * one (town/decor.ts decorBlock). Rows below 110 stay with the upper lane on
  * tall screens (see TownFrame), so those stand at 109 at most.
  */
 export const DECOR_SPOTS: readonly DecorSpot[] = [

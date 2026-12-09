@@ -8,6 +8,7 @@
  */
 import { DECOR_H, DECOR_SPOTS, DECOR_W, type DecorSpot } from "../core/decor";
 import type { Gfx } from "../engine/gfx";
+import type { Block } from "./animal";
 import { getSprite } from "../engine/sprites";
 import { DECOR_GLOW } from "./decorArt";
 import type { TownFrame } from "./layout";
@@ -45,6 +46,20 @@ export function spotFoot(f: TownFrame, spot: DecorSpot): number {
 export function decorBox(f: TownFrame, spot: DecorSpot, id: string): Rect {
   const d = getSprite(decorSprite(id));
   return { x: spot.x - Math.floor(d.w / 2), y: spotFoot(f, spot) + 1 - d.h, w: d.w, h: d.h };
+}
+
+/** Rows of ground a decoration stands on, back from its foot: about its shadow's depth. */
+const DECOR_DEPTH = 4;
+
+/**
+ * The ground decoration `id` stands on in `spot` (base frame), which the
+ * animals walk round: its columns, and its shadow's rows from just behind it
+ * to its foot's contact line.
+ */
+export function decorBlock(spot: DecorSpot, id: string): Block {
+  const w = getSprite(decorSprite(id)).w;
+  const x0 = spot.x - Math.floor(w / 2);
+  return { x0, x1: x0 + w - 1, y0: spot.y - DECOR_DEPTH, y1: spot.y + 1 };
 }
 
 /** The room a spot has: the most any decoration takes up there. */

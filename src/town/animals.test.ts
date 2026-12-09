@@ -258,3 +258,93 @@ describe("the notice board", () => {
     }
   });
 });
+
+describe("the decorations", () => {
+  /** Every decoration spot filled, as the town's ground; the screen 40 px wider each side than the design. */
+  async function decorated() {
+    await import("./decorArt");
+    await import("./petArt");
+    const { DECOR, DECOR_SPOTS } = await import("../core/decor");
+    const { decorBlock } = await import("./decor");
+    const blocks = DECOR_SPOTS.map((s, i) => decorBlock(s, DECOR[(i * 3) % DECOR.length]!.id));
+    return { ...FLAT, blocks, edges: { left: -40, right: 220 } };
+  }
+
+  /** Whether the dog's body stands on a block: its feet on the block's rows, its body over its columns. */
+  function onBlock(dog: Animal, ground: Awaited<ReturnType<typeof decorated>>, half: number): boolean {
+    return ground.blocks.some((b) => dog.x + half > b.x0 && dog.x - half < b.x1 && dog.y >= b.y0 && dog.y <= b.y1);
+  }
+
+  it("are walked round, and never stood on, on the way between any two doors", async () => {
+    const ground = await decorated();
+    const { DOORS } = await import("./animal");
+    const { getSprite } = await import("../engine/sprites");
+    const half = Math.floor(getSprite("dog_stand").w / 2);
+    for (const from of DOORS) for (const to of DOORS) {
+      const dog = new Animal("dog", GAIT, from);
+      dog.goTo(to, 34);
+      dog.goTo({ x: to.x - 20, y: 220 + 1 }, 34);
+      for (let n = 0; dog.busy && n < 15 * 120; n++) {
+        dog.step(1 / 15, ground);
+        expect(onBlock(dog, ground, half)).toBe(false);
+      }
+      expect(dog.busy).toBe(false);
+    }
+  });
+
+  it("move a walker's goal just off one standing on it, and a leap's landing", async () => {
+    const ground = await decorated();
+    const { DECOR_SPOTS } = await import("../core/decor");
+    const { getSprite } = await import("../engine/sprites");
+    const half = Math.floor(getSprite("dog_stand").w / 2);
+    const well = DECOR_SPOTS.find((s) => s.id === "loft")!;
+    const dog = new Animal("dog", GAIT, { x: well.x - 30, y: well.y + 6 });
+    dog.acts.push({ do: "go", path: [{ x: well.x, y: well.y }], speed: 34 });
+    dog.acts.push({ do: "leap", to: { x: well.x - 1, y: well.y - 1 }, secs: 0.4 });
+    for (let n = 0; dog.busy && n < 15 * 20; n++) dog.step(1 / 15, ground);
+    expect(dog.busy).toBe(false);
+    expect(onBlock(dog, ground, half)).toBe(false);
+    expect(Math.hypot(dog.x - well.x, dog.y - well.y)).toBeLessThan(half + 12);
+  });
+
+  it("leave the way between the upper and lower lanes clear: the animals go round the back, out of sight", async () => {
+    const ground = await decorated();
+    const { STREETS } = await import("./animal");
+    for (const [from, to] of [[{ x: 60, y: STREETS[0] }, { x: 150, y: STREETS[1] }], [{ x: 150, y: STREETS[1] }, { x: 60, y: STREETS[0] }], [{ x: 30, y: STREETS[0] }, { x: 140, y: STREETS[2] }]] as const) {
+      const dog = new Animal("dog", GAIT, from);
+      dog.goTo(to, 34);
+      let out = false;
+      for (let n = 0; dog.busy && n < 15 * 120; n++) {
+        dog.step(1 / 15, ground);
+        const between = dog.y > STREETS[0] + 2 && dog.y < STREETS[1] - 2;
+        // Between the lanes only off the screen, never through the gap by the fountain.
+        if (between) expect(dog.x < ground.edges.left - 6 || dog.x > ground.edges.right + 6).toBe(true);
+        out ||= between;
+      }
+      expect(out).toBe(true);
+      expect(dog.x).toBe(to.x);
+    }
+  });
+});
+
+describe("the sheep and the decorations", () => {
+  it("graze round one standing in their field", async () => {
+    await import("./decorArt");
+    const { Flock } = await import("./flock");
+    const { DECOR_SPOTS } = await import("../core/decor");
+    const { decorBlock } = await import("./decor");
+    const block = decorBlock(DECOR_SPOTS.find((s) => s.id === "fold")!, "well");
+    const flock = new Flock();
+    flock.blocks = [block];
+    const sheep = (flock as unknown as { sheep: { x: number; y: number; lamb: boolean }[] }).sheep;
+    for (let n = 0; n < 15 * 60 * 10; n++) {
+      flock.step(1 / 15);
+      if (n % 600 === 0) flock.herd(80, 110);
+      // Once off it (they may have been put down on it), never back on.
+      for (const s of sheep) {
+        const on = s.x + (s.lamb ? 10 : 14) - 1 >= block.x0 && s.x <= block.x1 && s.y >= block.y0 && s.y <= block.y1;
+        if (n > 15 * 30) expect(on).toBe(false);
+      }
+    }
+  });
+});
