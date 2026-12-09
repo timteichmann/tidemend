@@ -16,6 +16,7 @@ import { market } from "./market";
 import { moorings } from "./moorings";
 import { nets } from "./nets";
 import { orchard } from "./orchard";
+import { quay } from "./quay";
 import { sailloft } from "./sailloft";
 import { smithy } from "./smithy";
 import { tavern } from "./tavern";
@@ -41,6 +42,7 @@ export const TRADES: TradeDef[] = [
   cider,
   tidemill,
   moorings,
+  quay,
 ];
 
 export function getTrade(id: string): TradeDef | undefined {

@@ -61,6 +61,7 @@ export const THEMES: Record<string, Theme> = {
   tidemill: { id: "tidemill", tonic: F, mode: DORIAN, bpm: 70, beatsPerBar: 4, progression: [0, 3, 6, 0], lead: "harp", chords: "keys", accompaniment: "arp", bass: true, ambience: "waves", ambienceLevel: 0.45 },
   cider: { id: "cider", tonic: Bb, mode: MIXOLYDIAN, bpm: 92, beatsPerBar: 3, progression: [0, 4, 6, 0], lead: "pluck", chords: "keys", accompaniment: "waltz", bass: true, ambience: "hearth", ambienceLevel: 0.35 },
   moorings: { id: "moorings", tonic: G, mode: MIXOLYDIAN, bpm: 74, beatsPerBar: 4, progression: [0, 3, 4, 0], lead: "pluck", chords: "harp", accompaniment: "arp", bass: true, ambience: "waves", ambienceLevel: 0.55 },
+  quay: { id: "quay", tonic: C, mode: DORIAN, bpm: 78, beatsPerBar: 4, progression: [0, 6, 3, 4], lead: "marimba", chords: "keys", accompaniment: "block", bass: true, ambience: "waves", ambienceLevel: 0.4 },
   lighthouse: { id: "lighthouse", tonic: A, mode: LYDIAN, bpm: 58, beatsPerBar: 4, progression: [0, 1, 5, 0], lead: "bell", chords: "pad", accompaniment: "block", bass: false, ambience: "waves", ambienceLevel: 0.35 },
 };
 

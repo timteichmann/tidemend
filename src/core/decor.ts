@@ -82,6 +82,7 @@ export const DECOR: readonly DecorDef[] = [
   { id: "cask", name: msg("Cider cask"), trade: "cider" },
   { id: "millstone", name: msg("Millstone"), trade: "tidemill" },
   { id: "buoy", name: msg("Striped buoy"), trade: "moorings" },
+  { id: "birdbath", name: msg("Stone birdbath"), trade: "quay" },
 ];
 
 export interface DecorState {

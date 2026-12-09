@@ -29,6 +29,7 @@ export const DECOR: Record<string, string> = {
   "Cider cask": "Mostfass",
   "Millstone": "Mühlstein",
   "Striped buoy": "Gestreifte Boje",
+  "Stone birdbath": "Vogelbad aus Stein",
 
   // Decorating
   "Decorate": "Schmücken",

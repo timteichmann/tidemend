@@ -11,7 +11,7 @@ import { DARK, LIGHT, type PaletteKey } from "../engine/palette";
 import { nextRandom, type RngState } from "../engine/rng";
 import { defineSpriteFromGrid, defineSpritesLater, hasSprite } from "../engine/sprites";
 import { STAGES } from "../core/stages";
-import { MILL_ROWS, MOORING_ROWS, PIER_TOP, dress } from "./dressing";
+import { MILL_ROWS, MOORING_ROWS, PIER_TOP, QUAY_ROWS, dress } from "./dressing";
 import { withDepth } from "./depth";
 
 type K = PaletteKey | null;
@@ -73,7 +73,8 @@ export type BuildingArt =
   | { style: "flats"; w: number; h: number }
   | { style: "press"; w: number; h: number }
   | { style: "mill"; w: number; h: number }
-  | { style: "moorings"; w: number; h: number };
+  | { style: "moorings"; w: number; h: number }
+  | { style: "quay"; w: number; h: number };
 
 function rnd(rng: RngState, n: number): number {
   return Math.floor(nextRandom(rng) * n);
@@ -1447,6 +1448,83 @@ function moorings(a: Extract<BuildingArt, { style: "moorings" }>, ruined: boolea
   return g;
 }
 
+/**
+ * The stone quay: a landing stage of dressed granite running out from the
+ * beach into the water, flagged on top, its face in courses of blocks, with
+ * a timber crane at the seaward end and a stack of stone waiting on it.
+ * Derelict, blocks are gone from its face, the crane has fallen across the
+ * flags with its jib in the water, and rubble lies about.
+ */
+function quay(a: Extract<BuildingArt, { style: "quay" }>, ruined: boolean, rng: RngState): Grid {
+  const g = new Grid(a.w, a.h);
+  const { deckY, craneX } = QUAY_ROWS;
+  const water = a.h - QUAY_ROWS.water;
+  // The face: courses of blocks, each lit along its top, a dark joint between, darker towards the water.
+  for (let y = deckY + 2; y < water; y++) {
+    const course = Math.floor((y - deckY - 2) / 3);
+    const off = course % 2 ? 3 : 0;
+    for (let x = 0; x < a.w; x++) {
+      const joint = (x + off) % 6 === 5;
+      const top = (y - deckY - 2) % 3 === 0;
+      const gone = ruined && course === 1 && (x + off) % 12 < 5 && x > 6 && x < a.w - 8;
+      g.set(x, y, gone ? "1" : joint ? "9" : top ? "7" : y > water - 3 ? "9" : "8");
+    }
+  }
+  // The flags on top: a lit edge, then the paving.
+  for (let x = 0; x < a.w; x++) {
+    g.set(x, deckY - 1, "0");
+    g.set(x, deckY, x % 7 === 6 ? "8" : "7");
+    g.set(x, deckY + 1, "8");
+  }
+  g.rect(a.w - 1, deckY - 1, 1, water - deckY + 1, "0");
+  // Weed and foam at the waterline.
+  for (let x = 0; x < a.w; x++) {
+    g.set(x, water - 1, x % 3 === 0 ? "n" : x % 3 === 1 ? "o" : g.get(x, water - 1));
+    g.set(x, water, x % 2 ? "5" : "6");
+  }
+  // An iron mooring ring in the face.
+  g.set(12, deckY + 5, "t");
+  g.set(13, deckY + 6, "t");
+  g.set(11, deckY + 6, "u");
+  if (ruined) {
+    // The crane fallen across the flags, its jib down into the water; rubble about.
+    for (let k = 0; k < 18; k++) {
+      g.set(craneX - k, deckY - 2 + Math.floor(k / 6), "0");
+      g.set(craneX - k, deckY - 3 + Math.floor(k / 6), "c");
+    }
+    g.rect(craneX, deckY - 5, 2, 4, "0");
+    g.set(craneX, deckY - 4, "d");
+    for (let n = 0; n < 6; n++) {
+      const x = 2 + rnd(rng, a.w - 6);
+      g.rect(x, deckY - 2, 2, 1, "9");
+      g.set(x, deckY - 3, "8");
+    }
+    return g;
+  }
+  // The crane: a post at the seaward end, a jib reaching back over the quay, a block on its rope.
+  for (let y = 1; y < deckY - 1; y++) {
+    g.set(craneX, y, "0");
+    g.set(craneX + 1, y, "d");
+    g.set(craneX + 2, y, "0");
+  }
+  for (let k = 0; k < 13; k++) {
+    g.set(craneX - k, 1 + Math.floor(k / 4), "0");
+    g.set(craneX - k, 2 + Math.floor(k / 4), "c");
+  }
+  const hx = craneX - 11;
+  for (let y = 5; y < 9; y++) g.set(hx, y, "s");
+  g.box(hx - 2, 9, 5, 4, "8", "0");
+  g.rect(hx - 1, 10, 3, 1, "7");
+  // The winch on the post.
+  g.box(craneX - 1, deckY - 6, 4, 3, "t", "0");
+  // A stack of dressed stone on the flags.
+  g.box(2, deckY - 5, 6, 4, "8", "0");
+  g.box(7, deckY - 5, 6, 4, "8", "0");
+  g.box(4, deckY - 8, 6, 4, "8", "0");
+  for (const [x, y] of [[3, deckY - 4], [8, deckY - 4], [5, deckY - 7]] as const) g.rect(x, y, 4, 1, "7");
+  return g;
+}
+
 /** Sprite of building `id` at `stage`: 0 derelict, 1 just restored, up to STAGES. */
 export function buildingSprite(id: string, stage: number): string {
   if (stage <= 0) return `bld_${id}_ruin`;
@@ -1465,6 +1543,7 @@ function draw(art: BuildingArt, ruined: boolean, rng: RngState): Grid {
     : art.style === "press" ? press(art, ruined, rng)
     : art.style === "mill" ? mill(art, ruined, rng)
     : art.style === "moorings" ? moorings(art, ruined, rng)
+    : art.style === "quay" ? quay(art, ruined, rng)
     : pier(art, ruined, rng);
 }
 

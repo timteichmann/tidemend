@@ -173,6 +173,14 @@ export const BUILDINGS: BuildingDef[] = [
     recipes: [{ timber: 7, cloth: 4 }, { fish: 4, goods: 4, herbs: 2 }],
     unlocksTrade: "moorings",
   },
+  {
+    id: "quay",
+    name: msg("Stone Quay"),
+    blurb: msg("A landing stage of tumbled stone, its crane fallen into the sea."),
+    restoredText: msg("Square stone and a crane that swings again. Timber barges land here."),
+    recipes: [{ iron: 6, goods: 4 }, { fish: 4, fruit: 4, herbs: 2 }],
+    unlocksTrade: "quay",
+  },
 ];
 
 export function getBuilding(id: string): BuildingDef {

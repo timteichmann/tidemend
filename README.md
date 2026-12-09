@@ -29,6 +29,7 @@ import it whenever you like. No account needed.
 | Cider Press  | Crate pushing       | Fruit                          |
 | Tide Mill    | Flume turning       | Timber                         |
 | Moorings     | Boats and buoys     | Fruit                          |
+| Stone Quay   | Stone laying        | Timber                         |
 
 Restored buildings unlock new trades, characters and items. Every building
 has a keeper, from Old Hobb the carpenter to Wenna the clam digger, who
@@ -87,6 +88,9 @@ Some trades hold something extra for those who go out of their way for it:
 - **Moorings:** from stage 2, a buoy now and then flies the fruit barge's
   pennant. Moor the barge beside it as the very first boat on the field for
   extra fruit; Undo or Restart takes the race back.
+- **Stone Quay:** from stage 2, the barrow now and then brings a carved
+  stone. Lay it into a course before the order's courses are done for extra
+  timber; the order can be finished without it too.
 - **Kitchen Garden:** from stage 2, a bee skep now and then stands by one
   bed of a bigger plot. Finish that bed before any row, column or other bed
   and the bees bring honey, for extra herbs.

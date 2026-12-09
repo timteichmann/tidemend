@@ -30,6 +30,7 @@ export const SHARED: Record<string, string> = {
   "Crate pushing": "Kisten schieben",
   "Flume turning": "Rinnen drehen",
   "Boats and buoys": "Boote und Bojen",
+  "Stone laying": "Steine setzen",
 
   // The townsfolk who place orders
   "Old Pim": "Opa Pim",

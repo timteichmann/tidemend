@@ -67,6 +67,9 @@ export const CORE: Record<string, string> = {
   "Moorings": "Liegeplätze",
   "A pontoon adrift in the bay, its buoys sunk and its booth boarded up.": "Ein Ponton treibt in der Bucht, die Bojen versunken, die Bude vernagelt.",
   "Fruit boats from all along the coast tie up here again.": "Obstboote von der ganzen Küste machen hier wieder fest.",
+  "Stone Quay": "Steinkai",
+  "A landing stage of tumbled stone, its crane fallen into the sea.": "Ein Anleger aus losen Steinen, sein Kran ins Meer gestürzt.",
+  "Square stone and a crane that swings again. Timber barges land here.": "Behauener Stein und ein Kran, der wieder schwenkt. Holzkähne legen an.",
 
   // Keepers: the names stay, their titles are translated
   "Auntie Marrow": "Tante Marrow",
@@ -105,6 +108,8 @@ export const CORE: Record<string, string> = {
   "Sawyer": "Säger",
   "Rowan": "Rowan",
   "Mooring master": "Festmacherin",
+  "Bryn": "Bryn",
+  "Stonemason": "Steinmetz",
 
   // Cove Works
   "Breakwater": "Wellenbrecher",
