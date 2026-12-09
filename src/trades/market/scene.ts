@@ -1135,7 +1135,8 @@ export class MarketScene extends TradeScene<MarketState> {
     // The goods left, unless a long occasion needs the room.
     const left = String(this.s.tiles.filter((t) => t.at !== "gone").length);
     const roomy = tx + textWidth(occasion) + 4 <= bx - 3 - textWidth(left);
-    if ((!c || c.t > 1.15) && roomy) g.text(left, bx - 3, by - 3, "c", { align: "right" });
+    // On the occasion's line, clear of the descenders of the line above.
+    if ((!c || c.t > 1.15) && roomy) g.text(left, bx - 3, by - 2, "c", { align: "right" });
   }
 
   /** The status line on the foot: how the stall works, and what a tidy order asks. */
@@ -1145,7 +1146,8 @@ export class MarketScene extends TradeScene<MarketState> {
     const text = fresh ? t("Tap free tiles, three alike sell")
       : tidyPossible(this.s) ? t("Tidy: three in the tray at most")
       : t("Three alike in the tray sell");
-    g.text(text, g.w / 2, g.h - FOOT + 9, "f", { align: "center", shadow: "0" });
+    // A row up, so the descenders' shadow stays off the buttons under it.
+    g.text(text, g.w / 2, g.h - FOOT + 8, "f", { align: "center", shadow: "0" });
   }
 
   private drawLost(g: Gfx): void {
