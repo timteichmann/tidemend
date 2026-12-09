@@ -55,6 +55,8 @@ const LAYER = 3;
 const SLOT = 22;
 /** Width of the UNDO / SHUFFLE row. */
 const BUTTON_ROW = 153;
+/** The dark floor along the bottom, under the status line and the buttons. */
+const FOOT = 36;
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 
 /** A tile (kind, or ~bands for a crate) travelling along an arc. */
@@ -249,8 +251,9 @@ export class MarketScene extends TradeScene<MarketState> {
   protected layout(): void {
     const { w, h } = this.game.display;
     const extra = h - 320;
-    const btnY = h - 19 - Math.floor(extra * 0.2);
-    this.trayY = btnY - 38;
+    const btnY = h - 19;
+    // The tray stands on the counter, just above the dark foot.
+    this.trayY = h - FOOT - 40;
     this.trayX = Math.floor((w - (TRAY_SLOTS * SLOT - 1)) / 2);
     this.cardY = 33 + Math.floor(extra * 0.1);
     this.areaTop = this.cardY + 36;
@@ -784,6 +787,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.drawHeap(g);
     this.critters.draw(g);
     this.drawTray(g);
+    this.drawInfo(g);
     if (this.s.lost && this.lostT > 0.25) this.drawLost(g);
     this.fx.draw(g);
     for (const f of this.flyers) this.drawFlyer(g, f);
@@ -1034,6 +1038,18 @@ export class MarketScene extends TradeScene<MarketState> {
       for (let x = (row * 29) % 53 + 10; x < w; x += 53) g.rect(x, y + 2, 1, 7, "b");
       for (let x = (row * 13) % 31 + 4; x < w; x += 31) g.rect(x, y + 5, 5, 1, "b");
     }
+    // The floor in front of the counter: dark boards in the counter's shade, where the status line and buttons sit.
+    const foot = h - FOOT;
+    g.rect(0, foot, w, FOOT, "b");
+    g.rect(0, foot, w, 1, "0");
+    g.rect(0, foot + 1, w, 1, "c");
+    for (let row = 0, y = foot + 12; y < h; row++, y += 12) {
+      g.rect(0, y, w, 1, "a");
+      // Board ends only below the status line, so nothing busy sits behind its text.
+      if (row > 0) for (let x = (row * 37) % 61 + 14; x < w; x += 61) g.rect(x, y - 11, 1, 11, "a");
+    }
+    g.rectA(0, foot + 2, w, FOOT - 2, "0", 0.3);
+    g.rectA(0, foot + 2, w, 4, "0", 0.25);
   }
 
   /** Striped awning with a scalloped edge that flutters in the wind. */
@@ -1120,6 +1136,16 @@ export class MarketScene extends TradeScene<MarketState> {
     const left = String(this.s.tiles.filter((t) => t.at !== "gone").length);
     const roomy = tx + textWidth(occasion) + 4 <= bx - 3 - textWidth(left);
     if ((!c || c.t > 1.15) && roomy) g.text(left, bx - 3, by - 3, "c", { align: "right" });
+  }
+
+  /** The status line on the foot: how the stall works, and what a tidy order asks. */
+  private drawInfo(g: Gfx): void {
+    if (this.card || this.s.lost) return;
+    const fresh = this.s.tiles.every((t) => t.at === "heap") && this.s.crates.every((c) => c.at === "heap");
+    const text = fresh ? t("Tap free tiles, three alike sell")
+      : tidyPossible(this.s) ? t("Tidy: three in the tray at most")
+      : t("Three alike in the tray sell");
+    g.text(text, g.w / 2, g.h - FOOT + 9, "f", { align: "center", shadow: "0" });
   }
 
   private drawLost(g: Gfx): void {

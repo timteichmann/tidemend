@@ -120,6 +120,9 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   "No harm done -": "Nichts passiert -",
   "Same heap, fresh start": "Gleicher Haufen, neuer Anfang",
   "Or undo a tile": "Oder ein Plättchen zurück",
+  "Tap free tiles, three alike sell": "Freie Plättchen antippen",
+  "Tidy: three in the tray at most": "Höchstens drei aufs Tablett",
+  "Three alike in the tray sell": "Drei gleiche verkaufen sich",
   "Sell {n} set to open the crate": "Verkaufe {n} Satz, um die Kiste zu öffnen",
   "Sell {n} sets to open the crate": "Verkaufe {n} Sätze, um die Kiste zu öffnen",
 
