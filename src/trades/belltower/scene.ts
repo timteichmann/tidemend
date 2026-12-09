@@ -56,7 +56,7 @@ const SOCKET = 22;
 /** Tries the board shows at most; rows under the newest scroll the oldest off. */
 const MAX_ROWS = 16;
 /** The board's frame, margins and key round its rows. */
-const BOARD_PAD = 26;
+const BOARD_PAD = 30;
 /** Floorboards along the foot, under the status line and the buttons. */
 const FOOT = 38;
 
@@ -656,7 +656,8 @@ export class BellTowerScene extends TradeScene<BellState> {
       g.pixel(px, py, "f");
     }
     // The key along the foot of the board.
-    const ky = bottom - 11;
+    // High enough that the descenders of "Right place" stay off the lit lip under it.
+    const ky = bottom - 15;
     g.rect(x0 + 4, ky - 2, x1 - x0 - 8, 1, "b");
     const legend = t("Right place");
     const other = t("Wrong place");
