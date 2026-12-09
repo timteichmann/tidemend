@@ -21,6 +21,9 @@ import { Toasts } from "./engine/ui";
 import { TownScene } from "./town/scene";
 import { getTrade } from "./trades/registry";
 
+/** The dev server, or a build made with `--mode tools`: the game is exposed to tools. */
+const TOOLED = import.meta.env.DEV || import.meta.env.MODE === "tools";
+
 async function boot(): Promise<void> {
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   const display = new Display(canvas);
@@ -52,8 +55,9 @@ async function boot(): Promise<void> {
   window.addEventListener("pagehide", flush);
 
   game.goTown();
-  // Lets tools/bench.ts drive scenes directly; stripped from production builds.
-  if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
+  // Lets tools/bench.ts drive scenes directly; stripped from production builds
+  // (a "tools" build keeps it, for tools/firstload.ts to open trades offline).
+  if (TOOLED) (window as unknown as { __game: Game }).__game = game;
 
   // Frames that would look exactly like the last one aren't drawn at all (see engine/recorder.ts).
   // Anything that may have cleared the canvas makes the next frame draw for sure.
@@ -67,6 +71,7 @@ async function boot(): Promise<void> {
 
   // Sleeps between calm steps while the game is idle, to spare the battery (see engine/loop.ts).
   let workStart = 0;
+  let firstFrame = false;
   const loop = new FrameLoop({
     frameStart: (now, afterSleep) => {
       hud?.frameStart(now, afterSleep);
@@ -88,11 +93,16 @@ async function boot(): Promise<void> {
       if (!present) return recorder.changed() || experiments.noskip;
       const drew = recorder.end(display.ctx, experiments.noskip);
       hud?.frameEnd(drew, workStart);
+      // For tools/firstload.ts: when the first frame reached the screen.
+      if (drew && !firstFrame) {
+        firstFrame = true;
+        performance.mark("tidemend:first-frame");
+      }
       return drew;
     },
     busy: () => scenes.animating || game.guide.animating,
   }, undefined, !experiments.nosleep);
-  if (import.meta.env.DEV) (window as unknown as { __loop: FrameLoop }).__loop = loop;
+  if (TOOLED) (window as unknown as { __loop: FrameLoop }).__loop = loop;
   // The battery saver caps the frame rate at 60 (see engine/battery.ts); off unless chosen.
   loop.capped = batterySaverOn();
   onBatterySaver((on) => (loop.capped = on));
@@ -103,6 +113,8 @@ async function boot(): Promise<void> {
   document.addEventListener("visibilitychange", wake);
   display.onResize(wake);
   loop.start();
+  // For tools/firstload.ts: the town is up and takes taps from here on.
+  performance.mark("tidemend:ready");
 }
 
 void boot();
