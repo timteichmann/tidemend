@@ -38,7 +38,7 @@ export const BUILDINGS: BuildingDef[] = [
     startsRestored: true,
   },
   {
-    id: "boardwalk",
+    id: "netloft",
     name: msg("Net Loft"),
     blurb: msg("The loft roof leaks, and the nets lie in a sodden heap."),
     restoredText: msg("Nets hang drying in the sun, and the boats go out with whole ones."),

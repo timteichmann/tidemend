@@ -162,7 +162,7 @@ describe("smoke", () => {
       drag(center(item), { x: bx + 15, y: h - FOOT_H + 6 + 14 });
       expect(ws.cells[item]).toBeNull();
 
-      // Cheat items onto the board and deliver orders through the UI until we can afford the boardwalk.
+      // Cheat items onto the board and deliver orders through the UI until we can afford the net loft.
       for (let n = 0; n < 40 && (game.state.resources.timber < 8 || game.state.resources.iron < 3); n++) {
         const o = ws.orders[0]!;
         if (!findOrderItems(ws, o)) {
@@ -178,10 +178,10 @@ describe("smoke", () => {
       frame(5);
       expect(scenes.current).toBeInstanceOf(TownScene);
 
-      tap(114, f.y(200)); // the net loft (building "boardwalk"), in the old harbor house
+      tap(114, f.y(200)); // the net loft, in the old harbor house
       const sheetY = h - 136;
       tap(180 - 42 + 18, sheetY + 61 + 6); // Mend (first recipe)
-      expect(game.state.restored).toContain("boardwalk");
+      expect(game.state.restored).toContain("netloft");
       frame(20);
 
       // Menu opens and closes; about renders.
@@ -212,7 +212,7 @@ describe("smoke", () => {
       const { game, scenes, frame, tap, tapTown } = setup(h);
       const st = game.state;
       st.seenIntro = true;
-      st.restored.push("boardwalk", "orchard", "apothecary");
+      st.restored.push("netloft", "orchard", "apothecary");
       game.goTown();
       frame(3);
       const f = new TownFrame(180, h);
@@ -396,8 +396,8 @@ describe("smoke", () => {
       const { game, frame, scenes } = setup();
       const st = game.state;
       st.seenIntro = true;
-      st.restored.push("boardwalk");
-      st.stages.boardwalk = 1;
+      st.restored.push("netloft");
+      st.stages.netloft = 1;
       game.goTown();
       frame(2);
       const tide = st.daily.tide;

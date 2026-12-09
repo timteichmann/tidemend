@@ -44,7 +44,7 @@ const JOBS = [
   msg("the drift net"), msg("a landing net"), msg("the mackerel net"), msg("a sprat net"), msg("the pilchard net"), msg("a keep net"),
 ] as const;
 
-/** Off-trade resources the boardwalk yields as a trickle (soft interdependence). */
+/** Off-trade resources the net loft yields as a trickle (soft interdependence). */
 export const TRICKLE: readonly ResourceId[] = ["timber", "iron", "cloth", "fruit", "herbs", "tincture", "goods"];
 
 /** A cell is `y * size + x`. A path lists cells from one of its floats onwards. */

@@ -22,7 +22,7 @@ export interface Character {
 export const CHARACTERS: Character[] = [
   { id: "marrow", name: msg("Auntie Marrow"), role: msg("Harbor keeper"), home: "harbor" },
   { id: "hobb", name: msg("Old Hobb"), role: msg("Carpenter"), home: "workshop" },
-  { id: "lowen", name: msg("Lowen"), role: msg("Net mender"), home: "boardwalk" },
+  { id: "lowen", name: msg("Lowen"), role: msg("Net mender"), home: "netloft" },
   { id: "posy", name: msg("Posy"), role: msg("Orchard keeper"), home: "orchard" },
   { id: "quenby", name: msg("Quenby"), role: msg("role::Apothecary"), home: "apothecary" },
   { id: "dot", name: msg("Dot"), role: msg("Stallholder"), home: "market" },

@@ -168,7 +168,7 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     s.game.goTown();
     s.step(0.2);
     const town = s.scenes.current as unknown as { setModal(m: unknown): void };
-    town.setModal({ kind: "building", id: "boardwalk" });
+    town.setModal({ kind: "building", id: "netloft" });
     s.render();
     save("daily_tide_sheet", s.canvas);
     s.game.openTrade("nets", true);

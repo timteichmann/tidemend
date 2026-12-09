@@ -142,7 +142,7 @@ describe("finds handed in from a saved, finished puzzle", () => {
     nt.net.catch = "lobster";
     nt.paths = nt.net.solution.map((p) => [...p]);
     const fishPay = nt.net.reward.fish! + catchPay(getCatch("lobster")!).fish!;
-    game = open("nets", "boardwalk", nt, NetsScene as never, 3);
+    game = open("nets", "netloft", nt, NetsScene as never, 3);
     expect(game.state.catches.lobster).toBe(1);
     expect(game.state.resources.fish).toBe(fishPay);
 

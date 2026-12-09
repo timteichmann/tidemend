@@ -4,13 +4,15 @@
 import { msg } from "../engine/i18n";
 import { parseAnimals } from "./animals";
 import { BUILDINGS } from "./buildings";
+import { migrate } from "./legacy";
 import { newDaily, parseDaily, type DailyState } from "./daily";
 import { newDecorState, parseDecor, type DecorState } from "./decor";
 import { parseStages } from "./stages";
 import { RESOURCE_IDS, emptyWallet, type Wallet } from "./resources";
 import { newWorksState, parseWorks, type WorksState } from "./works";
 
-export const SAVE_VERSION = 1;
+/** The save format's version: the newest step's in legacy.ts, which moves older saves over. */
+export const SAVE_VERSION = 2;
 
 export interface GameState {
   version: number;
@@ -90,6 +92,7 @@ export function parseState(raw: unknown): GameState {
   const version = raw.version;
   if (typeof version !== "number" || version < 1) throw new Error(msg("Save data has no valid version"));
   if (version > SAVE_VERSION) throw new Error(msg("This save was made by a newer version of Tidemend"));
+  migrate(raw);
 
   const base = newGameState();
   const resources = emptyWallet();

@@ -86,7 +86,7 @@ export const PLACEMENTS: Placement[] = [
   { id: "tavern", x: 43, y: 178, art: { style: "house", w: 38, h: 36, roofH: 13, wall: "d", wallDark: "c", roof: "j", roofDark: "a", windows: 2, chimney: true } },
   { id: "market", x: 139, y: 184, art: { style: "stall", w: 40, h: 30, awning: "i" } },
   // The net loft, in the house that was the harbor office.
-  { id: "boardwalk", x: 95, y: 178, art: { style: "house", w: 38, h: 36, roofH: 13, wall: "5", wallDark: "4", roof: "9", roofDark: "0", windows: 2 } },
+  { id: "netloft", x: 95, y: 178, art: { style: "house", w: 38, h: 36, roofH: 13, wall: "5", wallDark: "4", roof: "9", roofDark: "0", windows: 2 } },
   { id: "smithy", x: 46, y: 60, art: { style: "forge", w: 20, h: 38 } },
   { id: "belltower", x: 45, y: 108, art: { style: "belfry", w: 14, h: 54 } },
   // The harbor: the pier with its office, and a stem out to sea with the moorings on its left and the cargo dock on its right.

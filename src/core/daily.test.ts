@@ -83,7 +83,7 @@ describe("beach", () => {
 });
 
 const trade = (building: string, produces: OpenTrade["produces"], stage = 1): OpenTrade => ({ building, produces, stage });
-const TWO = [trade("workshop", ["timber", "iron", "cloth"]), trade("boardwalk", ["fish"])];
+const TWO = [trade("workshop", ["timber", "iron", "cloth"]), trade("netloft", ["fish"])];
 
 describe("favours", () => {
   it("start with a second trade, at most one a day and one at a time", () => {
