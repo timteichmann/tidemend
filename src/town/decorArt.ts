@@ -449,6 +449,23 @@ art("millstone", [
   "0000000000000",
 ]);
 
+art("buoy", [
+  "....000....",
+  "....0t0....",
+  "...00000...",
+  "..0kiiij0..",
+  "..06666s0..",
+  "..0kiiij0..",
+  ".0kiiiijj0.",
+  ".0666666s0.",
+  ".0kiiiijj0.",
+  ".0666666s0.",
+  "..0000000..",
+  ".0eddddcc0.",
+  "0dccccccbb0",
+  "00000000000",
+]);
+
 // ---- Mastery ribbons (core/mastery.ts), on building sheets and signs ----
 
 defineSprite("ribbon", [

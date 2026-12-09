@@ -21,6 +21,8 @@ import type { BuildingArt, Grid } from "./buildingArt";
 export const PIER_TOP = 6;
 /** Rows of the tide mill: the top of its walls, the deck they stand on, and the waterline up from the bottom. */
 export const MILL_ROWS = { wallY: 10, deckY: 22, water: 5 } as const;
+/** The moorings' pontoon: the row of its deck, the waterline up from the bottom, and where the booth starts. */
+export const MOORING_ROWS = { deckY: 21, water: 4, boothX: 18 } as const;
 
 const BLOOMS: readonly PaletteKey[] = ["k", "g", "6", "l", "h", "q"];
 const FLAGS: readonly PaletteKey[] = ["i", "g", "4", "k", "p", "l"];
@@ -466,6 +468,25 @@ function mill(g: Grid, a: Extract<BuildingArt, { style: "mill" }>, stage: number
   }
 }
 
+function moorings(g: Grid, a: Extract<BuildingArt, { style: "moorings" }>, stage: number, rng: RngState) {
+  const { deckY, boothX } = MOORING_ROWS;
+  const x1 = a.w - 4;
+  if (stage === 2) {
+    // A pot of flowers by the booth.
+    pot(g, boothX - 4, deckY - 1, rng);
+  } else if (stage === 3) {
+    hangingSign(g, boothX + 1, 15, 7, 4, rng);
+  } else if (stage === 4) {
+    // Bunting from the flagpole to the booth's roof.
+    bunting(g, 7, 5, boothX + 2, 7);
+  } else if (stage === 5) {
+    lantern(g, x1 - 1, 11);
+    // A gold ball on the flagpole.
+    g.set(6, 2, "g");
+    g.set(6, 3, "h");
+  }
+}
+
 /** Dress restored art `g` up for `stage`: every stage from 2 up adds its touches. */
 export function dress(g: Grid, art: BuildingArt, stage: number, rng: RngState): void {
   for (let s = 2; s <= stage; s++) {
@@ -479,6 +500,7 @@ export function dress(g: Grid, art: BuildingArt, stage: number, rng: RngState): 
     else if (art.style === "flats") flats(g, art, s, rng);
     else if (art.style === "press") press(g, art, s, rng);
     else if (art.style === "mill") mill(g, art, s, rng);
+    else if (art.style === "moorings") moorings(g, art, s, rng);
     else pier(g, art, s, rng);
   }
 }

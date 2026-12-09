@@ -11,7 +11,7 @@ import { DARK, LIGHT, type PaletteKey } from "../engine/palette";
 import { nextRandom, type RngState } from "../engine/rng";
 import { defineSpriteFromGrid, defineSpritesLater, hasSprite } from "../engine/sprites";
 import { STAGES } from "../core/stages";
-import { MILL_ROWS, PIER_TOP, dress } from "./dressing";
+import { MILL_ROWS, MOORING_ROWS, PIER_TOP, dress } from "./dressing";
 import { withDepth } from "./depth";
 
 type K = PaletteKey | null;
@@ -72,7 +72,8 @@ export type BuildingArt =
   | { style: "pier"; w: number; h: number }
   | { style: "flats"; w: number; h: number }
   | { style: "press"; w: number; h: number }
-  | { style: "mill"; w: number; h: number };
+  | { style: "mill"; w: number; h: number }
+  | { style: "moorings"; w: number; h: number };
 
 function rnd(rng: RngState, n: number): number {
   return Math.floor(nextRandom(rng) * n);
@@ -1319,6 +1320,133 @@ function mill(a: Extract<BuildingArt, { style: "mill" }>, ruined: boolean, rng: 
   return g;
 }
 
+/**
+ * The moorings: a floating pontoon out in the bay on barrel floats, the
+ * mooring master's booth at its right end under a red roof, a flagpole,
+ * crates of fruit on the deck, a rowing boat tied alongside and red buoys
+ * riding the water either side. Derelict, planks are gone from the deck,
+ * the booth's roof is holed and its window boarded, the crates are broken,
+ * there is no boat and the one buoy left lies on its side.
+ */
+function moorings(a: Extract<BuildingArt, { style: "moorings" }>, ruined: boolean, rng: RngState): Grid {
+  const g = new Grid(a.w, a.h);
+  const { deckY, boothX } = MOORING_ROWS;
+  const water = a.h - MOORING_ROWS.water;
+  const x0 = 5;
+  const x1 = a.w - 4;
+  // Barrel floats under the deck, half sunk, lit on the left.
+  for (const fx of [x0 + 1, x0 + 9, x1 - 5]) {
+    g.box(fx, deckY + 2, 5, water - deckY - 1, "u", "0");
+    g.rect(fx + 1, deckY + 3, 1, water - deckY - 3, "v");
+    g.rect(fx + 3, deckY + 3, 1, water - deckY - 3, "t");
+    g.rect(fx + 1, deckY + 4, 3, 1, "t");
+  }
+  // The deck: planks lit along the top, a dark edge below, gaps where boards are gone.
+  for (let x = x0; x <= x1; x++) {
+    const seg = Math.floor((x - x0) / 4);
+    const gone = ruined && x < boothX - 2 && seg % 3 === 1 && (x - x0) % 4 !== 0;
+    g.set(x, deckY - 1, "0");
+    if (gone) {
+      g.set(x, deckY, null);
+      g.set(x, deckY - 1, null);
+      continue;
+    }
+    g.set(x, deckY, (x - x0) % 4 === 3 ? "c" : "e");
+    g.set(x, deckY + 1, seg % 2 ? "c" : "d");
+    g.set(x, deckY + 2, "0");
+  }
+  g.set(x0 - 1, deckY, "0");
+  g.set(x0 - 1, deckY + 1, "0");
+  g.set(x1 + 1, deckY, "0");
+  g.set(x1 + 1, deckY + 1, "0");
+  // The booth: blue weatherboard, a lip every other row, lit down the left.
+  const bw = x1 - boothX + 1;
+  const wallY = 8;
+  g.box(boothX, wallY, bw, deckY - wallY, "4", "0");
+  for (let y = wallY + 2; y < deckY - 1; y += 2) g.rect(boothX + 1, y, bw - 2, 1, "3");
+  g.rect(boothX + 1, wallY + 1, 1, deckY - wallY - 2, "5");
+  for (let y = wallY + 1; y < deckY - 1; y++) shadeAt(g, boothX + bw - 2, y, () => true);
+  // A red pitched roof, overhanging, lit on its left slope.
+  const cx = boothX + Math.floor(bw / 2);
+  for (let r = 0; r <= wallY - 3; r++) {
+    const hw = Math.min(Math.floor(bw / 2) + 2, 1 + r * 2);
+    for (let x = cx - hw; x <= cx + hw; x++) {
+      const edge = x === cx - hw || x === cx + hw || r === 0 || r === wallY - 3;
+      g.set(x, r + 3, edge ? "0" : x <= cx ? (r % 2 ? "i" : "k") : "j");
+    }
+  }
+  // A window towards the water and a door onto the deck.
+  const wx = boothX + 1;
+  if (ruined) {
+    g.box(wx, wallY + 2, 4, 4, "a", "0");
+    g.rect(wx, wallY + 3, 4, 1, "c");
+  } else {
+    g.box(wx, wallY + 2, 4, 4, "g", "0");
+    g.set(wx + 1, wallY + 3, "f");
+    g.glow(wx + 1, wallY + 3, 2, 2);
+  }
+  const dx = x1 - 4;
+  g.box(dx, deckY - 7, 4, 7, "b", "0");
+  g.rect(dx + 1, deckY - 6, 1, 5, "c");
+  if (!ruined) g.set(dx + 2, deckY - 4, "g");
+  // A flagpole at the deck's left end.
+  const fp = x0 + 1;
+  for (let y = 4; y < deckY - 1; y++) g.set(fp, y, ruined && y < 9 ? null : "c");
+  g.set(fp, ruined ? 8 : 3, "0");
+  if (!ruined) {
+    g.rect(fp + 1, 4, 4, 1, "i");
+    g.rect(fp + 1, 5, 3, 1, "6");
+    g.set(fp + 4, 5, "i");
+  }
+  // Foam along the waterline round the floats.
+  for (let x = 0; x < a.w; x++) if (g.get(x, water - 1) !== null && x % 3 !== 1) g.set(x, water, x % 2 ? "5" : "6");
+  /** A buoy riding the water, red with a white band; `down`: lying on its side. */
+  const buoy = (bx: number, by: number, down: boolean) => {
+    if (down) {
+      g.rect(bx, by, 5, 3, "0");
+      g.rect(bx + 1, by + 1, 3, 1, "9");
+      g.set(bx + 2, by + 1, "7");
+      return;
+    }
+    g.rect(bx + 1, by - 1, 3, 1, "0");
+    g.box(bx, by, 5, 4, "i", "0");
+    g.rect(bx + 1, by + 1, 3, 1, "6");
+    g.set(bx + 1, by, "k");
+    g.rect(bx, by + 4, 5, 1, "5");
+  };
+  if (ruined) {
+    buoy(0, water - 2, true);
+    // Broken crates on the deck, and weed along it.
+    g.rect(x0 + 4, deckY - 2, 4, 1, "c");
+    g.set(x0 + 5, deckY - 3, "b");
+    for (let n = 0; n < 7; n++) g.set(x0 + rnd(rng, x1 - x0), deckY - 1, nextRandom(rng) < 0.6 ? "n" : "o");
+    return g;
+  }
+  buoy(0, water - 3, false);
+  // Crates of fruit on the deck: apples and pears.
+  const crate = (cx0: number, fruit: PaletteKey, shine: PaletteKey) => {
+    g.box(cx0, deckY - 4, 5, 4, "d", "0");
+    g.rect(cx0 + 1, deckY - 2, 3, 1, "c");
+    g.rect(cx0 + 1, deckY - 4, 3, 1, fruit);
+    g.set(cx0 + 1, deckY - 4, shine);
+    g.set(cx0 + 2, deckY - 5, fruit);
+  };
+  crate(x0 + 3, "i", "k");
+  crate(x0 + 8, "p", "q");
+  // A rowing boat tied alongside, below the deck.
+  const by = water;
+  for (let x = x0 + 4; x < x0 + 15; x++) {
+    const end = x === x0 + 4 || x === x0 + 14;
+    g.set(x, by - 1, "0");
+    g.set(x, by, end ? "0" : "6");
+    g.set(x, by + 1, end ? null : "0");
+  }
+  g.rect(x0 + 5, by - 1, 9, 1, "4");
+  g.set(x0 + 6, by - 2, "0");
+  g.set(x0 + 12, by - 2, "0");
+  return g;
+}
+
 /** Sprite of building `id` at `stage`: 0 derelict, 1 just restored, up to STAGES. */
 export function buildingSprite(id: string, stage: number): string {
   if (stage <= 0) return `bld_${id}_ruin`;
@@ -1336,6 +1464,7 @@ function draw(art: BuildingArt, ruined: boolean, rng: RngState): Grid {
     : art.style === "flats" ? flats(art, ruined, rng)
     : art.style === "press" ? press(art, ruined, rng)
     : art.style === "mill" ? mill(art, ruined, rng)
+    : art.style === "moorings" ? moorings(art, ruined, rng)
     : pier(art, ruined, rng);
 }
 

@@ -37,6 +37,7 @@ export const CHARACTERS: Character[] = [
   { id: "wenna", name: msg("Wenna"), role: msg("Clam digger"), home: "clams" },
   { id: "jory", name: msg("Jory"), role: msg("Cider maker"), home: "cider" },
   { id: "ansel", name: msg("Ansel"), role: msg("Sawyer"), home: "tidemill" },
+  { id: "rowan", name: msg("Rowan"), role: msg("Mooring master"), home: "moorings" },
 ];
 
 export function getCharacter(id: string): Character {

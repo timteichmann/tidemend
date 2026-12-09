@@ -43,6 +43,8 @@ export const PAY_FACTOR: Readonly<Record<string, number>> = {
   sailloft: 3.1, // 8.1
   garden: 6.25, // 4.0
   clams: 6.65, // 3.7
+  // Not measured yet: set from play stats like the others.
+  moorings: 1,
 };
 
 /** `n` resources of `trade`'s formulas as it pays them: scaled, rounded to REWARD_SCALE steps, at least one step. */

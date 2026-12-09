@@ -28,6 +28,7 @@ import it whenever you like. No account needed.
 | Clam Flats   | Dig logic           | Fish                           |
 | Cider Press  | Crate pushing       | Fruit                          |
 | Tide Mill    | Flume turning       | Timber                         |
+| Moorings     | Boats and buoys     | Fruit                          |
 
 Restored buildings unlock new trades, characters and items. Every building
 has a keeper, from Old Hobb the carpenter to Wenna the clam digger, who
@@ -83,6 +84,9 @@ Some trades hold something extra for those who go out of their way for it:
 - **Tide Mill:** from stage 2, one wheel now and then carries a grindstone.
   Get the water to that wheel before any other for sharp saws and extra
   timber; Undo or Restart takes the race back.
+- **Moorings:** from stage 2, a buoy now and then flies the fruit barge's
+  pennant. Moor the barge beside it as the very first boat on the field for
+  extra fruit; Undo or Restart takes the race back.
 - **Kitchen Garden:** from stage 2, a bee skep now and then stands by one
   bed of a bigger plot. Finish that bed before any row, column or other bed
   and the bees bring honey, for extra herbs.

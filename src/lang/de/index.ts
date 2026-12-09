@@ -17,5 +17,6 @@ import { BAKERY_SAILLOFT } from "./trades/bakery-sailloft";
 import { CROFT_HARBOR_GARDEN } from "./trades/croft-garden";
 import { TAVERN } from "./trades/tavern";
 import { ORDER_TRADES } from "./trades/orders";
+import { BAY } from "./trades/bay";
 
-export const DE: Readonly<Record<string, string>> = { ...MENU, ...CORE, ...DAILY, ...TOWN, ...DECOR, ...ANIMALS, ...SHARED, ...WORKSHOP, ...ORCHARD_TO_NETS, ...BAKERY_SAILLOFT, ...CROFT_HARBOR_GARDEN, ...TAVERN, ...ORDER_TRADES };
+export const DE: Readonly<Record<string, string>> = { ...MENU, ...CORE, ...DAILY, ...TOWN, ...DECOR, ...ANIMALS, ...SHARED, ...WORKSHOP, ...ORCHARD_TO_NETS, ...BAKERY_SAILLOFT, ...CROFT_HARBOR_GARDEN, ...TAVERN, ...ORDER_TRADES, ...BAY };

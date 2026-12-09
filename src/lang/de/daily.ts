@@ -189,4 +189,10 @@ export const DAILY: Record<string, string> = {
     "Meine Oma führte diese Mühle. Sie hörte die Uhrzeit am Klang der Räder. Ich lerne es noch.",
   "I cut you a board from the old pier post, smooth as a pebble. Hang it by your door for luck.":
     "Ich habe dir ein Brett aus dem alten Stegpfosten geschnitten, glatt wie ein Kiesel. Häng es als Glücksbringer an deine Tür.",
+  "Every skipper swears their boat needs the best berth. Every skipper is wrong, and I tell them so.":
+    "Jeder Skipper schwört, sein Boot braucht den besten Liegeplatz. Jeder irrt sich, und ich sag es ihm auch.",
+  "I used to sail the fruit barge myself. Then I found I liked tying boats up more than untying them.":
+    "Früher bin ich den Obstkahn selbst gesegelt. Dann merkte ich, dass ich Boote lieber festmache als losmache.",
+  "I've painted a buoy with your name on it. It's the one that bobs the most cheerfully.":
+    "Ich habe eine Boje mit deinem Namen bemalt. Es ist die, die am fröhlichsten schaukelt.",
 };

@@ -31,7 +31,7 @@ const SCREENS: Record<string, [number, number, number]> = {
   ipad: [820, 1180, 2],
   desktop: [1440, 860, 1],
 };
-const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill"];
+const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill", "moorings"];
 const SCENES = ["town", ...TRADES, "guide"];
 
 const screens = list("screens") ?? Object.keys(SCREENS);

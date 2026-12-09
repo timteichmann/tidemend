@@ -22,6 +22,7 @@ export const FINDS = [
   { id: "raft", trade: "harbor", label: msg("Log rafts landed: {n}") },
   { id: "brass", trade: "smithy", label: msg("Chains sealed in brass: {n}") },
   { id: "stone", trade: "tidemill", label: msg("Saws sharpened: {n}") },
+  { id: "barge", trade: "moorings", label: msg("Fruit barges in first: {n}") },
   { id: "honey", trade: "garden", label: msg("Jars of honey: {n}") },
   { id: "coin", trade: "tavern", label: msg("Lucky coins won: {n}") },
 ] as const;

@@ -29,6 +29,7 @@ export const SHARED: Record<string, string> = {
   "Dig logic": "Grablogik",
   "Crate pushing": "Kisten schieben",
   "Flume turning": "Rinnen drehen",
+  "Boats and buoys": "Boote und Bojen",
 
   // The townsfolk who place orders
   "Old Pim": "Opa Pim",

@@ -859,8 +859,8 @@ export class TownScene implements Scene {
         g.sprite(name, p.x + 1, y + 4, { variant: "shadow", alpha: 0.3 });
         continue;
       }
-      if (p.art.style === "flats" || p.art.style === "mill") {
-        // Out in the bay: the sandbar, or the mill on its stilts, darkens the water round its foot.
+      if (p.art.style === "flats" || p.art.style === "mill" || p.art.style === "moorings") {
+        // Out in the bay: the sandbar, the mill on its stilts or the pontoon darkens the water round its foot.
         g.sprite(name, p.x + 2, y + 2, { variant: "shadow", alpha: 0.25 });
         continue;
       }

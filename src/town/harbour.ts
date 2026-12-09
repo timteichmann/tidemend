@@ -83,7 +83,7 @@ const TRADER_MASTS = [7, 19];
 const MOORINGS: Pt[] = [{ x: 60, y: SHORE_Y + 21 }, { x: 76, y: SHORE_Y + 22 }, { x: 92, y: SHORE_Y + 21 }];
 const GROUNDS: Pt[] = [{ x: 68, y: SHORE_Y + 82 }, { x: 116, y: SHORE_Y + 80 }, { x: 160, y: SHORE_Y + 84 }];
 /** Down the channel between the clam flats and the ship's berth, and back up it. */
-const CHANNEL: Pt[] = [{ x: 78, y: SHORE_Y + 40 }, { x: 78, y: SHORE_Y + 70 }];
+const CHANNEL: Pt[] = [{ x: 91, y: SHORE_Y + 40 }, { x: 91, y: SHORE_Y + 70 }];
 /** The trader's keel, alongside the pier. */
 const BERTH: Pt = { x: 72, y: SHORE_Y + 25 };
 

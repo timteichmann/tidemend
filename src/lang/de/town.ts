@@ -84,6 +84,7 @@ export const TOWN: Record<string, string> = {
   "Log rafts landed: {n}": "Flöße angelandet: {n}",
   "Chains sealed in brass: {n}": "Ketten mit Messing versiegelt: {n}",
   "Saws sharpened: {n}": "Sägen geschärft: {n}",
+  "Fruit barges in first: {n}": "Obstkähne als Erste da: {n}",
   "Jars of honey: {n}": "Gläser Honig: {n}",
   "Lucky coins won: {n}": "Glücksmünzen gewonnen: {n}",
   "Catch log: {n} of {all}": "Fangbuch: {n} von {all}",

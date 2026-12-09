@@ -28,6 +28,7 @@ export const DECOR: Record<string, string> = {
   "Clam creel": "Muschelkorb",
   "Cider cask": "Mostfass",
   "Millstone": "Mühlstein",
+  "Striped buoy": "Gestreifte Boje",
 
   // Decorating
   "Decorate": "Schmücken",

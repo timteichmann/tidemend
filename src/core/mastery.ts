@@ -41,6 +41,8 @@ export const MASTERY_AT: Readonly<Record<string, readonly [number, number, numbe
   sailloft: [4, 13, 40], // 4.6
   clams: [4, 12, 35], // 5.2
   garden: [3, 7, 20], // 8.8, from only two puzzles
+  // Not measured yet: a guess between the Clam Flats and the Smithy, to set from play stats.
+  moorings: [10, 30, 90],
 };
 
 /** What each milestone's gift is worth in all, shared out over what the trade produces. */

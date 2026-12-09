@@ -259,4 +259,9 @@ export const STORIES: Record<string, readonly [string, string, string]> = {
     msg("My gran ran this mill. She could tell the hour by the sound of the wheels. I'm still learning."),
     msg("I cut you a board from the old pier post, smooth as a pebble. Hang it by your door for luck."),
   ],
+  rowan: [
+    msg("Every skipper swears their boat needs the best berth. Every skipper is wrong, and I tell them so."),
+    msg("I used to sail the fruit barge myself. Then I found I liked tying boats up more than untying them."),
+    msg("I've painted a buoy with your name on it. It's the one that bobs the most cheerfully."),
+  ],
 };

@@ -64,6 +64,9 @@ export const CORE: Record<string, string> = {
   "Tide Mill": "Gezeitenmühle",
   "A mill on stilts out in the bay, its pond silted up and its wheels stuck fast.": "Eine Mühle auf Stelzen, ihr Teich verschlammt, die Räder fest.",
   "The ebb runs through the sluice again, and the saws sing across the water.": "Die Ebbe läuft wieder durchs Siel, die Sägen singen übers Wasser.",
+  "Moorings": "Liegeplätze",
+  "A pontoon adrift in the bay, its buoys sunk and its booth boarded up.": "Ein Ponton treibt in der Bucht, die Bojen versunken, die Bude vernagelt.",
+  "Fruit boats from all along the coast tie up here again.": "Obstboote von der ganzen Küste machen hier wieder fest.",
 
   // Keepers: the names stay, their titles are translated
   "Auntie Marrow": "Tante Marrow",
@@ -100,6 +103,8 @@ export const CORE: Record<string, string> = {
   "Cider maker": "Mostmacher",
   "Ansel": "Ansel",
   "Sawyer": "Säger",
+  "Rowan": "Rowan",
+  "Mooring master": "Festmacherin",
 
   // Cove Works
   "Breakwater": "Wellenbrecher",
