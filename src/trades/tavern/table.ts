@@ -18,7 +18,7 @@ import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { freshSeed } from "../../engine/rng";
 import type { Scene } from "../../engine/scene";
-import { Button } from "../../engine/ui";
+import { Button, drawPaper } from "../../engine/ui";
 import { textWidth } from "../../engine/font";
 import { audio } from "../../engine/audio";
 import { TradeScene } from "../tradeScene";
@@ -187,8 +187,7 @@ export abstract class TableScene extends TradeScene<HouseState> {
   /** The panel over the table when a deal ends short: what it came to, and what it pays or else `none`. */
   protected drawShort(g: Gfx, p: { x: number; y: number; w: number; h: number }, title: string, line: string, pay: number, none: string): void {
     g.dim(0.25);
-    g.rectA(p.x + 2, p.y + p.h + 1, p.w - 4, 2, "0", 0.35);
-    g.panel(p.x, p.y, p.w, p.h, "f", "a");
+    drawPaper(g, p.x, p.y, p.w, p.h);
     g.text(title, p.x + p.w / 2, p.y + 6, "a", { align: "center" });
     g.text(line, p.x + p.w / 2, p.y + 17, "c", { align: "center" });
     if (pay > 0) {

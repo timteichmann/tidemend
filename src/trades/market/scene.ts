@@ -30,7 +30,7 @@ import { WAKE_LEAD } from "../../engine/loop";
 import { edgeShade, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, ButtonGroup, drawPaper, undoIcon } from "../../engine/ui";
 import {
   GOODS, GW, MAX_Z, TIDY, TRAY_SLOTS, freeCrates, tidyPossible, freeTiles, newMarket, parseMarket, restart, shuffle, take, undo, type MarketState,
   type Spot,
@@ -1120,12 +1120,11 @@ export class MarketScene extends TradeScene<MarketState> {
   private drawLost(g: Gfx): void {
     const k = easeOutBack(clamp01((this.lostT - 0.25) / 0.35));
     const w = 120;
-    const h = this.s.undosLeft > 0 ? 71 : 60;
+    const h = this.s.undosLeft > 0 ? 73 : 60;
     const x = Math.round((g.w - w) / 2);
     const y = Math.round((this.areaTop + this.areaBottom) / 2 - h / 2 - (1 - k) * 24);
     g.rectA(0, this.cardY + 34, g.w, this.trayY - this.cardY - 36, "0", 0.35 * clamp01((this.lostT - 0.25) / 0.2));
-    g.rectA(x + 2, y + h, w - 2, 3, "0", 0.3);
-    g.panel(x, y, w, h, "f", "a");
+    drawPaper(g, x, y, w, h);
     g.text(t("The tray is full"), g.w / 2, y + 6, "a", { align: "center" });
     g.text(t("No harm done -"), g.w / 2, y + 18, "c", { align: "center" });
     g.text(t("Same heap, fresh start"), g.w / 2, y + 28, "c", { align: "center" });

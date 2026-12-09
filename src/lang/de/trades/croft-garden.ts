@@ -27,6 +27,7 @@ export const CROFT_HARBOR_GARDEN: Record<string, string> = {
   "Next picture": "Nächstes Bild",
   "Start again": "Neu anfangen",
   "The winder is full": "Die Haspel ist voll",
+  "and nothing on it can wind": "und nichts lässt sich wickeln",
   "No undos left - start again?": "Kein Zurück mehr - neu anfangen?",
   "Fresh start - {n} undos": "Neuer Anfang - {n}-mal Zurück",
   "Good as new yarn, thank you!": "Garn wie neu, danke!",

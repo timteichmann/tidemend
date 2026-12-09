@@ -26,7 +26,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
-import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
+import { Button, ButtonGroup, drawPaper, undoIcon } from "../../engine/ui";
 import { assignMarks, colourBlindOn, drawMark } from "../../engine/colourblind";
 import {
   UNDOS, VISIBLE, cannotTake, colorCounts, currentPlay, freeSlot, finishPuzzle, isDone, isStuck, newCroft, parseCroft, restart, tapColumn,
@@ -1230,18 +1230,17 @@ export class CroftScene extends TradeScene<CroftState> {
   }
 
   private drawStuck(g: Gfx): void {
-    const t = this.now - (this.stuckShownAt ?? this.now);
+    const k = this.now - (this.stuckShownAt ?? this.now);
     // A short pause first, so the last spool is seen landing.
-    if (t < 0.25) return;
+    if (k < 0.25) return;
     const w = 136;
     const h = 46;
     const x = Math.round((g.w - w) / 2);
     const y = this.stuckY;
-    g.rectA(0, 0, g.w, g.h, "0", 0.25 * clamp01((t - 0.25) / 0.3));
-    g.rectA(x + 2, y + h, w - 2, 3, "0", 0.35);
-    g.panel(x, y, w, h, "f", "a");
-    g.text("The winder is full", x + w / 2, y + 6, "a", { align: "center" });
-    g.text("and nothing on it can wind", x + w / 2, y + 15, "c", { align: "center" });
+    g.rectA(0, 0, g.w, g.h, "0", 0.25 * clamp01((k - 0.25) / 0.3));
+    drawPaper(g, x, y, w, h);
+    g.text(t("The winder is full"), x + w / 2, y + 6, "a", { align: "center" });
+    g.text(t("and nothing on it can wind"), x + w / 2, y + 15, "c", { align: "center" });
     this.stuckUi.draw(g);
   }
 

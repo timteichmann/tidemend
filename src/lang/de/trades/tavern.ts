@@ -36,6 +36,7 @@ export const TAVERN: Record<string, string> = {
   "K goes alone": "K geht allein",
   "Squares": "Quadrat",
   "Poker Squares": "Poker-Quadrat",
+  "Each row and column": "Jede Reihe und Spalte",
   "Every row and": "Jede Zeile und",
   "column scores": "Spalte zählt",
 

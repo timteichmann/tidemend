@@ -18,7 +18,7 @@ import type { Point } from "../../engine/display";
 import { shakeOffset, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, drawHintArrow } from "../../engine/ui";
+import { Button, drawHintArrow, drawPaper } from "../../engine/ui";
 import type { HouseState } from "./house";
 import type { Card } from "./logic";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
@@ -549,9 +549,8 @@ export class SquaresScene extends TableScene {
   private drawHands(g: Gfx): void {
     const p = this.handsPanel();
     g.dim(0.25);
-    g.rectA(p.x + 2, p.y + p.h + 1, p.w - 4, 2, "0", 0.35);
-    g.panel(p.x, p.y, p.w, p.h, "f", "a");
-    g.text("Each row and column", p.x + p.w / 2, p.y + 5, "a", { align: "center" });
+    drawPaper(g, p.x, p.y, p.w, p.h);
+    g.text(t("Each row and column"), p.x + p.w / 2, p.y + 5, "a", { align: "center" });
     HAND_LIST.forEach((h, k) => {
       const y = p.y + 16 + k * 10;
       g.text(t(h.name), p.x + 10, y, "c");
