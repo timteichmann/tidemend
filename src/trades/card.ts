@@ -45,6 +45,15 @@ export function cardHeart(g: Gfx, x: number, y: number, time: number): void {
 }
 
 /**
+ * An order's ask wrapped into `room` px left of the payment's divider: 3 px
+ * clear of it, unless only touching it keeps the ask on two lines.
+ */
+export function askLines(ask: string, room: number): readonly string[] {
+  const clear = wrapText(ask, room - 3);
+  return clear.length <= 2 ? clear : wrapText(ask, room);
+}
+
+/**
  * Who is asking and what for, left of the payment and right of the trade's
  * sign: the name, then the ask wrapped onto two lines at most. A card `h`
  * of 36 or more spaces the lines by LINE_H; a 32 px card steps 9 so the
@@ -55,7 +64,7 @@ export function cardAsk(g: Gfx, x: number, y: number, w: number, who: string, as
   const tx = x + 22;
   const roomy = h >= 36;
   g.text(who, tx, y + (roomy ? 4 : 3), "a");
-  const lines = wrapText(ask, w - 22 - payW);
+  const lines = askLines(ask, w - 22 - payW);
   lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + (roomy ? 14 + k * LINE_H : 12 + k * 9), "c"));
 }
 

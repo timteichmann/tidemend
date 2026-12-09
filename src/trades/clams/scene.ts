@@ -21,7 +21,7 @@ import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
 import type { Point } from "../../engine/display";
-import { textWidth, wrapText } from "../../engine/font";
+import { textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
@@ -36,7 +36,7 @@ import {
 import { NUMBER_INK, STAKE_H, STAKE_POLE, STAKE_S_H } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, askLines } from "../card";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
@@ -839,7 +839,7 @@ export class ClamsScene extends TradeScene<ClamState> {
       g.rectA(x + w - 46, y + 2, 11, 11, "6", 0.2 + Math.sin(this.time * 3) * 0.08);
       g.sprite("cf_pearl", x + w - 41, y + 7, { center: true });
     }
-    const lines = wrapText(t(puzzle.ask), w - 22 - 34);
+    const lines = askLines(t(puzzle.ask), w - 22 - 34);
     lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, payFor(puzzle, escaped), (n, k) => (n === 1 ? 13 : 8 + k * 11), (id) => (id === "fish" && escaped > 0 ? "i" : "a"));
   }
