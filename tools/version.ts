@@ -9,7 +9,7 @@
  *
  * `node tools/version.ts` prints the next version, reading the repo's tags.
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export function nextVersion(base: string, tags: readonly string[]): string {
@@ -26,6 +26,7 @@ export function nextVersion(base: string, tags: readonly string[]): string {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-  const tags = execSync("git tag --list v*", { encoding: "utf8" }).split("\n");
+  // No shell: it would expand v* to vite.config.ts, and no tag would match.
+  const tags = execFileSync("git", ["tag", "--list", "v*"], { encoding: "utf8" }).split("\n");
   console.log(nextVersion(pkg.version, tags));
 }
