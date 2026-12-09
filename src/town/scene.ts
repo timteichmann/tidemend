@@ -970,14 +970,21 @@ export class TownScene implements Scene {
     drawBar(g, 26);
     drawWell(g, 1, 13, g.w - 2, 11);
     g.text(TOWN_NAME, 4, 3, "g");
-    // Spread over the whole width: 22 px apart on the 180 px design.
+    // Spread over the whole width: 22 px apart on the 180 px design. A long
+    // count pushes the counters after it along, and if that runs off the
+    // right edge they close up from there, so icons and numbers never touch.
     const step = Math.floor((g.w - 4) / RESOURCE_IDS.length);
-    let x = 3;
-    for (const id of RESOURCE_IDS) {
-      g.sprite(RESOURCES[id].icon, x, 15);
-      g.text(shortCount(this.game.state.resources[id]), x + 9, 15, "6");
-      x += step;
-    }
+    const texts = RESOURCE_IDS.map((id) => shortCount(this.game.state.resources[id]));
+    const widths = texts.map((s) => 9 + textWidth(s));
+    const xs = RESOURCE_IDS.map((_, i) => 3 + i * step);
+    for (let i = 1; i < xs.length; i++) xs[i] = Math.max(xs[i]!, xs[i - 1]! + widths[i - 1]! + 3);
+    const last = xs.length - 1;
+    xs[last] = Math.min(xs[last]!, g.w - 2 - widths[last]!);
+    for (let i = last - 1; i >= 0; i--) xs[i] = Math.min(xs[i]!, xs[i + 1]! - widths[i]! - 3);
+    RESOURCE_IDS.forEach((id, i) => {
+      g.sprite(RESOURCES[id].icon, xs[i]!, 15);
+      g.text(texts[i]!, xs[i]! + 9, 15, "6");
+    });
   }
 
   private drawModal(g: Gfx): void {
