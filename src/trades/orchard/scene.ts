@@ -235,7 +235,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
   private wantPos(slot: number, k: number, n: number): Point {
     const r = this.cardRect(slot);
     const step = n === 3 ? 17 : 22;
-    return { x: Math.round(r.x + r.w / 2 + (k - (n - 1) / 2) * step), y: r.y + 18 };
+    // A row under the name's descenders (the y of "Ivy").
+    return { x: Math.round(r.x + r.w / 2 + (k - (n - 1) / 2) * step), y: r.y + 19 };
   }
 
   private shownHave(slot: number, kind: Goal, have: number): number {
