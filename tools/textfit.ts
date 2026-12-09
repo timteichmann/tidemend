@@ -182,6 +182,8 @@ export class TextWatch {
         const b = this.boxes[i]!;
         // A sprite's box is mostly see-through round its art: only panels and fills count.
         if (b.seeThrough || b.kind === "sprite" || b.box.w < 2 || b.box.h < 2) continue;
+        // A sheet slid over the scene (a building's sheet over the town) hides what is behind it by design.
+        if (b.box.w * b.box.h >= 20 * t.box.w * t.box.h && b.box.w >= w - 2) continue;
         const ox = Math.min(t.ink.x + t.ink.w, b.box.x + b.box.w) - Math.max(t.ink.x, b.box.x);
         const oy = Math.min(t.ink.y + t.ink.h, b.box.y + b.box.h) - Math.max(t.ink.y, b.box.y);
         if (ox > 0 && oy > 0 && Math.min(ox, oy) > coverPx) {
