@@ -40,6 +40,8 @@ import { FindLabel, LIVELY, flyerPos, stepFlyers, type Flyer } from "../rewards"
 import { TradeScene } from "../tradeScene";
 
 const CELL = 22;
+/** The dark foot along the bottom, where the signboard and the info text sit. */
+export const FOOT_H = 66;
 /** Pointer travel (px) that turns a press into a swipe. */
 const SWIPE = 6;
 /** Seconds without input before a valid swap wiggles as a hint. */
@@ -155,6 +157,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
   private tufts: { x: number; y: number; c: PaletteKey; h: number }[] = [];
   /** Static parts, painted once (see engine/layer.ts). */
   private backLayer = new Layer();
+  /** Top of the dark foot. */
+  private footTop = 0;
   private boardLayer = new Layer();
 
   constructor(game: Game) {
@@ -174,7 +178,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
     const { w, h } = this.game.display;
     const extra = h - 320;
     this.bx = Math.floor((w - COLS * CELL) / 2);
-    this.by = 76 + Math.floor(extra / 2);
+    this.footTop = h - FOOT_H;
+    this.by = Math.min(76 + Math.floor(extra / 2), this.footTop - 2 - ROWS * CELL);
     this.resetButtons();
     // Grass tufts and wild flowers for the meadow backdrop.
     this.tufts = Array.from({ length: Math.floor((w * h) / 260) }, () => ({
@@ -197,7 +202,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     const bw = COLS * CELL;
     if (p.y < 22 || p.y < this.cardRect(0).y + this.cardRect(0).h + 2) return false;
     if (p.x >= this.bx - m && p.x < this.bx + bw + m && p.y >= this.by - m && p.y < this.by + ROWS * CELL + m) return false;
-    const y0 = this.by + ROWS * CELL + 7;
+    const y0 = this.footTop + 5;
     return !(p.x >= this.bx - 2 && p.x < this.bx + 66 && p.y >= y0 - 2 && p.y < y0 + 42);
   }
 
@@ -778,7 +783,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     // Soft mown stripes, dappled shade from the trees overhead, clover, and the board's shadow (cached).
     const bw = COLS * CELL;
     const bh = ROWS * CELL;
-    this.backLayer.draw(g, `${this.bx},${this.by}`, (lg) => {
+    this.backLayer.draw(g, `${this.bx},${this.by},${this.footTop}`, (lg) => {
       lg.clear("n");
       for (let y = 18; y < lg.h; y += 24) lg.rectA(0, y, lg.w, 12, "o", 0.25);
       // Patches of lusher and sunnier grass.
@@ -819,11 +824,11 @@ export class OrchardScene extends TradeScene<OrchardState> {
       // the signboard, with bee skeps and baskets between them; on short
       // screens just a skep and a basket in the grass where they fit.
       const above = this.by - 8 - 64;
-      const below = lg.h - (this.by + bh + 56);
+      const below = this.footTop - (this.by + bh + 8);
       const rows: [number, number][] = [];
       if (above >= 130) rows.push([64 + 8 + Math.round((above - 56) * 0.55), 3]);
       if (above >= 56) rows.push([this.by - 10, 1]);
-      if (below >= 64) rows.push([lg.h - 8 - Math.floor((below - 64) / 3), 2]);
+      if (below >= 64) rows.push([this.footTop - 6 - Math.floor((below - 64) / 3), 2]);
       // Dappled light: shade pooled on the ground under the trees (and the
       // orchard's trees just off screen), sun breaking through between them.
       const shade = [
@@ -842,12 +847,25 @@ export class OrchardScene extends TradeScene<OrchardState> {
       });
       for (const [base, seed] of rows) this.paintTrees(lg, base, seed);
       if (above >= 18 && above < 56) this.paintClutter(lg, this.by - 6, 1);
-      if (below >= 18 && below < 64) this.paintClutter(lg, lg.h - 4, 2);
+      if (below >= 18 && below < 64) this.paintClutter(lg, this.footTop - 4, 2);
       // The board's shadow falls down and to the right.
       lg.rectA(this.bx - 1, this.by + bh + 4, bw + 8, 3, "0", 0.28);
       lg.rectA(this.bx + bw + 4, this.by - 1, 3, bh + 5, "0", 0.28);
+      // The dark foot: a bare earth path along the bottom, the grass fringing its top edge.
+      const f = this.footTop;
+      lg.rect(0, f, lg.w, lg.h - f, "b");
+      for (let n = 0; n < Math.round((lg.w * (lg.h - f)) / 90); n++) {
+        const hsh = hash2(n, 131);
+        lg.pixel(hsh % lg.w, f + 4 + ((hsh >>> 8) % (lg.h - f - 4)), (hsh >>> 4) % 3 ? "a" : "c");
+      }
+      for (let x = 0; x < lg.w; x++) {
+        const hsh = hash2(x, 137);
+        lg.rect(x, f, 1, 1 + (hsh % 3 === 0 ? 1 : 0), hsh % 2 ? "n" : "o");
+      }
+      lg.rectA(0, f + 1, lg.w, 4, "0", 0.25);
     });
     for (const t of this.tufts) {
+      if (t.y >= this.footTop) continue;
       const s = sway(this.time, t.x, 1);
       if (t.c === "o" || t.c === "p") {
         if (t.h <= 2) g.rect(t.x, t.y - 1, 1, 2, t.c);
@@ -1133,7 +1151,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
   }
 
   private drawBottom(g: Gfx): void {
-    const y0 = this.by + ROWS * CELL + 7;
+    const y0 = this.footTop + 5;
     const x0 = this.bx;
     // Legend for the specials on a small signboard.
     g.rectA(x0 + 2, y0 + 44, 62, 2, "0", 0.3);
