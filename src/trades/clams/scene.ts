@@ -561,16 +561,16 @@ export class ClamsScene extends TradeScene<ClamState> {
     });
     // The flat's frame of pegs and rope casts its shadow on the sand.
     boardShadow(g, fx, fy, fw, fh, 3, 0.28);
-    // Dry sand along the foot, where the status line and buttons sit.
-    g.rect(0, foot, w, h - foot, "e");
+    // Dark wet sand along the foot, where the status line and buttons sit, like every trade's dark foot.
+    g.rect(0, foot, w, h - foot, "c");
     for (let x = 0; x < w; x++) {
       const bump = Math.round(Math.sin(x / 6) * 1 + Math.sin(x / 2.3) * 0.6);
-      g.rect(x, foot - 1 + bump, 1, 2 - bump, "e");
-      g.pixel(x, foot - 2 + bump, "f");
+      g.rect(x, foot - 1 + bump, 1, 4 - bump, "b");
+      g.pixel(x, foot - 2 + bump, "d");
     }
     for (let k = 0; k < 40; k++) {
       const hsh = hash2(k, 55);
-      g.pixel(hsh % w, foot + 2 + ((hsh >>> 8) % (FOOT - 3)), (hsh >>> 4) % 3 ? "d" : "f");
+      g.pixel(hsh % w, foot + 4 + ((hsh >>> 8) % (FOOT - 5)), (hsh >>> 4) % 3 ? "b" : "d");
     }
   }
 
@@ -848,19 +848,19 @@ export class ClamsScene extends TradeScene<ClamState> {
     const y = g.h - FOOT + 6;
     const s = this.s;
     let text: string;
-    let color: PaletteKey = "a";
+    let color: PaletteKey = "f";
     if (this.party) text = t("The tide comes in");
     else if (this.pendingParty) text = "";
     else if (this.note) {
       text = this.note.text;
-      color = this.note.warn ? "i" : "a";
+      color = this.note.warn ? "i" : "f";
     } else if (s.solved < 1 && s.marks.length === 0 && s.escaped.length === 0) text = t("Tap sand to dig, hold to mark");
     else {
       text = t("Clams left {n}", { n: Math.max(0, clamsLeft(s)) });
       if (s.escaped.length) text += `   ${t("Got away {n}", { n: s.escaped.length })}`;
     }
-    // Dark ink on the dry sand, with a lit edge under it.
-    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "f" });
+    // Pale on the wet sand, with an ink shadow, like the other trades' status lines.
+    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
 }
 
