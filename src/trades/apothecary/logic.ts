@@ -249,9 +249,28 @@ export function solve(bottles: readonly Bottle[], limit = 60_000): Move[] | null
   return dfs() ? path : null;
 }
 
+/**
+ * The way the last hint found, by shelf (bottles in place, as pours name
+ * them). Following hints walks it to the end: a fresh search from the next
+ * shelf may start by pouring straight back, and hints would go round in a
+ * circle.
+ */
+const plan = new Map<string, Move>();
+const placeKey = (bottles: readonly Bottle[]): string => bottles.map((b) => b.join("")).join("|");
+
 /** A pour that still leads to a solution, or null if the shelf is stuck (undo helps then). */
 export function hint(s: ApothecaryState): Move | null {
-  return solve(s.bottles)?.[0] ?? null;
+  const planned = plan.get(placeKey(s.bottles));
+  if (planned) return planned;
+  const sol = solve(s.bottles);
+  if (!sol) return null;
+  plan.clear();
+  const work = cloneShelf(s.bottles);
+  for (const m of sol) {
+    plan.set(placeKey(work), m);
+    applyPour(work, m[0], m[1], m[2]);
+  }
+  return sol[0] ?? null;
 }
 
 // ---- generation ----

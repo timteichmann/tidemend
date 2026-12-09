@@ -249,3 +249,19 @@ describe("apothecary art", () => {
     expect(new Set(LIQUIDS.map((l) => l.mark.join())).size).toBe(LIQUIDS.length);
   });
 });
+
+describe("apothecary hints", () => {
+  it("lead somewhere when followed: no pouring back and forth (seed 226983279, stage 2, six pours in)", () => {
+    const s = newApothecary(226983279, 2);
+    for (const [from, to] of [[0, 6], [6, 7], [5, 6], [2, 0], [3, 5], [4, 7]] as const) expect(pour(s, from, to)).toBeGreaterThan(0);
+    // A fresh search from each next shelf used to start by pouring straight back.
+    const most = 4 * solve(s.bottles)!.length;
+    let hints = 0;
+    while (!isSolved(s.bottles) && hints < most) {
+      const m = hint(s)!;
+      expect(pour(s, m[0], m[1])).toBeGreaterThan(0);
+      hints++;
+    }
+    expect(isSolved(s.bottles)).toBe(true);
+  });
+});
