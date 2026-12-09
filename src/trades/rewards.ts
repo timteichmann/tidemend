@@ -271,12 +271,15 @@ export class Rewards {
     });
   }
 
+  /** The title the bar last showed: the counters are laid out to leave it room. */
+  private title: string | undefined;
+
   counters(): topBar.Counter[] {
     return this.shown.map((id) => ({ id, amount: this.game.state.resources[id] - (this.pending.get(id) ?? 0), bump: this.bumps.has(id) }));
   }
 
   counterPos(id: ResourceId): Point {
-    return topBar.counterPos(this.game.display.w, this.counters(), id);
+    return topBar.counterPos(this.game.display.w, this.counters(), id, this.title);
   }
 
   update(dt: number): void {
@@ -296,7 +299,7 @@ export class Rewards {
     const ready = b.saved >= 1;
     if (ready && this.ready === false) {
       this.game.toasts.show(t("Ready to upgrade in town"));
-      const at = topBar.pipPos(this.game.display.w, this.counters(), b.stage);
+      const at = topBar.pipPos(this.game.display.w, this.counters(), b.stage, this.title);
       this.sparks.burst(at.x, at.y, 10, 30, { life: 0.6, drag: 0.05, twinkle: true }, ["p", "q", "f", "6"]);
     }
     if (ready !== this.ready) this.clock = 0;
@@ -318,6 +321,7 @@ export class Rewards {
   /** The bar with the trade's `title`, or "Tide puzzle" while today's is being played and not solved yet. */
   drawTopBar(g: Gfx, title: string, color: PaletteKey): void {
     const tide = this.game.tideTrade === this.tradeId && !this.game.state.daily.tide.solved;
-    topBar.draw(g, tide ? t("Tide puzzle") : t(title), tide ? "5" : color, this.counters(), this.stage);
+    this.title = tide ? t("Tide puzzle") : t(title);
+    topBar.draw(g, this.title, tide ? "5" : color, this.counters(), this.stage);
   }
 }

@@ -11,7 +11,7 @@
 import { MASTERY_TIERS, masteryAt, tierOf } from "../core/mastery";
 import { t } from "../engine/i18n";
 import type { Game } from "../core/game";
-import { textWidth } from "../engine/font";
+import { shortCount, textWidth } from "../engine/font";
 import { RESOURCES, type ResourceId } from "../core/resources";
 import { STAGES, nextUpgrade, savedFor, stageOf } from "../core/stages";
 import type { Point } from "../engine/display";
@@ -53,21 +53,55 @@ export function addButtons(ui: ButtonGroup, game: Game, tradeId: string): void {
   ui.add(menuButton(game, 2, 13));
 }
 
-/** Left edges of the counters' icons, in the order given. */
-function counterXs(w: number, counters: readonly Counter[]): number[] {
-  const xs: number[] = [];
-  let x = w - COUNTERS_RIGHT_GAP;
-  for (let i = counters.length - 1; i >= 0; i--) {
-    x -= (textWidth(String(counters[i]!.amount)) + 1) + 8;
-    xs[i] = x;
-    x -= 4;
-  }
-  return xs;
+/**
+ * How the counters are set, roomiest first: icon to number, counter to
+ * counter, the compact numerals, and every count of a thousand or more
+ * shortened (10,000 and up always are). The bar takes the first that leaves
+ * the title room between "< Town" and the counters.
+ */
+const LOOKS: readonly { icon: number; gap: number; small: boolean; short: boolean; right: number }[] = [
+  { icon: 9, gap: 4, small: false, short: false, right: COUNTERS_RIGHT_GAP },
+  { icon: 8, gap: 2, small: false, short: false, right: COUNTERS_RIGHT_GAP },
+  { icon: 8, gap: 2, small: true, short: false, right: COUNTERS_RIGHT_GAP - 2 },
+  { icon: 8, gap: 2, small: true, short: true, right: COUNTERS_RIGHT_GAP - 2 },
+];
+
+interface Layout {
+  look: (typeof LOOKS)[number];
+  /** The counts as shown. */
+  texts: string[];
+  /** Left edges of the counters' icons, in the order given. */
+  xs: number[];
 }
 
-/** The title's centre: midway between "< Town" and the counters. */
-function titleX(w: number, counters: readonly Counter[]): number {
-  const left = counterXs(w, counters)[0] ?? w - COUNTERS_RIGHT_GAP;
+function layOut(w: number, counters: readonly Counter[], look: Layout["look"]): Layout {
+  const texts = counters.map((c) => (look.short || c.amount >= 10000 ? shortCount(c.amount) : String(c.amount)));
+  const xs: number[] = [];
+  let x = w - look.right;
+  for (let i = counters.length - 1; i >= 0; i--) {
+    x -= textWidth(texts[i]!, look.small) + look.icon;
+    xs[i] = x;
+    x -= look.gap;
+  }
+  return { look, texts, xs };
+}
+
+/** The counters laid out so `title` fits beside them (any title, when none is given). */
+function layout(w: number, counters: readonly Counter[], title?: string): Layout {
+  let l = layOut(w, counters, LOOKS[0]!);
+  if (title === undefined) return l;
+  const need = textWidth(title) + 2;
+  for (const look of LOOKS) {
+    l = layOut(w, counters, look);
+    const left = counters.length ? l.xs[0]! - 3 : w - COUNTERS_RIGHT_GAP;
+    if (left - TOWN_RIGHT >= need) return l;
+  }
+  return l;
+}
+
+/** The title's centre: midway between "< Town" and the counters' well. */
+function titleX(w: number, l: Layout): number {
+  const left = l.xs.length ? l.xs[0]! - 3 : w - COUNTERS_RIGHT_GAP;
   return Math.round((TOWN_RIGHT + left) / 2);
 }
 
@@ -112,18 +146,22 @@ function drawPips(g: Gfx, cx: number, y: number, b: StageBadge): void {
 
 export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonly Counter[], stage: StageBadge): void {
   drawBar(g, 17);
-  const tx = titleX(g.w, counters);
+  const l = layout(g.w, counters, title);
+  const tx = titleX(g.w, l);
   g.text(title, tx, 2, color, { align: "center", shadow: "0" });
   drawPips(g, tx, 12, stage);
-  const xs = counterXs(g.w, counters);
-  if (counters.length) drawWell(g, xs[0]! - 3, 3, g.w - COUNTERS_RIGHT_GAP - xs[0]! + 2, 11);
+  const { xs, texts, look } = l;
+  // The well reaches past the last count's last column.
+  if (counters.length) drawWell(g, xs[0]! - 3, 3, g.w - look.right - xs[0]! + 3, 11);
   counters.forEach((c, i) => {
     const x = xs[i]!;
     const bump = c.bump ? -1 : 0;
+    const tw = textWidth(texts[i]!, look.small);
     // The counter a reward just landed on glows warm in its well.
-    if (bump) g.rectA(x - 2, 4, (textWidth(String(c.amount)) + 1) + 12, 9, "g", 0.3);
+    if (bump) g.rectA(x - 2, 4, tw + 1 + look.icon + 3, 9, "g", 0.3);
     g.sprite(RESOURCES[c.id].icon, x, 5 + bump);
-    g.text(String(c.amount), x + 9, 5 + bump, bump ? "g" : "6");
+    // The compact numerals are two rows shorter: a row lower, they sit in the middle of the icon.
+    g.text(texts[i]!, x + look.icon, (look.small ? 6 : 5) + bump, bump ? "g" : "6", { small: look.small });
   });
 }
 
@@ -146,15 +184,16 @@ export function drawWell(g: Gfx, x: number, y: number, w: number, h: number): vo
   g.rect(x + 1, y + h, w - 2, 1, "2");
 }
 
-/** The middle of the pip of stage `stage + 1`: the next one, saved up for. */
-export function pipPos(w: number, counters: readonly Counter[], stage: number): Point {
-  const x0 = titleX(w, counters) - Math.floor((STAGES * PIP_STEP - 1) / 2);
+/** The middle of the pip of stage `stage + 1`: the next one, saved up for, under `title`. */
+export function pipPos(w: number, counters: readonly Counter[], stage: number, title?: string): Point {
+  const x0 = titleX(w, layout(w, counters, title)) - Math.floor((STAGES * PIP_STEP - 1) / 2);
   return { x: x0 + stage * PIP_STEP + 2, y: 13 };
 }
 
 /** Where a reward flying to the bar should land: its counter, or the title for other resources. */
-export function counterPos(w: number, counters: readonly Counter[], id: ResourceId): Point {
+export function counterPos(w: number, counters: readonly Counter[], id: ResourceId, title?: string): Point {
+  const l = layout(w, counters, title);
   const i = counters.findIndex((c) => c.id === id);
-  if (i < 0) return { x: titleX(w, counters), y: 8 };
-  return { x: counterXs(w, counters)[i]! + 3, y: 8 };
+  if (i < 0) return { x: titleX(w, l), y: 8 };
+  return { x: l.xs[i]! + 3, y: 8 };
 }
