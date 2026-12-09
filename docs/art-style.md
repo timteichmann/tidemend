@@ -118,7 +118,8 @@ like they belong to the same game:
   it with `drawRule`, an engraved line, and put rows in `drawSunk` trays.
 - **Bars:** the top bars of town and trades use `drawBar`, night blue and lit
   along the top edge, with the resource counters in a sunk `drawWell`
-  (`src/trades/topbar.ts`).
+  (`src/trades/topbar.ts`). Every trade's title is gold (`"g"`), like the
+  town's name; only a tide puzzle's title is foam (`"5"`), so it stands out.
 - **Order cards:** a bevelled cream panel (green to say thanks) with
   `g.shadow` under it while it rests.
 - `npm run shots` renders the menu, top bars, cards and a payout into
