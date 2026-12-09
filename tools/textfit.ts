@@ -15,7 +15,8 @@
  * - offscreen: it runs past the screen's edge;
  * - clipped: it is cut off sideways by a clip (cut off at the top or bottom
  *   is how scrolled lists look, and is fine);
- * - overlap: it overlaps another text drawn in the same frame.
+ * - overlap: it overlaps another text drawn in the same frame;
+ * - covered: something opaque drawn after it (a button, an icon) hides part of it.
  *
  * Used by tools/textfit.test.ts (`npm run textfit`, every scene, size,
  * language and stress state) and tools/textfit-quick.test.ts (the worst
@@ -32,7 +33,7 @@ export interface Box {
   h: number;
 }
 
-export type FindingKind = "overflow" | "nobox" | "offscreen" | "clipped" | "overlap";
+export type FindingKind = "overflow" | "nobox" | "offscreen" | "clipped" | "overlap" | "covered";
 
 export interface Finding {
   scene: string;
@@ -105,7 +106,16 @@ export class TextWatch {
       },
       box: (g, kind, x, y, w, h) => {
         if (g.ctx !== this.ctx || w <= 0 || h <= 0) return;
-        this.boxes.push({ kind, box: this.map(g, { x, y, w, h }), seeThrough: (g.ctx as { globalAlpha: number }).globalAlpha < 1 });
+        // Only what the clip lets through is drawn.
+        let box = this.map(g, { x, y, w, h });
+        const c = this.clip(g);
+        if (c) {
+          const x0 = Math.max(box.x, c.x);
+          const y0 = Math.max(box.y, c.y);
+          box = { x: x0, y: y0, w: Math.min(box.x + box.w, c.x + c.w) - x0, h: Math.min(box.y + box.h, c.y + c.h) - y0 };
+          if (box.w <= 0 || box.h <= 0) return;
+        }
+        this.boxes.push({ kind, box, seeThrough: (g.ctx as { globalAlpha: number }).globalAlpha < 1 });
       },
     };
   }
@@ -141,8 +151,14 @@ export class TextWatch {
     const screen = { x: 0, y: 0, w, h };
     // The backdrop: a fill over the whole screen holds no text of its own.
     const backdrop = (b: Box) => b.x <= 0 && b.y <= 0 && b.x + b.w >= w && b.y + b.h >= h;
+    // Behind a dimmed backdrop (a dialog or menu over the scene): judged in the scene's own shots, not here.
+    let dimmed = -1;
+    this.boxes.forEach((b, i) => {
+      if (b.seeThrough && backdrop(b.box)) dimmed = i;
+    });
     const visible: TextDraw[] = [];
     for (const t of this.texts) {
+      if (t.under <= dimmed) continue;
       // Wholly cut away by a clip: not shown, nothing to judge.
       if (t.clip && !(t.box.x < t.clip.x + t.clip.w && t.box.x + t.box.w > t.clip.x && t.box.y < t.clip.y + t.clip.h && t.box.y + t.box.h > t.clip.y)) continue;
       // Wholly off the screen: a scroll or slide that put it out of view.
@@ -154,6 +170,19 @@ export class TextWatch {
         if (!b.seeThrough && inside(t.box, b.box)) hidden = true;
       }
       if (hidden) continue;
+      // Partly hidden: an opaque box drawn after it that covers some of its ink, but not all.
+      let cover: BoxDraw | null = null;
+      let coverPx = 0;
+      for (let i = t.under; i < this.boxes.length; i++) {
+        const b = this.boxes[i]!;
+        if (b.seeThrough || b.box.w < 2 || b.box.h < 2) continue;
+        const ox = Math.min(t.ink.x + t.ink.w, b.box.x + b.box.w) - Math.max(t.ink.x, b.box.x);
+        const oy = Math.min(t.ink.y + t.ink.h, b.box.y + b.box.h) - Math.max(t.ink.y, b.box.y);
+        if (ox > 0 && oy > 0 && Math.min(ox, oy) > coverPx) {
+          coverPx = Math.min(ox, oy);
+          cover = b;
+        }
+      }
       visible.push(t);
       this.textsSeen++;
       const add = (kind: FindingKind, px: number, other?: Box, otherText?: string, otherKind?: string) =>
@@ -172,6 +201,7 @@ export class TextWatch {
         if (backdrop(b.box) || b.box.w < 4 || b.box.h < 4 || b.box.w * b.box.h < t.box.w * t.box.h) continue;
         if (contains(b.box, cx, cy)) home = b;
       }
+      if (cover) add("covered", coverPx, cover.box, undefined, cover.kind);
       if (!home) add("nobox", 0);
       else if (!inside(t.box, home.box)) add("overflow", past(t.box, home.box), home.box, undefined, home.kind);
     }
@@ -235,6 +265,7 @@ export function describeFinding(f: Finding): string {
     f.kind === "overlap" ? `over "${f.otherText}" by ${f.px}px` :
     f.kind === "overflow" ? `${f.px}px past its ${f.otherKind} at ${b(f.other!)}` :
     f.kind === "clipped" ? `${f.px}px cut off sideways` :
-    f.kind === "offscreen" ? `${f.px}px off the screen` : "on no panel";
+    f.kind === "offscreen" ? `${f.px}px off the screen` :
+    f.kind === "covered" ? `${f.px}px under a ${f.otherKind} at ${b(f.other!)}` : "on no panel";
   return `${f.scene} [${f.lang} ${f.size} ${f.data}] ${f.kind}: "${f.text}" at ${b(f.box)}: ${what}`;
 }
