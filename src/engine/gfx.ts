@@ -8,6 +8,17 @@ import { getSprite, spriteImage, type Variant } from "./sprites";
 
 type Align = "left" | "center" | "right";
 
+/**
+ * For tools and tests only (tools/textfit.ts): told of every text, panel,
+ * sprite and filled rectangle drawn, in the canvas's current coordinates.
+ * Null in the game, where it costs one check per call and draws nothing.
+ */
+export interface DrawWatch {
+  text(g: Gfx, s: string, x: number, y: number, scale: number, small: boolean, shadow: boolean): void;
+  box(g: Gfx, kind: "rect" | "panel" | "sprite", x: number, y: number, w: number, h: number): void;
+}
+export const drawWatch: { on: DrawWatch | null } = { on: null };
+
 interface TextOpts {
   align?: Align;
   shadow?: PaletteKey;
@@ -137,6 +148,7 @@ export class Gfx {
   }
 
   rect(x: number, y: number, w: number, h: number, c: PaletteKey): void {
+    drawWatch.on?.box(this, "rect", Math.round(x), Math.round(y), Math.round(w), Math.round(h));
     this.ctx.fillStyle = PALETTE[c];
     this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
@@ -162,6 +174,7 @@ export class Gfx {
     let dx = Math.round(o.center ? x - w / 2 : x);
     // Stretch from the bottom so squashed items stay on the ground.
     const dy = Math.round(o.center ? y + (def.h * s) / 2 - h : y);
+    drawWatch.on?.box(this, "sprite", dx, dy, w, o.clipY === undefined ? h : Math.min(h, Math.round(o.clipY) - dy));
     const img = spriteImage(name, o.variant);
     const ctx = this.ctx;
     if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
@@ -212,6 +225,7 @@ export class Gfx {
     const sx = Math.round(o.align === "center" ? x - w / 2 : o.align === "right" ? x - w : x);
     const sy = Math.round(y);
     const small = !!o.small;
+    drawWatch.on?.text(this, s, sx, sy, scale, small, !!o.shadow);
     // Glyphs are opaque, so a label drawn again and again is painted once and copied, unless
     // see-through: then its shadow and letters would each blend where they overlap.
     if (caching.on && this.ctx.globalAlpha === 1 && s.length > 1) {
@@ -261,6 +275,7 @@ export class Gfx {
   panel(x: number, y: number, w: number, h: number, fill: PaletteKey = "f", border: PaletteKey = "a", hi: PaletteKey | null = "6"): void {
     x = Math.round(x);
     y = Math.round(y);
+    drawWatch.on?.box(this, "panel", x, y, w, h);
     // Panels are opaque, so each look is painted once and copied, unless see-through: then
     // its overlapping fills each blend, and a copy wouldn't look the same.
     if (caching.on && this.ctx.globalAlpha === 1 && w >= 4 && h >= 4) {

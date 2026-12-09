@@ -52,6 +52,9 @@ class FakeContext {
   scale(x: number, y: number) { this.m[0]! *= x; this.m[3]! *= y; }
   translate(x: number, y: number) { this.m[4]! += x * this.m[0]!; this.m[5]! += y * this.m[3]!; }
   setTransform(a = 1, b = 0, c = 0, d = 1, e = 0, f = 0) { this.m = [a, b, c, d, e, f]; }
+  getTransform() { const [a, b, c, d, e, f] = this.m as [number, number, number, number, number, number]; return { a, b, c, d, e, f }; }
+  /** The clip as device pixels x0 y0 x1 y1 (infinite without one), for tools/textfit.ts. */
+  clipBox(): readonly number[] { return this.box; }
 
   private blend(x: number, y: number, r: number, g: number, b: number, a: number) {
     if (x < 0 || y < 0 || x >= this.c.width || y >= this.c.height || a <= 0) return;

@@ -38,7 +38,7 @@ import { newWorkshop } from "../../src/trades/workshop/logic";
 type Maker = (seed: number, stage: number) => unknown;
 
 /** The deals of each trade; the Tavern deals at all three of its tables. */
-const MAKERS: Record<string, Maker[]> = {
+export const MAKERS: Record<string, Maker[]> = {
   workshop: [newWorkshop],
   orchard: [newOrchard],
   apothecary: [newApothecary],
