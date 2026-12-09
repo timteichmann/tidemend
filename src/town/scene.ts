@@ -58,7 +58,7 @@ import { Wildlife } from "./wildlife";
 import { daylightAt, hourNow, type Daylight } from "./daylight";
 import { heavensAt, type Heavens } from "./sky";
 import { Scenery, SHORE_Y, TREES } from "./scenery";
-import { BOARD, SHIP, WorksArt, workSpot } from "./works";
+import { BOARD, SHIP, WorksArt, workSpot, worksBlocks, type Prop } from "./works";
 
 type Modal =
   | { kind: "none" }
@@ -432,20 +432,25 @@ export class TownScene implements Scene {
 
   /**
    * The ground the animals walk on: the frame's rows, with the decorations
-   * put up (not one being tried) to walk round, as they do the buildings,
-   * and the screen's edges to go round out of sight.
+   * put up (not one being tried) and the Cove Works on land to walk round, as
+   * they do the buildings; what lies in the water to swim round, the same as
+   * the boats steer round (harbour.ts); and the screen's edges to go round
+   * out of sight.
    */
   private walkway(): Ground {
     const f = this.f;
     const placed = this.game.state.decor.placed;
-    const key = `${f.key} ${Object.entries(placed).join(" ")}`;
+    const works = this.game.state.works.done;
+    const key = `${f.key} ${Object.entries(placed).join(" ")} ${works} ${this.harbour.stillVersion}`;
     if (this.walk?.key !== key) {
       const blocks = Object.entries(placed).flatMap(([spot, id]) => {
         const s = getSpot(spot);
         return s ? [decorBlock(s, id)] : [];
       });
+      blocks.push(...worksBlocks(this.game.state.works).land);
+      const water = this.harbour.stillBlocks();
       const edges = { left: -f.ox, right: f.w - f.ox };
-      this.walk = { key, ground: { ground: (y) => f.ground(y), unground: (sy) => f.unground(sy), blocks, edges } };
+      this.walk = { key, ground: { ground: (y) => f.ground(y), unground: (sy) => f.unground(sy), blocks, water, edges } };
     }
     return this.walk.ground;
   }
@@ -749,7 +754,7 @@ export class TownScene implements Scene {
       if (this.modal.kind === "none") this.newDay();
     }
     this.weather.step(dt);
-    // The sheep walk round the decorations too.
+    // The sheep walk round the decorations and the works too.
     this.scenery.flock.blocks = this.walkway().blocks ?? [];
     this.scenery.update(dt, this.stage(), (id) => this.isRestored(id));
     this.critters.update(dt);
@@ -770,7 +775,7 @@ export class TownScene implements Scene {
     if (calmStep > 0) {
       this.harbour.step(calmStep, {
         hour: hourNow(), pier: this.isRestored("harbor"), stage: this.stage(), storm: this.weather.weather === "storm",
-        market: traderCalls(todayKey(), this.game.state.works.festivals),
+        market: traderCalls(todayKey(), this.game.state.works.festivals), water: worksBlocks(this.game.state.works).water,
       });
     }
     if (calmStep > 0) this.wildlife.step(calmStep, { stage: this.stage(), night: this.light.night, season: this.scenery.season, wet: this.weather.sheltering, has: (id) => this.has(id) });
@@ -799,7 +804,7 @@ export class TownScene implements Scene {
     g.content(f.ox, () => {
       this.scenery.drawBack(g, stage, (id) => this.isRestored(id), this.light.sky, this.heavens);
       this.worksLayer.draw(g, `${f.key}:${w.done}`, (lg) => this.works.paintStatic(lg, f, w));
-      this.works.drawBack(g, f, this.time, w, cargoReady(w, today()));
+      this.works.drawBack(g, f, this.time, w);
       drawFinds(g, f, this.game.state.daily.beach.finds, this.time);
       const front = this.drawBuildings(g);
       this.harbour.drawRows(g, front, Infinity);
@@ -899,9 +904,10 @@ export class TownScene implements Scene {
     const decor = this.standing();
     for (const d of decor) drawDecorShadow(g, this.f, d);
     let row = -Infinity;
-    // The board and the decorations stand among them too, so a critter walking behind one goes behind it.
+    // The board, the decorations, the ship and the lamps stand among them too, so a critter or a boat behind one goes behind it.
     const boardY = this.f.y(BOARD.y);
-    const props: { base: number; draw: () => void }[] = [];
+    const w = this.game.state.works;
+    const props: Prop[] = this.works.props(g, this.f, this.time, w, cargoReady(w, today()));
     if (this.worksOpen()) props.push({ base: boardY + BOARD.h, draw: () => g.sprite("cw_board", BOARD.x, boardY) });
     const winter = this.scenery.season === "winter";
     for (const d of decor) props.push({ base: spotFoot(this.f, d.spot) + 1, draw: () => drawDecor(g, this.f, d, winter) });

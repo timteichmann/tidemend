@@ -39,6 +39,13 @@ describe("the croft's hens", () => {
   });
 });
 
+/** The footprints of every Cove Work (works.ts), all of them done. */
+async function allWorks() {
+  const { WORKS, newWorksState } = await import("../core/works");
+  const { worksBlocks } = await import("./works");
+  return worksBlocks({ ...newWorksState(), done: WORKS.length });
+}
+
 describe("the ducks", () => {
   it("come by in the day, lead their ducklings into the sea, and paddle away", async () => {
     const { Wildlife } = await import("./wildlife");
@@ -57,6 +64,57 @@ describe("the ducks", () => {
     }
     expect(swam).toBe(true);
     expect(w.family).toBe(null);
+  });
+
+  it("go into the sea clear of the breakwater, and swim round what stands in the water", async () => {
+    const { Wildlife } = await import("./wildlife");
+    const { Harbour } = await import("./harbour");
+    const { TownFrame } = await import("./layout");
+    const water = (await allWorks()).water;
+    const harbour = new Harbour(new TownFrame(180, 320));
+    harbour.step(1, { hour: 12, pier: true, stage: 2, storm: false, market: true, water });
+    const ground = { ...FLAT, water: harbour.stillBlocks(), edges: { left: 0, right: 180 } };
+    const { getSprite } = await import("../engine/sprites");
+    for (let k = 0; k < 20; k++) {
+      const wild = new Wildlife(() => ({ left: 0, right: 180 }), () => ground);
+      const w = wild as unknown as { duckT: number; family: { duck: Animal } | null };
+      w.duckT = 0;
+      wild.step(1 / 15, { stage: 1, night: 0, season: "summer" });
+      const { duck } = w.family!;
+      const half = Math.floor(getSprite("duck_stand").w / 2);
+      for (let n = 0; w.family && n < 15 * 120; n++) {
+        wild.step(1 / 15, { stage: 1, night: 0, season: "summer" });
+        const on = ground.water.find((b) => duck.x + half > b.x0 && duck.x - half < b.x1 && duck.y >= b.y0 && duck.y <= b.y1);
+        expect(on, `duck at ${duck.x.toFixed(1)},${duck.y.toFixed(1)}`).toBeUndefined();
+      }
+    }
+  });
+});
+
+describe("swimming and walking", () => {
+  it("keep to their own footprints: a swimmer goes round what is in the water, a walker round what is on the ground", async () => {
+    await import("./petArt");
+    const block = { x0: 50, x1: 70, y0: 250, y1: 260 };
+    const ground = { ...FLAT, blocks: [{ x0: 50, x1: 70, y0: 100, y1: 110 }], water: [block] };
+    const swimmer = new Animal("dog", GAIT, { x: 20, y: 255 });
+    swimmer.swim = true;
+    swimmer.acts.push({ do: "go", path: [{ x: 100, y: 255 }], speed: 20 });
+    let ys: number[] = [];
+    run(10, (dt) => {
+      swimmer.step(dt, ground);
+      if (swimmer.x > 45 && swimmer.x < 75) ys.push(swimmer.y);
+    });
+    expect(swimmer.x).toBe(100);
+    expect(ys.every((y) => y < block.y0 || y > block.y1)).toBe(true);
+    // The water's footprints don't bend a walk on the ground.
+    const walker = new Animal("dog", GAIT, { x: 20, y: 255 });
+    walker.acts.push({ do: "go", path: [{ x: 100, y: 255 }], speed: 20 });
+    ys = [];
+    run(10, (dt) => {
+      walker.step(dt, ground);
+      ys.push(walker.y);
+    });
+    expect(ys.every((y) => y === 255)).toBe(true);
   });
 });
 
@@ -260,13 +318,14 @@ describe("the notice board", () => {
 });
 
 describe("the decorations", () => {
-  /** Every decoration spot filled, as the town's ground; the screen 40 px wider each side than the design. */
+  /** Every decoration spot filled and every Cove Work done, as the town's ground; the screen 40 px wider each side than the design. */
   async function decorated() {
     await import("./decorArt");
     await import("./petArt");
     const { DECOR, DECOR_SPOTS } = await import("../core/decor");
     const { decorBlock } = await import("./decor");
     const blocks = DECOR_SPOTS.map((s, i) => decorBlock(s, DECOR[(i * 3) % DECOR.length]!.id));
+    blocks.push(...(await allWorks()).land);
     return { ...FLAT, blocks, edges: { left: -40, right: 220 } };
   }
 

@@ -13,6 +13,7 @@ import { Stamps } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
 import { hash2 as hash } from "../engine/rng";
 import { defineSprite, defineSpriteFromGrid } from "../engine/sprites";
+import type { Block } from "./animal";
 import { Grid } from "./buildingArt";
 import type { TownFrame } from "./layout";
 import { SHORE_Y } from "./scenery";
@@ -40,6 +41,41 @@ const FLAG_COLORS: PaletteKey[][] = [
   ["k", "q", "l", "6"],
   ["h", "5", "p", "f"],
 ];
+
+/** The ship's hull rows (sprite rows, see shipGrid): from the raised stern down to the keel. */
+const HULL_TOP = 22;
+/** The breakwater's boulders run from the beach out to here, and its light stands at BEACON. */
+const BREAKWATER = { x0: -2, x1: 52, y0: SHORE_Y, y1: SHORE_Y + 18 };
+const BEACON_X = 48;
+/** The lamps on the lanes; the rest stand on the pier's deck and are drawn with it in front. */
+const onPier = ([, ly]: [number, number]) => ly >= SHORE_Y;
+
+/**
+ * Where the finished works stand (base frame, inclusive), for what moves
+ * about the town to keep off, like the decorations and the bay's buildings:
+ * `land` for the animals (the fountain, the lane lamps' feet), `water` for
+ * the boats and anything swimming (the breakwater, the ship's hull).
+ */
+export function worksBlocks(w: WorksState): { land: Block[]; water: Block[] } {
+  const land: Block[] = [];
+  const water: Block[] = [];
+  if (hasWork(w, "fountain")) {
+    // The basin and the column over it: nothing stands behind it close enough to be covered.
+    land.push({ x0: FOUNTAIN.x - 10, x1: FOUNTAIN.x + 10, y0: FOUNTAIN.y - 18, y1: FOUNTAIN.y + 2 });
+  }
+  if (hasWork(w, "lamps")) {
+    for (const l of LAMPS) if (!onPier(l)) land.push({ x0: l[0] - 1, x1: l[0] + 1, y0: l[1] - 2, y1: l[1] });
+  }
+  if (hasWork(w, "breakwater")) water.push({ ...BREAKWATER });
+  if (hasWork(w, "ship")) water.push({ x0: SHIP.x, x1: SHIP.x + SHIP.w - 1, y0: SHIP.y + HULL_TOP, y1: SHIP.y + SHIP.h - 1 });
+  return { land, water };
+}
+
+/** Something drawn among the buildings by depth: before whatever stands on row `base` or further forward (screen rows). */
+export interface Prop {
+  base: number;
+  draw: () => void;
+}
 
 /** Where to celebrate a finished work, in the base frame. */
 export function workSpot(id: string): { x: number; y: number } {
@@ -164,7 +200,7 @@ export class WorksArt {
       g.ellipse(x - 1, y, r - 1, r - 2, "8");
       g.pixel(x - r + 2, y - r + 3, "7");
     }
-    const bx = 48;
+    const bx = BEACON_X;
     const by = y0 + 15;
     g.rect(bx - 1, by - 8, 3, 9, "0");
     g.rect(bx, by - 7, 1, 8, "6");
@@ -189,8 +225,8 @@ export class WorksArt {
     g.ellipse(x, y - 13, 4, 1, "7");
   }
 
-  /** Moving parts behind the buildings: windmill sails, lamp glow, fountain water, the ship. */
-  drawBack(g: Gfx, f: TownFrame, t: number, w: WorksState, cargo: boolean): void {
+  /** Moving parts behind the buildings: windmill sails, fountain water, the breakwater's light. */
+  drawBack(g: Gfx, f: TownFrame, t: number, w: WorksState): void {
     if (hasWork(w, "windmill")) this.drawMill(g, f);
     if (hasWork(w, "fountain")) {
       const x = FOUNTAIN.x;
@@ -208,31 +244,46 @@ export class WorksArt {
       }
     }
     if (hasWork(w, "breakwater")) {
-      if (Math.floor(t * 0.8) % 2 === 0) g.pixel(48, f.y(SHORE_Y) + 11, "g");
+      if (Math.floor(t * 0.8) % 2 === 0) g.pixel(BEACON_X, f.y(SHORE_Y) + 11, "g");
     }
-    if (hasWork(w, "ship")) this.drawShip(g, f, t, cargo);
   }
 
-  /** Lamps, their glow and bunting, over the buildings (the pier's lamps stand on its deck). */
+  /**
+   * The works that stand among the buildings by depth (the scene draws them
+   * in between, like the decorations): the ship by its keel, and each lamp
+   * on the lanes by its foot, so whatever passes in front of one is in front.
+   */
+  props(g: Gfx, f: TownFrame, t: number, w: WorksState, cargo: boolean): Prop[] {
+    const out: Prop[] = [];
+    if (hasWork(w, "ship")) out.push({ base: f.y(SHIP.y) + SHIP.h, draw: () => this.drawShip(g, f, t, cargo) });
+    if (hasWork(w, "lamps")) {
+      for (const l of LAMPS) if (!onPier(l)) out.push({ base: f.y(l[1]) + 1, draw: () => this.drawLamp(g, f, l) });
+    }
+    return out;
+  }
+
+  private drawLamp(g: Gfx, f: TownFrame, [x, ly]: [number, number]): void {
+    const y = f.y(ly);
+    g.rectA(x + 1, y - 1, 3, 1, "0", 0.25);
+    this.stamps.draw(g, "lamp", x - 2, y - 14, 5, 14, (g, l, t) => {
+      const x = l + 2;
+      const y = t + 14;
+      g.rect(x - 1, y - 1, 3, 1, "0");
+      g.rect(x, y - 9, 1, 9, "t");
+      g.rect(x - 1, y - 9, 1, 8, "0");
+      g.rect(x + 1, y - 9, 1, 8, "0");
+      // The lantern: an iron cap over a glass box.
+      g.rect(x - 2, y - 13, 5, 5, "0");
+      g.rect(x - 1, y - 12, 3, 3, "g");
+      g.pixel(x - 1, y - 12, "f");
+      g.rect(x - 1, y - 14, 3, 1, "0");
+    });
+  }
+
+  /** The pier's lamps, every lamp's glow and the bunting, over the buildings. */
   drawFront(g: Gfx, f: TownFrame, t: number, w: WorksState): void {
     if (!hasWork(w, "lamps")) return;
-    for (const [x, ly] of LAMPS) {
-      const y = f.y(ly);
-      g.rectA(x + 1, y - 1, 3, 1, "0", 0.25);
-      this.stamps.draw(g, "lamp", x - 2, y - 14, 5, 14, (g, l, t) => {
-        const x = l + 2;
-        const y = t + 14;
-        g.rect(x - 1, y - 1, 3, 1, "0");
-        g.rect(x, y - 9, 1, 9, "t");
-        g.rect(x - 1, y - 9, 1, 8, "0");
-        g.rect(x + 1, y - 9, 1, 8, "0");
-        // The lantern: an iron cap over a glass box.
-        g.rect(x - 2, y - 13, 5, 5, "0");
-        g.rect(x - 1, y - 12, 3, 3, "g");
-        g.pixel(x - 1, y - 12, "f");
-        g.rect(x - 1, y - 14, 3, 1, "0");
-      });
-    }
+    for (const l of LAMPS) if (onPier(l)) this.drawLamp(g, f, l);
     LAMPS.forEach(([x, y], i) => {
       const flick = (Math.floor(t * 4) + i) % 5 === 0 ? 0.08 : 0.14;
       g.ellipse(x, f.y(y) - 11, 5, 5, "g", flick);
@@ -261,8 +312,8 @@ export class WorksArt {
     }
     if (hasWork(w, "breakwater") && Math.floor(t * 0.8) % 2 === 0) {
       const y = f.y(SHORE_Y) + 11;
-      g.ellipse(48, y, 3, 3, "g", 0.35 * night);
-      g.rectA(48, y, 1, 1, "g", night);
+      g.ellipse(BEACON_X, y, 3, 3, "g", 0.35 * night);
+      g.rectA(BEACON_X, y, 1, 1, "g", night);
     }
   }
 

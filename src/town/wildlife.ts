@@ -191,8 +191,14 @@ export class Wildlife {
     const start = { x: from > 0 ? left - 10 : right + 10, y: STREETS[1] };
     const duck = new Animal("duck", DUCK, start);
     const ducklings = Array.from({ length: Math.floor(rand(2, 5)) }, () => new Animal("duckling", DUCKLING, start));
-    // Into the sea either side of the pier, clear of its piles.
-    const beach = { x: Math.round(chance(0.5) ? rand(20, 46) : rand(136, 160)), y: STREETS[2] + Math.round(rand(-1, 2)) };
+    // Into the sea either side of the pier, clear of its piles and of whatever else stands in the water there (the breakwater).
+    const water = this.ground().water ?? [];
+    const wet = (x: number) => water.some((b) => x >= b.x0 - 4 && x <= b.x1 + 4 && WATER + 2 >= b.y0 && WATER + 2 <= b.y1);
+    const west = () => Math.round(rand(20, 46));
+    const east = () => Math.round(rand(136, 160));
+    let x = chance(0.5) ? west() : east();
+    if (wet(x < 90 ? x - 4 : x + 4)) x = x < 90 ? east() : west();
+    const beach = { x, y: STREETS[2] + Math.round(rand(-1, 2)) };
     duck.goTo(beach, WADDLE);
     // A pause at the water's edge for the little ones to catch up, then in.
     duck.pose("stand", rand(1, 2));

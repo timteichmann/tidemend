@@ -199,8 +199,10 @@ export interface Block {
 export interface Ground {
   ground(y: number): number;
   unground(sy: number): number;
-  /** Ground to walk round: where the decorations stand. */
+  /** Ground to walk round: where the decorations and the Cove Works stand. */
   readonly blocks?: readonly Block[];
+  /** Water to swim round: what stands or lies still in the bay (harbour.ts stillBlocks). */
+  readonly water?: readonly Block[];
   /** The screen's edges, to go round out of sight; the design area's if absent. */
   readonly edges?: Edges;
 }
@@ -323,7 +325,7 @@ export class Animal {
     switch (a.do) {
       case "go": {
         if (!a.routed) {
-          // Set off along the streets, and round whatever stands in the way (on the ground: not in the air, the water or up on the pier).
+          // Set off along the streets, and round whatever stands in the way (on the ground or in the water; not in the air or up on the pier).
           a.routed = true;
           const here = { x: this.x, y: this.y };
           if (a.streets && a.path.length) a.path = route(here, a.path[a.path.length - 1]!, ground.edges);
@@ -382,11 +384,12 @@ export class Animal {
     }
   }
 
-  /** The ground's blocks widened to its size, while it walks on the ground. */
+  /** The ground's blocks widened to its size while it walks on the ground, or the water's while it swims. */
   private blocks(ground: Ground): Block[] {
-    if (!ground.blocks?.length || this.airborne || this.swim || this.front) return [];
+    const blocks = this.swim ? ground.water : ground.blocks;
+    if (!blocks?.length || this.airborne || this.front) return [];
     if (this.half < 0) this.half = Math.floor(getSprite(this.sprite(this.gait.rest)).w / 2);
-    return ground.blocks.map((b) => widen(b, this.half));
+    return blocks.map((b) => widen(b, this.half));
   }
 
   /** Hops and calls from taps, at the full frame rate. */

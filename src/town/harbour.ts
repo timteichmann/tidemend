@@ -24,8 +24,9 @@
  *   (drawRows), so a boat behind the sandbar goes behind it and one in
  *   front of a fishing boat goes in front, floats and all.
  * - Whatever lies still in the water has a footprint (stillBlocks): the bay's
- *   buildings, and every boat at rest with its floats, or where it will lie
- *   once it gets there. The sailboat, which wanders, steers round them
+ *   buildings, the Cove Works' breakwater and ship (works.ts), and every boat
+ *   at rest with its floats, or where it will lie once it gets there. The
+ *   ducks and the seal swim round the same footprints (animal.ts Ground). The sailboat, which wanders, steers round them
  *   (detour), so it passes clearly behind or in front, never with its hull
  *   among them, and if one is marked out round it, it gets off. The fishing boats and the trader
  *   keep to their set courses, which are laid out clear of all of these.
@@ -180,6 +181,8 @@ export interface HarbourWorld {
   stage: number;
   /** A storm is blowing: the boats stay in. */
   storm: boolean;
+  /** More that stands in the water: the Cove Works' (works.ts worksBlocks). */
+  water?: readonly Block[];
   /** The trader calls today. */
   market: boolean;
 }
@@ -196,6 +199,9 @@ export class Harbour {
   private yacht: Vessel = { x: 0, y: SAIL_LANE, dir: 1, path: [], away: false, phase: 0 };
   private yachtShown = false;
   private steered = "";
+  /** What lies still in the water as of the last step, and a key that changes with it. */
+  private still: Block[] = [...BAY];
+  private stillKey = "";
   private started = false;
   private time = 0;
   private count = 0;
@@ -236,6 +242,8 @@ export class Harbour {
       t.path = call ? [{ x: BERTH.x, y: BERTH.y }] : [{ x: offLeft, y: BERTH.y }];
     }
     this.sail(t, dt);
+    this.still = this.lyingStill(w.water ?? []);
+    this.stillKey = this.still.map(blockKey).join(" ");
     this.yachtShown = w.stage >= 1;
     if (!this.started) this.launch();
     else if (this.yachtShown) this.cruise(dt);
@@ -267,8 +275,8 @@ export class Harbour {
   /** A course for the sailboat to the right edge, round all the still water. */
   private steer(): void {
     const y = this.yacht;
-    const still = this.stillBlocks();
-    this.steered = still.map(blockKey).join(" ");
+    const still = this.still;
+    this.steered = this.stillKey;
     // Widened by half the hull, and its depth in front, so all of the hull keeps off.
     const blocks = still.map((b) => ({ x0: b.x0 - SAIL_HALF, x1: b.x1 + SAIL_HALF, y0: b.y0, y1: b.y1 + HULL }));
     // Caught on one (a boat is coming to rest there): first straight off it, behind or in front, the nearer way.
@@ -280,7 +288,7 @@ export class Harbour {
   private cruise(dt: number): void {
     const y = this.yacht;
     // Something came to rest or set off: steer afresh from here.
-    if (this.stillBlocks().map(blockKey).join(" ") !== this.steered) this.steer();
+    if (this.stillKey !== this.steered) this.steer();
     this.sail(y, dt, SAIL_SPEED);
     if (!y.path.length) this.restart();
   }
@@ -301,9 +309,21 @@ export class Harbour {
     return { x0, x1, y0: Math.round(at.y) - HULL, y1: Math.round(at.y) + FLOATS };
   }
 
-  /** Everything lying still in the water, or about to, which a wandering boat steers round (base frame). */
-  stillBlocks(): Block[] {
-    const out = [...BAY];
+  /**
+   * Everything lying still in the water, or about to, as of the last step,
+   * which a wandering boat or a swimmer steers round (base frame); and a key
+   * that changes whenever it does.
+   */
+  stillBlocks(): readonly Block[] {
+    return this.still;
+  }
+
+  get stillVersion(): string {
+    return this.stillKey;
+  }
+
+  private lyingStill(more: readonly Block[]): Block[] {
+    const out = [...BAY, ...more];
     this.boats.forEach((b, i) => {
       if (i < this.count) out.push(this.restBlock(b, BOAT_W, b.away));
     });

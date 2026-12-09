@@ -54,7 +54,11 @@ describe("the sailboat", () => {
   type V = { x: number; y: number };
   const yacht = (h: Harbour) => (h as unknown as { yacht: V }).yacht;
 
-  it("keeps its hull off everything lying still in the water, through a whole market day", () => {
+  it("keeps its hull off everything lying still in the water, through a whole market day", async () => {
+    const { WORKS, newWorksState } = await import("../core/works");
+    const { worksBlocks } = await import("./works");
+    // The breakwater and the ship too.
+    const water = worksBlocks({ ...newWorksState(), done: WORKS.length }).water;
     const h = new Harbour(new TownFrame(180, 320));
     /** How long each footprint has been there, in seconds. */
     let age = new Map<string, number>();
@@ -62,7 +66,8 @@ describe("the sailboat", () => {
     // Dawn to dusk in fast time: the boats put out, the trader comes and goes, the boats come home.
     for (let s = 0; s < 6000; s++) {
       const hour = 5 + (s / 6000) * 15;
-      h.step(0.5, world({ hour, market: true }));
+      h.step(0.5, world({ hour, market: true, water }));
+      expect(h.stillBlocks()).toEqual(expect.arrayContaining(water));
       const y = yacht(h);
       const still = h.stillBlocks();
       const now = new Map(still.map((b) => {
