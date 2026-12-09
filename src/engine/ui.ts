@@ -4,7 +4,7 @@
 import { audio } from "./audio";
 import type { Point } from "./display";
 import { easeOutBack } from "./fx";
-import { CAP_H, textWidth } from "./font";
+import { CAP_H, LINE_H, textWidth, wrapText } from "./font";
 import type { Gfx } from "./gfx";
 import { DARK, type PaletteKey } from "./palette";
 
@@ -155,14 +155,17 @@ export class Toasts {
   draw(g: Gfx): void {
     let y = 24;
     for (const it of this.items) {
-      const w = textWidth(it.text) + 10;
+      // One line, or two for a message wider than the screen (German's longer ones).
+      const lines = textWidth(it.text) + 10 <= g.w - 4 ? [it.text] : wrapText(it.text, g.w - 14);
+      const w = Math.max(...lines.map((l) => textWidth(l))) + 10;
+      const h = 4 + lines.length * LINE_H;
       const x = Math.round((g.w - w) / 2);
       // Drops in from above with a little spring.
       const slide = it.t < POP ? Math.round((1 - easeOutBack(it.t / POP)) * -8) : 0;
-      g.shadow(x, y + slide, w, 14, 0.3);
-      g.panel(x, y + slide, w, 14, "1", "0", "2");
-      g.text(it.text, g.w / 2, y + slide + 3, "f", { align: "center" });
-      y += 16;
+      g.shadow(x, y + slide, w, h, 0.3);
+      g.panel(x, y + slide, w, h, "1", "0", "2");
+      lines.forEach((l, k) => g.text(l, g.w / 2, y + slide + 3 + k * LINE_H, "f", { align: "center" }));
+      y += h + 2;
     }
   }
 }
