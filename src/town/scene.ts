@@ -44,7 +44,7 @@ import { Button, ButtonGroup, drawPaper, drawSunk } from "../engine/ui";
 import { type DialogBox, dialogBox, dialogFoot, dialogLines, drawDialog, idleFace } from "../menu/dialog";
 import { menuButton, drawBar, drawWell } from "../trades/topbar";
 import { adoptLegacyStages, getTrade } from "../trades/registry";
-import { PLACEMENTS, TOWN_NAME, TownFrame, registerTownArt, type Placement } from "./layout";
+import { PLACEMENTS, TOWN_NAME, TownFrame, footprint, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
 import type { Ground } from "./animal";
 import { decorBlock, decorBox, drawDecor, drawDecorLight, drawDecorShadow, getSpot, spotAt, spotFoot, standing, type Standing } from "./decor";
@@ -52,7 +52,7 @@ import { DecorSheet } from "./decorSheet";
 import { cardButton, drawFinds, drawKeepsakeCard, findAt, findBox, giftText } from "./beachFinds";
 import { buildingSprite, glowsOf } from "./buildingArt";
 import { depthOf } from "./depth";
-import { PIER_TOP } from "./dressing";
+import { STEM_W, pierTop, stemX } from "./dressing";
 import { Pets } from "./pets";
 import { Wildlife } from "./wildlife";
 import { daylightAt, hourNow, type Daylight } from "./daylight";
@@ -573,8 +573,8 @@ export class TownScene implements Scene {
   private placementAt(p: Point): Placement | null {
     for (let i = PLACEMENTS.length - 1; i >= 0; i--) {
       const pl = PLACEMENTS[i]!;
-      const y = this.f.y(pl.y);
-      if (p.x >= pl.x - 2 && p.x < pl.x + pl.art.w + 2 && p.y >= y - 2 && p.y < y + pl.art.h + 2) return pl;
+      const dy = this.f.y(pl.y) - pl.y;
+      for (const r of footprint(pl)) if (p.x >= r.x - 2 && p.x < r.x + r.w + 2 && p.y >= r.y + dy - 2 && p.y < r.y + dy + r.h + 2) return pl;
     }
     return null;
   }
@@ -771,7 +771,7 @@ export class TownScene implements Scene {
     this.pets.update(dt);
     if (calmStep > 0) {
       this.harbour.step(calmStep, {
-        hour: hourNow(), pier: this.isRestored("boardwalk"), stage: this.stage(), storm: this.weather.weather === "storm",
+        hour: hourNow(), pier: this.isRestored("harbor"), stage: this.stage(), storm: this.weather.weather === "storm",
         market: traderCalls(todayKey(), this.game.state.works.festivals),
       });
     }
@@ -883,7 +883,7 @@ export class TownScene implements Scene {
     for (const p of PLACEMENTS) {
       const y = this.f.y(p.y);
       const name = this.sprite(p.id);
-      if (p.id === "boardwalk") {
+      if (p.art.style === "pier") {
         // The pier shades the water under its deck.
         g.sprite(name, p.x + 1, y + 4, { variant: "shadow", alpha: 0.3 });
         continue;
@@ -925,9 +925,11 @@ export class TownScene implements Scene {
       const restored = this.isRestored(p.id);
       g.sprite(this.sprite(p.id), p.x, y - depthOf(p.art).y);
       if (this.scenery.season === "winter" && p.art.style !== "flats") g.sprite(snowCap(this.sprite(p.id)), p.x, y - depthOf(p.art).y);
-      if (p.id === "boardwalk" && restored) {
+      if (p.art.style === "pier" && restored) {
         const bob = Math.round(Math.sin(this.time * 1.6));
-        g.sprite("town_dinghy", p.x + p.art.w + 4, y + PIER_TOP + 2 + bob, { center: false });
+        // The dinghy tied at the end of the stem, or else off the end of the deck.
+        if (p.art.style === "pier" && p.art.stem) g.sprite("town_dinghy", p.x + stemX(p.art) + STEM_W + 1, y + p.art.h - 15 + bob, { center: false });
+        else g.sprite("town_dinghy", p.x + p.art.w + 4, y + pierTop(p.art) + 2 + bob, { center: false });
       }
     }
     propsBefore(Infinity);

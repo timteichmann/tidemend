@@ -39,9 +39,9 @@ export const BUILDINGS: BuildingDef[] = [
   },
   {
     id: "boardwalk",
-    name: msg("Boardwalk"),
-    blurb: msg("Half the planks have washed away. Boats steer clear."),
-    restoredText: msg("Boats tie up again, and the evening stroll is back."),
+    name: msg("Net Loft"),
+    blurb: msg("The loft roof leaks, and the nets lie in a sodden heap."),
+    restoredText: msg("Nets hang drying in the sun, and the boats go out with whole ones."),
     recipes: [{ timber: 8, iron: 3 }, { goods: 6, fruit: 3 }],
     unlocksTrade: "nets",
   },
@@ -104,8 +104,8 @@ export const BUILDINGS: BuildingDef[] = [
   {
     id: "harbor",
     name: msg("Harbor Office"),
-    blurb: msg("The ledger is soaked through. Boats moor wherever they please."),
-    restoredText: msg("A bell for every tide, and the crates move again."),
+    blurb: msg("Half the pier has washed away, and the office ledger is soaked through."),
+    restoredText: msg("A bell for every tide, and boats tie up along the pier again."),
     recipes: [{ timber: 8, cloth: 5 }, { fish: 4, goods: 5, herbs: 2 }],
     unlocksTrade: "harbor",
   },
@@ -168,7 +168,7 @@ export const BUILDINGS: BuildingDef[] = [
   {
     id: "moorings",
     name: msg("Moorings"),
-    blurb: msg("A pontoon adrift in the bay, its buoys sunk and its booth boarded up."),
+    blurb: msg("A pontoon off the pier, its buoys sunk and its booth boarded up."),
     restoredText: msg("Fruit boats from all along the coast tie up here again."),
     recipes: [{ timber: 7, cloth: 4 }, { fish: 4, goods: 4, herbs: 2 }],
     unlocksTrade: "moorings",

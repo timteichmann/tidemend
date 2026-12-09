@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Life on the water once the pier is mended. The fishing boats lie along
- * the pier at night, lanterns lit, put out at dawn to fish in the bay all
- * day and come home at dusk. They stay in when there is a storm.
+ * Life on the water once the harbor pier is mended. The fishing boats lie
+ * east of the cargo dock at night, lanterns lit, put out at dawn down the
+ * channel past the tide mill to fish in the bay all day, and come home at
+ * dusk. They stay in when there is a storm.
  *
  * And once the cove has held a festival, a trading ship calls every
- * Saturday, its market day: it sails in in the morning, lies alongside the
- * pier with its pennants flying, and sails off before evening.
+ * Saturday, its market day: it sails in from the west in the morning, lies
+ * at the end of the pier's stem with its pennants flying, and sails off
+ * before evening (after the fishing boats are out, before they come home).
  *
  * Where everything should be comes from the hour, so the boats are where
  * they belong whenever the town is opened; between those places they sail.
@@ -79,13 +81,13 @@ const TRADER_H = 18;
 /** Masts of the trader (sprite columns) and the sprite's top, where its pennants fly. */
 const TRADER_MASTS = [7, 19];
 
-/** Where each boat lies along the pier at night, and fishes by day: the middle of its keel. */
-const MOORINGS: Pt[] = [{ x: 60, y: SHORE_Y + 21 }, { x: 76, y: SHORE_Y + 22 }, { x: 92, y: SHORE_Y + 21 }];
+/** Where each boat lies at night, east of the cargo dock, and fishes by day: the middle of its keel. */
+const MOORINGS: Pt[] = [{ x: 139, y: SHORE_Y + 20 }, { x: 154, y: SHORE_Y + 21 }, { x: 169, y: SHORE_Y + 20 }];
 const GROUNDS: Pt[] = [{ x: 68, y: SHORE_Y + 82 }, { x: 116, y: SHORE_Y + 80 }, { x: 160, y: SHORE_Y + 84 }];
-/** Down the channel between the clam flats and the ship's berth, and back up it. */
-const CHANNEL: Pt[] = [{ x: 91, y: SHORE_Y + 40 }, { x: 91, y: SHORE_Y + 70 }];
-/** The trader's keel, alongside the pier. */
-const BERTH: Pt = { x: 72, y: SHORE_Y + 25 };
+/** Down the channel between the cargo dock and the tide mill, and back up it. */
+const CHANNEL: Pt[] = [{ x: 136, y: SHORE_Y + 40 }, { x: 136, y: SHORE_Y + 72 }];
+/** The trader's keel, alongside the end of the pier's stem. */
+const BERTH: Pt = { x: 92, y: SHORE_Y + 76 };
 
 /** Hours the boats put out and come in, a little apart. */
 export function boatHours(i: number): [number, number] {
@@ -129,11 +131,10 @@ export function traderCalls(day: string, festivals: number): boolean {
 
 export class Harbour {
   private boats: Vessel[] = MOORINGS.map((m, i) => ({ x: m.x, y: m.y, dir: 1, path: [], away: false, phase: i * 2.1 }));
-  private trader: Vessel = { x: 200, y: BERTH.y, dir: -1, path: [], away: false, phase: 0.7 };
+  private trader: Vessel = { x: -40, y: BERTH.y, dir: 1, path: [], away: false, phase: 0.7 };
   private started = false;
   private time = 0;
   private count = 0;
-  private screenRight = 180;
 
   constructor(private f: TownFrame) {}
 
@@ -149,8 +150,7 @@ export class Harbour {
   step(dt: number, w: HarbourWorld): void {
     this.time += dt;
     this.count = w.pier ? (w.stage >= 2 ? 3 : w.stage >= 1 ? 2 : 1) : 0;
-    this.screenRight = this.f.w - this.f.ox;
-    const offRight = this.screenRight + TRADER_W;
+    const offLeft = -this.f.ox - TRADER_W;
     this.boats.forEach((b, i) => {
       const [out, home] = boatHours(i);
       const want = i < this.count && !w.storm && w.hour >= out && w.hour < home;
@@ -165,11 +165,11 @@ export class Harbour {
     });
     const t = this.trader;
     const call = w.pier && w.market && w.hour >= TRADER_HOURS[0] && w.hour < TRADER_HOURS[1];
-    if (!this.started) Object.assign(t, call ? BERTH : { x: offRight, y: BERTH.y }, { away: call, path: [], dir: -1 });
+    if (!this.started) Object.assign(t, call ? BERTH : { x: offLeft, y: BERTH.y }, { away: call, path: [], dir: 1 });
     else if (call !== t.away) {
       t.away = call;
-      // In from the right and back out the same way (or turned back, if it was still leaving).
-      t.path = call ? [{ x: BERTH.x, y: BERTH.y }] : [{ x: offRight, y: BERTH.y }];
+      // In from the west and back out the same way (or turned back, if it was still leaving).
+      t.path = call ? [{ x: BERTH.x, y: BERTH.y }] : [{ x: offLeft, y: BERTH.y }];
     }
     this.sail(t, dt);
     this.started = true;

@@ -11,7 +11,7 @@ import { DARK, LIGHT, type PaletteKey } from "../engine/palette";
 import { nextRandom, type RngState } from "../engine/rng";
 import { defineSpriteFromGrid, defineSpritesLater, hasSprite } from "../engine/sprites";
 import { STAGES } from "../core/stages";
-import { MILL_ROWS, MOORING_ROWS, PIER_TOP, QUAY_ROWS, dress } from "./dressing";
+import { MILL_ROWS, MOORING_ROWS, OFFICE, QUAY_ROWS, STEM_W, dress, officeX, pierTop, stemX } from "./dressing";
 import { withDepth } from "./depth";
 
 type K = PaletteKey | null;
@@ -69,7 +69,8 @@ export type BuildingArt =
   | { style: "stall"; w: number; h: number; awning: PaletteKey }
   | { style: "gate"; w: number; h: number }
   | { style: "garden"; w: number; h: number }
-  | { style: "pier"; w: number; h: number }
+  /** `top`: rows above the deck (PIER_TOP if left out); `stem`: a walkway out to sea from the middle; `office`: the harbor office on the deck over it. */
+  | { style: "pier"; w: number; h: number; top?: number; stem?: boolean; office?: boolean }
   | { style: "flats"; w: number; h: number }
   | { style: "press"; w: number; h: number }
   | { style: "mill"; w: number; h: number }
@@ -959,29 +960,124 @@ function garden(a: Extract<BuildingArt, { style: "garden" }>, ruined: boolean, r
 
 function pier(a: Extract<BuildingArt, { style: "pier" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
-  // The deck starts PIER_TOP rows down: later stages put rails and lamps above it.
-  const T = PIER_TOP;
+  // The deck starts pierTop() rows down: later stages put rails and lamps above it, the office stands on it.
+  const T = pierTop(a);
+  const sx = a.stem ? stemX(a) : -STEM_W - 9;
+  const inStem = (x: number) => x >= sx && x < sx + STEM_W;
   // Posts, lit on the left, darker where they stand in the water.
   for (let x = 2; x < a.w; x += 9) {
+    if (inStem(x) || inStem(x + 1)) continue;
     const lean = ruined && nextRandom(rng) < 0.4 ? 1 : 0;
-    for (let y = T + 5; y < a.h; y++) {
+    for (let y = T + 5; y < Math.min(a.h, T + 14); y++) {
       const px = x + (y > T + 8 ? lean : 0);
       g.set(px, y, y > T + 9 ? "b" : "c");
       g.set(px + 1, y, y > T + 9 ? "a" : "b");
     }
   }
-  // Deck planks: a lit front edge and a dark underside.
+  // Deck planks: a lit front edge and a dark underside. Where the stem leaves, its planks carry on instead.
   for (let x = 0; x < a.w; x++) {
     const seg = Math.floor(x / 5);
-    if (ruined && seg % 3 !== 0 && (seg * 7) % 5 < 2) continue;
-    const k: PaletteKey = x % 5 === 4 ? "b" : seg % 2 === 0 ? "d" : "c";
+    if (ruined && !inStem(x) && seg % 3 !== 0 && (seg * 7) % 5 < 2) continue;
     g.set(x, T, "0");
     g.set(x, T + 1, x % 5 === 4 ? "c" : "e");
-    g.rect(x, T + 2, 1, 2, k);
-    g.set(x, T + 4, "a");
-    g.set(x, T + 5, "0");
+    if (inStem(x)) continue;
+    frontEdge(g, x, T + 2, x % 5 === 4 ? "b" : seg % 2 === 0 ? "d" : "c");
   }
+  if (a.stem) stem(g, a, T, ruined, rng);
+  if (a.office) office(g, a, T, ruined, rng);
   return g;
+}
+
+/** The deck's edge seen from the front, from row `y` down: two rows of plank (`k`), the dark underside, the ink. */
+function frontEdge(g: Grid, x: number, y: number, k: PaletteKey): void {
+  g.rect(x, y, 1, 2, k);
+  g.set(x, y + 2, "a");
+  g.set(x, y + 3, "0");
+}
+
+/**
+ * The walkway out to sea, seen from above: planks across between two lit
+ * side beams, post heads beside them every few rows, ending in a front edge
+ * like the deck's and two posts down into the water. Derelict, some planks
+ * are gone and the water shows through.
+ */
+function stem(g: Grid, a: Extract<BuildingArt, { style: "pier" }>, T: number, ruined: boolean, rng: RngState): void {
+  const sx = stemX(a);
+  const end = a.h - 11;
+  for (let y = T + 2; y < end; y++) {
+    const row = y - T - 2;
+    const gone = ruined && row > 3 && Math.floor(row / 3) % 3 === 1 && nextRandom(rng) < 0.8;
+    g.set(sx, y, "0");
+    g.set(sx + 1, y, "e");
+    g.set(sx + STEM_W - 2, y, "b");
+    g.set(sx + STEM_W - 1, y, "0");
+    if (row % 9 === 4) {
+      // Post heads, just outside the beams.
+      g.set(sx - 1, y, "c");
+      g.set(sx - 1, y + 1, "a");
+      g.set(sx + STEM_W, y, "b");
+      g.set(sx + STEM_W, y + 1, "a");
+    }
+    if (gone) continue;
+    for (let x = sx + 2; x < sx + STEM_W - 2; x++) g.set(x, y, row % 3 === 2 ? "b" : Math.floor(row / 3) % 2 ? "c" : "d");
+  }
+  // The end: its front edge, and posts into the water.
+  for (let x = sx; x < sx + STEM_W; x++) {
+    g.set(x, end, "0");
+    g.set(x, end + 1, x === sx ? "0" : "e");
+    frontEdge(g, x, end + 2, x === sx + STEM_W - 1 ? "0" : x % 2 ? "c" : "d");
+  }
+  for (const px of [sx + 1, sx + STEM_W - 3]) {
+    for (let y = end + 6; y < a.h; y++) {
+      g.set(px, y, y > end + 8 ? "b" : "c");
+      g.set(px + 1, y, y > end + 8 ? "a" : "b");
+    }
+  }
+}
+
+/**
+ * The harbor office, a little clapboard hut standing on the deck where the
+ * stem leaves it, its door onto the walkway, a window either side and the
+ * tide bell under the gable. Derelict, its roof has holes, the door is
+ * boarded up and a window is broken.
+ */
+function office(g: Grid, a: Extract<BuildingArt, { style: "pier" }>, T: number, ruined: boolean, rng: RngState): void {
+  const hx = officeX(a);
+  const { w, wallH, roofH } = OFFICE;
+  const wallY = T - wallH;
+  // Walls: clapboard, lit along the top of each board.
+  g.box(hx + 1, wallY, w - 2, wallH + 1, "5", "0");
+  for (let y = wallY + 1; y < T; y++) g.rect(hx + 2, y, w - 4, 1, (y - wallY) % 2 ? "5" : "4");
+  g.rect(hx + w - 3, wallY + 1, 1, wallH - 1, "4");
+  // The door onto the stem, and a window each side.
+  const dx = stemX(a) + 2;
+  g.box(dx - 1, T - 7, 6, 8, "b", "0");
+  g.rect(dx, T - 6, 4, 6, ruined ? "a" : "c");
+  g.rect(dx, T - 6, 1, 6, ruined ? "a" : "d");
+  if (ruined) for (let k = 0; k < 4; k++) g.set(dx + k, T - 5 + k, "d");
+  else g.set(dx + 3, T - 3, "g");
+  for (const wx of [hx + 3, hx + w - 7]) {
+    // Lamplit like the houses' windows; dark and one broken while derelict.
+    g.box(wx, wallY + 2, 4, 4, ruined ? "1" : "g", "0");
+    g.set(wx + 1, wallY + 3, ruined ? "5" : "f");
+    if (ruined && wx > hx + 3) g.set(wx + 2, wallY + 4, "0");
+    if (!ruined) g.glow(wx + 1, wallY + 3, 2, 2);
+  }
+  // The roof: a gable over the eaves, dark on the right, the bell under its peak.
+  const top = wallY - roofH;
+  const mid = (w - 1) / 2;
+  for (let r = 0; r < roofH; r++) {
+    const half = Math.round(1 + (r * (mid + 0.5)) / (roofH - 1));
+    for (let x = Math.ceil(mid - half); x <= Math.floor(mid + half); x++) {
+      const edge = x <= Math.ceil(mid - half) || x >= Math.floor(mid + half) || r === roofH - 1 || r === 0;
+      if (ruined && !edge && r > 1 && r < roofH - 2 && nextRandom(rng) < 0.3) continue;
+      g.set(hx + x, top + r, edge ? "0" : x > mid ? "1" : (x + r) % 3 ? "2" : "3");
+    }
+  }
+  const bx = hx + Math.round(mid);
+  g.set(bx, top + 3, "0");
+  g.rect(bx - 1, top + 4, 2, 2, ruined ? "t" : "g");
+  g.set(bx - 1, top + 4, ruined ? "t" : "f");
 }
 
 /**

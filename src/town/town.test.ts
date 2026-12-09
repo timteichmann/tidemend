@@ -6,7 +6,7 @@ import { getSprite } from "../engine/sprites";
 import { STAGES } from "../core/stages";
 import { buildingSprite } from "./buildingArt";
 import { depthOf } from "./depth";
-import { PLACEMENTS, registerTownArt } from "./layout";
+import { PLACEMENTS, TownFrame, footprint, registerTownArt } from "./layout";
 
 describe("town layout", () => {
   registerTownArt();
@@ -39,16 +39,39 @@ describe("town layout", () => {
   });
 
   it("does not overlap buildings, side walls and roofs included", () => {
-    const box = (p: (typeof PLACEMENTS)[number]) => {
+    // Each part of a building's footprint (a pier's deck and its stem), its side wall and roof included.
+    const boxes = (p: (typeof PLACEMENTS)[number]) => {
       const d = depthOf(p.art);
-      return { x0: p.x, x1: p.x + p.art.w + d.x, y0: p.y - d.y, y1: p.y + p.art.h };
+      return footprint(p).map((r) => ({ x0: r.x, x1: r.x + r.w + d.x, y0: r.y - d.y, y1: r.y + r.h }));
     };
     for (const a of PLACEMENTS) {
       for (const b of PLACEMENTS) {
         if (a === b) continue;
-        const [p, q] = [box(a), box(b)];
-        const overlap = p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
-        expect(overlap, `${a.id} / ${b.id}`).toBe(false);
+        for (const p of boxes(a)) {
+          for (const q of boxes(b)) {
+            const overlap = p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
+            expect(overlap, `${a.id} / ${b.id}`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe("beach finds", () => {
+  it("never lie under a building", async () => {
+    const { SPOTS } = await import("../core/beach");
+    const { findBox } = await import("./beachFinds");
+    const f = new TownFrame(180, 320);
+    for (const x of SPOTS) {
+      for (const y of [0, 1, 2]) {
+        const b = findBox(f, { id: "", x, y });
+        for (const p of PLACEMENTS) {
+          for (const r of footprint(p)) {
+            const hit = b.x < r.x + r.w && r.x < b.x + 7 && b.y < f.y(r.y) + r.h && f.y(r.y) < b.y + 7;
+            expect(hit, `find at ${x},${y} under ${p.id}`).toBe(false);
+          }
+        }
       }
     }
   });

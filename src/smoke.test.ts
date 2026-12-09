@@ -178,7 +178,7 @@ describe("smoke", () => {
       frame(5);
       expect(scenes.current).toBeInstanceOf(TownScene);
 
-      tap(90, f.y(232) + 6); // boardwalk
+      tap(114, f.y(200)); // the net loft (building "boardwalk"), in the old harbor house
       const sheetY = h - 136;
       tap(180 - 42 + 18, sheetY + 61 + 6); // Mend (first recipe)
       expect(game.state.restored).toContain("boardwalk");

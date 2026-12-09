@@ -82,8 +82,12 @@ export function getKeepsake(id: string): Keepsake | undefined {
 export const MAX_DAYS = 3;
 /** Finds on the sand at most. */
 export const MAX_FINDS = 6;
-/** Where finds may lie: base-frame x of their centres, one spot every 12 px along the beach. */
-export const SPOTS: readonly number[] = Array.from({ length: 15 }, (_, i) => 6 + i * 12);
+/**
+ * Where finds may lie: base-frame x of their centres, one spot every 12 px
+ * along the beach, but none where the harbor office stands on the sand at
+ * the head of the pier (town/layout.ts; town.test.ts checks).
+ */
+export const SPOTS: readonly number[] = Array.from({ length: 15 }, (_, i) => 6 + i * 12).filter((x) => x !== 90 && x !== 102);
 
 export interface Find {
   id: string;

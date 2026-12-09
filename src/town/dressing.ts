@@ -19,6 +19,21 @@ import type { BuildingArt, Grid } from "./buildingArt";
 
 /** Rows of empty sky the pier's sprite keeps above its deck, for what later stages put on it. */
 export const PIER_TOP = 6;
+/** Rows above the deck of pier art `a`: its own, or PIER_TOP. */
+export function pierTop(a: BuildingArt): number {
+  return (a.style === "pier" ? a.top : undefined) ?? PIER_TOP;
+}
+/** The pier's stem: its width, and its left column on art `a` wide (in the middle). */
+export const STEM_W = 8;
+export function stemX(a: { w: number }): number {
+  return Math.floor(a.w / 2) - STEM_W / 2;
+}
+/** The harbor office on the pier's deck: its width, the height of its walls and of its roof. */
+export const OFFICE = { w: 20, wallH: 10, roofH: 7 } as const;
+/** The office's left column on pier art `a`, centred over the stem. */
+export function officeX(a: { w: number }): number {
+  return stemX(a) + STEM_W / 2 - OFFICE.w / 2;
+}
 /** Rows of the tide mill: the top of its walls, the deck they stand on, and the waterline up from the bottom. */
 export const MILL_ROWS = { wallY: 10, deckY: 22, water: 5 } as const;
 /** The moorings' pontoon: the row of its deck, the waterline up from the bottom, and where the booth starts. */
@@ -360,24 +375,30 @@ function garden(g: Grid, a: Extract<BuildingArt, { style: "garden" }>, stage: nu
 }
 
 function pier(g: Grid, a: Extract<BuildingArt, { style: "pier" }>, stage: number, rng: RngState) {
-  const T = PIER_TOP;
+  const T = pierTop(a);
+  // Rails, lamps and bunting keep clear of the office.
+  const hx = a.office ? officeX(a) - 1 : a.w;
+  const hr = a.office ? officeX(a) + OFFICE.w + 1 : a.w;
+  const clear = (x: number) => x < hx || x >= hr;
+  const sx = a.stem ? stemX(a) : a.w;
   const posts: number[] = [];
-  for (let x = 2; x < a.w; x += 9) posts.push(x);
+  for (let x = 2; x < a.w; x += 9) if (!(x + 1 >= sx && x < sx + STEM_W)) posts.push(x);
   if (stage === 2) {
     // A rope rail on short posts along the deck.
     for (const x of posts) {
+      if (!clear(x)) continue;
       g.rect(x, T - 3, 1, 3, "c");
       g.set(x, T - 4, "0");
     }
     for (let x = posts[0]!; x <= posts[posts.length - 1]!; x++) {
-      if (posts.includes(x)) continue;
+      if (posts.includes(x) || !clear(x)) continue;
       const k = (x - 2) % 9;
       g.set(x, T - 3 + (k >= 3 && k <= 5 ? 1 : 0), "e");
     }
   } else if (stage === 3) {
     lifeRing(g, posts[2]!, T + 4);
     lifeRing(g, posts[posts.length - 3]!, T + 4);
-    hangingSign(g, Math.floor(a.w / 2) - 5, T + 5, 10, 4, rng);
+    hangingSign(g, a.stem ? posts[1]! + 2 : Math.floor(a.w / 2) - 5, T + 5, 10, 4, rng);
   } else if (stage === 4) {
     // Lamp posts at both ends.
     for (const x of [posts[0]! + 1, posts[posts.length - 1]! - 2]) {
@@ -388,8 +409,13 @@ function pier(g: Grid, a: Extract<BuildingArt, { style: "pier" }>, stage: number
       g.glow(x, T - 5, 1, 2);
     }
   } else if (stage === 5) {
-    // Bunting strung between the lamps.
-    bunting(g, posts[0]! + 3, T - 5, posts[posts.length - 1]! - 4, T - 5);
+    // Bunting strung between the lamps, to the office's eaves if it stands between them.
+    const l = posts[0]! + 3;
+    const r = posts[posts.length - 1]! - 4;
+    if (a.office) {
+      bunting(g, l, T - 5, hx - 1, T - 7);
+      bunting(g, hr + 1, T - 7, r, T - 5);
+    } else bunting(g, l, T - 5, r, T - 5);
   }
 }
 

@@ -18,7 +18,8 @@ import type { TownFrame } from "./layout";
 import { SHORE_Y } from "./scenery";
 
 export const BOARD = { x: 110, y: 106, w: 12, h: 14 };
-export const SHIP = { x: 98, y: SHORE_Y + 30, w: 42, h: 34 };
+/** The ship at anchor in the west of the bay, under the breakwater, clear of the pier. */
+export const SHIP = { x: 4, y: SHORE_Y + 16, w: 42, h: 34 };
 const FOUNTAIN = { x: 117, y: 160 };
 const MILL = { x: 127, y: 50 };
 

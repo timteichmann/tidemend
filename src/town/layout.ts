@@ -3,6 +3,7 @@
 /** Where each building sits on the town map (180x320 base frame) and how it is drawn. */
 import { contentX } from "../engine/display";
 import { registerBuildingArt, type BuildingArt } from "./buildingArt";
+import { OFFICE, PIER_TOP, STEM_W, officeX, pierTop, stemX } from "./dressing";
 
 /** Base-frame rows from here down belong to the middle row of buildings (just below the upper lane). */
 const MIDDLE_ROW = 110;
@@ -84,15 +85,45 @@ export const PLACEMENTS: Placement[] = [
   { id: "sailloft", x: 0, y: 178, art: { style: "house", w: 38, h: 36, roofH: 13, wall: "s", wallDark: "r", roof: "2", roofDark: "1", windows: 2 } },
   { id: "tavern", x: 43, y: 178, art: { style: "house", w: 38, h: 36, roofH: 13, wall: "d", wallDark: "c", roof: "j", roofDark: "a", windows: 2, chimney: true } },
   { id: "market", x: 139, y: 184, art: { style: "stall", w: 40, h: 30, awning: "i" } },
-  { id: "harbor", x: 95, y: 178, art: { style: "house", w: 38, h: 36, roofH: 13, wall: "5", wallDark: "4", roof: "9", roofDark: "0", windows: 2 } },
+  // The net loft, in the house that was the harbor office.
+  { id: "boardwalk", x: 95, y: 178, art: { style: "house", w: 38, h: 36, roofH: 13, wall: "5", wallDark: "4", roof: "9", roofDark: "0", windows: 2 } },
   { id: "smithy", x: 46, y: 60, art: { style: "forge", w: 20, h: 38 } },
   { id: "belltower", x: 45, y: 108, art: { style: "belfry", w: 14, h: 54 } },
-  { id: "boardwalk", x: 56, y: 226, art: { style: "pier", w: 72, h: 20 } },
-  { id: "clams", x: 6, y: 272, art: { style: "flats", w: 48, h: 26 } },
+  // The harbor: the pier with its office, and a stem out to sea with the moorings on its left and the cargo dock on its right.
+  // Listed before those two, so a tap on either finds them first.
+  { id: "harbor", x: 56, y: 214, art: { style: "pier", w: 72, h: 76, top: 18, stem: true, office: true } },
+  { id: "clams", x: 6, y: 288, art: { style: "flats", w: 48, h: 26 } },
   { id: "tidemill", x: 144, y: 262, art: { style: "mill", w: 34, h: 34 } },
-  { id: "moorings", x: 54, y: 262, art: { style: "moorings", w: 32, h: 28 } },
-  { id: "quay", x: 146, y: 222, art: { style: "quay", w: 32, h: 26 } },
+  { id: "moorings", x: 56, y: 252, art: { style: "moorings", w: 32, h: 28 } },
+  { id: "quay", x: 96, y: 252, art: { style: "quay", w: 32, h: 26 } },
 ];
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * The ground a building covers, in base-frame rows: its box, except for a
+ * pier with a stem: its deck (rails and lamps above, posts below), the stem
+ * out to sea and the office, leaving the water either side of the stem free
+ * for the buildings beside it, and the sand either side of the office.
+ */
+export function footprint(p: Placement): Rect[] {
+  const a = p.art;
+  if (a.style !== "pier" || !a.stem) return [{ x: p.x, y: p.y, w: a.w, h: a.h }];
+  const top = pierTop(a);
+  const parts = [
+    // The deck, with the rails and lamps of later stages above it and the posts below.
+    { x: p.x, y: p.y + top - PIER_TOP, w: a.w, h: PIER_TOP + 14 },
+    { x: p.x + stemX(a), y: p.y + top, w: STEM_W, h: a.h - top },
+  ];
+  const roof = OFFICE.wallH + OFFICE.roofH;
+  if (a.office) parts.push({ x: p.x + officeX(a), y: p.y + top - roof, w: OFFICE.w, h: roof });
+  return parts;
+}
 
 let registered = false;
 

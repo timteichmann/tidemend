@@ -20,7 +20,7 @@
  * Cats come out of the restored buildings
  * now and then: two chase each other, pounce and tumble about on a lane, or
  * one comes out for a nap in the sun. If the dog trots by, they bolt. Once
- * the boardwalk is mended, a cat sometimes goes down to the end of the pier
+ * the harbor pier is mended, a cat sometimes goes down to the end of the pier
  * to watch the water: it may hook a fish out and carry it home, or stalk a
  * sparrow that flies off just as it pounces. And on some nights a cat comes
  * and curls up beside the sleeping dog, and slips away again at dawn.
@@ -36,7 +36,7 @@ import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { Animal, DOORS, FLAT, MAP_X, RUN, STREETS, TROT, clampX, streetOf, type Door, type Gait, type Ground, type Pt } from "./animal";
 import { getSprite } from "../engine/sprites";
-import { PIER_TOP } from "./dressing";
+import { pierTop } from "./dressing";
 import { PLACEMENTS, type TownFrame } from "./layout";
 import type { Flock } from "./flock";
 import { Hens } from "./hens";
@@ -59,11 +59,11 @@ const BEAK: Record<string, [number, number]> = { gull_stand: [10, 2], gull_look:
 /** Where a cat's mouth is in each pose (as BEAK), for the fish it carries home. */
 const MOUTH: Record<string, [number, number]> = { walk_a: [12, 5], walk_b: [12, 5], sit_a: [6, 5], sit_b: [6, 5], stand: [12, 5] };
 
-/** The boardwalk's deck, where the harbour cat sits (feet, base frame), and where it jumps down from the sand. */
-const PIER = PLACEMENTS.find((p) => p.id === "boardwalk")!;
-const DECK = { x0: PIER.x + 4, x1: PIER.x + PIER.art.w - 6, y: PIER.y + PIER_TOP + 1 };
+/** The harbor pier's deck, where the harbour cat sits (feet, base frame), and where it jumps down from the sand. */
+const PIER = PLACEMENTS.find((p) => p.art.style === "pier")!;
+const DECK = { x0: PIER.x + 4, x1: PIER.x + PIER.art.w - 6, y: PIER.y + pierTop(PIER.art) + 1 };
 /** Rows the deck's walkers are sorted further down by, to stand in front of the pier. */
-const ON_DECK = PIER.art.h - PIER_TOP + 2;
+const ON_DECK = PIER.art.h - pierTop(PIER.art) + 2;
 const SPARROW_FLY: Gait = { prefix: "cr_bird", rest: "up", halt: "up", walk: ["up", "down"], stride: 3 };
 const SPARROW: Gait = { prefix: "bird", rest: "stand", halt: "stand", walk: ["stand", "stand"], stride: 3 };
 
@@ -311,7 +311,7 @@ export class Pets {
     const doors = this.doors().filter((d) => d.street < 2 || chance(0.4));
     const harbour = this.doors().filter((d) => d.street === 2);
     if (this.world.night > 0.5 && this.dog.sleeping && doors.length && chance(0.4)) return this.truce(pickOne(this.doors()));
-    if (this.world.restored("boardwalk") && harbour.length && chance(0.25)) return this.toHarbour(pickOne(harbour));
+    if (this.world.restored(PIER.id) && harbour.length && chance(0.25)) return this.toHarbour(pickOne(harbour));
     if (!doors.length) return;
     this.goOut(pickOne(doors), chance(0.65) ? "play" : "nap");
   }
