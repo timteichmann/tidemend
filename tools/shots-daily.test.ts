@@ -138,6 +138,7 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     shot("daily_logbook_finds_scrolled");
     log.tab = "friends";
     log.friend = "lowen";
+    log.reset();
     shot("daily_logbook_stories");
     // Every keeper met: the list scrolls, here to its end.
     st.restored = BUILDINGS.map((b) => b.id);

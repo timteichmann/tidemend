@@ -364,7 +364,7 @@ export class TownScene implements Scene {
         const at = y + 54 + i * BAND_H;
         if (band === "favour") {
           this.ui.add(new Button(w - 46, at, 42, 13, t("Give"), () => this.giveFavour(b), { style: "primary", enabled: this.favourReady(b.id) }));
-        } else if (this.tideReady(b.id)) {
+        } else if (band === "tide" && this.tideReady(b.id)) {
           this.ui.add(new Button(w - 46, at, 42, 13, t("Play"), () => this.game.openTrade(b.unlocksTrade!, true), { style: "primary" }));
         }
       });
