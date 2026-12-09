@@ -24,12 +24,22 @@ export const caching = { on: true };
 export function bake(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): Baked {
   if (typeof OffscreenCanvas !== "undefined" && !experiments.nobitmap) {
     const oc = new OffscreenCanvas(w, h);
-    paint(oc.getContext("2d") as unknown as CanvasRenderingContext2D);
+    paint(pixelated(oc.getContext("2d") as unknown as CanvasRenderingContext2D));
     return oc.transferToImageBitmap();
   }
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
-  paint(c.getContext("2d")!);
+  paint(pixelated(c.getContext("2d")!));
   return c;
+}
+
+/**
+ * A fresh context smooths whatever it draws scaled, as the screen's doesn't
+ * (display.ts): text printed at twice its size into the text cache came
+ * out blurred.
+ */
+function pixelated(ctx: CanvasRenderingContext2D): CanvasRenderingContext2D {
+  ctx.imageSmoothingEnabled = false;
+  return ctx;
 }
