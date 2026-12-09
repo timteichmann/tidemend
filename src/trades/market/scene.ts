@@ -26,6 +26,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
+import { textWidth } from "../../engine/font";
 import { WAKE_LEAD } from "../../engine/loop";
 import { edgeShade, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
@@ -1101,7 +1102,8 @@ export class MarketScene extends TradeScene<MarketState> {
     // A tidy stall asked for, while it still can be one.
     const tidy = !c && tidyPossible(this.s);
     g.text(tidy ? t("Stock a tidy stall for") : t("Stock my stall for"), tx, y + 12, tidy ? "n" : "c");
-    g.text(t(info.occasion), tx, y + 21, "c");
+    const occasion = t(info.occasion);
+    g.text(occasion, tx, y + 21, "c");
     cardPay(g, r.x + r.w, y, r.h, info.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
     // Progress: a little shelf filling with goods, left of the payment.
     const bw = 24;
@@ -1114,7 +1116,10 @@ export class MarketScene extends TradeScene<MarketState> {
       g.rect(bx + 1, by + 1, fillW, 2, "p");
       g.rect(bx + 1, by + 1, fillW, 1, "q");
     }
-    if (!c || c.t > 1.15) g.text(String(this.s.tiles.filter((t) => t.at !== "gone").length), bx - 3, by - 3, "c", { align: "right" });
+    // The goods left, unless a long occasion needs the room.
+    const left = String(this.s.tiles.filter((t) => t.at !== "gone").length);
+    const roomy = tx + textWidth(occasion) + 4 <= bx - 3 - textWidth(left);
+    if ((!c || c.t > 1.15) && roomy) g.text(left, bx - 3, by - 3, "c", { align: "right" });
   }
 
   private drawLost(g: Gfx): void {
