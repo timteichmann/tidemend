@@ -9,13 +9,12 @@
  */
 import { t } from "../../engine/i18n";
 import type { Bundle } from "../../core/resources";
-import { LINE_H, wrapText } from "../../engine/font";
 import { CalmClock, chance, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { edgeShade, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
 
 /** Where the back wall starts, under the order card. */
 export const WALL_TOP = 58;
@@ -340,10 +339,7 @@ export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: n
     return;
   }
   g.sprite("tv_sign", x + 3, y + 8);
-  const tx = x + 22;
-  g.text(order.patron, tx, y + 4, "a");
-  const lines = wrapText(t("would like {order}", { order: t(order.order) }), w - 22 - 34);
-  lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
+  cardAsk(g, x, y, w, order.patron, t("would like {order}", { order: t(order.order) }), h);
   cardPay(g, x + w, y, h, order.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
 }
 

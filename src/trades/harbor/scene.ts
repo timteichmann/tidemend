@@ -22,7 +22,7 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { LINE_H, wrapText, textWidth } from "../../engine/font";
+import { textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -40,7 +40,7 @@ import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
 const BOARD = SIZE * CELL;
@@ -996,10 +996,7 @@ export class HarborScene extends TradeScene<HarborState> {
     }
     // The skipper's request on the left, the payment on the right.
     g.sprite("hb_anchor", x + 3, y + 10);
-    const tx = x + 22;
-    g.text(c.skipper, tx, y + 4, "a");
-    const lines = wrapText(t("My barge must reach {ship}", { ship: t(c.ship) }), w - 22 - 40);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
+    cardAsk(g, x, y, w, c.skipper, t("My barge must reach {ship}", { ship: t(c.ship) }), h, 40);
     cardPay(g, x + w, y, h, c.reward, (n, k) => (n === 1 ? 14 : n === 2 ? 8 + k * 12 : 4 + k * 10));
   }
 

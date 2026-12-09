@@ -17,7 +17,6 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { LINE_H, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -36,7 +35,7 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 /** Tin rim around the tray cells. */
@@ -1059,10 +1058,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     }
     // The patron's order on the left, the payment on the right.
     g.sprite("bk_sign", x + 3, y + Math.floor((h - 16) / 2));
-    const tx = x + 22;
-    g.text(batch.patron, tx, y + 4, "a");
-    const lines = wrapText(t("a tray for {order}", { order: t(batch.order) }), w - 22 - 38);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
+    cardAsk(g, x, y, w, batch.patron, t("a tray for {order}", { order: t(batch.order) }), h, 38);
     cardPay(g, x + w, y, h, batch.reward, (n, k) => (n === 1 ? Math.floor(h / 2) - 3 : Math.floor(h / 2) - 9 + k * 12));
   }
 

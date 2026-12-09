@@ -7,7 +7,7 @@
  */
 import { entries } from "../core/economy";
 import { RESOURCES, type Bundle, type ResourceId } from "../core/resources";
-import { wrapText } from "../engine/font";
+import { LINE_H, wrapText } from "../engine/font";
 import { clamp01, easeInQuad, easeOutBack } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
@@ -46,13 +46,17 @@ export function cardHeart(g: Gfx, x: number, y: number, time: number): void {
 
 /**
  * Who is asking and what for, left of the payment and right of the trade's
- * sign: the name, then the ask wrapped onto two lines at most.
+ * sign: the name, then the ask wrapped onto two lines at most. A card `h`
+ * of 36 or more spaces the lines by LINE_H; a 32 px card steps 9 so the
+ * second line's descenders stay off the border. `payW` is the width of the
+ * payment column.
  */
-export function cardAsk(g: Gfx, x: number, y: number, w: number, who: string, ask: string): void {
+export function cardAsk(g: Gfx, x: number, y: number, w: number, who: string, ask: string, h = 32, payW = 34): void {
   const tx = x + 22;
-  g.text(who, tx, y + 3, "a");
-  const lines = wrapText(ask, w - 22 - 34);
-  lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
+  const roomy = h >= 36;
+  g.text(who, tx, y + (roomy ? 4 : 3), "a");
+  const lines = wrapText(ask, w - 22 - payW);
+  lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + (roomy ? 14 + k * LINE_H : 12 + k * 9), "c"));
 }
 
 /**

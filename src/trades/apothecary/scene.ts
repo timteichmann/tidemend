@@ -16,7 +16,6 @@ import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
 import type { Point } from "../../engine/display";
-import { LINE_H, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, sway, chance, clamp01, easeInOut, easeInQuad, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -35,7 +34,7 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
 
 // ---- bottle geometry ----
 
@@ -931,10 +930,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     }
     // Patron's request on the left, the payment on the right.
     g.sprite("ap_flask", x + 3, y + 10);
-    const tx = x + 22;
-    g.text(brew.patron, tx, y + 4, "a");
-    const lines = wrapText(t("needs {remedy}", { remedy: t(brew.remedy) }), w - 22 - 34);
-    lines.slice(0, 2).forEach((l, k) => g.text(l, tx, y + 14 + k * LINE_H, "c"));
+    cardAsk(g, x, y, w, brew.patron, t("needs {remedy}", { remedy: t(brew.remedy) }), h);
     cardPay(g, x + w, y, h, brew.reward, (n, k) => (n === 1 ? 14 : 8 + k * 12));
   }
 
