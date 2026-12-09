@@ -138,22 +138,6 @@ describe("workshop", () => {
     expect(p.orders[1]!.id).not.toBe(2);
   });
 
-  it("moves an old 7x8 board onto the new board, keeping the best items and progress", () => {
-    const old = { cells: new Array(56).fill(null), orders: [], nextOrderId: 9, delivered: 12, rngState: 5 } as Record<string, unknown>;
-    const cells = old.cells as unknown[];
-    cells[50] = { kind: "gen", chain: "wood" };
-    for (let i = 0; i < 50; i++) cells[i] = { kind: "item", chain: "cloth", level: 1 + (i % 6) };
-    const s = parseWorkshop(old, 3)!;
-    expect(s.cells).toHaveLength(COLS * ROWS);
-    expect(s.dust.every((d) => !d)).toBe(true);
-    expect(s.delivered).toBe(12);
-    // The board is full, so the two newer generators wait for space.
-    expect(s.cells.filter((c) => c?.kind === "gen")).toHaveLength(3);
-    const levels = s.cells.flatMap((c) => (c?.kind === "item" ? [c.level] : []));
-    expect(levels).toHaveLength(COLS * ROWS - 3);
-    expect(levels.filter((l) => l === 6)).toHaveLength(8); // all 8 level-6 items survived
-  });
-
   it("merges each chain up to its own top level, and never across chains", () => {
     for (const chain of CHAINS) expect(maxLevel(chain)).toBe(MAX_LEVEL);
     expect(canMerge({ kind: "item", chain: SALVAGE, level: 5 }, { kind: "item", chain: SALVAGE, level: 5 })).toBe(true);

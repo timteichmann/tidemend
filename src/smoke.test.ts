@@ -376,19 +376,6 @@ describe("smoke", () => {
     });
   }
 
-  it("gives a save from before stages the stages its trades had reached", () => {
-    const { game, frame } = setup();
-    const st = game.state;
-    st.seenIntro = true;
-    st.stages = {};
-    st.restored.push("garden", "bakery");
-    st.trades.garden = { rngState: 3, solved: 40 };
-    st.trades.bakery = { rngState: 3, baked: 4 };
-    game.goTown();
-    frame(2);
-    expect(st.stages).toEqual({ workshop: 1, garden: 5, bakery: 2 });
-  });
-
   it("plays the tide puzzle in its own slot, for double pay once", async () => {
     const { pinDay } = await import("./core/days");
     pinDay("2026-12-05");

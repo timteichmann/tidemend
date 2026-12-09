@@ -20,7 +20,7 @@ describe.runIf(process.env.SHOTS)("tavern screenshots", () => {
     type State = import("../src/trades/tavern/logic").TavernState;
 
     function setup(tv: State, h = H) {
-      const { game, scenes, canvas, step, render } = kit.stage({ h, trades: { tavern: tv } });
+      const { game, scenes, canvas, step, render } = kit.stage({ h, trades: { tavern: { table: "tideturn", tideturn: tv } } });
       const scene = new TavernScene(game);
       scenes.go(scene);
       const internals = scene as unknown as { home(i: number): { x: number; y: number }; stockPos(n: number): { x: number; y: number }; tv: State; deckY: number };

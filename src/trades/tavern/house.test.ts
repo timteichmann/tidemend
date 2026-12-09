@@ -1,22 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
-import { TABLES, newHouse, openTable, parseHouse, tideTable, tideturnRaw } from "./house";
-import { newTavern } from "./logic";
+import { TABLES, newHouse, openTable, parseHouse, tideTable } from "./house";
 import { newPyramid } from "./pyramid";
 
 describe("tavern house", () => {
-  it("reads an old save of Tideturn alone as the house at Tideturn", () => {
-    const old = newTavern(4);
-    old.solved = 7;
-    const h = parseHouse(JSON.parse(JSON.stringify(old)), 3)!;
-    expect(h.table).toBe("tideturn");
-    expect(h.tideturn!.solved).toBe(7);
-    expect(h.tideturn!.deal).toEqual(old.deal);
-    expect(h.pyramid).toBeUndefined();
-    expect(tideturnRaw(old)).toBe(old);
-  });
-
   it("keeps every table's own state and the one on show, at the house's stage", () => {
     const h = newHouse(1, 2);
     expect(h.table).toBe("tideturn");
@@ -29,7 +17,6 @@ describe("tavern house", () => {
     expect(back.pyramid!.deal).toEqual(h.pyramid!.deal);
     expect(back.tideturn!.deal).toEqual(h.tideturn!.deal);
     expect(back.squares).toBeUndefined();
-    expect(tideturnRaw(JSON.parse(JSON.stringify(h)))).toEqual(JSON.parse(JSON.stringify(h.tideturn)));
     // A table opened later plays at the house's stage.
     expect(openTable({ ...newHouse(1), pyramid: newPyramid(3, 1), stage: 5 }, "pyramid", () => 0).stage).toBe(5);
   });

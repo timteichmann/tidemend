@@ -8,9 +8,6 @@
  * on its old progress ramp that each stage plays at (the count of puzzles
  * finished that difficulty used to come with), and stays there until the
  * building is upgraded. The last stage is the old ramp's top.
- *
- * Saves from before stages are moved over with the same table: a building
- * gets the highest stage its trade's progress had already reached.
  */
 import { BUILDINGS } from "../core/buildings";
 import type { Game } from "../core/game";

@@ -404,11 +404,6 @@ export function generateShelf(rng: RngState, colors: number, spares = EMPTY_BOTT
   }
 }
 
-/** Tinctures paid for a brew of `colors` colours in saves from before recipes: 15 for 3, 40 for 7. */
-export function tinctureFor(colors: number): number {
-  return Math.round(3 + ((colors - MIN_COLORS) * 5) / (MAX_COLORS - MIN_COLORS)) * REWARD_SCALE;
-}
-
 export function makeBrew(s: ApothecaryState): void {
   const recipe = recipeFor(s);
   const { colors } = recipe;
@@ -444,7 +439,7 @@ export function finishBrew(s: ApothecaryState): Bundle | null {
 // ---- Validation of saved data ----
 
 function parseShelf(v: unknown, colors: number): Bottle[] | null {
-  // Shelves set out before recipes always had two spare bottles; now some have one.
+  // One or two spare bottles, by the recipe (see RECIPES).
   if (!Array.isArray(v) || v.length <= colors || v.length > colors + EMPTY_BOTTLES) return null;
   const count = new Array<number>(colors).fill(0);
   const out: Bottle[] = [];
@@ -502,7 +497,7 @@ export function parseApothecary(raw: unknown, stage = 1): ApothecaryState | null
   };
   if (typeof b.moon === "number" && Number.isInteger(b.moon) && start[b.moon] !== undefined && start[b.moon]!.length > 0) s.brew.moon = b.moon;
   if (r.moonGot === true && s.brew.moon !== undefined) s.moonGot = true;
-  if (!s.brew.reward.tincture) s.brew.reward.tincture = payOf("apothecary", tinctureFor(s.brew.colors));
+  if (!s.brew.reward.tincture) s.brew.reward.tincture = payOf("apothecary", RECIPES[clampStage(s.stage) - 1]!.tincture * REWARD_SCALE);
   const played = replay(start, r.moves);
   const saved = parseShelf(r.bottles, s.brew.colors);
   if (played && saved && JSON.stringify(played.bottles) === JSON.stringify(saved)) {

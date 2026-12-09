@@ -43,7 +43,7 @@ import { Layer } from "../engine/layer";
 import { Button, ButtonGroup, drawPaper, drawSunk } from "../engine/ui";
 import { type DialogBox, dialogBox, dialogFoot, dialogLines, drawDialog, idleFace } from "../menu/dialog";
 import { menuButton, drawBar, drawWell } from "../trades/topbar";
-import { adoptLegacyStages, getTrade } from "../trades/registry";
+import { getTrade } from "../trades/registry";
 import { PLACEMENTS, TOWN_NAME, TownFrame, footprint, registerTownArt, type Placement } from "./layout";
 import { BoardSheet } from "./board";
 import type { Ground } from "./animal";
@@ -160,8 +160,6 @@ export class TownScene implements Scene {
   }
 
   enter(): void {
-    // Saves from before building stages get the stages their trades had reached.
-    if (adoptLegacyStages(this.game.state)) this.game.save();
     this.newDay();
     this.checkWeather(true);
     if (!this.game.state.seenIntro) this.modal = { kind: "intro" };

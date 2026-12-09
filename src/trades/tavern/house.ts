@@ -5,9 +5,7 @@
  * Squares (squares.ts). Each keeps its own deal and counts; the house
  * remembers which one was played last, and the Tavern opens on it.
  *
- * Saves from before the other tables held Tideturn's state on its own; it
- * is read as the house with only Tideturn in it. A table's state is made
- * the first time it is opened. The tide puzzle (core/tide.ts) holds a house
+ * A table's state is made the first time it is opened. The tide puzzle (core/tide.ts) holds a house
  * of its own with one table, picked from the day's seed.
  */
 import { msg } from "../../engine/i18n";
@@ -70,14 +68,10 @@ export function openTable(h: HouseState, table: TableId, seed: () => number): Ta
   return s;
 }
 
-/** Restore the saved house, or null if there is nothing usable. Reads an old save of Tideturn alone too. */
+/** Restore the saved house, or null if there is nothing usable. */
 export function parseHouse(raw: unknown, stage = 1): HouseState | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
-  if ("deal" in r || "rngState" in r) {
-    const tideturn = parseTavern(raw, stage);
-    return tideturn ? { table: "tideturn", tideturn, stage } : null;
-  }
   const h: HouseState = { table: isTableId(r.table) ? r.table : "tideturn", stage };
   const tideturn = parseTavern(r.tideturn, stage);
   const pyramid = parsePyramid(r.pyramid, stage);
@@ -88,9 +82,3 @@ export function parseHouse(raw: unknown, stage = 1): HouseState | null {
   return h;
 }
 
-/** Tideturn's raw saved state in a raw house (or an old save of Tideturn alone), for the old progress ramp (see TradeDef.legacyStage). */
-export function tideturnRaw(raw: unknown): unknown {
-  if (typeof raw !== "object" || raw === null) return raw;
-  const r = raw as Record<string, unknown>;
-  return "tideturn" in r ? r.tideturn : raw;
-}

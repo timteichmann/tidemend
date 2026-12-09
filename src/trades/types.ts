@@ -22,11 +22,6 @@ export interface TradeDef {
   /** Sprite used as the trade's sign. */
   icon: string;
   /**
-   * The building stage a save from before stages had reached, from the
-   * trade's raw saved state (see trades/stage.ts).
-   */
-  legacyStage?: (raw: unknown) => number;
-  /**
    * How to play, told a page at a time by the keeper of the trade's building
    * (see menu/guide.ts) the first time the trade is opened. Keep pages short:
    * about six lines of the dialog box.

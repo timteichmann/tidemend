@@ -37,9 +37,6 @@ import { rampAt } from "../stage";
 
 export const COLS = 6;
 export const ROWS = 7;
-/** Board size before the board shrank; old saves are moved over. */
-const OLD_COLS = 7;
-const OLD_ROWS = 8;
 /** Chance that pulling off a dust sheet reveals an item. */
 export const FIND_CHANCE = 0.3;
 /** Chance that a generator drops a beach find instead of its own item (about one in twenty). */
@@ -525,20 +522,6 @@ function mixedHaul(s: WorkshopState, total: number): Bundle {
 
 // ---- Validation of saved data ----
 
-/**
- * Move a board from the old 7x8 layout onto the current one: generators go to
- * their spots, then items, highest level first, fill the free cells. Items
- * that don't fit are dropped (the lowest levels).
- */
-function migrateBoard(old: Cell[]): Cell[] {
-  const cells = new Array<Cell>(COLS * ROWS).fill(null);
-  for (const chain of ["wood", "iron", "cloth"] as const) cells[genSpot(chain)] = { kind: "gen", chain };
-  const items = old.filter((c): c is Item => c?.kind === "item").sort((a, b) => b.level - a.level);
-  let k = 0;
-  for (let i = 0; i < cells.length && k < items.length; i++) if (!cells[i]) cells[i] = items[k++]!;
-  return cells;
-}
-
 function isChain(v: unknown): v is ChainId {
   return typeof v === "string" && (ALL_CHAINS as readonly string[]).includes(v);
 }
@@ -574,9 +557,6 @@ export function parseWorkshop(raw: unknown, stage = 1): WorkshopState | null {
   if (r.cells.length === COLS * ROWS) {
     cells = r.cells.map(parseCell);
     dust = Array.isArray(r.dust) && r.dust.length === COLS * ROWS ? r.dust.map((d) => d === true) : new Array<boolean>(COLS * ROWS).fill(false);
-  } else if (r.cells.length === OLD_COLS * OLD_ROWS) {
-    cells = migrateBoard(r.cells.map(parseCell));
-    dust = new Array<boolean>(COLS * ROWS).fill(false);
   } else {
     return null;
   }

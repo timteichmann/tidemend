@@ -3,16 +3,20 @@
 /**
  * Moving old saves over: temporary, every step here is meant to go again.
  *
- * Each step turns raw save data of the version before it into its own
- * version, renaming what was renamed. They run on the raw JSON, before
+ * Each step brings raw save data older than its version up to it, moving
+ * over what was renamed or reshaped. They run on the raw JSON, before
  * parseState (state.ts) checks anything, so the rest of the game only ever
  * knows the current format, and they never use the game's types, so no
  * later change has to keep them compiling.
  *
- * To phase a step out, delete it and its test (legacy.test.ts). Saves older
- * than the steps left still load: parseState drops what it doesn't know, as
- * it always does, so such a save just loses what that step would have
- * carried over. SAVE_VERSION stays the newest step's `to`.
+ * Several steps may make the same version; they run in order. To phase a
+ * step out, delete it and its test (legacy.test.ts). Saves older than the
+ * steps left still load: parseState drops what it doesn't know, as it
+ * always does, so such a save just loses what that step would have carried
+ * over. SAVE_VERSION stays the newest step's `to`.
+ *
+ * Steps never import the trades: what they need of them (a table, a board
+ * size) is copied in, as it was when the format changed.
  */
 
 type Raw = Record<string, unknown>;
@@ -20,11 +24,11 @@ type Raw = Record<string, unknown>;
 export interface Migration {
   /** The save version this step makes. */
   to: number;
-  /** When it was added, to tell how old it is. */
+  /** When the format changed, to tell how old the saves it moves over are. */
   added: string;
   /** What it moves over, and why. */
   what: string;
-  /** Change raw save data of version `to - 1` in place. */
+  /** Change raw save data older than `to` in place. */
   up(raw: Raw): void;
 }
 
@@ -37,6 +41,12 @@ function renameKey(o: unknown, from: string, to: string): void {
   delete o[from];
 }
 
+/** A count kept in saved data: a positive whole number, else 0 (as trades/saved.ts reads them). */
+function countOf(o: unknown, key: string): number {
+  const n = isObj(o) ? o[key] : undefined;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
 /** Replace `from` by `to` in the array at key `key` of `o`, once. */
 function renameIn(o: Raw, key: string, from: string, to: string): void {
   const a = o[key];
@@ -44,7 +54,102 @@ function renameIn(o: Raw, key: string, from: string, to: string): void {
   o[key] = [...new Set(a.map((v) => (v === from ? to : v)))];
 }
 
+/**
+ * Where each building's stage began on its trade's old progress ramp (the
+ * trades' STAGE_AT when stages came in), the trade it houses and the count
+ * of that trade's progress: [building, trade, count, ramp]. Buildings not
+ * here start at stage 1.
+ */
+const STAGE_RAMPS: readonly (readonly [string, string, string, readonly number[]])[] = [
+  ["workshop", "workshop", "delivered", [2, 5, 12, 20, 24]],
+  ["boardwalk", "nets", "mended", [0, 3, 6, 9, 12]],
+  ["orchard", "orchard", "delivered", [0, 3, 6, 10, 14]],
+  ["apothecary", "apothecary", "brewed", [0, 2, 4, 6, 8]],
+  ["market", "market", "stocked", [0, 2, 4, 7, 12]],
+  ["bakery", "bakery", "baked", [0, 3, 6, 10, 16]],
+  ["sailloft", "sailloft", "solved", [0, 5, 9, 13, 17]],
+  ["croft", "croft", "solved", [0, 3, 6, 10, 17]],
+  ["garden", "garden", "solved", [0, 2, 5, 9, 16]],
+  ["harbor", "harbor", "solved", [0, 4, 8, 13, 19]],
+  ["tavern", "tavern", "solved", [0, 2, 4, 9, 13]],
+  ["lighthouse", "lighthouse", "solved", [0, 2, 5, 9, 14]],
+  ["smithy", "smithy", "solved", [0, 2, 5, 9, 14]],
+  ["belltower", "belltower", "solved", [0, 2, 5, 9, 14]],
+];
+
+/** The workshop's board before it shrank to 6x7, and where the generators stand on the new one (wood, iron, cloth). */
+const OLD_BOARD = 7 * 8;
+const BOARD = 6 * 7;
+const GENERATORS: readonly (readonly [string, number])[] = [["wood", 37], ["iron", 39], ["cloth", 41]];
+
+/** The apothecary's pay before recipes, as trades/pay.ts scaled it: colours 3 to 7, its pay factor, the reward scale. */
+const APOTHECARY = { minColors: 3, maxColors: 7, payFactor: 2.2, rewardScale: 5 } as const;
+
 export const MIGRATIONS: readonly Migration[] = [
+  {
+    to: 2,
+    added: "2026-11-28",
+    what: "The workshop's board shrank from 7x8 to 6x7: the generators go to their spots, then the items, highest level first, fill the free cells; the lowest levels that don't fit are dropped, and the dust sheets go.",
+    up(raw) {
+      const w = isObj(raw.trades) ? raw.trades.workshop : undefined;
+      if (!isObj(w) || !Array.isArray(w.cells) || w.cells.length !== OLD_BOARD) return;
+      const cells: unknown[] = new Array<unknown>(BOARD).fill(null);
+      for (const [chain, i] of GENERATORS) cells[i] = { kind: "gen", chain };
+      const items = w.cells.filter((c): c is Raw => isObj(c) && c.kind === "item" && typeof c.level === "number");
+      items.sort((a, b) => (b.level as number) - (a.level as number));
+      let k = 0;
+      for (let i = 0; i < BOARD && k < items.length; i++) if (cells[i] === null) cells[i] = items[k++];
+      w.cells = cells;
+      delete w.dust;
+    },
+  },
+  {
+    to: 2,
+    added: "2026-12-03",
+    what: "Brews set out before the apothecary's recipes saved no pay: it was 15 tinctures for 3 colours up to 40 for 7, scaled by the apothecary's pay factor.",
+    up(raw) {
+      const a = isObj(raw.trades) ? raw.trades.apothecary : undefined;
+      const brew = isObj(a) ? a.brew : undefined;
+      if (!isObj(brew) || typeof brew.colors !== "number") return;
+      const reward = isObj(brew.reward) ? brew.reward : (brew.reward = {});
+      if (typeof reward.tincture === "number" && reward.tincture > 0) return;
+      const { minColors, maxColors, payFactor, rewardScale } = APOTHECARY;
+      const colors = Math.min(maxColors, Math.max(minColors, Math.floor(brew.colors)));
+      const base = Math.round(3 + ((colors - minColors) * 5) / (maxColors - minColors)) * rewardScale;
+      reward.tincture = Math.max(1, Math.round((base * payFactor) / rewardScale)) * rewardScale;
+    },
+  },
+  {
+    to: 2,
+    added: "2026-12-05",
+    what: "The tavern saved Tideturn's state on its own before it had more tables: it becomes the house with only Tideturn in it.",
+    up(raw) {
+      const t = isObj(raw.trades) ? raw.trades.tavern : undefined;
+      if (isObj(t) && ("deal" in t || "rngState" in t)) (raw.trades as Raw).tavern = { table: "tideturn", tideturn: t };
+    },
+  },
+  {
+    to: 2,
+    added: "2026-12-03",
+    what: "Saves from before building stages: every restored building gets the highest stage its trade's progress had reached on the old ramp. Runs after the tavern's step, which moves Tideturn's count into the house.",
+    up(raw) {
+      if (!Array.isArray(raw.restored)) return;
+      const stages = isObj(raw.stages) ? raw.stages : (raw.stages = {});
+      const trades = isObj(raw.trades) ? raw.trades : {};
+      for (const id of raw.restored) {
+        if (typeof id !== "string" || stages[id] !== undefined) continue;
+        const ramp = STAGE_RAMPS.find(([b]) => b === id);
+        let stage = 1;
+        if (ramp) {
+          const [, trade, count, at] = ramp;
+          const state = trade === "tavern" && isObj(trades.tavern) ? trades.tavern.tideturn : trades[trade];
+          const n = countOf(state, count);
+          at.forEach((need, k) => n >= need && (stage = k + 1));
+        }
+        stages[id] = stage;
+      }
+    },
+  },
   {
     to: 2,
     added: "2026-12-09",
