@@ -42,7 +42,7 @@ import { FindLabel } from "../rewards";
 import { takeHeirloom } from "../heirlooms";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { limewash, stonePatch, timber } from "../props";
-import { cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { askLines, cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 const CARD_Y = 22;
@@ -1016,8 +1016,14 @@ export class CroftScene extends TradeScene<CroftState> {
     g.sprite("cr_sign", x + 3, y + 7);
     const tx = x + 22;
     g.text(t("{name}'s old", { name: pz.patron }), tx, y + 3, "a");
-    g.text(t(pz.garment), tx, y + 12, "c");
-    g.text(t("with {pattern}", { pattern: t(pz.name) }), tx, y + 21, "c");
+    // The garment, then its pattern, left of the payment. A pattern too long for a line of its
+    // own wraps on with the garment instead, if the two then fit on two lines.
+    const room = w - 22 - 34;
+    const garment = t(pz.garment);
+    const pattern = t("with {pattern}", { pattern: t(pz.name) });
+    const both = textWidth(pattern) > room ? askLines(`${garment} ${pattern}`, room) : [];
+    const lines = both.length === 2 ? both : [garment, pattern];
+    lines.forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, pz.reward, (n, k) => (n === 1 ? 11 : 6 + k * 10));
   }
 
@@ -1185,7 +1191,8 @@ export class CroftScene extends TradeScene<CroftState> {
       }
       // More hidden at the back.
       const hidden = left - VISIBLE;
-      if (hidden > 0) g.text(`+${hidden}`, cx + COL_W / 2, geo.colY + PITCH * VISIBLE - 1, "f", { align: "center", shadow: "0" });
+      // Just under the winder's foot, not on it.
+      if (hidden > 0) g.text(`+${hidden}`, cx + COL_W / 2, geo.colY + PITCH * VISIBLE + 4, "f", { align: "center", shadow: "0" });
     });
   }
 

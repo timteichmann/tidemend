@@ -61,7 +61,7 @@ const RECENT = 10;
 
 /** Villagers whose old knits get unravelled. */
 export const PATRONS = ["Tove", "Nell", "Bram", "Pip", "Marisol", "Odalys", "Wynn", "Ada", "Kofi", "Ruth", "Ivo", "Saoirse"] as const;
-const GARMENTS = [msg("jumper"), msg("scarf"), msg("tea cosy"), msg("cushion"), msg("blanket"), msg("mittens"), msg("wall hanging"), msg("bobble hat"), msg("cardigan"), msg("shawl")] as const;
+export const GARMENTS = [msg("jumper"), msg("scarf"), msg("tea cosy"), msg("cushion"), msg("blanket"), msg("mittens"), msg("wall hanging"), msg("bobble hat"), msg("cardigan"), msg("shawl")] as const;
 
 /** Off-trade resources the croft yields as a trickle (soft interdependence): dye plants and odds and ends. */
 export const TRICKLE: readonly ResourceId[] = ["herbs", "goods"];
