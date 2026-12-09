@@ -141,7 +141,7 @@ export class TownScene implements Scene {
   private lightCheck = 1;
   /** Rain, fog and storms over the town (weather.ts), from the forecast or the menu. */
   private weather: WeatherFx;
-  /** The fishing boats and the Saturday trader (harbour.ts). */
+  /** The fishing boats, the Saturday trader and the little sailboat (harbour.ts). */
   private harbour: Harbour;
   /** The menu's time and season choices (look.ts) as last seen: a change shows at once. */
   private look = "";
@@ -802,7 +802,7 @@ export class TownScene implements Scene {
       this.works.drawBack(g, f, this.time, w, cargoReady(w, today()));
       drawFinds(g, f, this.game.state.daily.beach.finds, this.time);
       const front = this.drawBuildings(g);
-      this.harbour.draw(g);
+      this.harbour.drawRows(g, front, Infinity);
       this.scenery.drawFront(g);
       this.works.drawFront(g, f, this.time, w);
       // Critters in front of every building; the rest went in between them.
@@ -863,8 +863,9 @@ export class TownScene implements Scene {
     g.rectA(BOARD.x + BOARD.w, y + 2, 1, 8, "0", 0.2);
   }
 
-  /** The critters whose feet stand on screen rows `from` <= y < `to`. */
+  /** The critters whose feet stand on screen rows `from` <= y < `to`, and the boats whose keels lie there. */
   private critterRows(g: Gfx, from: number, to: number): void {
+    this.harbour.drawRows(g, from, to);
     this.pets.drawRows(g, this.f, from, to);
     this.wildlife.drawRows(g, this.f, from, to);
     this.critters.drawRows(g, from, to);
@@ -872,8 +873,9 @@ export class TownScene implements Scene {
 
   /**
    * Draws the buildings back to front, each critter standing behind one drawn
-   * just before it, so a hare hopping past a house goes behind it. Returns the
-   * row from which on critters stand in front of them all.
+   * just before it, so a hare hopping past a house goes behind it, and a boat
+   * sailing past the sandbar behind that. Returns the row from which on
+   * critters and boats are in front of them all.
    */
   private drawBuildings(g: Gfx): number {
     this.drawBoard(g);

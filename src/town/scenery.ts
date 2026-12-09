@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The living backdrop of the town: sky, clouds, gulls, hills, swaying grass,
- * trees and flowers, the sea with glints and boats, chimney smoke and the
+ * trees and flowers, the sea with its glints, chimney smoke and the
  * lighthouse beam. Everything moves with one shared wind (engine/fx.ts).
  *
  * The town wakes up as it is restored: derelict, it is overgrown with dry weeds
- * and dead leaves blowing about; restored, it has flowers, butterflies and boats.
+ * and dead leaves blowing about; restored, it has flowers and butterflies, and
+ * boats (harbour.ts).
  * Placement of decoration is random per visit, from fixed candidate areas.
  * Once the wool croft is restored, its sheep graze nearby (flock.ts).
  */
@@ -152,25 +153,7 @@ defineSprite("gull_2", [
   "..060..",
 ]);
 // The town's own boats, kept apart from the workshop's items so redrawing
-// those never changes the harbour.
-defineSprite("town_sailboat", [
-  "......00........",
-  "......0d0.......",
-  "......0d60......",
-  "......0d660.....",
-  "......0d6s60....",
-  "......0d66s60...",
-  "......0d6s6660..",
-  "......0d666s660.",
-  "......0d6s66ss60",
-  "......0drrrrrrr0",
-  "......0d0000000.",
-  "..000000000000..",
-  ".0eiiiiiiiiiie0.",
-  "..0dddddddddd0..",
-  "...0000000000...",
-  "................",
-]);
+// those never changes the harbour (the sailboat is in harbour.ts).
 defineSprite("town_dinghy", [
   "................",
   "................",
@@ -225,7 +208,6 @@ export class Scenery {
   private flowers: Bit[] = [];
   private pebbles: Bit[] = [];
   private glints: { x: number; y: number; t: number }[] = [];
-  private sailX = rand(-30, 180);
   /** Screen edges in the design area's coordinates. */
   private left: number;
   private right: number;
@@ -291,7 +273,7 @@ export class Scenery {
     this.flock.update(dt);
   }
 
-  /** Clouds, gulls, glints, the sailboat, smoke and leaves, advanced by one calm step `dt`. */
+  /** Clouds, gulls, glints, smoke and leaves, advanced by one calm step `dt`. */
   private drift(dt: number, stage: number, restored: (id: string) => boolean): void {
     const w = wind(this.time);
     const gust = 1 + (this.weather?.wind ?? 0) * 2;
@@ -321,8 +303,6 @@ export class Scenery {
     for (const gl of this.glints) gl.t += dt;
     this.glints = this.glints.filter((gl) => gl.t < 1.2);
     this.flock.step(dt);
-    if (stage >= 1) this.sailX += dt * 2;
-    if (this.sailX > this.right + 30) this.sailX = this.left - 30;
 
     // Chimney smoke from restored houses.
     this.smokeT -= dt;
@@ -412,7 +392,7 @@ export class Scenery {
       }
     }
     if (restored("croft") && this.has("sheep")) this.flock.draw(g, this.f);
-    this.drawSea(g, shore, stage);
+    this.drawSea(g, shore);
     for (const tr of TREES) this.drawTree(g, tr, stage);
   }
 
@@ -805,7 +785,7 @@ export class Scenery {
     }
   }
 
-  private drawSea(g: Gfx, shore: number, stage: number): void {
+  private drawSea(g: Gfx, shore: number): void {
     const t = this.time;
     // (The still water is part of the land layer.)
     const deep = shore + 70;
@@ -829,11 +809,6 @@ export class Scenery {
       g.rect(x, y, 3 + (n % 3), 1, y > deep ? "3" : "4");
     }
     for (const gl of this.glints) if (Math.floor(gl.t * 4) % 3 !== 2) g.pixel(gl.x, gl.y, "6");
-    // A little sailboat far out once the town wakes, beyond the end of the pier.
-    if (stage >= 1) {
-      const by = shore + 68 + Math.round(Math.sin(t * 0.8));
-      g.sprite("town_sailboat", this.sailX, by);
-    }
   }
 
   private drawTree(g: Gfx, tr: Tree, stage: number): void {

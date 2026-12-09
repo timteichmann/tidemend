@@ -49,3 +49,49 @@ describe("harbour", () => {
     expect(h.traderShown).toBe(false);
   });
 });
+
+describe("the sailboat", () => {
+  type V = { x: number; y: number };
+  const yacht = (h: Harbour) => (h as unknown as { yacht: V }).yacht;
+
+  it("keeps its hull off everything lying still in the water, through a whole market day", () => {
+    const h = new Harbour(new TownFrame(180, 320));
+    /** How long each footprint has been there, in seconds. */
+    let age = new Map<string, number>();
+    let checked = 0;
+    // Dawn to dusk in fast time: the boats put out, the trader comes and goes, the boats come home.
+    for (let s = 0; s < 6000; s++) {
+      const hour = 5 + (s / 6000) * 15;
+      h.step(0.5, world({ hour, market: true }));
+      const y = yacht(h);
+      const still = h.stillBlocks();
+      const now = new Map(still.map((b) => {
+        const k = `${b.x0},${b.y0},${b.x1},${b.y1}`;
+        return [k, (age.get(k) ?? 0) + 0.5] as const;
+      }));
+      for (const b of still) {
+        // One just marked out round it gets a few seconds to sail off (a boat takes longer to get there).
+        if (now.get(`${b.x0},${b.y0},${b.x1},${b.y1}`)! < 5) continue;
+        const across = y.x + 7 >= b.x0 && y.x - 7 <= b.x1;
+        const hull = y.y >= b.y0 && y.y - 3 <= b.y1;
+        expect(across && hull, `sailboat at ${y.x.toFixed(1)},${y.y.toFixed(1)} on ${JSON.stringify(b)} at ${hour.toFixed(2)}h`).toBe(false);
+        checked++;
+      }
+      age = now;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it("crosses the bay again and again", () => {
+    const h = new Harbour(new TownFrame(180, 320));
+    h.step(0.1, world({}));
+    const xs: number[] = [];
+    for (let t = 0; t < 400; t += 1) {
+      h.step(1, world({}));
+      xs.push(yacht(h).x);
+    }
+    // It wrapped round at least once, and got all the way across.
+    expect(xs.some((x, i) => i > 0 && x < xs[i - 1]!)).toBe(true);
+    expect(Math.max(...xs)).toBeGreaterThan(180);
+  });
+});
