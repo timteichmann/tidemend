@@ -21,7 +21,7 @@ import { textWidth } from "../../engine/font";
 import { wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, undoIcon, drawHintArrow } from "../../engine/ui";
+import { Button, undoIcon, drawHintArrow, drawHintArrowRight } from "../../engine/ui";
 import {
   DRAW, LAYOUTS, adjacent, board, clearedCount, coinState, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered, takeCoin,
   partialReward, play, playable, rankOf, restart, topOf, undo,
@@ -551,7 +551,9 @@ export class TavernScene extends TableScene {
   private drawHint(g: Gfx, m: number): void {
     const bob = Math.round(Math.sin(this.room.time * 3));
     const p = m === DRAW ? this.stockPos(this.tv.deal.stock.length - board(this.tv).drawn) : this.home(m);
-    drawHintArrow(g, p.x + CW / 2, p.y - 8 + bob, m === DRAW ? "6" : "g");
+    // The stock is pointed at from the left: the status line sits right above it.
+    if (m === DRAW) drawHintArrowRight(g, p.x - 8 + bob, p.y + Math.floor(CH / 2), "6");
+    else drawHintArrow(g, p.x + CW / 2, p.y - 8 + bob, "g");
   }
 
   private drawOrder(g: Gfx): void {

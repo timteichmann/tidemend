@@ -19,7 +19,7 @@ import { textWidth } from "../../engine/font";
 import { clamp01, shakeOffset, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, undoIcon, drawHintArrow } from "../../engine/ui";
+import { Button, undoIcon, drawHintArrow, drawHintArrowRight } from "../../engine/ui";
 import type { HouseState } from "./house";
 import { rankOf, type Card } from "./logic";
 import {
@@ -614,7 +614,8 @@ export class PyramidScene extends TableScene {
     const bob = Math.round(Math.sin(this.room.time * 3));
     if (m === DRAW) {
       const p = this.stockPos(this.ps.deal.stock.length - board(this.ps).drawn);
-      return drawHintArrow(g, p.x + CW / 2, p.y - 8 + bob, "6");
+      // From the left: the status line sits right above the stock.
+      return drawHintArrowRight(g, p.x - 8 + bob, p.y + Math.floor(CH / 2), "6");
     }
     for (const at of partsOf(m)) {
       const p = this.placePos(at);

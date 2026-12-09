@@ -211,6 +211,20 @@ export function drawHintArrow(g: Gfx, x: number, y: number, c: PaletteKey): void
   g.pixel(x, y + 4, "0");
 }
 
+/** The hint arrow turned to point right at (x, y), for a target with text above it. */
+export function drawHintArrowRight(g: Gfx, x: number, y: number, c: PaletteKey): void {
+  g.rect(x - 1, y - 3, 1, 7, "0");
+  g.rect(x, y - 4, 1, 9, "0");
+  g.rect(x, y - 3, 1, 7, c);
+  g.rect(x + 1, y - 3, 1, 7, "0");
+  g.rect(x + 1, y - 2, 1, 5, c);
+  g.rect(x + 2, y - 2, 1, 5, "0");
+  g.rect(x + 2, y - 1, 1, 3, c);
+  g.rect(x + 3, y - 1, 1, 3, "0");
+  g.pixel(x + 3, y, c);
+  g.pixel(x + 4, y, "0");
+}
+
 /** The curled-back arrow of Undo buttons: pass as a Button's `icon`. */
 export function undoIcon(g: Gfx, x: number, y: number, color: PaletteKey = "a"): void {
   g.rect(x + 1, y + 2, 1, 3, color);
