@@ -121,5 +121,18 @@ void boot();
 
 // Offline cache and "install app" support; the worker is only in the build (tools/pwa.ts).
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => void navigator.serviceWorker.register("./sw.js").catch(() => {}));
+  window.addEventListener("load", () => void navigator.serviceWorker.register("./sw.js").then((reg) => {
+    // A new version's worker may take over at once if this page is that version (see tools/pwa.ts):
+    // it knows by this script's name.
+    const takeOver = { takeOver: new URL(import.meta.url).pathname.split("/").pop() };
+    const offer = (w: ServiceWorker | null) => {
+      if (!w) return;
+      if (w.state === "installed") w.postMessage(takeOver);
+      else w.addEventListener("statechange", () => w.state === "installed" && w.postMessage(takeOver));
+    };
+    offer(reg.waiting ?? reg.installing);
+    reg.addEventListener("updatefound", () => offer(reg.installing));
+    // Look for a new version on every start: browsers may wait a day before they do.
+    void reg.update().catch(() => {});
+  }).catch(() => {}));
 }

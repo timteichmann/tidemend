@@ -5,10 +5,12 @@
  * and a service worker that keeps the whole build cached for offline play.
  * Build only; the dev server stays plain.
  *
- * The service worker loads pages network first (so a new deploy shows up on
- * the next start) and everything else cache first (file names are hashed).
- * A new deploy gets a new cache; the old one is dropped once the new worker
- * takes over, i.e. after the game was closed.
+ * The service worker loads pages network first, revalidated each time (so a
+ * new deploy shows up on the next start), and everything else cache first
+ * (file names are hashed). A new deploy gets a new cache; the old one is
+ * dropped once the new worker takes over: at once when the only page open is
+ * already the new version (it asks, see src/main.ts), else after the game
+ * was closed.
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -34,14 +36,26 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) =>
-    Promise.all(keys.filter((k) => k.startsWith("tidemend-") && k !== CACHE).map((k) => caches.delete(k)))));
+    Promise.all(keys.filter((k) => k.startsWith("tidemend-") && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+// A page of this very version (its script is one of FILES) asks this worker to take over at
+// once, instead of waiting for every page to close. Only when it is the one page open: another,
+// older page may still need files the old cache holds.
+self.addEventListener("message", (e) => {
+  const script = e.data && e.data.takeOver;
+  if (typeof script !== "string" || !FILES.some((f) => f.endsWith("/" + script))) return;
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then((all) => (all.length <= 1 ? self.skipWaiting() : undefined)));
 });
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   if (req.mode === "navigate") {
-    e.respondWith(fetch(req).catch(() =>
+    // Asked of the server each time (GitHub Pages lets browsers keep pages 10 minutes), so a
+    // new version shows on the next start, and never an old page whose files are gone.
+    e.respondWith(fetch(req, { cache: "no-cache" }).catch(() =>
       caches.open(CACHE).then((c) => c.match(req).then((r) => r ?? c.match("./")))));
     return;
   }
