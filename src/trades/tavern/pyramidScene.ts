@@ -580,9 +580,11 @@ export class PyramidScene extends TableScene {
     }
     if (left > 0) {
       const tag = String(left);
-      const tw = (textWidth(tag, true) + 1) + 3;
-      g.panel(s.x + CW / 2 - tw / 2, this.deckY + CH - 3, tw, 9, "g", "a", "f");
-      g.text(tag, s.x + CW / 2 + 1, this.deckY + CH - 1, "a", { align: "center", small: true });
+      // A pixel clear of the lit edge on the left and of the border on the right.
+      const tw = textWidth(tag, true) + 5;
+      const tx = s.x + Math.floor((CW - tw) / 2);
+      g.panel(tx, this.deckY + CH - 3, tw, 9, "g", "a", "f");
+      g.text(tag, tx + 3, this.deckY + CH - 1, "a", { small: true });
     }
     // The waste: its top card (which plays) and the edges of the two under it.
     const hidden = this.flights.filter((f) => f.dest.kind === "waste").length;
