@@ -592,6 +592,7 @@ export class TownScene implements Scene {
 
   pointerDown(p: Point): void {
     this.downAt = null;
+    this.downOn = null;
     if (this.modal.kind === "board") this.board.pointerDown(p);
     if (this.ui.down(p)) return;
     this.downAt = p;
@@ -619,6 +620,9 @@ export class TownScene implements Scene {
   }
 
   pointerUp(p: Point): void {
+    // The press ends here: a building left in downOn would go on counting towards a long press.
+    const downOn = this.downOn;
+    this.downOn = null;
     if (this.longPressed) {
       this.longPressed = false;
       this.ui.cancel();
@@ -638,34 +642,34 @@ export class TownScene implements Scene {
     }
     if (m.kind !== "none") return;
     p = this.onMap(p);
-    if (this.downOn === "@board" && this.onBoard(p)) {
+    if (downOn === "@board" && this.onBoard(p)) {
       // The logbook is the board's first page, unless the current work can be paid off now.
       this.board.tab = this.boardCalls() ? "works" : "logbook";
       if (this.lettersDue()) return this.setModal({ kind: "letter" });
       return this.setModal({ kind: "board" });
     }
-    if (this.downOn === "@ship" && this.onShip(p)) return this.unloadCargo();
-    if (this.downOn?.startsWith("@decor:")) {
-      const spot = this.downOn.slice(7);
+    if (downOn === "@ship" && this.onShip(p)) return this.unloadCargo();
+    if (downOn?.startsWith("@decor:")) {
+      const spot = downOn.slice(7);
       if (this.decorAt(p) === spot) this.tapDecor(spot);
       return;
     }
-    if (this.downOn?.startsWith("@find:")) {
-      const x = Number(this.downOn.slice(6));
+    if (downOn?.startsWith("@find:")) {
+      const x = Number(downOn.slice(6));
       if (findAt(this.f, this.game.state.daily.beach.finds, p)?.x === x) this.pickUpFind(x);
       return;
     }
-    if (this.downOn === "@pet") {
+    if (downOn === "@pet") {
       this.pets.tap(p.x, p.y, this.f);
       return;
     }
-    if (this.downOn === "@wild") {
+    if (downOn === "@wild") {
       this.wildlife.tap(p.x, p.y, this.f);
       return;
     }
     const pl = this.placementAt(p);
-    if (!pl && this.downOn === null) return this.tapScenery(p);
-    if (!pl || pl.id !== this.downOn) return;
+    if (!pl && downOn === null) return this.tapScenery(p);
+    if (!pl || pl.id !== downOn) return;
     const b = getBuilding(pl.id);
     const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
     if (this.isRestored(b.id) && trade && !this.calls(b.id)) this.game.openTrade(trade.id);

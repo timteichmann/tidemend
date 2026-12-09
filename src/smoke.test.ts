@@ -357,6 +357,12 @@ describe("smoke", () => {
       for (const id of RESOURCE_IDS) st.resources[id] = 1000;
       tap(84, f.y(140));
       expect(town().modal.kind).toBe("building");
+      // Closed, it stays closed: the tap that opened it is no long press still being held.
+      tap(180 - 10, sheetY + 9); // X
+      frame(10);
+      expect(town().modal.kind).toBe("none");
+      tap(84, f.y(140));
+      expect(town().modal.kind).toBe("building");
       tap(180 - 46 + 20, sheetY + 18 + 69 + 6); // Upgrade (first recipe), below the mastery band
       expect(st.stages.workshop).toBe(2);
       expect(st.resources.timber).toBe(1000 - 4 * 5);
