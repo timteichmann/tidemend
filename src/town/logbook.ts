@@ -301,9 +301,9 @@ export class Logbook {
         g.sprite("ks_unknown", x + w / 2, y + w / 2, { center: true, scale: 2, alpha: 0.6 });
         return;
       }
-      // The picture, as large as fits, square for square.
+      // The picture square for square, each square 2 px like the keepsakes' doubled pixels.
       const n = h.rows.length;
-      const px = Math.floor((w - 4) / n);
+      const px = Math.min(2, Math.floor((w - 4) / n));
       const ox = x + Math.floor((w - px * n) / 2);
       const oy = y + Math.floor((w - px * n) / 2);
       // Opaque squares, painted once per heirloom and size rather than a rect per square each frame.
