@@ -505,7 +505,7 @@ export class CiderScene extends TradeScene<CiderState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, msg("Cider Press"), "i");
+    this.rewards.drawTopBar(g, msg("Cider Press"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.findLabel.draw(g, 2, g.w - 2);

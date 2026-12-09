@@ -763,7 +763,7 @@ export class CroftScene extends TradeScene<CroftState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
-    this.rewards.drawTopBar(g, msg("Wool Croft"), "k");
+    this.rewards.drawTopBar(g, msg("Wool Croft"), "g");
     this.drawInfo(g);
     if (this.stuckShown()) this.drawStuck(g);
     this.rewards.drawFloaters(g);

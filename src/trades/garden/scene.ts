@@ -904,7 +904,7 @@ export class GardenScene extends TradeScene<GardenState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, msg("Kitchen Garden"), "p");
+    this.rewards.drawTopBar(g, msg("Kitchen Garden"), "g");
   }
 
   private drawCard(g: Gfx): void {

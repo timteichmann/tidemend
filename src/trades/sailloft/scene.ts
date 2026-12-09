@@ -815,7 +815,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, msg("Sail Loft"), "5");
+    this.rewards.drawTopBar(g, msg("Sail Loft"), "g");
   }
 
   private drawCard(g: Gfx): void {

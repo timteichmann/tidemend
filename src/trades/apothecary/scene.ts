@@ -900,7 +900,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, msg("Apothecary"), "k");
+    this.rewards.drawTopBar(g, msg("Apothecary"), "g");
   }
 
   private drawCard(g: Gfx): void {

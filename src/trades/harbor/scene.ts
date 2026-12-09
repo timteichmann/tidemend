@@ -966,7 +966,7 @@ export class HarborScene extends TradeScene<HarborState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, msg("Harbor"), "5");
+    this.rewards.drawTopBar(g, msg("Harbor"), "g");
   }
 
   private drawCard(g: Gfx): void {

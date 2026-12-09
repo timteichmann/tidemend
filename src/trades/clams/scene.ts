@@ -462,7 +462,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, msg("Clam Flats"), "e");
+    this.rewards.drawTopBar(g, msg("Clam Flats"), "g");
     this.drawInfo(g);
     this.findLabel.draw(g, 2, g.w - 2);
     this.rewards.drawFloaters(g);

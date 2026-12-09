@@ -525,7 +525,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     this.fx.draw(g);
     this.rewards.drawIcons(g);
     this.drawCard(g);
-    this.rewards.drawTopBar(g, msg("Tide Mill"), "5");
+    this.rewards.drawTopBar(g, msg("Tide Mill"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.findLabel.draw(g, 2, g.w - 2);

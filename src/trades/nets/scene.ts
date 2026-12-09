@@ -631,7 +631,7 @@ export class NetsScene extends TradeScene<NetsState> {
   }
 
   private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, msg("Net Mender"), "5");
+    this.rewards.drawTopBar(g, msg("Net Mender"), "g");
   }
 
   private drawCard(g: Gfx): void {
