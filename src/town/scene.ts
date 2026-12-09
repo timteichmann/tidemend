@@ -370,7 +370,12 @@ export class TownScene implements Scene {
     this.ui.add(new Button(w - 16, y + 4, 12, 11, "X", () => this.setModal({ kind: "none" }), { style: "plain" }));
     if (this.isRestored(b.id)) {
       const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
-      if (trade) this.ui.add(new Button(w / 2 - 45, y + this.sheetH() - 23, 90, 15, t("Open {trade}", { trade: t(trade.name) }), () => this.game.openTrade(trade.id), { style: "primary" }));
+      if (trade) {
+        // Wide enough for the longest trade's name (German's "Gezeitenmühle öffnen").
+        const label = t("Open {trade}", { trade: t(trade.name) });
+        const bw = Math.max(90, textWidth(label) + 8);
+        this.ui.add(new Button(Math.round(w / 2 - bw / 2), y + this.sheetH() - 23, bw, 15, label, () => this.game.openTrade(trade.id), { style: "primary" }));
+      }
       const bands = this.bands(b.id);
       bands.forEach((band, i) => {
         const at = y + 54 + i * BAND_H;
