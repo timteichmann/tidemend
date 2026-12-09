@@ -65,6 +65,11 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      (`tools/textfit/quick.test.ts`). `npm run textfit` then judges the trade
      at every size, in both languages, with the widest names and biggest
      counts: no text past its box, the screen or other text, and none cut off.
+   - **Hints:** if the trade has a Hint button, add `tools/hints/<id>.test.ts`
+     (see `tools/hints/kit.ts`): what a good hint is, how a player follows
+     it and a random legal move. `npm run hints` then follows hints from
+     thousands of deals and mid-game positions: every hinted move must be
+     legal and following hints alone must finish the puzzle.
    - **Pacing:** add the trade's `new...(seed, stage)` to `MAKERS` in
      `tools/pacing/model.ts`. `npm run pacing` then plays a fresh save to a
      finished town with the new trade in it, and with players who skip it.
