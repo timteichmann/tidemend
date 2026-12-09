@@ -180,7 +180,8 @@ export class TextWatch {
       let coverPx = 0;
       for (let i = t.under; i < this.boxes.length; i++) {
         const b = this.boxes[i]!;
-        if (b.seeThrough || b.box.w < 2 || b.box.h < 2) continue;
+        // A sprite's box is mostly see-through round its art: only panels and fills count.
+        if (b.seeThrough || b.kind === "sprite" || b.box.w < 2 || b.box.h < 2) continue;
         const ox = Math.min(t.ink.x + t.ink.w, b.box.x + b.box.w) - Math.max(t.ink.x, b.box.x);
         const oy = Math.min(t.ink.y + t.ink.h, b.box.y + b.box.h) - Math.max(t.ink.y, b.box.y);
         if (ox > 0 && oy > 0 && Math.min(ox, oy) > coverPx) {
