@@ -100,8 +100,9 @@ export function drawDialog(
     const rest = cut < 0 ? "" : words.slice(cut).join(" ");
     if (rest && big(first) && big(rest)) {
       g.text(first, nx, py + 1, "a", { scale: TITLE_SCALE, shadow: "e" });
-      g.text(rest, nx, py + 17, "a", { scale: TITLE_SCALE, shadow: "e" });
-      g.text(who.sub, nx, py + 34, "c");
+      // A line apart by the first line's descenders too (the y of "Granny"), so they don't touch the second.
+      g.text(rest, nx, py + 19, "a", { scale: TITLE_SCALE, shadow: "e" });
+      g.text(who.sub, nx, py + 37, "c");
     } else {
       wrapText(who.title, room).slice(0, 2).forEach((l, k) => g.text(l, nx, py + 11 + k * LINE_H, "a"));
       g.text(who.sub, nx, py + 32, "c");
