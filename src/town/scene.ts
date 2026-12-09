@@ -1087,7 +1087,8 @@ export class TownScene implements Scene {
     // Hearts of friendship, once there is any to show, left of the close button.
     const hearts = keeper ? this.game.state.daily.favours.hearts[keeper.id] ?? 0 : 0;
     if (hearts > 0 || favour) drawHearts(g, g.w - 19 - MAX_HEARTS * 7, y + 6, hearts);
-    wrapText(words, g.w - tx - 6).slice(0, 3).forEach((l, i) => g.text(l, tx, y + 26 + i * LINE_H, "a"));
+    // A row higher than the stage line's descenders reach, so a third line's stay off the band under it.
+    wrapText(words, g.w - tx - 6).slice(0, 3).forEach((l, i) => g.text(l, tx, y + 25 + i * LINE_H, "a"));
     const masteryRow = this.bands(b.id).indexOf("mastery");
     if (masteryRow >= 0) this.drawMasteryBand(g, b.unlocksTrade!, y + 54 + masteryRow * BAND_H);
     const tideRow = this.bands(b.id).indexOf("tide");
