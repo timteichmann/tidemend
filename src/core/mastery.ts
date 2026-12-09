@@ -43,7 +43,7 @@ export const MASTERY_AT: Readonly<Record<string, readonly [number, number, numbe
   garden: [3, 7, 20], // 8.8, from only two puzzles
   // Not measured yet: guesses near the Orchard's, to set from play stats.
   moorings: [10, 30, 90],
-  quay: [10, 30, 90],
+  cargo: [10, 30, 90],
 };
 
 /** What each milestone's gift is worth in all, shared out over what the trade produces. */

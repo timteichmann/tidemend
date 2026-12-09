@@ -6,16 +6,11 @@
  * below it the cart with the three crates to load. Undo / restart / hint
  * along the wet stone foot.
  *
- * The rules (logic.ts) still speak of stones, courses and the barrow, from
- * when this was the Stone Quay: a stone is a crate (one per bay), a course
- * is a sling load, rubble an old barrel left in the frame and the carved
- * stone a sealed crate.
- *
  * Drag a crate from the cart into the frame; it is held a little above the
- * finger, and a pale outline shows where it would go and which sling loads
- * it would finish. A row or column filled from end to end is a sling load:
- * its crates rise as the crane swings them aboard. Hint shows a good place
- * for one of the crates.
+ * finger, and a pale outline shows where it would go and which loads it
+ * would finish. A row or column filled from end to end is a load: its
+ * crates rise as the crane swings them aboard. Hint shows a good place for
+ * one of the crates.
  *
  * The rules live in logic.ts and change instantly; everything here only
  * animates the result. When the order is loaded, the frame's crates go up
@@ -40,9 +35,9 @@ import { FindLabel } from "../rewards";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import {
-  BARROW, CARVED, CELLS, COLS, EMPTY, ROWS, RUBBLE, SHAPES, carvedWaiting, cover, coursesLeft, finishPuzzle, fits, fullLines, hint, isSolved,
-  lineCells, newQuay, parseQuay, place, restart, takeCarved, undo,
-  type Hint, type QuayState, type Stone,
+  CART, SEALED, CELLS, COLS, EMPTY, ROWS, BARREL, SHAPES, sealedWaiting, cover, loadsLeft, finishPuzzle, fits, fullLines, hint, isSolved,
+  lineCells, newCargo, parseCargo, place, restart, takeSealed, undo,
+  type Hint, type CargoState, type Crate,
 } from "./logic";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
@@ -55,14 +50,14 @@ const THANKS = 1.8;
 const FRAME = 5;
 /** Wet flagstones along the foot, under the status line and the buttons. */
 const FOOT = 38;
-/** The barrow's stones are drawn at `mini` px a bay (see Geo): this many on small screens, more on roomy ones. */
+/** The cart's crates are drawn at `mini` px a bay (see Geo): this many on small screens, more on roomy ones. */
 const MINI = 9;
 const MINI_BIG = 12;
-/** Room for the barrow under the frame, for stones up to three bays tall at `mini` px. */
-const barrowH = (mini: number) => 3 * mini + 19;
+/** Room for the cart under the frame, for crates up to three bays tall at `mini` px. */
+const cartH = (mini: number) => 3 * mini + 19;
 /** A press moves this far before it is a drag. */
 const DRAG_START = 3;
-/** Courses rising out of the frame, and stones gliding back to the barrow. */
+/** Loads rising out of the frame, and crates gliding back to the cart. */
 const RISE = 0.45;
 const GLIDE = 0.18;
 
@@ -83,10 +78,10 @@ interface Geo {
   S: number;
   x: number;
   y: number;
-  /** The barrow: its tray's top, and the centre of each slot. */
-  barrowY: number;
+  /** The cart: its tray's top, and the centre of each slot. */
+  cartY: number;
   slots: number[];
-  /** Px a bay of the stones on the barrow. */
+  /** Px a bay of the crates on the cart. */
   mini: number;
   /** The quay's edge: water above it, flagstones below. */
   edge: number;
@@ -94,7 +89,7 @@ interface Geo {
 
 interface Drag {
   slot: number;
-  /** Where in the stone (in bays) the finger holds it. */
+  /** Where in the crate (in bays) the finger holds it. */
   gx: number;
   gy: number;
   p: Point;
@@ -102,7 +97,7 @@ interface Drag {
   s: number;
 }
 
-/** Bays lifting out as a course is laid: what they held and time since. */
+/** Bays lifting out as a load goes aboard: what they held and time since. */
 interface Rising {
   cell: number;
   was: number;
@@ -114,16 +109,16 @@ const TONES: Record<number, readonly [PaletteKey, PaletteKey, PaletteKey, Palett
   1: ["e", "d", "c", "b"],
   2: ["4", "3", "2", "1"],
   3: ["p", "o", "n", "n"],
-  [CARVED]: ["f", "e", "d", "c"],
+  [SEALED]: ["f", "e", "d", "c"],
 };
 
-/** Width and height of a stone shape, in bays. */
+/** Width and height of a crate shape, in bays. */
 function extent(shape: number): [number, number] {
   const sh = SHAPES[shape]!;
   return [Math.max(...sh.map(([x]) => x)) + 1, Math.max(...sh.map(([, y]) => y)) + 1];
 }
 
-export class QuayScene extends TradeScene<QuayState> {
+export class CargoScene extends TradeScene<CargoState> {
   private time = 0;
   private calm = new CalmClock();
 
@@ -138,9 +133,9 @@ export class QuayScene extends TradeScene<QuayState> {
   private rising: Rising[] = [];
   /** Bays just set, with time since: they settle with a bump. */
   private pops = new Map<number, number>();
-  /** Stones gliding back to the barrow after a drop that didn't fit: from where, at what size, time since. */
+  /** Crates gliding back to the cart after a drop that didn't fit: from where, at what size, time since. */
   private glides = new Map<number, { from: Point; s: number; t: number }>();
-  /** Barrow slots just filled, with time since. */
+  /** Cart slots just filled, with time since. */
   private fresh = new Map<number, number>();
   private party: Celebration | null = null;
   private findLabel = new FindLabel();
@@ -152,12 +147,12 @@ export class QuayScene extends TradeScene<QuayState> {
   private stamps = new Stamps(256);
 
   constructor(game: Game) {
-    super(game, "quay", loadTrade(game, "quay", parseQuay, newQuay), TOP_RESOURCES);
+    super(game, "cargo", loadTrade(game, "cargo", parseCargo, newCargo), TOP_RESOURCES);
     // An order saved finished is handed in right away.
     if (isSolved(this.s)) {
-      // Done but not handed in (saved just then): pay it, and the carving, without the show.
-      const { reward, carved } = this.collect();
-      if (carved) this.game.grant(carved, false);
+      // Done but not handed in (saved just then): pay it, and the seal, without the show.
+      const { reward, sealed } = this.collect();
+      if (sealed) this.game.grant(sealed, false);
       this.handIn(reward);
     }
   }
@@ -166,7 +161,7 @@ export class QuayScene extends TradeScene<QuayState> {
     super.enter();
     this.enterT = 0;
     this.cardT = 0;
-    for (let k = 0; k < BARROW; k++) this.fresh.set(k, -0.1 * k);
+    for (let k = 0; k < CART; k++) this.fresh.set(k, -0.1 * k);
   }
 
   protected layout(): void {
@@ -186,37 +181,37 @@ export class QuayScene extends TradeScene<QuayState> {
     const { w, h } = this.game.display;
     const top = CARD_Y + CARD_H + 6;
     const bottom = h - FOOT - 4;
-    const room = bottom - top - barrowH(MINI) - 2 * FRAME - 4;
+    const room = bottom - top - cartH(MINI) - 2 * FRAME - 4;
     const S = Math.max(16, Math.min(26, Math.floor((w - 8 - 2 * FRAME) / COLS), Math.floor(room / ROWS)));
     const fh = ROWS * S + 2 * FRAME;
-    const mini = bottom - top - fh - barrowH(MINI_BIG) - 4 >= 0 ? MINI_BIG : MINI;
-    const BARROW_H = barrowH(mini);
-    const slack = Math.max(0, bottom - top - fh - BARROW_H - 4);
-    // Spare height goes above the frame first (the crane and the wall show there), some below.
+    const mini = bottom - top - fh - cartH(MINI_BIG) - 4 >= 0 ? MINI_BIG : MINI;
+    const CART_H = cartH(mini);
+    const slack = Math.max(0, bottom - top - fh - CART_H - 4);
+    // Spare height goes above the frame first (the crane and the stacked crates show there), some below.
     const y = top + Math.floor(slack * 0.6) + FRAME;
     const x = Math.floor((w - COLS * S) / 2);
-    const barrowY = y + ROWS * S + FRAME + 4 + Math.floor(slack * 0.15);
+    const cartY = y + ROWS * S + FRAME + 4 + Math.floor(slack * 0.15);
     const span = Math.min(w - 16, 3 * (mini * 3 + 19));
-    const slots = Array.from({ length: BARROW }, (_, k) => Math.round(w / 2 - span / 2 + span * (k + 0.5) / BARROW));
+    const slots = Array.from({ length: CART }, (_, k) => Math.round(w / 2 - span / 2 + span * (k + 0.5) / CART));
     // The water beyond the quay's edge: a strip behind the card, never more than a band, so the yard takes the rest.
     const edge = Math.max(CARD_Y + CARD_H + 4, Math.min(y - FRAME - 30, CARD_Y + CARD_H + 44));
-    return { S, x, y, barrowY, slots, mini, edge };
+    return { S, x, y, cartY, slots, mini, edge };
   }
 
-  /** Top left of the stone in slot `k` on the barrow, at MINI px a bay. */
-  private slotTopLeft(k: number, stone: Stone, g = this.geo()): Point {
-    const [cw, ch] = extent(stone.shape);
-    return { x: g.slots[k]! - Math.round((cw * g.mini) / 2), y: g.barrowY + 4 + Math.round((3 * g.mini - ch * g.mini) / 2) };
+  /** Top left of the crate in slot `k` on the cart, at MINI px a bay. */
+  private slotTopLeft(k: number, crate: Crate, g = this.geo()): Point {
+    const [cw, ch] = extent(crate.shape);
+    return { x: g.slots[k]! - Math.round((cw * g.mini) / 2), y: g.cartY + 4 + Math.round((3 * g.mini - ch * g.mini) / 2) };
   }
 
-  /** The barrow slot whose stone is under `p`, if any (generously: anywhere in its third of the barrow). */
+  /** The cart slot whose crate is under `p`, if any (generously: anywhere in its third of the cart). */
   private slotAt(p: Point): number | null {
     const g = this.geo();
-    if (p.y < g.barrowY - 4 || p.y > g.barrowY + barrowH(g.mini)) return null;
+    if (p.y < g.cartY - 4 || p.y > g.cartY + cartH(g.mini)) return null;
     let best: number | null = null;
     let bd = 24;
     g.slots.forEach((cx, k) => {
-      if (!this.s.barrow[k] || this.glides.has(k)) return;
+      if (!this.s.cart[k] || this.glides.has(k)) return;
       const d = Math.abs(p.x - cx);
       if (d < bd) {
         bd = d;
@@ -226,22 +221,22 @@ export class QuayScene extends TradeScene<QuayState> {
     return best;
   }
 
-  /** The dragged stone's top left on screen, held a little above the finger. */
+  /** The dragged crate's top left on screen, held a little above the finger. */
   private dragTopLeft(d: Drag): Point {
     const g = this.geo();
     const lift = Math.round(lerp(4, g.S * 1.1, clamp01((d.s - g.mini) / 6)));
     return { x: Math.round(d.p.x - d.gx * d.s), y: Math.round(d.p.y - d.gy * d.s - lift) };
   }
 
-  /** The bay the dragged stone's top left would go into, if it fits there (or right next to it). */
+  /** The bay the dragged crate's top left would go into, if it fits there (or right next to it). */
   private snap(d: Drag): number | null {
     const g = this.geo();
-    const stone = this.s.barrow[d.slot];
-    if (!stone) return null;
+    const crate = this.s.cart[d.slot];
+    if (!crate) return null;
     const tl = this.dragTopLeft(d);
     const fx = (tl.x - g.x) / g.S;
     const fy = (tl.y - g.y) / g.S;
-    const [cw, ch] = extent(stone.shape);
+    const [cw, ch] = extent(crate.shape);
     if (fx < -0.6 || fy < -0.6 || fx > COLS - cw + 0.6 || fy > ROWS - ch + 0.6) return null;
     const bx = Math.round(fx);
     const by = Math.round(fy);
@@ -251,7 +246,7 @@ export class QuayScene extends TradeScene<QuayState> {
     for (const [x, y, dist] of tries) {
       if (dist > 0.7) break;
       if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue;
-      if (fits(this.s.grid, stone.shape, y * COLS + x)) return y * COLS + x;
+      if (fits(this.s.grid, crate.shape, y * COLS + x)) return y * COLS + x;
     }
     return null;
   }
@@ -289,7 +284,7 @@ export class QuayScene extends TradeScene<QuayState> {
     if (this.busy()) return;
     if (d) return this.drop(d);
     if (dn && dn.slot !== null && isTap(dn.at, p)) {
-      // A tap on a stone: a wiggle, and how to set it.
+      // A tap on a crate: a wiggle, and how to set it.
       this.fresh.set(dn.slot, 0);
       audio.sfx("tick", 2);
       this.note = { text: t("Drag a crate into the frame"), t: 0, warn: false };
@@ -307,10 +302,10 @@ export class QuayScene extends TradeScene<QuayState> {
   }
 
   private startDrag(slot: number, at: Point, p: Point): void {
-    const stone = this.s.barrow[slot]!;
-    const tl = this.slotTopLeft(slot, stone);
-    const [cw, ch] = extent(stone.shape);
-    // Held where it was picked up, but never off the stone.
+    const crate = this.s.cart[slot]!;
+    const tl = this.slotTopLeft(slot, crate);
+    const [cw, ch] = extent(crate.shape);
+    // Held where it was picked up, but never off the crate.
     const mini = this.geo().mini;
     const gx = Math.max(0, Math.min(cw, (at.x - tl.x) / mini));
     const gy = Math.max(0, Math.min(ch, (at.y - tl.y) / mini));
@@ -328,14 +323,14 @@ export class QuayScene extends TradeScene<QuayState> {
       this.glides.set(d.slot, { from, s: d.s, t: 0 });
       return;
     }
-    this.setStone(d.slot, at);
+    this.setCrate(d.slot, at);
   }
 
-  /** Set the stone from barrow slot `slot` at bay `at`, and show what that did. */
-  private setStone(slot: number, at: number): void {
+  /** Set the crate from cart slot `slot` at bay `at`, and show what that did. */
+  private setCrate(slot: number, at: number): void {
     const s = this.s;
-    const before = s.barrow.map((b) => b);
-    const wasWaiting = carvedWaiting(s);
+    const before = s.cart.map((b) => b);
+    const wasWaiting = sealedWaiting(s);
     const r = place(s, slot, at);
     if (!r) return;
     this.shownHint = null;
@@ -347,20 +342,20 @@ export class QuayScene extends TradeScene<QuayState> {
       const lines = r.rows.length + r.cols.length;
       audio.sfx("clang", lines > 1 ? 4 : 3);
       this.note = { text: lines > 1 ? t("{n} slings at once!", { n: lines }) : t("A sling loaded!"), t: 0, warn: false };
-      if (r.carved) {
+      if (r.sealed) {
         const g = this.geo();
-        const k = r.was.indexOf(CARVED);
+        const k = r.was.indexOf(SEALED);
         const cell = r.cleared[k]!;
         this.findLabel.say(t("The sealed crate is aboard!"), g.x + (cell % COLS) * g.S + g.S / 2, g.y + Math.floor(cell / COLS) * g.S - 4, 0.2);
         audio.sfx("ping", 4);
       }
     }
-    if (r.dealt) for (let k = 0; k < BARROW; k++) this.fresh.set(k, -0.25 - 0.08 * k);
+    if (r.dealt) for (let k = 0; k < CART; k++) this.fresh.set(k, -0.25 - 0.08 * k);
     if (r.swapped) {
-      s.barrow.forEach((b, k) => b && b !== before[k] && this.fresh.set(k, -0.2));
+      s.cart.forEach((b, k) => b && b !== before[k] && this.fresh.set(k, -0.2));
       this.note = { text: t("Nothing fitted, so Bryn swapped them"), t: 0, warn: false };
     }
-    if (!wasWaiting && carvedWaiting(s)) this.note = { text: t("A sealed crate! Load it in a sling"), t: -0.3, warn: false };
+    if (!wasWaiting && sealedWaiting(s)) this.note = { text: t("A sealed crate! Load it in a sling"), t: -0.3, warn: false };
     if (isSolved(s)) this.finish();
     this.persist();
   }
@@ -390,14 +385,14 @@ export class QuayScene extends TradeScene<QuayState> {
     this.note = { text: t("Back to the start. Undo takes it back"), t: 0, warn: false };
   }
 
-  /** After undo or restart: no animation in flight, the barrow settles in again. */
+  /** After undo or restart: no animation in flight, the cart settles in again. */
   private afterJump(): void {
     this.rising = [];
     this.pops.clear();
     this.glides.clear();
     this.shownHint = null;
     this.note = null;
-    for (let k = 0; k < BARROW; k++) this.fresh.set(k, 0);
+    for (let k = 0; k < CART; k++) this.fresh.set(k, 0);
     this.persist();
   }
 
@@ -414,25 +409,25 @@ export class QuayScene extends TradeScene<QuayState> {
     const s = this.s;
     const view: View = { grid: [...s.grid] };
     const who = s.puzzle.who;
-    const { reward, carved } = this.collect();
+    const { reward, sealed } = this.collect();
     this.party = { t: 0, view, who, burst: false };
     this.shownHint = null;
     this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, 0.5);
-    if (carved) {
+    if (sealed) {
       const g = this.geo();
-      this.rewards.pay(carved, g.x + (COLS * g.S) / 2, g.y + (ROWS * g.S) / 2, 0.75, false);
+      this.rewards.pay(sealed, g.x + (COLS * g.S) / 2, g.y + (ROWS * g.S) / 2, 0.75, false);
     }
   }
 
   /**
    * Hand in the finished order and set out the next: its pay, and the
-   * carved stone's (counted, not granted yet) if it went into a course.
+   * sealed crate's (counted, not granted yet) if it went into a load.
    * Both ways of handing in go through here, so neither forgets it.
    */
-  private collect(): { reward: Bundle; carved: Bundle | null } {
-    const carved = takeCarved(this.s);
-    if (carved) recordFind(this.game, "carving");
-    return { reward: finishPuzzle(this.s)!, carved };
+  private collect(): { reward: Bundle; sealed: Bundle | null } {
+    const sealed = takeSealed(this.s);
+    if (sealed) recordFind(this.game, "sealed");
+    return { reward: finishPuzzle(this.s)!, sealed };
   }
 
   // ---- frame ----
@@ -449,9 +444,9 @@ export class QuayScene extends TradeScene<QuayState> {
     for (const [k, v] of this.fresh) (v + dt > 0.4 ? this.fresh.delete(k) : this.fresh.set(k, v + dt));
     for (const [k, v] of this.glides) (v.t + dt > GLIDE ? this.glides.delete(k) : (v.t += dt));
     const g = this.geo();
-    // The dragged stone grows to a bay's size as it is lifted.
+    // The dragged crate grows to a bay's size as it is lifted.
     if (this.drag) this.drag.s = Math.min(g.S, this.drag.s + dt * 120);
-    // Courses rising: a puff of stone dust as each bay lifts.
+    // Loads rising: a puff of dust as each bay lifts.
     for (const r of this.rising) {
       const before = r.t;
       r.t += dt;
@@ -472,12 +467,12 @@ export class QuayScene extends TradeScene<QuayState> {
         this.celebrate(p);
       }
       if (before < THANKS + SLIDE_OUT && p.t >= THANKS + SLIDE_OUT) {
-        // The next frame slides in, with a fresh barrow.
+        // The next frame slides in, with a fresh cart.
         this.enterT = 0;
         this.cardT = 0;
         this.rising = [];
         this.pops.clear();
-        for (let k = 0; k < BARROW; k++) this.fresh.set(k, 0.1 - 0.08 * k);
+        for (let k = 0; k < CART; k++) this.fresh.set(k, 0.1 - 0.08 * k);
         this.layout();
       }
       if (p.t >= THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
@@ -495,7 +490,7 @@ export class QuayScene extends TradeScene<QuayState> {
     for (let k = 0; k < 24; k++) {
       this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "e", "7", "6"]), size: 2 });
     }
-    // The stones left in the frame go up to the wall too.
+    // The crates left in the frame go aboard too.
     p.view.grid.forEach((v, cell) => v !== EMPTY && this.rising.push({ cell, was: v, t: -0.05 - 0.01 * cell }));
     p.view.grid = p.view.grid.map(() => EMPTY);
   }
@@ -513,7 +508,7 @@ export class QuayScene extends TradeScene<QuayState> {
   draw(g: Gfx): void {
     const geo = this.geo();
     const v = this.view();
-    this.roomLayer.draw(g, `quay|${geo.x},${geo.y},${geo.S},${geo.barrowY},${geo.mini}`, (lg) => this.paintYard(lg, geo));
+    this.roomLayer.draw(g, `cargo|${geo.x},${geo.y},${geo.S},${geo.cartY},${geo.mini}`, (lg) => this.paintYard(lg, geo));
     this.drawWater(g, geo);
     this.critters.draw(g);
     const off = this.boardOff();
@@ -524,7 +519,7 @@ export class QuayScene extends TradeScene<QuayState> {
     this.drawFrame(g, v, geo);
     if (off) g.ctx.restore();
     this.drawRising(g, geo);
-    this.drawBarrow(g, geo);
+    this.drawCart(g, geo);
     this.drawDrag(g);
     this.fx.draw(g);
     this.rewards.drawIcons(g);
@@ -539,7 +534,7 @@ export class QuayScene extends TradeScene<QuayState> {
   /**
    * The yard on the quay: the harbour water along the top behind the card,
    * the quay's edge of big dressed blocks, then flagstones lit from the top
-   * left, with the frame's and the barrow's shadows, a crane and a stack of
+   * left, with the frame's and the cart's shadows, a crane and a stack of
    * crates where there is room, and wet dark stone along the foot.
    * Painted once per layout.
    */
@@ -582,19 +577,19 @@ export class QuayScene extends TradeScene<QuayState> {
     const above = geo.y - FRAME - edge;
     if (above >= 36) crane(g, w - 30, edge + 6);
     if (above >= 22) crateStack(g, 8, geo.y - FRAME - 4);
-    // The frame's and the barrow's shadows on the flagstones.
+    // The frame's and the cart's shadows on the flagstones.
     boardShadow(g, geo.x - FRAME, geo.y - FRAME, COLS * geo.S + 2 * FRAME, ROWS * geo.S + 2 * FRAME, 3, 0.3);
     const bx = geo.slots[0]! - 30;
-    const bw = geo.slots[BARROW - 1]! - geo.slots[0]! + 60;
-    const bh = barrowH(geo.mini) - 6;
-    boardShadow(g, bx, geo.barrowY, bw, bh, 2, 0.25);
-    // The barrow's bed: a low wooden pallet of planks.
-    g.rect(bx, geo.barrowY, bw, bh, "0");
-    for (let yy = geo.barrowY + 1, k = 0; yy < geo.barrowY + bh - 1; yy += 5, k++) {
+    const bw = geo.slots[CART - 1]! - geo.slots[0]! + 60;
+    const bh = cartH(geo.mini) - 6;
+    boardShadow(g, bx, geo.cartY, bw, bh, 2, 0.25);
+    // The cart's bed: a low wooden pallet of planks.
+    g.rect(bx, geo.cartY, bw, bh, "0");
+    for (let yy = geo.cartY + 1, k = 0; yy < geo.cartY + bh - 1; yy += 5, k++) {
       g.rect(bx + 1, yy, bw - 2, 4, k % 2 ? "c" : "d");
       g.rect(bx + 1, yy, bw - 2, 1, k % 2 ? "d" : "e");
     }
-    for (const nx of [bx + 3, bx + bw - 5]) for (let yy = geo.barrowY + 2; yy < geo.barrowY + bh - 1; yy += 5) g.pixel(nx, yy + 1, "t");
+    for (const nx of [bx + 3, bx + bw - 5]) for (let yy = geo.cartY + 2; yy < geo.cartY + bh - 1; yy += 5) g.pixel(nx, yy + 1, "t");
     // Wet dark stone along the foot.
     g.rect(0, foot, w, h - foot, "2");
     g.rect(0, foot, w, 1, "9");
@@ -635,12 +630,12 @@ export class QuayScene extends TradeScene<QuayState> {
     const live = v === this.s;
     const d = live ? this.drag : null;
     const target = d ? this.snap(d) : null;
-    const stone = d ? this.s.barrow[d.slot] : null;
-    // Courses the dragged stone would finish, lit up.
+    const crate = d ? this.s.cart[d.slot] : null;
+    // Loads the dragged crate would finish, lit up.
     let lit = new Set<number>();
-    if (target !== null && stone) {
+    if (target !== null && crate) {
       const gg = [...this.s.grid];
-      for (const i of cover(stone.shape, target)!) gg[i] = 1;
+      for (const i of cover(crate.shape, target)!) gg[i] = 1;
       const { rows, cols } = fullLines(gg);
       lit = new Set(lineCells(rows, cols));
     }
@@ -658,18 +653,18 @@ export class QuayScene extends TradeScene<QuayState> {
       this.drawBay(g, val, bx, by - k, S, i);
       if (lit.has(i)) g.rectA(bx, by - k, S - 1, S - 1, "f", 0.3);
     }
-    // Where the dragged stone would go.
-    if (target !== null && stone) {
-      for (const i of cover(stone.shape, target)!) {
+    // Where the dragged crate would go.
+    if (target !== null && crate) {
+      for (const i of cover(crate.shape, target)!) {
         const bx = x + (i % COLS) * S;
         const by = y + Math.floor(i / COLS) * S;
         g.rectA(bx + 1, by + 1, S - 2, S - 2, "6", 0.3);
         g.frame(bx + 1, by + 1, S - 2, S - 2, "6");
       }
     }
-    // A hint: the stone's place, blinking.
+    // A hint: the crate's place, blinking.
     const h = live ? this.shownHint : null;
-    const hs = h ? this.s.barrow[h.slot] : null;
+    const hs = h ? this.s.cart[h.slot] : null;
     if (h && hs && Math.floor(this.time * 3) % 2 === 0) {
       for (const i of cover(hs.shape, h.at)!) g.frame(x + (i % COLS) * S + 1, y + Math.floor(i / COLS) * S + 1, S - 2, S - 2, "g");
     }
@@ -685,7 +680,7 @@ export class QuayScene extends TradeScene<QuayState> {
     const { S, x, y } = geo;
     const off = this.boardOff();
     for (const r of this.rising) {
-      // Waiting its turn, the stone stays where it lay.
+      // Waiting its turn, the crate stays where it lay.
       const k = clamp01(r.t / RISE);
       const bx = x + off + (r.cell % COLS) * S;
       const by = y + Math.floor(r.cell / COLS) * S - Math.round(easeInQuad(k) * 18);
@@ -696,22 +691,22 @@ export class QuayScene extends TradeScene<QuayState> {
   }
 
   /** The crates on the cart, small, and those gliding back to it. */
-  private drawBarrow(g: Gfx, geo: Geo): void {
+  private drawCart(g: Gfx, geo: Geo): void {
     if (this.party && this.party.t < THANKS + SLIDE_OUT) return;
-    this.s.barrow.forEach((st, k) => {
+    this.s.cart.forEach((st, k) => {
       if (!st || this.drag?.slot === k) return;
       const home = this.slotTopLeft(k, st, geo);
       const gl = this.glides.get(k);
       if (gl) {
         const e = easeOutQuad(clamp01(gl.t / GLIDE));
         const s = lerp(gl.s, geo.mini, e);
-        return this.drawStone(g, st, Math.round(lerp(gl.from.x, home.x, e)), Math.round(lerp(gl.from.y, home.y, e)), Math.round(s), 0);
+        return this.drawCrate(g, st, Math.round(lerp(gl.from.x, home.x, e)), Math.round(lerp(gl.from.y, home.y, e)), Math.round(s), 0);
       }
       const f = this.fresh.get(k);
       if (f !== undefined && f < 0) return;
       const bounce = f === undefined ? 0 : Math.round((1 - easeOutBack(clamp01(f / 0.35))) * 6);
       const hinted = this.shownHint?.slot === k && Math.floor(this.time * 3) % 2 === 0;
-      this.drawStone(g, st, home.x, home.y - bounce, geo.mini, 0);
+      this.drawCrate(g, st, home.x, home.y - bounce, geo.mini, 0);
       if (hinted) {
         const [cw, ch] = extent(st.shape);
         g.frame(home.x - 2, home.y - 2, cw * geo.mini + 3, ch * geo.mini + 3, "g");
@@ -722,17 +717,17 @@ export class QuayScene extends TradeScene<QuayState> {
   private drawDrag(g: Gfx): void {
     const d = this.drag;
     if (!d) return;
-    const st = this.s.barrow[d.slot];
+    const st = this.s.cart[d.slot];
     if (!st) return;
     const tl = this.dragTopLeft(d);
-    this.drawStone(g, st, tl.x, tl.y, Math.round(d.s), 2);
+    this.drawCrate(g, st, tl.x, tl.y, Math.round(d.s), 2);
   }
 
   /** A whole crate shape at `s` px a bay, its top left at (x, y), with its shadow `lift` px below. */
-  private drawStone(g: Gfx, st: Stone, x: number, y: number, s: number, lift: number): void {
+  private drawCrate(g: Gfx, st: Crate, x: number, y: number, s: number, lift: number): void {
     const sh = SHAPES[st.shape]!;
     for (const [cx, cy] of sh) g.rectA(x + cx * s + 2 + lift, y + cy * s + 2 + lift, s - 1, s - 1, "0", 0.25);
-    sh.forEach(([cx, cy], k) => this.drawBay(g, st.carved === k ? CARVED : st.look, x + cx * s, y + cy * s, s, st.shape * 7 + k));
+    sh.forEach(([cx, cy], k) => this.drawBay(g, st.sealed === k ? SEALED : st.look, x + cx * s, y + cy * s, s, st.shape * 7 + k));
   }
 
   private drawCard(g: Gfx): void {
@@ -753,7 +748,7 @@ export class QuayScene extends TradeScene<QuayState> {
       return;
     }
     const puzzle = this.s.puzzle;
-    g.sprite("qs_sign", x + 3, y + 8);
+    g.sprite("cd_sign", x + 3, y + 8);
     cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask));
     cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
   }
@@ -768,7 +763,7 @@ export class QuayScene extends TradeScene<QuayState> {
       text = this.note.text;
       color = this.note.warn ? "k" : "f";
     } else if (s.solved < 1 && s.history.length === 0) text = t("Fill a row or column to load a sling");
-    else text = t("Slings to load {n}", { n: coursesLeft(s) });
+    else text = t("Slings to load {n}", { n: loadsLeft(s) });
     if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
   }
 }
@@ -793,7 +788,7 @@ function slats(g: Gfx, x: number, y: number, S: number, seed: number): void {
 
 /** A bay of the frame, `S` px: a crate (bevelled, lit top and left, planked), the sealed crate, or an old barrel. */
 function crateBay(g: Gfx, x: number, y: number, S: number, val: number, seed: number): void {
-  if (val === RUBBLE) return barrel(g, x, y, S, seed);
+  if (val === BARREL) return barrel(g, x, y, S, seed);
   const [hi, base, lo, joint] = TONES[val] ?? TONES[1]!;
   const s = S - 1;
   g.rect(x, y, s, s, "0");
@@ -812,7 +807,7 @@ function crateBay(g: Gfx, x: number, y: number, S: number, val: number, seed: nu
     g.rect(x + 2, y + s - 2, s - 3, 1, lo);
     g.rect(x + s - 2, y + 2, 1, s - 3, lo);
   }
-  if (val !== CARVED || S < 8) return;
+  if (val !== SEALED || S < 8) return;
   // Twine tied round it, and a red wax seal where it crosses.
   const cx = x + Math.floor(s / 2);
   const cy = y + Math.floor(s / 2);

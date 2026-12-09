@@ -35,7 +35,7 @@ import { Browser, type Page } from "./browser.ts";
 const RUNS = Number(process.env.FIRSTLOAD_RUNS ?? 5);
 /** Chrome DevTools' "Slow 4G": 150 ms round trip, 1.6 Mbit/s down, 750 kbit/s up. */
 const SLOW_4G = { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 };
-const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill", "moorings", "quay"];
+const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill", "moorings", "cargo"];
 
 const work = mkdtempSync(join(tmpdir(), "tidemend-firstload-"));
 const problems: string[] = [];

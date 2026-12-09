@@ -34,7 +34,7 @@ import { newPyramid } from "../../src/trades/tavern/pyramid";
 import { newSquares } from "../../src/trades/tavern/squares";
 import { newTideMill } from "../../src/trades/tidemill/logic";
 import { newMoorings } from "../../src/trades/moorings/logic";
-import { newQuay } from "../../src/trades/quay/logic";
+import { newCargo } from "../../src/trades/cargo/logic";
 import { newWorkshop } from "../../src/trades/workshop/logic";
 
 type Maker = (seed: number, stage: number) => unknown;
@@ -59,7 +59,7 @@ export const MAKERS: Record<string, Maker[]> = {
   cider: [newCider],
   tidemill: [newTideMill],
   moorings: [newMoorings],
-  quay: [newQuay],
+  cargo: [newCargo],
 };
 
 /** Every trade's id, in the registry's order. */

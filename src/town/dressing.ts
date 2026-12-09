@@ -38,8 +38,8 @@ export function officeX(a: { w: number }): number {
 export const MILL_ROWS = { wallY: 10, deckY: 22, water: 5 } as const;
 /** The moorings' pontoon: the row of its deck, the waterline up from the bottom, and where the booth starts. */
 export const MOORING_ROWS = { deckY: 21, water: 4, boothX: 18 } as const;
-/** The stone quay: the row of its flags, the waterline up from the bottom, and the crane's post. */
-export const QUAY_ROWS = { deckY: 14, water: 3, craneX: 26 } as const;
+/** The stone cargo: the row of its flags, the waterline up from the bottom, and the crane's post. */
+export const CARGO_ROWS = { deckY: 14, water: 3, craneX: 26 } as const;
 
 const BLOOMS: readonly PaletteKey[] = ["k", "g", "6", "l", "h", "q"];
 const FLAGS: readonly PaletteKey[] = ["i", "g", "4", "k", "p", "l"];
@@ -515,14 +515,14 @@ function moorings(g: Grid, a: Extract<BuildingArt, { style: "moorings" }>, stage
   }
 }
 
-function quay(g: Grid, stage: number, rng: RngState) {
-  const { deckY, craneX } = QUAY_ROWS;
+function cargo(g: Grid, stage: number, rng: RngState) {
+  const { deckY, craneX } = CARGO_ROWS;
   if (stage === 2) {
     pot(g, 15, deckY - 1, rng);
   } else if (stage === 3) {
     hangingSign(g, craneX - 8, 6, 7, 4, rng);
   } else if (stage === 4) {
-    // Bunting from the jib down to a pole at the quay's landward end.
+    // Bunting from the jib down to a pole at the cargo's landward end.
     g.rect(0, 3, 1, deckY - 4, "c");
     g.set(0, 2, "0");
     bunting(g, 1, 3, craneX - 13, 4);
@@ -547,7 +547,7 @@ export function dress(g: Grid, art: BuildingArt, stage: number, rng: RngState): 
     else if (art.style === "press") press(g, art, s, rng);
     else if (art.style === "mill") mill(g, art, s, rng);
     else if (art.style === "moorings") moorings(g, art, s, rng);
-    else if (art.style === "quay") quay(g, s, rng);
+    else if (art.style === "cargo") cargo(g, s, rng);
     else pier(g, art, s, rng);
   }
 }

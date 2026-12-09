@@ -174,12 +174,12 @@ export const BUILDINGS: BuildingDef[] = [
     unlocksTrade: "moorings",
   },
   {
-    id: "quay",
+    id: "cargo",
     name: msg("Cargo Dock"),
     blurb: msg("A loading berth gone to ruin, its crane fallen into the sea."),
     restoredText: msg("A crane that swings again and a ship to fill. Timber comes back with every tide."),
     recipes: [{ iron: 6, goods: 4 }, { fish: 4, fruit: 4, herbs: 2 }],
-    unlocksTrade: "quay",
+    unlocksTrade: "cargo",
   },
 ];
 

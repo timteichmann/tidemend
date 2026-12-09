@@ -95,7 +95,7 @@ export const PLACEMENTS: Placement[] = [
   { id: "clams", x: 6, y: 288, art: { style: "flats", w: 48, h: 26 } },
   { id: "tidemill", x: 144, y: 262, art: { style: "mill", w: 34, h: 34 } },
   { id: "moorings", x: 56, y: 252, art: { style: "moorings", w: 32, h: 28 } },
-  { id: "quay", x: 96, y: 252, art: { style: "quay", w: 32, h: 26 } },
+  { id: "cargo", x: 96, y: 252, art: { style: "cargo", w: 32, h: 26 } },
 ];
 
 export interface Rect {

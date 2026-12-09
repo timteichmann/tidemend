@@ -60,9 +60,9 @@ describe("decorations", () => {
   it("load safely", () => {
     const st = rich();
     buyDecor(st, "bench");
-    placeDecor(st, "bench", "quay");
-    expect(parseState(JSON.parse(JSON.stringify(st))).decor).toEqual({ owned: ["bench"], placed: { quay: "bench" } });
-    expect(parseDecor({ owned: ["bench", "bench", "nope", 3], placed: { quay: "bench", gate: "bench", loft: "tub", x: "bench" } }))
+    placeDecor(st, "bench", "market");
+    expect(parseState(JSON.parse(JSON.stringify(st))).decor).toEqual({ owned: ["bench"], placed: { market: "bench" } });
+    expect(parseDecor({ owned: ["bench", "bench", "nope", 3], placed: { market: "bench", gate: "bench", loft: "tub", x: "bench" } }))
       .toEqual({ owned: ["bench"], placed: { gate: "bench" } });
     expect(parseDecor(null)).toEqual({ owned: [], placed: {} });
   });

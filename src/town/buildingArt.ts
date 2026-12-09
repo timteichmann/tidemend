@@ -11,7 +11,7 @@ import { DARK, LIGHT, type PaletteKey } from "../engine/palette";
 import { nextRandom, type RngState } from "../engine/rng";
 import { defineSpriteFromGrid, defineSpritesLater, hasSprite } from "../engine/sprites";
 import { STAGES } from "../core/stages";
-import { MILL_ROWS, MOORING_ROWS, OFFICE, QUAY_ROWS, STEM_W, dress, officeX, pierTop, stemX } from "./dressing";
+import { MILL_ROWS, MOORING_ROWS, OFFICE, CARGO_ROWS, STEM_W, dress, officeX, pierTop, stemX } from "./dressing";
 import { withDepth } from "./depth";
 
 type K = PaletteKey | null;
@@ -75,7 +75,7 @@ export type BuildingArt =
   | { style: "press"; w: number; h: number }
   | { style: "mill"; w: number; h: number }
   | { style: "moorings"; w: number; h: number }
-  | { style: "quay"; w: number; h: number };
+  | { style: "cargo"; w: number; h: number };
 
 function rnd(rng: RngState, n: number): number {
   return Math.floor(nextRandom(rng) * n);
@@ -1545,16 +1545,16 @@ function moorings(a: Extract<BuildingArt, { style: "moorings" }>, ruined: boolea
 }
 
 /**
- * The stone quay: a landing stage of dressed granite running out from the
+ * The stone cargo: a landing stage of dressed granite running out from the
  * beach into the water, flagged on top, its face in courses of blocks, with
  * a timber crane at the seaward end and a stack of stone waiting on it.
  * Derelict, blocks are gone from its face, the crane has fallen across the
  * flags with its jib in the water, and rubble lies about.
  */
-function quay(a: Extract<BuildingArt, { style: "quay" }>, ruined: boolean, rng: RngState): Grid {
+function cargo(a: Extract<BuildingArt, { style: "cargo" }>, ruined: boolean, rng: RngState): Grid {
   const g = new Grid(a.w, a.h);
-  const { deckY, craneX } = QUAY_ROWS;
-  const water = a.h - QUAY_ROWS.water;
+  const { deckY, craneX } = CARGO_ROWS;
+  const water = a.h - CARGO_ROWS.water;
   // The face: courses of blocks, each lit along its top, a dark joint between, darker towards the water.
   for (let y = deckY + 2; y < water; y++) {
     const course = Math.floor((y - deckY - 2) / 3);
@@ -1597,7 +1597,7 @@ function quay(a: Extract<BuildingArt, { style: "quay" }>, ruined: boolean, rng: 
     }
     return g;
   }
-  // The crane: a post at the seaward end, a jib reaching back over the quay, a block on its rope.
+  // The crane: a post at the seaward end, a jib reaching back over the cargo, a block on its rope.
   for (let y = 1; y < deckY - 1; y++) {
     g.set(craneX, y, "0");
     g.set(craneX + 1, y, "d");
@@ -1639,7 +1639,7 @@ function draw(art: BuildingArt, ruined: boolean, rng: RngState): Grid {
     : art.style === "press" ? press(art, ruined, rng)
     : art.style === "mill" ? mill(art, ruined, rng)
     : art.style === "moorings" ? moorings(art, ruined, rng)
-    : art.style === "quay" ? quay(art, ruined, rng)
+    : art.style === "cargo" ? cargo(art, ruined, rng)
     : pier(art, ruined, rng);
 }
 

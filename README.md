@@ -29,7 +29,7 @@ import it whenever you like. No account needed.
 | Cider Press  | Crate pushing       | Fruit                          |
 | Tide Mill    | Flume turning       | Timber                         |
 | Moorings     | Boats and buoys     | Fruit                          |
-| Stone Quay   | Stone laying        | Timber                         |
+| Cargo Dock   | Crate loading       | Timber                         |
 
 Restored buildings unlock new trades, characters and items. Every building
 has a keeper, from Old Hobb the carpenter to Wenna the clam digger, who
@@ -88,8 +88,8 @@ Some trades hold something extra for those who go out of their way for it:
 - **Moorings:** from stage 2, a buoy now and then flies the fruit barge's
   pennant. Moor the barge beside it as the very first boat on the field for
   extra fruit; Undo or Restart takes the race back.
-- **Stone Quay:** from stage 2, the barrow now and then brings a carved
-  stone. Lay it into a course before the order's courses are done for extra
+- **Cargo Dock:** from stage 2, the cart now and then brings a sealed
+  crate. Send it off in a load before the order's loads are done for extra
   timber; the order can be finished without it too.
 - **Kitchen Garden:** from stage 2, a bee skep now and then stands by one
   bed of a bigger plot. Finish that bed before any row, column or other bed
@@ -164,10 +164,10 @@ A little comes every day, and nothing is lost by staying away:
   with wind, lightning and thunder (blizzards in winter). The hens go in,
   the cats stay home and the dog dozes under the Workshop's eaves until the
   rain passes. **Menu, then Settings** can keep one weather instead.
-- **Harbour life:** once the pier is mended, fishing boats lie along it at
-  night with their lanterns lit, put out at dawn to fish the bay and come
-  home at dusk. After the cove's first festival, a trading ship calls every
-  Saturday.
+- **Harbour life:** once the Harbor's pier is mended, fishing boats lie
+  beside the Cargo Dock at night with their lanterns lit, put out at dawn to
+  fish the bay and come home at dusk. After the cove's first festival, a
+  trading ship ties up at the end of the pier every Saturday.
 - **The ship's crate** from the last Cove Work waits up to three days too.
 
 **The notice board's Logbook tab** shows your keepsakes, your friends' hearts and

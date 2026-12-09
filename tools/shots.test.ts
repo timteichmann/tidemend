@@ -151,7 +151,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
         st.decor.owned = DECOR.map((d) => d.id);
         DECOR_SPOTS.forEach((sp, i) => (st.decor.placed[sp.id] = DECOR[(i * 3) % DECOR.length]!.id));
         st.decor.placed.board = "lantern";
-        st.decor.placed.quay = "oven";
+        st.decor.placed.market = "oven";
         r.game.goTown();
         r.step(1);
         r.render();

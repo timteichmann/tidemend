@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-/** How to play, told by Bryn, the stonemason (see menu/guide.ts). */
+/** How to play, told by Bryn, the dockhand (see menu/guide.ts). */
 import { msg } from "../../engine/i18n";
 export const INTRO = [
   msg("Mind your toes, these are heavy. I'm Bryn. Every crate that leaves this cove goes through my loading frame first."),

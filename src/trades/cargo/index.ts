@@ -3,15 +3,15 @@
 import { msg } from "../../engine/i18n";
 import type { TradeDef } from "../types";
 import { INTRO } from "./intro";
-import { QuayScene } from "./scene";
+import { CargoScene } from "./scene";
 import "./sprites";
 
-export const quay: TradeDef = {
-  id: "quay",
+export const cargo: TradeDef = {
+  id: "cargo",
   name: msg("Cargo Dock"),
   kind: msg("Crate loading"),
   produces: ["timber"],
-  icon: "qs_sign",
+  icon: "cd_sign",
   intro: INTRO,
-  createScene: (game) => new QuayScene(game),
+  createScene: (game) => new CargoScene(game),
 };

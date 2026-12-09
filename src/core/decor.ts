@@ -53,7 +53,7 @@ export const DECOR_SPOTS: readonly DecorSpot[] = [
   { id: "well", x: 116, y: 138 },
   { id: "loft", x: 34, y: 177 },
   { id: "tavern", x: 78, y: 177 },
-  { id: "quay", x: 138, y: 178 },
+  { id: "market", x: 138, y: 178 },
 ];
 
 export const DECOR: readonly DecorDef[] = [
@@ -83,7 +83,7 @@ export const DECOR: readonly DecorDef[] = [
   { id: "cask", name: msg("Cider cask"), trade: "cider" },
   { id: "millstone", name: msg("Millstone"), trade: "tidemill" },
   { id: "buoy", name: msg("Striped buoy"), trade: "moorings" },
-  { id: "birdbath", name: msg("Stone birdbath"), trade: "quay" },
+  { id: "birdbath", name: msg("Stone birdbath"), trade: "cargo" },
 ];
 
 export interface DecorState {

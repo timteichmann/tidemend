@@ -510,11 +510,11 @@ describe("smoke", () => {
     expect(st.resources.timber).toBe(380);
     // Moved to another spot.
     tapTown("X");
-    p = at("quay");
+    p = at("market");
     tap(p.x, p.y);
     bench();
     tapTown("Put up");
-    expect(st.decor.placed).toEqual({ quay: "bench" });
+    expect(st.decor.placed).toEqual({ market: "bench" });
     tapTown("Take down");
     expect(st.decor.placed).toEqual({});
     expect(st.decor.owned).toEqual(["bench"]);

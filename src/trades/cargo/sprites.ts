@@ -8,7 +8,7 @@
 import { defineSprite } from "../../engine/sprites";
 
 // ---- Sign icon: a crate swinging from the crane's hook ----
-defineSprite("qs_sign", [
+defineSprite("cd_sign", [
   "......0s0.......",
   "......0s0.......",
   ".....0utu0......",
