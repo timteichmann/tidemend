@@ -185,9 +185,13 @@ export class BoardSheet {
     g.text(work ? t(work.name) : t("Cove Festival {n}", { n: w.festivals + 1 }), 6, y + 23, "b");
     g.text(work ? `${w.done + 1}/${WORKS.length}`   : t("Festivals"), LOGICAL_W - 6, y + 23, "3", { align: "right" });
     const blurb = work ? t(work.blurb) : t("Lanterns, music and dancing on the lanes. Each festival is grander than the last.");
-    upTo(wrapText(blurb, LOGICAL_W - 12), 2).forEach((l, i) => g.text(l, 6, y + 34 + i * LINE_H, "a"));
     const perk = work ? t("Perk: {perk} Exchange {n} for 1.", { perk: t(work.perk), n: work.swap }) : t("Held so far: {n}", { n: w.festivals });
-    upTo(wrapText(perk, LOGICAL_W - 12), 3).forEach((l, i) => g.text(l, 6, y + 56 + i * LINE_H, "n"));
+    // Five lines between them: the blurb takes a third one when the perk leaves it room.
+    const perkLines = upTo(wrapText(perk, LOGICAL_W - 12), 3);
+    const blurbLines = upTo(wrapText(blurb, LOGICAL_W - 12), Math.max(2, 5 - perkLines.length));
+    blurbLines.forEach((l, i) => g.text(l, 6, y + 34 + i * LINE_H, "a"));
+    const py = y + 56 + Math.max(0, blurbLines.length - 2) * LINE_H;
+    perkLines.forEach((l, i) => g.text(l, 6, py + i * LINE_H, "n"));
     RESOURCE_IDS.forEach((id, i) => {
       const p = this.cellPos(i);
       const given = w.given[id];
