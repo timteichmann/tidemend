@@ -8,7 +8,7 @@
  * Buttons go in its foot, which callers lay out from `foot()`.
  */
 import { BIG_PORTRAIT_H, BIG_PORTRAIT_W, drawBigPortrait } from "../art/bigPortraits";
-import { wrapText } from "../engine/font";
+import { textWidth, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { drawPaper, drawRule } from "../engine/ui";
 
@@ -85,8 +85,28 @@ export function drawDialog(
   g.shadow(px - 1, py - 1, BIG_PORTRAIT_W + 2, BIG_PORTRAIT_H + 2, 0.2);
   drawBigPortrait(g, who.id, px, py, who.frame);
   const nx = px + BIG_PORTRAIT_W + 6;
-  g.text(who.title, nx, py + 11, "a", { scale: TITLE_SCALE, shadow: "e" });
-  g.text(who.sub, nx, py + 32, "c");
+  // The title keeps clear of the close button in the top right corner. A
+  // long one goes onto two lines, word by word, and the line under it moves
+  // down to make room; a word too long even then prints at the normal size.
+  const room = r.x + r.w - 21 - nx;
+  const big = (s: string) => textWidth(s) * TITLE_SCALE <= room;
+  if (big(who.title)) {
+    g.text(who.title, nx, py + 11, "a", { scale: TITLE_SCALE, shadow: "e" });
+    g.text(who.sub, nx, py + 32, "c");
+  } else {
+    const words = who.title.split(" ");
+    const cut = words.findIndex((_, k) => k > 0 && !big(words.slice(0, k + 1).join(" ")));
+    const first = words.slice(0, cut < 0 ? words.length : cut).join(" ");
+    const rest = cut < 0 ? "" : words.slice(cut).join(" ");
+    if (rest && big(first) && big(rest)) {
+      g.text(first, nx, py + 1, "a", { scale: TITLE_SCALE, shadow: "e" });
+      g.text(rest, nx, py + 17, "a", { scale: TITLE_SCALE, shadow: "e" });
+      g.text(who.sub, nx, py + 34, "c");
+    } else {
+      wrapText(who.title, room).slice(0, 2).forEach((l, k) => g.text(l, nx, py + 11 + k * LINE_H, "a"));
+      g.text(who.sub, nx, py + 32, "c");
+    }
+  }
   drawRule(g, r.x + PAD, r.y + HEAD_H, r.w - 2 * PAD);
 
   let left = Math.floor(typed);
