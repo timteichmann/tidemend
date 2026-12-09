@@ -973,7 +973,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     } else {
       lines = wrapText(t("Tap a pile or basket for items. Drag twin items together to merge."), tw);
     }
-    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "a" }));
+    lines.slice(0, 5).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
     if (sel?.kind === "item") {
       // Level pips, below the crate's foot or below the text if that runs longer.
       const py = c.y + Math.max(c.h + 3, Math.min(lines.length, 5) * LINE_H + 1);
