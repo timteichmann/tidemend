@@ -60,7 +60,7 @@ let tr: (s: string) => string = (s) => s;
 let width: (s: string) => number = (s) => s.length;
 
 /** Deal many puzzles of every trade and note the display strings under each key (once), and load what widen() needs. */
-async function prepare(): Promise<void> {
+async function prepare(seeds: number): Promise<void> {
   const { t } = await import("../../src/engine/i18n");
   const { textWidth } = await import("../../src/engine/font");
   tr = (s) => t(s);
@@ -82,7 +82,7 @@ async function prepare(): Promise<void> {
         } else walk(v, depth + 1);
       }
     };
-    for (const make of makers) for (let stage = 1; stage <= 5; stage++) for (let i = 0; i < 80; i++) walk(make(i * 7919 + stage, stage), 0);
+    for (const make of makers) for (let stage = 1; stage <= 5; stage++) for (let i = 0; i < seeds; i++) walk(make(i * 7919 + stage, stage), 0);
     dealt.set(trade, keys);
   }
 }
@@ -482,6 +482,8 @@ export async function runAll(
   only?: (name: string) => boolean,
   log?: (scene: string, shots: number) => void,
   onShot?: (canvas: FakeCanvas, scene: string, findings: Finding[]) => void,
+  /** Puzzles dealt per trade and stage to find the widest names (fewer for a quick run). */
+  seeds = 80,
 ): Promise<{ findings: Finding[]; shots: number; texts: number; baked: Set<string>; perScene: Record<string, number>; errors: string[] }> {
   const { getTrade } = await import("../../src/trades/registry");
   const { BUILDINGS } = await import("../../src/core/buildings");
@@ -553,7 +555,7 @@ export async function runAll(
       }
     },
   };
-  await prepare();
+  await prepare(seeds);
   for (const sc of await scenes()) {
     if (only && !only(sc.name)) continue;
     current = sc.name;

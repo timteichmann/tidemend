@@ -1,0 +1,42 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * The text fit check on every scene at the design size, in English and
+ * German, in the worst case (the widest names, every counter at 999,999):
+ * no text may run past its box, the screen or other text, be covered or cut
+ * short. The full sweep over every size and data state is `npm run textfit`.
+ */
+import { describe, expect, it } from "vitest";
+import { shotKit } from "../shotkit";
+import { describeFinding, type Finding } from "../textfit";
+import { WORST, runAll } from "./scenes";
+
+/**
+ * Known and waiting on a decision (see the text fit report): each needs a
+ * new wording or number format, not a layout fix. Kind and text; anything
+ * else that turns up fails the test.
+ */
+const WAITING: readonly [Finding["kind"], string][] = [
+  // 999,999 of all eight resources can't fit the town bar at 180 px, nor three of them beside the Workshop's title.
+  ["offscreen", "999K"], ["nobox", "999K"], ["covered", "Workshop"], ["covered", "Werkstatt"],
+  // German lines longer than their room.
+  ["overflow", "Gezeitenrätsel: doppelter Lohn"], ["covered", "Gezeitenrätsel: doppelter Lohn"],
+  ["overflow", "Motiv: die Laterne der Lampenanzünder"], ["offscreen", "Motiv: die Laterne der Lampenanzünder"],
+  ["overlap", "Motiv: die Laterne der Lampenanzünder"], ["covered", "Motiv: die Laterne der Lampenanzünder"],
+  ["truncated", "Nerven"], ["truncated", "Landspitze"], ["truncated", "Mittagessen der Netzflicker"], ["truncated", "zu füllen. Körbe: 0"],
+  // The Lamp Room's status line stands on its shore of foam and sand, drawn a column at a time: no box to judge it by.
+  ["nobox", "Tap a mirror to turn it"], ["nobox", "Spiegel antippen zum Drehen"],
+];
+
+const waiting = (f: Finding) => WAITING.some(([k, s]) => f.kind === k && f.text === s);
+
+describe("text fit", () => {
+  for (const lang of ["en", "de"]) {
+    it(`fits every text on every scene at the design size, ${lang}, worst case`, async () => {
+      const kit = await shotKit();
+      const r = await runAll(kit, { name: "design", w: 180, h: 320 }, lang, WORST, undefined, undefined, undefined, 8);
+      expect(r.errors).toEqual([]);
+      expect(r.findings.filter((f) => !waiting(f)).map(describeFinding)).toEqual([]);
+    });
+  }
+});

@@ -39,7 +39,7 @@ export function chunk(lang: string, name: string, sizeNames: readonly string[]):
       writeFileSync(`shots/textfit/${lang}-${name}.json`, JSON.stringify({ lang, chunk: name, runs, findings, errors, baked: [...baked] }, null, 1));
       for (const e of errors) console.log(`ERROR ${e}`);
       for (const f of findings.slice(0, 40)) console.log(describeFinding(f));
-    }, 3_600_000);
+    });
   });
 }
 
