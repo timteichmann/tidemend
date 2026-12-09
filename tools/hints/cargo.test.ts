@@ -5,7 +5,7 @@ import { hintSweep, randBelow } from "./kit";
 
 hintSweep<CargoState>({
   id: "cargo",
-  rule: "Every hint names a stone on the barrow and a place it fits. Stones that fit nowhere are swapped, so every order can be finished; following hints lays its courses in a few dozen stones.",
+  rule: "Every hint names a crate on the cart and a place it fits. Crates that fit nowhere are swapped, so every order can be finished; following hints sends off its loads in a few dozen crates.",
   make: newCargo,
   clone: (s) => JSON.parse(JSON.stringify(s)) as CargoState,
   solved: isSolved,

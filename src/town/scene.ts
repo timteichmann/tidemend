@@ -889,7 +889,7 @@ export class TownScene implements Scene {
         continue;
       }
       if (p.art.style === "flats" || p.art.style === "mill" || p.art.style === "moorings" || p.art.style === "cargo") {
-        // Out in the bay: the sandbar, the mill on its stilts, the pontoon or the cargo darkens the water round its foot.
+        // Out in the bay: the sandbar, the mill on its stilts, the pontoon or the cargo dock darkens the water round its foot.
         g.sprite(name, p.x + 2, y + 2, { variant: "shadow", alpha: 0.25 });
         continue;
       }

@@ -13,12 +13,12 @@ function layOut(s: CargoState): { problem: string | null; crates: number } {
     if (!h) return { problem: "no hint, not done", crates: n };
     if (!place(work, h.slot, h.at)) return { problem: `hinted crate ${h.slot} doesn't fit at ${h.at}`, crates: n };
   }
-  return { problem: "never finished in 400 stones", crates: 400 };
+  return { problem: "never finished in 400 crates", crates: 400 };
 }
 
 sweep<CargoState>({
   id: "cargo",
-  rule: "The frame starts with no full line and the tier's rubble; some stone on the barrow fits; following hints through `place` lays the order's courses, never left with no stone that fits; Restart deals the same stones again; a carved stone comes only from its stage.",
+  rule: "The frame starts with no full line and the tier's barrels; some crate on the cart fits; following hints through `place` sends off the order's loads, never left with no crate that fits; Restart deals the same crates again; a sealed crate comes only from its stage.",
   make: newCargo,
   check: (s, stage) => {
     const { rows, cols } = fullLines(s.grid);
@@ -29,12 +29,12 @@ sweep<CargoState>({
     restart(again);
     return problems(
       rows.length + cols.length > 0 && "a full line at the start",
-      s.grid.filter((v) => v === BARREL).length !== TIERS[s.puzzle.tier]!.barrels && "rubble count off the tier's",
-      !s.cart.some((b) => b && fitsAnywhere(s.grid, b.shape)) && "nothing on the barrow fits",
+      s.grid.filter((v) => v === BARREL).length !== TIERS[s.puzzle.tier]!.barrels && "barrel count off the tier's",
+      !s.cart.some((b) => b && fitsAnywhere(s.grid, b.shape)) && "nothing on the cart fits",
       isSolved(s) && "done from the start",
       r.problem,
       JSON.stringify([again.grid, again.cart, again.rngState]) !== JSON.stringify([s.grid, s.cart, s.rngState]) && "restart deals differently",
-      s.puzzle.sealAt !== undefined && stage < SEALED_STAGE && "a carved stone before its stage",
+      s.puzzle.sealAt !== undefined && stage < SEALED_STAGE && "a sealed crate before its stage",
     );
   },
   stats: (s) => ({ tier: s.puzzle.tier, need: s.puzzle.need, crates: layOut(s).crates }),

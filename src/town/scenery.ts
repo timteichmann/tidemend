@@ -829,9 +829,9 @@ export class Scenery {
       g.rect(x, y, 3 + (n % 3), 1, y > deep ? "3" : "4");
     }
     for (const gl of this.glints) if (Math.floor(gl.t * 4) % 3 !== 2) g.pixel(gl.x, gl.y, "6");
-    // A little sailboat far out once the town wakes.
+    // A little sailboat far out once the town wakes, beyond the end of the pier.
     if (stage >= 1) {
-      const by = shore + 30 + Math.round(Math.sin(t * 0.8));
+      const by = shore + 68 + Math.round(Math.sin(t * 0.8));
       g.sprite("town_sailboat", this.sailX, by);
     }
   }

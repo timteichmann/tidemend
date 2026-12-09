@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-/** German for the trades out on the bay: the Moorings and the Stone Quay. */
+/** German for the trades out on the pier: the Moorings and the Cargo Dock. */
 export const BAY: Readonly<Record<string, string>> = {
   // Moorings
   "Hello there! I'm Rowan. The fruit boats come up the coast every day, and each one needs a berth.":
@@ -46,7 +46,7 @@ export const BAY: Readonly<Record<string, string>> = {
   "Tap water beside a buoy to moor a boat": "Tippe neben eine Boje für ein Boot",
   "Boats to moor {n}": "Boote übrig {n}",
 
-  // Stone Quay
+  // Cargo Dock
   "Mind your toes, these are heavy. I'm Bryn. Every crate that leaves this cove goes through my loading frame first.":
     "Pass auf deine Zehen auf, die sind schwer. Ich bin Bryn. Jede Kiste, die diese Bucht verlässt, geht zuerst durch meinen Laderahmen.",
   "Drag a crate from the cart into the frame. Crates go in as they are: no turning them.":
