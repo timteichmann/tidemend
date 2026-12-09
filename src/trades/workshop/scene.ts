@@ -41,6 +41,8 @@ const REWARD_H = 17;
 const ORDER_H = 44 + REWARD_H;
 /** Top of the board on the shortest screen, just below the order cards. */
 export const BOARD_Y = 19 + ORDER_H + 5;
+/** The dark foot along the bottom, where the crate and the info text sit. */
+const FOOT_H = 65;
 const DRAG_START = 3;
 /** Seconds without input before a merge hint wiggles. */
 const HINT_AFTER = 6;
@@ -86,6 +88,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private bx = 0;
   private by = 0;
   private crate = { x: 0, y: 0, w: 30, h: 28 };
+  /** Top of the dark foot. */
+  private footTop = 0;
 
   private downAt: Point | null = null;
   private downCell: number | null = null;
@@ -136,9 +140,10 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     const { w, h } = this.game.display;
     const extra = h - 320;
     this.bx = Math.floor((w - COLS * CELL) / 2);
-    this.by = BOARD_Y + Math.floor(extra / 2);
+    this.footTop = h - FOOT_H;
+    this.by = Math.min(BOARD_Y + Math.floor(extra / 2), this.footTop - 2 - ROWS * CELL);
     this.crate.x = this.bx;
-    this.crate.y = this.by + ROWS * CELL + 6;
+    this.crate.y = this.footTop + 6;
     this.resetButtons();
     // Grain streaks for the workbench backdrop, seeded so the bench looks the same every visit.
     this.grain = Array.from({ length: Math.floor(h / 4) }, (_, k) => {
@@ -673,8 +678,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       trySquare(g, g.w / 2 - 14, y - 9);
       chisels(g, g.w - 46, y - 8);
     }
-    const low = this.crate.y + this.crate.h + 52;
-    const below = g.h - 6 - low;
+    const low = this.by + ROWS * CELL + 8;
+    const below = this.footTop - 4 - low;
     if (below >= 26) {
       const y = low + Math.round(below / 2);
       handSaw(g, 10, y - 6);
@@ -699,6 +704,12 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
         g.pixel(x - 1, y + 1, "d");
       } else g.pixel(x, y, (hsh >>> 4) % 2 ? "d" : "e");
     }
+    // The dark foot: the floor in the bench's shadow, under the crate and the info text.
+    const f = this.footTop;
+    g.rectA(0, f, g.w, g.h - f, "0", 0.4);
+    g.rect(0, f, g.w, 1, "0");
+    g.rect(0, f + 1, g.w, 1, "c");
+    g.rectA(0, f + 2, g.w, 4, "0", 0.25);
   }
 
   private drawTopBar(g: Gfx): void {
