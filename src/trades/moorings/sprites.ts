@@ -23,22 +23,22 @@ export const CARGO: readonly (readonly [PaletteKey, PaletteKey])[] = [["i", "k"]
 
 type K = PaletteKey | null;
 
-// ---- Sign icon: a red mooring buoy with its white band and iron eye, riding the swell ----
+// ---- Sign icon: a rowing boat with its fruit, moored to a post (not a buoy: that is the net mender's float) ----
 defineSprite("mo_sign", [
-  "......000.......",
-  ".....0u.u0......",
-  "......0t0.......",
-  "....0000000.....",
-  "...0kkiiiii0....",
-  "..0kiiiiiiij0...",
-  "..06666666660...",
-  "..0s66666666r0..",
-  "..0iiiiiiiijj0..",
-  "..0kiiiiiijj0...",
-  "...0iiiijjj0....",
-  "....0000000.....",
-  ".55.4444444.55..",
-  "5445.33333.5445.",
+  "................",
+  "................",
+  "................",
+  "................",
+  "0d0.............",
+  "0c0...00.00..0..",
+  "0c0..0ki0gh00d0.",
+  "0c0d.0ij0hh00d0.",
+  "0c0.d000000000d0",
+  "0c0.0dddddddddd0",
+  "0c0..0cccccccc0.",
+  "0c0...0bbbbbb0..",
+  "545..4400000044.",
+  "3333333333333333",
   "3333333333333333",
   ".33333333333333.",
 ]);
