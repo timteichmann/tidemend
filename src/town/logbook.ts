@@ -350,8 +350,10 @@ export class Logbook {
       const def = TRADES.find((d) => d.id === f.trade);
       // The trade's sign beside its line.
       if (def) g.sprite(def.icon, r.x + 8, y - 5);
-      g.text(t(f.label, { n }), r.x + 28, y, n ? "a" : "8");
-      y += 18;
+      // Wrapped short of the scroll bar: a long count's line (German's) takes two.
+      const lines = wrapText(t(f.label, { n }), r.w - 28 - 10);
+      lines.forEach((l, k) => g.text(l, r.x + 28, y + k * LINE_H, n ? "a" : "8"));
+      y += 18 + (lines.length - 1) * LINE_H;
     }
     return y - 6;
   }
