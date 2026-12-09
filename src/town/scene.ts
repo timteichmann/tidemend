@@ -84,6 +84,18 @@ const INTRO = msg("Welcome to {town}! Our old trades have gone quiet, but the co
 
 const LETTER = msg("The cove is waking up! The neighbours have pinned bigger plans to the notice board by the Workshop. Each one needs a bit of everything, so bring what you can, a little at a time. Short of something? Traders at the board swap goods, at a price.");
 
+/**
+ * How the town bar's counters are spaced, roomiest first: icon to number,
+ * counter to counter, and whether the digits are the compact ones. The bar
+ * takes the first that fits all eight.
+ */
+const HEADER_LOOKS: readonly { icon: number; gap: number; small: boolean }[] = [
+  { icon: 9, gap: 3, small: false },
+  { icon: 8, gap: 2, small: false },
+  { icon: 9, gap: 2, small: true },
+  { icon: 8, gap: 1, small: true },
+];
+
 export class TownScene implements Scene {
   private ui = new ButtonGroup();
   private modal: Modal = { kind: "none" };
@@ -973,17 +985,22 @@ export class TownScene implements Scene {
     // Spread over the whole width: 22 px apart on the 180 px design. A long
     // count pushes the counters after it along, and if that runs off the
     // right edge they close up from there, so icons and numbers never touch.
-    const step = Math.floor((g.w - 4) / RESOURCE_IDS.length);
+    // When eight counts can't all fit (three digits each on a phone already),
+    // the counters close up a pixel, then print their digits in the compact numerals.
     const texts = RESOURCE_IDS.map((id) => shortCount(this.game.state.resources[id]));
-    const widths = texts.map((s) => 9 + textWidth(s));
+    const look = HEADER_LOOKS.find((l) => texts.reduce((s, x) => s + l.icon + textWidth(x, l.small), 0) + l.gap * (texts.length - 1) <= g.w - 5)
+      ?? HEADER_LOOKS[HEADER_LOOKS.length - 1]!;
+    const step = Math.floor((g.w - 4) / RESOURCE_IDS.length);
+    const widths = texts.map((x) => look.icon + textWidth(x, look.small));
     const xs = RESOURCE_IDS.map((_, i) => 3 + i * step);
-    for (let i = 1; i < xs.length; i++) xs[i] = Math.max(xs[i]!, xs[i - 1]! + widths[i - 1]! + 3);
+    for (let i = 1; i < xs.length; i++) xs[i] = Math.max(xs[i]!, xs[i - 1]! + widths[i - 1]! + look.gap);
     const last = xs.length - 1;
     xs[last] = Math.min(xs[last]!, g.w - 2 - widths[last]!);
-    for (let i = last - 1; i >= 0; i--) xs[i] = Math.min(xs[i]!, xs[i + 1]! - widths[i]! - 3);
+    for (let i = last - 1; i >= 0; i--) xs[i] = Math.min(xs[i]!, xs[i + 1]! - widths[i]! - look.gap);
     RESOURCE_IDS.forEach((id, i) => {
       g.sprite(RESOURCES[id].icon, xs[i]!, 15);
-      g.text(texts[i]!, xs[i]! + 9, 15, "6");
+      // The compact numerals are two rows shorter: a row lower, they sit in the middle of the icon.
+      g.text(texts[i]!, xs[i]! + look.icon, look.small ? 16 : 15, "6", { small: look.small });
     });
   }
 
