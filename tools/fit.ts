@@ -30,6 +30,7 @@ const SCREENS: Record<string, [number, number, number]> = {
   pixel: [412, 915, 2.625],
   ipad: [820, 1180, 2],
   desktop: [1440, 860, 1],
+  smallland: [640, 360, 2], // 320 x 180: the smallest on its side
   phoneland: [844, 390, 3],
   pixelland: [915, 412, 2.625],
   ipadland: [1180, 820, 2],

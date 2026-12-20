@@ -178,12 +178,18 @@ export class TextWatch {
       // Partly hidden: an opaque box drawn after it that covers some of its ink, but not all.
       let cover: BoxDraw | null = null;
       let coverPx = 0;
+      let sheet: Box | null = null;
       for (let i = t.under; i < this.boxes.length; i++) {
         const b = this.boxes[i]!;
         // A sprite's box is mostly see-through round its art: only panels and fills count.
         if (b.seeThrough || b.kind === "sprite" || b.box.w < 2 || b.box.h < 2) continue;
-        // A sheet slid over the scene (a building's sheet over the town) hides what is behind it by design.
-        if (b.box.w * b.box.h >= 20 * t.box.w * t.box.h && b.box.w >= w - 2) continue;
+        // A sheet slid over the scene (a building's sheet over the town: upright across the screen, on its side a panel down it) hides what is behind it by design,
+        // and so does what is drawn on it.
+        if (b.box.w * b.box.h >= 20 * t.box.w * t.box.h && (b.box.w >= w - 2 || b.box.h >= h - 30)) {
+          sheet ??= b.box;
+          continue;
+        }
+        if (sheet && inside(b.box, sheet)) continue;
         const ox = Math.min(t.ink.x + t.ink.w, b.box.x + b.box.w) - Math.max(t.ink.x, b.box.x);
         const oy = Math.min(t.ink.y + t.ink.h, b.box.y + b.box.h) - Math.max(t.ink.y, b.box.y);
         if (ox > 0 && oy > 0 && Math.min(ox, oy) > coverPx) {
@@ -259,6 +265,11 @@ export async function sizes(): Promise<Size[]> {
     pixel: [412, 915, 2.625],
     ipad: [820, 1180, 2],
     desktop: [1440, 860, 1],
+    // On their side: the smallest, a phone, a tablet, a laptop.
+    smallland: [640, 360, 2],
+    phoneland: [844, 390, 3],
+    ipadland: [1180, 820, 2],
+    laptop: [1280, 720, 1.5],
   };
   const out: Size[] = [{ name: "design", w: LOGICAL_W, h: MIN_H }];
   for (const [name, [cw, ch, dpr]] of Object.entries(screens)) {
