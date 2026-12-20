@@ -179,6 +179,8 @@ export class TextWatch {
       let cover: BoxDraw | null = null;
       let coverPx = 0;
       let sheet: Box | null = null;
+      // Only the rows a clip lets through can be covered: a scrolled list cuts its lines at the top and bottom.
+      const ink = shownInk(t);
       for (let i = t.under; i < this.boxes.length; i++) {
         const b = this.boxes[i]!;
         // A sprite's box is mostly see-through round its art: only panels and fills count.
@@ -190,8 +192,8 @@ export class TextWatch {
           continue;
         }
         if (sheet && inside(b.box, sheet)) continue;
-        const ox = Math.min(t.ink.x + t.ink.w, b.box.x + b.box.w) - Math.max(t.ink.x, b.box.x);
-        const oy = Math.min(t.ink.y + t.ink.h, b.box.y + b.box.h) - Math.max(t.ink.y, b.box.y);
+        const ox = Math.min(ink.x + ink.w, b.box.x + b.box.w) - Math.max(ink.x, b.box.x);
+        const oy = Math.min(ink.y + ink.h, b.box.y + b.box.h) - Math.max(ink.y, b.box.y);
         if (ox > 0 && oy > 0 && Math.min(ox, oy) > coverPx) {
           coverPx = Math.min(ox, oy);
           cover = b;
@@ -292,4 +294,12 @@ export function describeFinding(f: Finding): string {
     f.kind === "covered" ? `${f.px}px under a ${f.otherKind} at ${b(f.other!)}` :
     f.kind === "truncated" ? `${f.px} line(s) left out after "${f.otherText}"` : "on no panel";
   return `${f.scene} [${f.lang} ${f.size} ${f.data}] ${f.kind}: "${f.text}" at ${b(f.box)}: ${what}`;
+}
+
+/** A text's ink cut to the rows its clip lets through (sideways cuts are judged on their own, as "clipped"). */
+function shownInk(t: { ink: Box; clip: Box | null }): Box {
+  if (!t.clip) return t.ink;
+  const y0 = Math.max(t.ink.y, t.clip.y);
+  const y1 = Math.min(t.ink.y + t.ink.h, t.clip.y + t.clip.h);
+  return { ...t.ink, y: y0, h: Math.max(0, y1 - y0) };
 }
