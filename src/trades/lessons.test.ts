@@ -117,6 +117,15 @@ describe("lessons", () => {
           s.game.state.seenGuides.push(trade);
           (s.game.state.trades as Record<string, unknown>)[trade] = { table: topic };
         }
+        // Opened once already, as the lesson seen: the real state is as saving and loading again leaves it.
+        const key = topic ? `${trade}:${topic}` : trade;
+        s.game.state.seenGuides.push(key);
+        s.game.openTrade(trade);
+        s.frame(10);
+        s.game.goTown();
+        s.frame(10);
+        s.game.state = JSON.parse(JSON.stringify(s.game.state));
+        s.game.state.seenGuides = s.game.state.seenGuides.filter((k) => k !== key);
         s.game.openTrade(trade);
         s.frame(10);
         expect(s.game.guide.lessons.active).toBe(true);
