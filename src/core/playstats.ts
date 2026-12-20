@@ -11,6 +11,7 @@
  * per puzzle it is the time spent on that puzzle, even across several visits.
  */
 import { addBundle, bundleSize } from "./economy";
+import { migrateStats } from "./legacy";
 import { RESOURCE_IDS, isResourceId, type Bundle } from "./resources";
 import type { KeyValueStore } from "./storage";
 
@@ -89,8 +90,11 @@ export class PlayStats {
   async load(store: KeyValueStore): Promise<void> {
     this.store = store;
     try {
-      this.data = parseStats(JSON.parse((await store.get(TOTALS_KEY)) ?? "null"), this.wallClock());
-      this.payouts = parsePayouts(JSON.parse((await store.get(LOG_KEY)) ?? "null"));
+      const totals: unknown = JSON.parse((await store.get(TOTALS_KEY)) ?? "null");
+      const log: unknown = JSON.parse((await store.get(LOG_KEY)) ?? "null");
+      migrateStats(totals, log);
+      this.data = parseStats(totals, this.wallClock());
+      this.payouts = parsePayouts(log);
     } catch (e) {
       console.warn("Could not read play stats, starting fresh", e);
       this.data = emptyStats(this.wallClock());

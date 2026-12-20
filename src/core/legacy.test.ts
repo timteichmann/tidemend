@@ -6,7 +6,8 @@ import { hint, newCargo, parseCargo, place } from "../trades/cargo/logic";
 import { parseHouse } from "../trades/tavern/house";
 import { newTavern } from "../trades/tavern/logic";
 import { COLS, ROWS, parseWorkshop } from "../trades/workshop/logic";
-import { MIGRATIONS, migrate } from "./legacy";
+import { MIGRATIONS, migrate, migrateStats } from "./legacy";
+import { parsePayouts, parseStats } from "./playstats";
 import { SAVE_VERSION, newGameState, parseState } from "./state";
 
 /** A save of version 1 with `parts` in it, as it comes out of storage. */
@@ -146,5 +147,35 @@ describe("the Tavern's first table", () => {
     const st = parseState(oldSave({ version: 2, seenGuides: ["workshop", "tavern", "tavern:pyramid"] }));
     expect(st.seenGuides).toEqual(["workshop", "tavern:tideturn", "tavern:pyramid"]);
     expect(parseState(oldSave({ version: 2, seenGuides: ["workshop"] })).seenGuides).toEqual(["workshop"]);
+  });
+});
+
+describe("the Stone Quay's play stats", () => {
+  it("join the Cargo Dock's, and its payouts are logged under it", () => {
+    const totals = {
+      since: 5,
+      trades: {
+        quay: { ms: 60_000, openMs: 1000, payouts: 2, base: { goods: 10 }, got: { goods: 12 } },
+        cargo: { ms: 30_000, openMs: 0, payouts: 1, base: { goods: 5, fish: 2 }, got: { goods: 5 } },
+        nets: { ms: 10, openMs: 0, payouts: 0, base: {}, got: {} },
+      },
+    };
+    const log = [{ trade: "quay", n: 1 }, { trade: "nets", n: 1 }];
+    migrateStats(totals, log);
+    const got = parseStats(totals);
+    expect(Object.keys(got.trades).sort()).toEqual(["cargo", "nets"]);
+    expect(got.trades.cargo).toEqual({ ms: 90_000, openMs: 1000, payouts: 3, base: { goods: 15, fish: 2 }, got: { goods: 17 } });
+    expect(parsePayouts(log).map((p) => p.trade)).toEqual(["cargo", "nets"]);
+    // Done once: running again changes nothing, and stats without the quay are left alone.
+    const again = JSON.parse(JSON.stringify(totals));
+    migrateStats(again, []);
+    expect(again).toEqual(totals);
+    migrateStats(null, null);
+  });
+
+  it("move over on their own when the Cargo Dock has none yet", () => {
+    const totals = { trades: { quay: { ms: 5, openMs: 0, payouts: 1, base: {}, got: { goods: 3 } } } };
+    migrateStats(totals, []);
+    expect(totals.trades).toEqual({ cargo: { ms: 5, openMs: 0, payouts: 1, base: {}, got: { goods: 3 } } });
   });
 });

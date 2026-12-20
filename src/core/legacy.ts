@@ -201,6 +201,48 @@ export const MIGRATIONS: readonly Migration[] = [
   },
 ];
 
+/**
+ * The play stats (playstats.ts) are kept apart from the save and have no
+ * version, so their steps run on every load and must do nothing once done.
+ * `totals` is the raw per-trade totals, `log` the raw payout log.
+ */
+export interface StatsMigration {
+  added: string;
+  what: string;
+  up(totals: Raw, log: unknown[]): void;
+}
+
+/** Add the numbers of `from` into `into`, deeply: play stats totals and their bundles. */
+function addInto(into: Raw, from: Raw): void {
+  for (const [k, v] of Object.entries(from)) {
+    if (typeof v === "number" && Number.isFinite(v)) into[k] = (typeof into[k] === "number" ? (into[k] as number) : 0) + v;
+    else if (isObj(v)) addInto(isObj(into[k]) ? (into[k] as Raw) : (into[k] = {}), v);
+  }
+}
+
+export const STATS_MIGRATIONS: readonly StatsMigration[] = [
+  {
+    added: "2026-12-09",
+    what: "The Stone Quay became the Cargo Dock (quay to cargo): its play time and pay join the Cargo Dock's, and its payouts are logged under it.",
+    up(totals, log) {
+      const trades = isObj(totals.trades) ? totals.trades : undefined;
+      if (trades && isObj(trades.quay)) {
+        if (isObj(trades.cargo)) addInto(trades.cargo, trades.quay);
+        else trades.cargo = trades.quay;
+      }
+      if (trades) delete trades.quay;
+      for (const p of log) if (isObj(p) && p.trade === "quay") p.trade = "cargo";
+    },
+  },
+];
+
+/** Bring raw play stats up to date, in place. */
+export function migrateStats(totals: unknown, log: unknown): void {
+  const t = isObj(totals) ? totals : {};
+  const l = Array.isArray(log) ? log : [];
+  for (const m of STATS_MIGRATIONS) m.up(t, l);
+}
+
 /** Bring raw save data of any older version up to date, in place. Call with a valid version only. */
 export function migrate(raw: Raw): void {
   const from = typeof raw.version === "number" ? raw.version : 0;
