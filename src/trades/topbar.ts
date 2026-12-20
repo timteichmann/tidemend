@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The bar at the top of every trade: "< Town" on the left, Menu on the right,
- * the trade's resource counters left of MENU and the title centred in the gap.
+ * The bar at the top of every trade: "< Town" on the left, Menu on the right
+ * with "?" (how to play) just left of it, the trade's resource counters left
+ * of "?" and the title centred in the gap. "?" is in the same spot on every
+ * trade, so it is always found where it was last time.
  *
  * Under the title, a pip per building stage (core/stages.ts): the stages
  * reached in gold, and the next one filling up as its upgrade is saved for,
@@ -21,8 +23,8 @@ import { Button, type ButtonGroup } from "../engine/ui";
 import { buildingOf } from "./stage";
 
 const TOWN_RIGHT = 37;
-/** Where the counters end: left of the MENU button. */
-const COUNTERS_RIGHT_GAP = 35;
+/** Where the counters end: left of the "?" button. */
+const COUNTERS_RIGHT_GAP = 50;
 
 export interface Counter {
   id: ResourceId;
@@ -51,6 +53,7 @@ export function addButtons(ui: ButtonGroup, game: Game, tradeId: string): void {
   ui.add(new Button(TOWN_RIGHT + 3, 1, game.display.w - COUNTERS_RIGHT_GAP - TOWN_RIGHT - 6, 15, "", () => tellStage(game, tradeId), { style: "bare" }));
   ui.add(new Button(3, 2, 34, 13, t("< Town"), () => game.goTown(), { style: "quiet" }));
   ui.add(menuButton(game, 2, 13));
+  if (game.guide.has(tradeId)) ui.add(new Button(game.display.w - 46, 2, 13, 13, "?", () => game.guide.open(tradeId), { style: "quiet" }));
 }
 
 /**

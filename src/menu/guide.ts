@@ -3,7 +3,7 @@
 /**
  * A trade's introduction, told by the keeper of its building
  * (core/characters.ts) in a dialog box (menu/dialog.ts). It plays the first
- * time a trade is opened and can be heard again from the menu's HOW TO PLAY.
+ * time a trade is opened and can be heard again from the "?" in the top bar (trades/topbar.ts).
  *
  * Like the menu, the guide is drawn over whatever scene is showing and takes
  * all input while open; the scene underneath keeps running. Text types out

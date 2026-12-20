@@ -127,10 +127,8 @@ describe("smoke", () => {
       tapGuide("Let's go");
       expect(game.guide.isOpen).toBe(false);
       expect(game.state.seenGuides).toEqual(["workshop"]);
-      // ... and again on request, from the menu.
-      tap(180 - 31 + 14, 8); // MENU
-      tapLabel("How to play");
-      expect(game.menu.isOpen).toBe(false);
+      // ... and again on request, from the "?" left of MENU.
+      tap(180 - 46 + 6, 8); // ?
       expect(game.guide.isOpen).toBe(true);
       tapGuide("X");
       expect(game.guide.isOpen).toBe(false);

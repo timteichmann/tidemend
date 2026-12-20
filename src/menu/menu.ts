@@ -163,13 +163,6 @@ export class Menu implements PointerHandler {
       add(t("Back"), () => this.show("menu"), "primary");
       return items;
     }
-    const trade = this.game.trade;
-    if (trade && this.game.guide.has(trade)) {
-      add(t("How to play"), () => {
-        this.close();
-        this.game.guide.open(trade);
-      });
-    }
     if (canFullscreen()) add(isFullscreen() ? t("Exit fullscreen") : t("Fullscreen"), toggleFullscreenOnClick);
     add(t("Settings"), () => this.show("settings"));
     add(t("Export save"), () => this.exportSave());

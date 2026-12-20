@@ -4,7 +4,6 @@
 export const MENU: Record<string, string> = {
   // The menu
   "Menu": "Menü",
-  "How to play": "Spielanleitung",
   "Fullscreen": "Vollbild",
   "Exit fullscreen": "Vollbild beenden",
   "Settings": "Einstellungen",
