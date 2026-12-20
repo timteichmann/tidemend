@@ -70,8 +70,8 @@ export interface Layout {
   coveredBy: number[][];
 }
 
-/** Table width in half cards: cards start in columns 0..16, so at most nine side by side. */
-export const COLS = 18;
+/** Table width in half cards: cards start in columns 0..12, so at most seven side by side. */
+export const COLS = 14;
 
 export function layout(name: string, rows: readonly string[]): Layout {
   const slots: Slot[] = [];
@@ -87,62 +87,66 @@ export function layout(name: string, rows: readonly string[]): Layout {
 /** Table shapes named after things around the cove, smallest first. */
 export const LAYOUTS: readonly Layout[] = [
   layout(msg("Three Mugs"), [
-    "..x.....x.....x..",
-    ".x.x...x.x...x.x.",
-    "..x.....x.....x..",
+    "..x...x...x..",
+    ".x.x.x.x.x.x.",
+    "..x...x...x..",
   ]),
   layout(msg("Rowboat"), [
-    "...x.x.x.x.x.x...",
-    "....x.x.x.x.x....",
-    ".....x.x.x.x.....",
+    ".x.x.x.x.x.x.",
+    "..x.x.x.x.x..",
+    "...x.x.x.x...",
   ]),
   layout(msg("Gull"), [
-    "x.x...........x.x",
-    ".x.x.........x.x.",
-    "...x.x.....x.x...",
-    ".....x.x.x.x.....",
+    "x.x.......x.x",
+    ".x.x.....x.x.",
+    "..x.x...x.x..",
+    "....x.x.x....",
+    "......x......",
   ]),
   layout(msg("Lighthouse"), [
-    ".......x.x.......",
-    "........x........",
-    ".......x.x.......",
-    "......x.x.x......",
-    ".......x.x.......",
-    "......x.x.x......",
-    ".....x.x.x.x.....",
+    ".....x.x.....",
+    "......x......",
+    ".....x.x.....",
+    "....x.x.x....",
+    ".....x.x.....",
+    "....x.x.x....",
+    "...x.x.x.x...",
   ]),
   layout(msg("Anchor"), [
-    "........x........",
-    ".......x.x.......",
-    "........x........",
-    "..x.....x.....x..",
-    "...x...x.x...x...",
-    "....x.x...x.x....",
-    "......x.x.x......",
+    "......x......",
+    ".....x.x.....",
+    "......x......",
+    "x.....x.....x",
+    ".x...x.x...x.",
+    "..x.x...x.x..",
+    "....x.x.x....",
   ]),
   layout(msg("Twin Taps"), [
-    "...x.........x...",
-    "..x.x.......x.x..",
-    ".x.x.x.....x.x.x.",
-    "x.x.x.x.x.x.x.x.x",
+    "..x.......x..",
+    ".x.x.....x.x.",
+    "x.x.x...x.x.x",
+    ".x.x.x.x.x.x.",
+    "....x.x.x....",
   ]),
   layout(msg("Keg"), [
-    "....x.x.x.x.x....",
-    "...x.x.x.x.x.x...",
-    "...x.x.x.x.x.x...",
-    "....x.x.x.x.x....",
+    "..x.x.x.x.x..",
+    ".x.x.x.x.x.x.",
+    ".x.x.x.x.x.x.",
+    "..x.x.x.x.x..",
   ]),
   layout(msg("Harbour Wall"), [
-    "x.x.x.x.x.x.x.x.x",
-    ".x.x.x.x.x.x.x.x.",
-    "x.x.x.x.x.x.x.x.x",
+    "x.x.x.x.x.x.x",
+    ".x.x.x.x.x.x.",
+    "x.x.x.x.x.x.x",
+    ".x.x.x.x.x.x.",
   ]),
   layout(msg("Galleon"), [
-    "....x...x...x....",
-    "....x...x...x....",
-    "...x.x.x.x.x.x...",
-    "..x.x.x.x.x.x.x..",
-    ".x.x.x.x.x.x.x.x.",
+    "..x...x...x..",
+    "..x...x...x..",
+    ".x.x.x.x.x.x.",
+    "x.x.x.x.x.x.x",
+    ".x.x.x.x.x.x.",
+    "....x...x....",
   ]),
 ];
 

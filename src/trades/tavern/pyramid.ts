@@ -74,10 +74,10 @@ export const LAYOUTS: readonly Layout[] = [
     "x.x.x.x.x.x",
   ]),
   layout("Twin Peaks", [
-    "...x.......x...",
-    "..x.x.....x.x..",
-    ".x.x.x...x.x.x.",
-    "x.x.x.x.x.x.x.x",
+    "..x.......x..",
+    ".x.x.....x.x.",
+    "x.x.x...x.x.x",
+    "x.x.x.x.x.x.x",
   ]),
   pyramid(msg("Bell Tower"), 6),
   layout("Two Masts", [
