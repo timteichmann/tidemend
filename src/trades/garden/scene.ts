@@ -31,14 +31,15 @@ import { hash2 } from "../../engine/rng";
 import { Button, undoIcon } from "../../engine/ui";
 import {
   bitOf, conflicts, countPlanted, finishPuzzle, beeUnit, honeyed, takeHoney, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
-  undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape,
+  undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape, type Size,
 } from "./logic";
 import { HERBS, flowerNumber, type Herb } from "./sprites";
 import { loadTrade } from "../stage";
 import { CALM, FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { TradeScene } from "../tradeScene";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard, signY } from "../card";
+import { drawInfo, drawSide, payFrom, sideButtons } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["herbs"];
 /** Card at the top: position and height. */
@@ -49,6 +50,9 @@ const BUTTONS_UP = 19;
 const INFO_UP = 30;
 const TRAY_H = 22;
 const TRAY_UP = INFO_UP + 4 + TRAY_H;
+/** On its side: the seed rack's packet width and its frame. */
+const SIDE_PACKET_W = 24;
+const RACK = 3;
 /** Plot edge: plank and path around the beds; plank, path and plank between beds; a furrow between patches. */
 const BORDER = 3;
 const GAP = 3;
@@ -87,10 +91,18 @@ export interface Geo {
   ys: number[];
   /** Plant sprite scale. */
   scale: number;
-  /** Seed tray: left edge, top and packet width. */
+  /** Seed tray: left edge, top and packet width; packets to a column (1: one row across). */
   tx: number;
   ty: number;
   tw: number;
+  down: number;
+}
+
+/** The seed packet for herb `v` (1..n): along a row, or down the rack's columns. */
+function packetRect(g: Geo, v: number): { x: number; y: number; w: number; h: number } {
+  const col = Math.floor((v - 1) / g.down);
+  const row = (v - 1) % g.down;
+  return { x: g.tx + col * g.tw, y: g.ty + row * TRAY_H, w: g.tw - 1, h: g.down > 1 ? TRAY_H - 1 : TRAY_H };
 }
 
 /** A finished plot on display. `t` counts from the moment of finishing. */
@@ -127,7 +139,7 @@ export class GardenScene extends TradeScene<GardenState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** A hare in the grass, a butterfly from the flowers, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
   private downAt: Point | null = null;
   /** Per-cell pop timers (seconds since the patch changed). */
   private pops = new Map<number, number>();
@@ -164,16 +176,22 @@ export class GardenScene extends TradeScene<GardenState> {
     this.geoCache = null;
     this.resetButtons();
     const by = h - BUTTONS_UP;
+    const F = this.frame;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
-        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, t("Next plot"), () => this.next(), { style: "primary" }));
+        const r = F.landscape ? sideButtons(F, 1)[0]! : { x: Math.round(w / 2 - 40), y: by, w: 80, h: 14 };
+        this.ui.add(new Button(r.x, r.y, r.w, r.h, t("Next plot"), () => this.next(), { style: "primary" }));
       }
     } else {
       const ox = contentX(w);
-      this.ui.add(new Button(ox + 3, by, 38, 14, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
-      const tb = this.ui.add(new Button(ox + 44, by, 54, 14, "", () => this.toggleMarking()));
+      // Upright: a row along the foot. On its side: two to a row in the side column.
+      const [ub, mb, cb, hb] = F.landscape
+        ? sideButtons(F, 4, this.buttonLabels())
+        : [{ x: ox + 3, y: by, w: 38, h: 14 }, { x: ox + 44, y: by, w: 54, h: 14 }, { x: ox + 101, y: by, w: 38, h: 14 }, { x: ox + 142, y: by, w: 35, h: 14 }];
+      this.ui.add(new Button(ub!.x, ub!.y, ub!.w, ub!.h, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
+      const tb = this.ui.add(new Button(mb!.x, mb!.y, mb!.w, mb!.h, "", () => this.toggleMarking()));
       tb.icon = (g) => this.drawToggle(g, tb);
-      const nb = this.ui.add(new Button(ox + 101, by, 38, 14, "", () => this.toggleNumbers()));
+      const nb = this.ui.add(new Button(cb!.x, cb!.y, cb!.w, cb!.h, "", () => this.toggleNumbers()));
       nb.icon = (g, _x, ty) => {
         // Lit while numbers are shown.
         if (this.s.numbers) {
@@ -182,15 +200,21 @@ export class GardenScene extends TradeScene<GardenState> {
         }
         g.text("123", nb.x + nb.w / 2, ty + 1, "a", { align: "center" });
       };
-      this.ui.add(new Button(ox + 142, by, 35, 14, t("Hint"), () => this.doHint(), { style: "primary" }));
+      this.ui.add(new Button(hb!.x, hb!.y, hb!.w, hb!.h, t("Hint"), () => this.doHint(), { style: "primary" }));
       const geo = this.geo();
       for (let v = 1; v <= geo.n; v++) {
-        const b = this.ui.add(new Button(geo.tx + (v - 1) * geo.tw, geo.ty, geo.tw - 1, TRAY_H, "", () => this.onSeed(v), { style: "plain" }));
+        const r = packetRect(geo, v);
+        const b = this.ui.add(new Button(r.x, r.y, r.w, r.h, "", () => this.onSeed(v), { style: "plain" }));
         b.icon = (g) => this.drawPacket(g, b, v);
       }
     }
     const bk: PaletteKey[] = ["6", "q", "k", "g"];
     this.butterflies = Array.from({ length: 3 }, (_, k) => ({ ph: rand(0, 10), k: bk[k % bk.length]!, hx: rand(0.15, 0.85), hy: rand(0, 1) }));
+  }
+
+  /** The labels of the buttons that have them, to see whether they fit two to a row (see sideButtons). */
+  private buttonLabels(): string[] {
+    return [t("Undo"), t("Hint")];
   }
 
   /** The plant / mark switch: two halves, the active one pressed in and lit. */
@@ -275,6 +299,11 @@ export class GardenScene extends TradeScene<GardenState> {
     const down = n / shape.boxH;
     const extraW = 2 * BORDER + (n - across) * FURROW + (across - 1) * GAP;
     const extraH = 2 * BORDER + (n - down) * FURROW + (down - 1) * GAP;
+    if (this.frame.landscape) {
+      const geo = this.geoSide(n, shape, extraW, extraH);
+      this.geoCache = { key, geo };
+      return geo;
+    }
     const top = CARD_Y + CARD_H + 6;
     const bottom = h - TRAY_UP - 4;
     const cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor((w - 6 - extraW) / n), Math.floor((bottom - top - extraH) / n)));
@@ -295,9 +324,39 @@ export class GardenScene extends TradeScene<GardenState> {
     const tw = Math.min(30, Math.floor((Math.min(w, 180) - 4) / n));
     const tx = Math.round((w - tw * n) / 2);
     const ty = h - TRAY_UP;
-    const geo: Geo = { n, shape, cell, px, py, pw, ph, xs, ys, scale, tx, ty, tw };
+    const geo: Geo = { n, shape, cell, px, py, pw, ph, xs, ys, scale, tx, ty, tw, down: 1 };
     this.geoCache = { key, geo };
     return geo;
+  }
+
+  /**
+   * On its side: the plot in the room right of the side column, the seed
+   * packets standing in a rack beside it, in two columns if one is too tall.
+   */
+  private geoSide(n: Size, shape: Shape, extraW: number, extraH: number): Geo {
+    const F = this.frame;
+    const top = F.top + 6;
+    const bottom = F.h - 6;
+    const down = n * TRAY_H > bottom - top - 2 * RACK ? Math.ceil(n / 2) : n;
+    const cols = Math.ceil(n / down);
+    const tw = SIDE_PACKET_W;
+    const rackW = cols * tw + 2 * RACK;
+    const cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor((F.play.w - 24 - rackW - extraW) / n), Math.floor((bottom - top - extraH) / n)));
+    const pw = n * cell + extraW;
+    const ph = n * cell + extraH;
+    const gap = Math.min(24, Math.max(8, Math.floor((F.play.w - pw - rackW) / 3)));
+    const px = F.play.x + Math.round((F.play.w - pw - gap - rackW) / 2);
+    const py = top + Math.round((bottom - top - ph) / 2);
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let k = 0; k < n; k++) {
+      xs.push(px + BORDER + k * (cell + FURROW) + Math.floor(k / shape.boxW) * (GAP - FURROW));
+      ys.push(py + BORDER + k * (cell + FURROW) + Math.floor(k / shape.boxH) * (GAP - FURROW));
+    }
+    const scale = cell >= 40 ? 3 : cell >= 26 ? 2 : 1;
+    const tx = px + pw + gap + RACK;
+    const ty = top + Math.round((bottom - top - down * TRAY_H) / 2);
+    return { n, shape, cell, px, py, pw, ph, xs, ys, scale, tx, ty, tw, down };
   }
 
   /** Top-left of cell `i`. */
@@ -315,7 +374,8 @@ export class GardenScene extends TradeScene<GardenState> {
   /** Centre of the seed packet for herb `v`, for tests. */
   seedCenter(v: number): Point {
     const g = this.geo();
-    return { x: g.tx + (v - 1) * g.tw + Math.floor(g.tw / 2), y: g.ty + Math.floor(TRAY_H / 2) };
+    const r = packetRect(g, v);
+    return { x: r.x + Math.floor((r.w + 1) / 2), y: r.y + Math.floor(TRAY_H / 2) };
   }
 
   /** Cell under `p`, or null. Taps on a furrow or plank count for the nearest patch. */
@@ -370,7 +430,10 @@ export class GardenScene extends TradeScene<GardenState> {
   private tapBackdrop(p: Point): void {
     const g = this.geo();
     const { h } = this.game.display;
-    if (p.y < CARD_Y + CARD_H + 4 || p.y > h - TRAY_UP - 3) return;
+    const F = this.frame;
+    if (F.landscape) {
+      if (p.x < F.play.x || p.y < F.top + 2 || (p.x >= g.tx - RACK - 2 && p.y >= g.ty - RACK - 2 && p.y < g.ty + g.down * TRAY_H + RACK + 2)) return;
+    } else if (p.y < CARD_Y + CARD_H + 4 || p.y > h - TRAY_UP - 3) return;
     if (p.x >= g.px - 3 && p.x < g.px + g.pw + 3 && p.y >= g.py - 3 && p.y < g.py + g.ph + 3) return;
     this.critters.play(Math.random() < 0.5 ? "butterfly" : "hare", p.x, p.y);
   }
@@ -479,7 +542,8 @@ export class GardenScene extends TradeScene<GardenState> {
     this.marking = false;
     this.layout();
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 12, done + 0.2);
+    const from = payFrom(this.frame, CARD_Y + 12);
+    this.rewards.pay(reward, from.x, from.y, done + 0.2);
     const skep = this.skepAt(puzzle);
     if (honey && skep) {
       this.rewards.pay(honey, skep.x, skep.y, done + 0.4, false);
@@ -582,7 +646,7 @@ export class GardenScene extends TradeScene<GardenState> {
     }
     const w = this.game.display.w;
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: g.py + rand(0, 10), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "q", "p", "6", "l"]), size: 2 });
+      this.fx.add({ x: rand(this.frame.play.x + 20, w - 20), y: g.py + rand(0, 10), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "q", "p", "6", "l"]), size: 2 });
     }
     this.shake = 0.06;
   }
@@ -668,6 +732,7 @@ export class GardenScene extends TradeScene<GardenState> {
       g.ctx.translate(sh, 0);
     }
     this.drawBackdrop(g);
+    drawSide(g, this.frame);
     this.critters.draw(g);
     this.drawCard(g);
     this.drawBoard(g);
@@ -679,7 +744,7 @@ export class GardenScene extends TradeScene<GardenState> {
     this.drawTopBar(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -688,11 +753,13 @@ export class GardenScene extends TradeScene<GardenState> {
 
   private drawBackdrop(g: Gfx): void {
     const geo = this.geo();
-    this.backLayer.draw(g, `${geo.py}`, (lg) => this.paintGarden(lg, geo));
+    this.backLayer.draw(g, `${geo.px},${geo.py},${geo.pw},${geo.tx},${geo.ty}`, (lg) => this.paintGarden(lg, geo));
   }
 
   private paintGarden(g: Gfx, geo: Geo): void {
-    const patio = geo.ty - 4;
+    const side = this.frame.landscape;
+    // On its side the lawn runs to the bottom edge; the seeds stand in a rack.
+    const patio = side ? g.h : geo.ty - 4;
     g.clear("o");
     // Soft patches of lusher and drier grass, so the lawn isn't one flat green.
     for (let k = 0; k < 16; k++) {
@@ -757,7 +824,7 @@ export class GardenScene extends TradeScene<GardenState> {
       return l;
     });
     // A gravel path from the plot down to the paving.
-    const pathX = Math.round(g.w / 2) - 12;
+    const pathX = side ? geo.px + Math.floor(geo.pw / 2) - 12 : Math.round(g.w / 2) - 12;
     const pathTop = geo.py + geo.ph;
     if (patio - pathTop >= 6) {
       g.rectA(pathX + 1, pathTop, 25, patio - pathTop, "0", 0.15);
@@ -787,7 +854,8 @@ export class GardenScene extends TradeScene<GardenState> {
       wateringCan(g, pathX - 30, patio - 3);
       flowerPots(g, pathX + 36, patio - 3);
     }
-    this.paintPatio(g, patio);
+    if (side) this.paintRack(g, geo);
+    else this.paintPatio(g, patio);
     this.paintFence(g, geo);
     this.paintBorder(g, geo);
     this.paintShed(g, geo);
@@ -812,6 +880,24 @@ export class GardenScene extends TradeScene<GardenState> {
       const tuft = hash2(x, 7) % 4;
       if (tuft) g.rect(x, top - 1, 1, tuft === 3 ? 2 : 1, tuft === 3 ? "p" : "o");
     }
+  }
+
+  /** On its side: a wooden rack the seed packets stand in, beside the plot. */
+  private paintRack(g: Gfx, geo: Geo): void {
+    const cols = Math.ceil(geo.n / geo.down);
+    const x = geo.tx - RACK;
+    const y = geo.ty - RACK;
+    const w = cols * geo.tw + 2 * RACK - 1;
+    const h = geo.down * TRAY_H + 2 * RACK - 1;
+    boardShadow(g, x, y, w, h, 3, 0.32);
+    g.rect(x - 1, y - 1, w + 2, h + 2, "0");
+    g.rect(x, y, w, h, "c");
+    g.rect(x, y, w, 1, "e");
+    g.rect(x, y, 1, h, "e");
+    g.rect(x, y + h - 1, w, 1, "b");
+    g.rect(x + w - 1, y, 1, h, "b");
+    g.rect(x + RACK - 1, y + RACK - 1, w - 2 * RACK + 2, h - 2 * RACK + 2, "a");
+    g.rect(x + RACK, y + RACK, w - 2 * RACK, h - 2 * RACK, "b");
   }
 
   /** A picket fence along the top of the garden, with its shadow on the grass. */
@@ -880,11 +966,13 @@ export class GardenScene extends TradeScene<GardenState> {
   /** Butterflies fluttering around the garden, on the calm clock. */
   private drawButterflies(g: Gfx): void {
     const geo = this.geo();
-    const top = CARD_Y + CARD_H + 4;
-    const bottom = g.h - TRAY_UP - 6;
+    const F = this.frame;
+    const top = F.landscape ? F.top + 4 : CARD_Y + CARD_H + 4;
+    const bottom = F.landscape ? g.h - 6 : g.h - TRAY_UP - 6;
+    const left = F.play.x;
     for (const b of this.butterflies) {
       const t = this.time * 0.35 + b.ph;
-      const x = Math.round(b.hx * g.w + Math.sin(t * 1.3) * 22 + Math.sin(t * 3.1) * 4);
+      const x = Math.round(left + b.hx * (g.w - left) + Math.sin(t * 1.3) * 22 + Math.sin(t * 3.1) * 4);
       const y = Math.round(top + b.hy * (bottom - top) + Math.sin(t * 0.9) * 14 + Math.cos(t * 2.3) * 3);
       if (y < top || y > bottom) continue;
       // They keep off the plot, so they never hide a plant.
@@ -909,10 +997,8 @@ export class GardenScene extends TradeScene<GardenState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     const puzzle = this.viewPuzzle();
     let thanks = false;
     if (p) {
@@ -928,12 +1014,18 @@ export class GardenScene extends TradeScene<GardenState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 4, t(puzzle.patron), t("Smells wonderful!"));
+      cardThanks(g, x, y + 4, t(puzzle.patron), t("Smells wonderful!"), w, h);
       cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
     // The neighbour's order on the left, the payment on the right.
-    g.sprite("gd_sign", x + 3, y + 7);
+    g.sprite("gd_sign", x + 3, signY(y, h, 7));
+    if (isTallCard(h)) {
+      g.text(`${puzzle.size}x${puzzle.size}`, x + w - 5, y + 8, "d", { align: "right" });
+      cardAsk(g, x, y, w, t(puzzle.patron), `${t("Herbs for")} ${t(puzzle.dish)}`, h);
+      cardPay(g, x + w, y, h, puzzle.reward, () => 0, undefined, w);
+      return;
+    }
     const tx = x + 22;
     g.text(t(puzzle.patron), tx, y + 3, "a");
     g.text(`${puzzle.size}x${puzzle.size}`, x + w - 38, y + 3, "d", { align: "right" });
@@ -945,8 +1037,9 @@ export class GardenScene extends TradeScene<GardenState> {
   /** Horizontal offset of the plot for sliding in and out. */
   private boardOffset(): number {
     const p = this.party;
-    if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * 220);
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 220);
+    const away = this.frame.landscape ? this.frame.w : 220;
+    if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * away);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
@@ -1203,6 +1296,7 @@ export class GardenScene extends TradeScene<GardenState> {
     else if (sel !== null && this.s.cells[sel]) text = t(HERBS[this.s.cells[sel]! - 1]!.name);
     else if (sel === null) text = t("Tap a patch, then a seed");
     else text = t("Plot {n}", { n: this.s.solved + 1 });
+    if (this.frame.landscape) return drawInfo(g, this.frame, text, y, p ? 1 : this.buttonLabels().concat("", ""));
     // Keep it on screen on the narrowest phones.
     while (textWidth(text) > g.w - 4 && text.includes(" ")) text = text.slice(0, text.lastIndexOf(" "));
     g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
