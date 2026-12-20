@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { msg } from "../../engine/i18n";
 import type { TradeDef } from "../types";
-import { INTRO } from "./intro";
+import { LESSON } from "./lesson";
 import { ApothecaryScene } from "./scene";
 import "./sprites";
 
@@ -12,6 +12,6 @@ export const apothecary: TradeDef = {
   kind: msg("Sorting"),
   produces: ["tincture"],
   icon: "ap_flask",
-  intro: INTRO,
+  lesson: LESSON,
   createScene: (game) => new ApothecaryScene(game),
 };

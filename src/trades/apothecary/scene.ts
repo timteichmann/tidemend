@@ -35,7 +35,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
-import { MIN_PLAY, drawInfo, drawSide, payFrom } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom, type Rect } from "../frame";
 
 // ---- bottle geometry ----
 
@@ -451,6 +451,19 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   private busy(): boolean {
     return this.party !== null;
+  }
+
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** Bottle `i` on the screen, as it takes taps. */
+  lessonBottle(i: number): Rect {
+    const h = this.home(i);
+    return this.screenRect({ x: h.x - 4, y: h.y - 6, w: BW + 8, h: BH + 8 });
+  }
+
+  /** The bottle lifted to pour from, if any. */
+  get lessonSelected(): number | null {
+    return this.selected;
   }
 
   // ---- input ----

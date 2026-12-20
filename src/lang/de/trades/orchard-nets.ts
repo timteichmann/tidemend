@@ -53,14 +53,19 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   // Apothecary
   "Welcome, welcome. Quenby, apothecary. Mind the shelves: every bottle is a muddle of colours.":
     "Willkommen, willkommen. Quenby, Apothekerin. Pass auf die Regale auf: In jeder Flasche ist ein Durcheinander von Farben.",
-  "Tap a bottle, then another, to pour. Only the top colour moves, and only onto the same colour or into an empty bottle.":
-    "Tippe eine Flasche an, dann eine andere, um umzugießen. Nur die oberste Farbe fließt, und nur auf dieselbe Farbe oder in eine leere Flasche.",
-  "A brew is done when each bottle holds one colour, or nothing at all. Every brew can be finished. I check them myself.":
-    "Ein Gebräu ist fertig, wenn jede Flasche nur eine Farbe enthält oder gar nichts. Jedes Gebräu lässt sich fertigstellen. Ich prüfe sie selbst.",
+  "A brew is done when each bottle holds one colour, or nothing at all. This one's nearly there.":
+    "Ein Gebräu ist fertig, wenn jede Flasche nur eine Farbe enthält oder gar nichts. Dieses ist fast so weit.",
+  "Tap a bottle to lift it. This one has the wrong colour on top.": "Tippe eine Flasche an, um sie anzuheben. Diese hat oben die falsche Farbe.",
+  "Now tap the empty bottle to pour into it.": "Jetzt tippe die leere Flasche an, um hineinzugießen.",
+  "Only the top colour moves, and only onto the same colour or into an empty bottle. Lift this one.":
+    "Nur die oberste Farbe fließt, und nur auf dieselbe Farbe oder in eine leere Flasche. Heb diese an.",
+  "And pour it onto its own colour.": "Und gieß sie auf ihre eigene Farbe.",
+  "One more pour and the brew is done. Lift the spare bottle.": "Noch ein Guss, und das Gebräu ist fertig. Heb die Ersatzflasche an.",
+  "And pour it home.": "Und gieß sie heim.",
   "Poured yourself into a corner? Undo and Restart are free, and Hint suggests a good pour. Brews pay in tinctures.":
     "In die Ecke gegossen? Zurück und Neustart kosten nichts, und Tipp schlägt einen guten Guss vor. Gebräue zahlen mit Tinkturen.",
-  "Later on, a drop of moonwater may glimmer at the bottom of a bottle. Empty that bottle at any point and I'll bottle the drop: a rare tincture. The brew is done without it too.":
-    "Später schimmert manchmal ein Tropfen Mondwasser am Boden einer Flasche. Leere diese Flasche irgendwann, dann fülle ich den Tropfen ab: eine seltene Tinktur. Das Gebräu gelingt auch ohne ihn.",
+  "Later on, a drop of moonwater may glimmer at the bottom of a bottle. Empty that bottle at any point and I'll bottle the drop: a rare tincture.":
+    "Später schimmert manchmal ein Tropfen Mondwasser am Boden einer Flasche. Leere diese Flasche irgendwann, dann fülle ich den Tropfen ab: eine seltene Tinktur.",
   "a calming draught": "einen Beruhigungstrank",
   "a cough syrup": "einen Hustensaft",
   "a sea-sick tonic": "ein Mittel gegen Seekrankheit",
