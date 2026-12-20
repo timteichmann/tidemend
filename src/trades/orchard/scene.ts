@@ -26,7 +26,6 @@ import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
-import { WAKE_LEAD } from "../../engine/loop";
 import { falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { leafBall } from "../props";
 import {
@@ -134,6 +133,11 @@ const PAY_LOOKS: readonly { icon: number; gap: number; small: boolean }[] = [
 export class OrchardScene extends TradeScene<OrchardState> {
   private time = 0;
   private calm = new CalmClock();
+  /**
+   * The hint's beat: steps 15 times a second like the calm clock, but steady (the motion setting
+   * doesn't hold back a hint), so its wiggle changes the picture on calm steps only (see loop.ts).
+   */
+  private beat = new CalmClock(true);
   private bx = 0;
   private by = 0;
 
@@ -710,7 +714,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
     // Background animation steps on the calm clock (see engine/fx.ts).
     this.calm.tick(dt);
     this.time = this.calm.t;
-    this.idle += dt;
+    // Counted on the beat: the hint's wiggle, timed by it, then steps with the calm clock.
+    this.idle += this.beat.tick(dt);
     this.shake = Math.max(0, this.shake - dt);
 
     const due = this.timers.filter((tm) => (tm.at -= dt) <= 0);
@@ -801,14 +806,6 @@ export class OrchardScene extends TradeScene<OrchardState> {
         color: petal ? pickOne<PaletteKey>(["k", "6"]) : pickOne<PaletteKey>(["p", "o", "q"]), size: petal ? 1 : 2, calm: true,
       });
     }
-  }
-
-  /** The hint's wiggle, every few seconds once idle: awake for it, and a little before (see Scene.animating). */
-  animating(): boolean {
-    const into = this.idle - HINT_AFTER;
-    if (into < -WAKE_LEAD) return false;
-    const phase = ((into % 3) + 3) % 3;
-    return phase < 0.8 || phase > 3 - WAKE_LEAD;
   }
 
   draw(g: Gfx): void {

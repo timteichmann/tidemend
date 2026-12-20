@@ -27,7 +27,6 @@ import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { textWidth, upTo, wrapText } from "../../engine/font";
-import { WAKE_LEAD } from "../../engine/loop";
 import { edgeShade, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
@@ -198,6 +197,11 @@ export class MarketScene extends TradeScene<MarketState> {
   private shuffleBtn!: Button;
   private time = 0;
   private calm = new CalmClock();
+  /**
+   * The glints' beat: steps 15 times a second like the calm clock, but steady (the motion setting
+   * leaves them as they were), so a glint changes the picture on calm steps only (see loop.ts).
+   */
+  private beat = new CalmClock(true);
   private hx = 0;
   private hy = 0;
   private areaTop = 0;
@@ -222,7 +226,8 @@ export class MarketScene extends TradeScene<MarketState> {
   /** Per heap item (tile i, crate ~k) from here on. Darkness shown (0 free .. 1 blocked); eases toward the truth. */
   private dark = new Map<number, number>();
   /** Shine sweeping across a tile: time since start (negative = waiting) and strength. */
-  private shine = new Map<number, { t: number; a: number }>();
+  /** Light sweeping across tiles: freed ones every frame, the idle glints (`beat`) on the beat. */
+  private shine = new Map<number, { t: number; a: number; beat?: boolean }>();
   /** Drop-in time per heap tile (negative = waiting above the screen). */
   private drops = new Map<number, number>();
   /** Shuffle flip: time and the kind shown before the turn. */
@@ -722,6 +727,7 @@ export class MarketScene extends TradeScene<MarketState> {
     // Background animation steps on the calm clock (see engine/fx.ts).
     this.calm.tick(dt);
     this.time = this.calm.t;
+    const beat = this.beat.tick(dt);
     this.shake = Math.max(0, this.shake - dt);
     if (this.card) {
       this.card.t += dt;
@@ -738,7 +744,7 @@ export class MarketScene extends TradeScene<MarketState> {
       if (f.t > 0.32) this.flips.delete(i);
     }
     for (const [i, s] of this.shine) {
-      s.t += dt;
+      s.t += s.beat ? beat : dt;
       if (s.t > 0.5) this.shine.delete(i);
     }
     for (const m of [this.squashes, this.nudges]) for (const [i, t] of m) (t + dt > 0.35 ? m.delete(i) : m.set(i, t + dt));
@@ -786,7 +792,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.flyers = stepFlyers(this.flyers, dt);
     this.fx.update(dt, this.time);
     this.critters.update(dt);
-    this.ambient(dt, free);
+    this.ambient(dt, beat, free);
     this.undoBtn.enabled = this.s.undo.length > 0 && this.s.undosLeft > 0;
     this.shuffleBtn.enabled = !this.s.lost && this.s.shufflesLeft > 0 && this.s.tiles.some((t) => t.at === "heap");
     this.undoBtn.label = t("Undo {n}", { n: this.s.undosLeft });
@@ -817,12 +823,12 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   /** Little bits of life: an occasional glint across a free tile. */
-  private ambient(dt: number, free: Set<number>): void {
-    this.glintT -= dt;
+  private ambient(dt: number, beat: number, free: Set<number>): void {
+    this.glintT -= beat;
     if (this.glintT <= 0) {
       this.glintT = rand(3, 6);
       const cands = [...free].filter((i) => i >= 0 && this.visible(i) && !this.shine.has(i));
-      if (cands.length) this.shine.set(pickOne(cands), { t: 0, a: 0.55 });
+      if (cands.length) this.shine.set(pickOne(cands), { t: 0, a: 0.55, beat: true });
     }
     // Per second, so a fast screen doesn't sparkle more.
     if (this.trayGlow > 0.4 && chance(dt * 1.2 * this.trayGlow)) {
@@ -832,9 +838,10 @@ export class MarketScene extends TradeScene<MarketState> {
     }
   }
 
-  /** The glint that runs over a free tile every few seconds, and a little before it (see Scene.animating). */
+  /** A freed tile's shine, every frame (see Scene.animating); the idle glints step on the beat, which the loop wakes for by itself. */
   animating(): boolean {
-    return this.shine.size > 0 || this.glintT < WAKE_LEAD;
+    for (const s of this.shine.values()) if (!s.beat) return true;
+    return false;
   }
 
   private awningStamps = new Stamps();
