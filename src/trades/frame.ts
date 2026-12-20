@@ -85,14 +85,18 @@ export function sideWidth(w: number): number {
 
 /**
  * Boxes for `n` buttons at the foot of the side column, top to bottom: two
- * side by side, more stacked.
+ * or four two to a row, others stacked.
  */
 export function sideButtons(f: TradeFrame, n: number): Rect[] {
   const s = f.side!;
-  if (n === 2) {
+  if (n === 2 || n === 4) {
+    // Two to a row.
     const bw = Math.floor((s.w - 20) / 2);
-    const y = f.h - 5 - SIDE_BTN_H;
-    return [{ x: s.x + 6, y, w: bw, h: SIDE_BTN_H }, { x: s.x + s.w - 8 - bw, y, w: bw, h: SIDE_BTN_H }];
+    const rows = n / 2;
+    return Array.from({ length: n }, (_, k) => {
+      const y = f.h - 5 - SIDE_BTN_H - (rows - 1 - Math.floor(k / 2)) * SIDE_BTN_STEP;
+      return { x: k % 2 ? s.x + s.w - 8 - bw : s.x + 6, y, w: bw, h: SIDE_BTN_H };
+    });
   }
   const y0 = f.h - 5 - (n - 1) * SIDE_BTN_STEP - SIDE_BTN_H;
   return Array.from({ length: n }, (_, k) => ({ x: s.x + 8, y: y0 + k * SIDE_BTN_STEP, w: s.w - 16, h: SIDE_BTN_H }));
