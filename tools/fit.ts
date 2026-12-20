@@ -36,7 +36,9 @@ const SCREENS: Record<string, [number, number, number]> = {
   laptop: [1280, 720, 1.5],
 };
 const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill", "moorings", "cargo"];
-const SCENES = ["town", ...TRADES, "guide"];
+/** The Tavern's other tables, each opened from the Tavern by its sign. */
+const TABLES = ["tavern-pyramid", "tavern-squares"];
+const SCENES = ["town", ...TRADES, ...TABLES, "guide"];
 
 const screens = list("screens") ?? Object.keys(SCREENS);
 const scenes = list("only") ?? SCENES;
@@ -50,7 +52,7 @@ await withGame(async (browser, url) => {
     await page.goto(url);
     await page.waitFor(`window.__game && document.getElementById("game")?.width >= 180`);
     // Skip the intro letter and the trades' introductions.
-    await page.eval(`(() => { const g = window.__game; g.state.seenIntro = true; g.state.seenGuides = ${JSON.stringify(TRADES)}; g.goTown(); })()`);
+    await page.eval(`(() => { const g = window.__game; g.state.seenIntro = true; g.state.seenGuides = ${JSON.stringify([...TRADES, "pyramid", "squares"])}; g.goTown(); })()`);
     await page.wait(600);
     const size = await page.gameSize();
     console.log(`${name} (${w}x${h} @${dpr}): game ${size.w} x ${size.h}`);
@@ -58,6 +60,11 @@ await withGame(async (browser, url) => {
       if (scene === "guide") {
         await page.eval(`(() => { window.__game.openTrade("workshop"); window.__game.guide.open("workshop"); })()`);
         await page.wait(3500); // till the first page has typed out
+      } else if (TABLES.includes(scene)) {
+        await page.eval(`window.__game.openTrade("tavern")`);
+        await page.wait(300);
+        await page.eval(`(() => { const g = window.__game; g.scenes.current.switchTo(${JSON.stringify(scene.slice(7))}); g.guide.close(); })()`);
+        await page.wait(900);
       } else {
         await page.eval(scene === "town" ? `window.__game.goTown()` : `window.__game.openTrade(${JSON.stringify(scene)})`);
         await page.wait(900);

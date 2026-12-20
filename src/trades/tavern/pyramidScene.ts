@@ -31,6 +31,7 @@ import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { CH, CW, RANK_LABELS } from "./sprites";
 import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
+import { drawInfo, footLabels } from "../frame";
 
 /** Horizontal step per half card and vertical step per row (as at Tideturn). */
 const STEP_X = 9;
@@ -39,6 +40,11 @@ const STEP_Y = 12;
 const MAX_TAB_H = 6 * STEP_Y + CH;
 const STOCK_X = 26;
 const WASTE_X = 66;
+/** On its side: the stock over the waste at the cloth's left, and the line of figures under the cards. */
+const DECK_X = 6;
+const DECK_GAP = 10;
+const DECK_H = 2 * CH + DECK_GAP;
+const STATS_H = 14;
 
 type Dest = { kind: "slot"; i: number } | { kind: "waste" } | { kind: "stock" } | { kind: "gone" };
 
@@ -89,19 +95,22 @@ export class PyramidScene extends TableScene {
   }
 
   protected tableHeight(): number {
-    return MAX_TAB_H;
+    return MAX_TAB_H + (this.frame.side ? STATS_H : 0);
   }
 
   protected layout(): void {
-    const { w, h } = this.game.display;
     this.outShown = !this.party && isOut(this.ps);
     this.layoutRoom();
-    const by = h - 19;
-    const bw = 52;
-    const gap = Math.floor((w - 3 * bw) / 4);
-    this.ui.add(new Button(gap, by, bw, 14, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, t("Restart"), () => this.doRestart()));
-    this.ui.add(new Button(gap * 3 + bw * 2, by, bw, 14, t("Hint"), () => this.doHint(), { style: "primary", enabled: !this.outShown }));
+    if (this.frame.side) {
+      // The stock over the waste, in the middle of the cloth's height.
+      const a = this.tabArea();
+      this.deckY = a.y + Math.floor((a.h - DECK_H) / 2);
+    }
+    this.addFootButtons([
+      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
+      [t("Restart"), () => this.doRestart()],
+      [t("Hint"), () => this.doHint(), { style: "primary", enabled: !this.outShown }],
+    ]);
     if (this.outShown) {
       const p = this.outPanel();
       const pay = partialReward(this.ps.deal, clearedCount(board(this.ps))).tincture ?? 0;
@@ -125,14 +134,20 @@ export class PyramidScene extends TableScene {
     const tabH = (rows - 1) * STEP_Y + CH;
     const area = this.tabArea();
     return {
-      x: Math.round((this.game.display.w - (cols * STEP_X - 1)) / 2),
+      x: area.x + Math.round((area.w - (cols * STEP_X - 1)) / 2),
       y: area.y + Math.floor((area.h - tabH) / 2),
     };
   }
 
-  private tabArea(): { y: number; h: number } {
+  /** Where the layout is centred: above the stock, or on its side right of it, above the figures. */
+  private tabArea(): { x: number; y: number; w: number; h: number } {
+    if (this.frame.side) {
+      const f = this.felt();
+      const x = f.x + DECK_X + CW + 6;
+      return { x, y: f.y, w: f.x + f.w - x, h: f.h - STATS_H };
+    }
     const y = this.room.feltTop + 8;
-    return { y, h: this.deckY - 16 - y };
+    return { x: 0, y, w: this.game.display.w, h: this.deckY - 16 - y };
   }
 
   private home(i: number, deal: PyramidDeal = this.view().deal): Point {
@@ -142,10 +157,12 @@ export class PyramidScene extends TableScene {
   }
 
   private stockPos(left: number): Point {
-    return { x: STOCK_X, y: this.deckY - Math.min(3, Math.floor(left / 4)) };
+    const x = this.frame.side ? this.felt().x + DECK_X : STOCK_X;
+    return { x, y: this.deckY - Math.min(3, Math.floor(left / 4)) };
   }
 
   private wastePos(): Point {
+    if (this.frame.side) return { x: this.felt().x + DECK_X, y: this.deckY + CH + DECK_GAP };
     return { x: WASTE_X, y: this.deckY };
   }
 
@@ -165,7 +182,7 @@ export class PyramidScene extends TableScene {
     const w = 150;
     const h = 68;
     const area = this.tabArea();
-    return { x: Math.round((this.game.display.w - w) / 2), y: area.y + Math.floor((area.h - h) / 2), w, h };
+    return { x: Math.round(this.frame.cx - w / 2), y: area.y + Math.floor((area.h - h) / 2), w, h };
   }
 
   private slotAt(p: Point): number | null {
@@ -333,7 +350,8 @@ export class PyramidScene extends TableScene {
     this.party = { t: 0, deal, board: b, burst: false, won: coin !== null };
     this.outShown = false;
     this.selected = null;
-    this.rewards.pay(reward, this.game.display.w - 30, 40, AT + 0.35);
+    const from = this.payFrom();
+    this.rewards.pay(reward, from.x, from.y, AT + 0.35);
     if (deal.coin !== undefined) {
       const h = this.home(deal.coin, deal);
       this.payCoin(coin, h.x + CW / 2, h.y + CH / 2, AT + 0.55);
@@ -447,7 +465,7 @@ export class PyramidScene extends TableScene {
   private celebrate(): void {
     audio.sfx("win");
     const b = this.tabBox(this.party?.deal);
-    this.fx.burst(this.game.display.w / 2, b.y + 8, 14, 50, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
+    this.fx.burst(this.frame.cx, b.y + 8, 14, 50, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
     this.confetti();
     this.shake = 0.06;
   }
@@ -498,9 +516,7 @@ export class PyramidScene extends TableScene {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.room.drawWall(g, this.chalk, this.signs);
-    this.drawSigns(g);
-    this.room.drawTable(g);
+    this.drawRoom(g);
     this.critters.draw(g);
     this.drawCards(g);
     this.drawDeck(g);
@@ -510,13 +526,13 @@ export class PyramidScene extends TableScene {
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     const p = this.party;
-    if (p) drawOrder(g, p.deal, p.t >= AT ? p.t - AT : null, Infinity, this.room.time);
-    else drawOrder(g, this.ps.deal, null, this.cardT, this.room.time);
+    if (p) drawOrder(g, p.deal, p.t >= AT ? p.t - AT : null, Infinity, this.room.time, this.frame.card);
+    else drawOrder(g, this.ps.deal, null, this.cardT, this.room.time, this.frame.card);
     this.rewards.drawTopBar(g, msg("Tavern"), "g");
     this.drawInfo(g);
     if (this.outShown) this.drawOut(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -641,6 +657,13 @@ export class PyramidScene extends TableScene {
     else if (this.ps.moves.length < 2 && coinState(deal, this.ps.moves) === "open") text = t("Lucky coin! Pair its card with the stock");
     else if (takes(deal, b).length === 0 && b.drawn < deal.stock.length) text = t("Nothing pairs - turn the stock");
     else text = tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
+    if (this.frame.side) {
+      // In the side column under the signs; the figures under the cards.
+      drawInfo(g, this.frame, text, y, footLabels(), this.signsBottom(), c);
+      const a = this.tabArea();
+      this.drawStats(g, [[t(LAYOUTS[deal.layout]!.name), "e"], [t("Deal {n}", { n: this.ps.rounds + (this.party ? 0 : 1) }), "p"]], a.x + a.w / 2, a.y + a.h + 4);
+      return;
+    }
     if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });
     const ix = WASTE_X + CW + 12;
     g.text(t(LAYOUTS[deal.layout]!.name), ix, this.deckY + 1, "e", { shadow: "0" });

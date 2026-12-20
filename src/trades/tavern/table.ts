@@ -24,7 +24,8 @@ import { audio } from "../../engine/audio";
 import { TradeScene } from "../tradeScene";
 import { loadTrade } from "../stage";
 import { TABLES, TABLE_INFO, newHouse, openTable, parseHouse, tideTable, type HouseState, type TableId } from "./house";
-import { Room, SIGN_H, SIGN_Y, WALL_TOP, signXs } from "./room";
+import { Room, SIGN_H, SIGN_Y, WALL_TOP, sideSigns, wallSigns } from "./room";
+import { drawSide, payFrom, type Rect } from "../frame";
 import type { Card } from "./logic";
 import { CH, CW, cardSprite } from "./sprites";
 import { RESOURCES } from "../../core/resources";
@@ -32,6 +33,8 @@ import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
 const TOP_RESOURCES: ResourceId[] = ["tincture"];
+/** On its side: the table's front rim along the bottom edge. */
+const SIDE_FOOT = 4;
 
 /** The tables' names on their signs, in the current language. */
 const signNames = (): string[] => TABLES.map((id) => t(TABLE_INFO[id].name));
@@ -63,7 +66,7 @@ export abstract class TableScene extends TradeScene<HouseState> {
   protected room = new Room();
   protected fx = new Particles();
   /** A spider on the wall, a coin flipped on the baize, when tapped (art/critters.ts). */
-  protected critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  protected critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
   protected downAt: Point | null = null;
   /** Top of the cards along the bottom of the table (stock, pile, hand). */
   protected deckY = 0;
@@ -106,9 +109,54 @@ export abstract class TableScene extends TradeScene<HouseState> {
     this.game.guide.openFirstTime("tavern");
   }
 
+  /** Where the signs hang: on the wall under the order card, or on its side in the side column under it. */
+  protected signBoxes(): Rect[] {
+    const F = this.frame;
+    if (F.side) return sideSigns(F.side, F.card.y + F.card.h + 6, TABLES.length, signW());
+    return wallSigns(F.w, TABLES.length, signW());
+  }
+
+  /** The lowest the signs reach (or the card's foot without them), for what the side column shows under them. */
+  protected signsBottom(): number {
+    const F = this.frame;
+    if (!this.signs) return F.card.y + F.card.h + 4;
+    const b = this.signBoxes();
+    return b[b.length - 1]!.y + b[b.length - 1]!.h + 2;
+  }
+
+  /**
+   * The wall, the table and the signs; on its side the side column too,
+   * over the room's left and under the signs.
+   */
+  protected drawRoom(g: Gfx): void {
+    const F = this.frame;
+    this.room.drawWall(g, this.chalk, this.signs && !F.side);
+    if (!F.side) this.drawSigns(g);
+    this.room.drawTable(g);
+    if (!F.side) return;
+    drawSide(g, F);
+    this.drawSigns(g);
+  }
+
   /** Draw the signs over the table, on the wall. */
   protected drawSigns(g: Gfx): void {
-    if (this.signs) this.room.drawSigns(g, signNames(), TABLES.indexOf(this.table), signW(), null);
+    if (this.signs) this.room.drawSigns(g, signNames(), TABLES.indexOf(this.table), this.signBoxes(), null);
+  }
+
+  /** A row of figures centred at (`cx`, `y`), a little apart: on its side, under the cards. */
+  protected drawStats(g: Gfx, items: readonly [text: string, color: PaletteKey][], cx: number, y: number): void {
+    const gap = 8;
+    const total = items.reduce((n, [s]) => n + textWidth(s), 0) + gap * (items.length - 1);
+    let x = Math.round(cx - total / 2);
+    for (const [s, c] of items) {
+      g.text(s, x, y, c, { shadow: "0" });
+      x += textWidth(s) + gap;
+    }
+  }
+
+  /** Where a patron's payment flies from: off the order card. */
+  protected payFrom(): Point {
+    return payFrom(this.frame, 40);
   }
 
   /** Called once the scene is on screen and laid out: deal the cards in. */
@@ -129,19 +177,48 @@ export abstract class TableScene extends TradeScene<HouseState> {
   /** The room's part of the layout: the cloth's top, the top bar's buttons. Call first from `layout`. */
   protected layoutRoom(): void {
     const { h } = this.game.display;
-    this.deckY = h - 54;
-    // On tall screens the table grows upward rather than leaving a bare wall.
-    this.room.feltTop = Math.min(this.deckY - 16 - this.tableHeight() - 8, WALL_TOP + 140);
+    const F = this.frame;
+    if (F.side) {
+      // On its side the room is right of the side column, the wall from under the top bar,
+      // and the table runs nearly to the bottom edge with its cards side by side (see `felt`).
+      this.room.left = F.play.x;
+      this.room.wallTop = F.top + 6;
+      this.room.foot = SIDE_FOOT;
+      const bottom = h - SIDE_FOOT - 6;
+      this.room.feltTop = Math.max(F.top + 6, Math.min(bottom - this.tableHeight() - 8, this.room.wallTop + 140));
+      this.deckY = 0;
+    } else {
+      this.room.left = 0;
+      this.room.wallTop = WALL_TOP;
+      this.room.foot = 25;
+      this.deckY = h - 54;
+      // On tall screens the table grows upward rather than leaving a bare wall.
+      this.room.feltTop = Math.min(this.deckY - 16 - this.tableHeight() - 8, WALL_TOP + 140);
+    }
     this.resetButtons();
     if (this.signs) {
-      signXs(this.game.display.w, TABLES.length, signW()).forEach((x, k) => {
-        this.ui.add(new Button(x, SIGN_Y, signW(), SIGN_H, "", () => this.switchTo(TABLES[k]!), { style: "bare" }));
+      this.signBoxes().forEach((b, k) => {
+        this.ui.add(new Button(b.x, b.y, b.w, b.h, "", () => this.switchTo(TABLES[k]!), { style: "bare" }));
       });
     }
   }
 
+  /** On its side: the cloth inside the table's rim, where the cards are laid out. */
+  protected felt(): Rect {
+    const F = this.frame;
+    const y = this.room.feltTop + 8;
+    return { x: F.play.x + 8, y, w: F.w - F.play.x - 16, h: F.h - SIDE_FOOT - 6 - y };
+  }
+
   /** The bare wall or the baize away from the cards. */
   protected tapBackdrop(p: Point): void {
+    const F = this.frame;
+    if (F.side) {
+      if (p.x < F.play.x + 6 || p.x > F.w - 6) return;
+      if (p.y > this.room.wallTop && p.y < this.room.feltTop - 12) return this.critters.play("spider", p.x, p.y, { top: Math.max(this.room.wallTop, p.y - 34) });
+      if (p.y > this.room.feltTop + 8 && p.y < F.h - SIDE_FOOT - 6) this.critters.play("coin", p.x, p.y);
+      return;
+    }
     // The order card ends at y 58; the shelf sits just above the table.
     if (p.y > (this.signs ? SIGN_Y + SIGN_H + 3 : 62) && p.y < this.room.feltTop - 12) {
       return this.critters.play("spider", p.x, p.y, { top: Math.max(this.signs ? SIGN_Y + SIGN_H + 2 : 59, p.y - 34) });
@@ -162,7 +239,7 @@ export abstract class TableScene extends TradeScene<HouseState> {
   protected confetti(): void {
     const w = this.game.display.w;
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+      this.fx.add({ x: rand(this.frame.play.x + 20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
   }
 

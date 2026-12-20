@@ -29,6 +29,7 @@ import {
 } from "./squares";
 import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
+import { drawInfo } from "../frame";
 
 const GAP_X = 3;
 const GAP_Y = 2;
@@ -43,6 +44,10 @@ const NEXT_X = 58;
 /** Each coming card shows this much of the one before it. */
 const NEXT_STEP = 11;
 const INFO_X = 100;
+/** On its side: the deck's column at the cloth's left (stock and hand, the coming cards, three lines of figures). */
+const DECK_X = 2;
+const DECK_W = 60;
+const DECK_H = 2 * CH + 14 + 30;
 
 type Dest = { kind: "cell"; i: number } | { kind: "hand" };
 
@@ -103,14 +108,17 @@ export class SquaresScene extends TableScene {
   }
 
   protected layout(): void {
-    const { w, h } = this.game.display;
     this.outShown = !this.party && isFull(this.sq) && !reachedTarget(this.sq);
     this.layoutRoom();
-    const by = h - 19;
-    const bw = 52;
-    const gap = Math.floor((w - 2 * bw) / 3);
-    this.ui.add(new Button(gap, by, bw, 14, this.handsShown ? t("Close") : t("Hands"), () => this.toggleHands()));
-    this.ui.add(new Button(gap * 2 + bw, by, bw, 14, t("Hint"), () => this.doHint(), { style: "primary", enabled: !this.outShown && !this.handsShown }));
+    if (this.frame.side) {
+      // The stock, the hand, the coming cards and the figures in a column at the cloth's left.
+      const f = this.felt();
+      this.deckY = f.y + Math.floor((f.h - DECK_H) / 2);
+    }
+    this.addFootButtons([
+      [this.handsShown ? t("Close") : t("Hands"), () => this.toggleHands()],
+      [t("Hint"), () => this.doHint(), { style: "primary", enabled: !this.outShown && !this.handsShown }],
+    ]);
     if (this.outShown && !this.handsShown) {
       const p = this.outPanel();
       const pay = partialReward(this.sq.deal, score(this.sq)).tincture ?? 0;
@@ -135,6 +143,15 @@ export class SquaresScene extends TableScene {
   }
 
   private gridBox(): { x: number; y: number } {
+    if (this.frame.side) {
+      // Right of the deck's column, in the middle of what is left.
+      const f = this.felt();
+      const x0 = f.x + DECK_X + DECK_W + 6;
+      return {
+        x: x0 + Math.round((f.x + f.w - x0 - (GRID_W + LABEL_W)) / 2) + 2,
+        y: f.y + Math.floor((f.h - (GRID_H + LABEL_H)) / 2),
+      };
+    }
     const y0 = this.room.feltTop + 8;
     const h = this.deckY - 16 - y0;
     return {
@@ -155,26 +172,37 @@ export class SquaresScene extends TableScene {
     return { x: b.x + (k - SIZE) * (CW + GAP_X) + CW / 2, y: b.y + GRID_H + 3 };
   }
 
+  /** On its side: the left edge of the deck's column. */
+  private deckX(): number {
+    return this.felt().x + DECK_X;
+  }
+
   private handPos(): Point {
-    return { x: HAND_X, y: this.deckY };
+    return { x: this.frame.side ? this.deckX() + HAND_X - STOCK_X : HAND_X, y: this.deckY };
   }
 
   private stockPos(left: number): Point {
-    return { x: STOCK_X, y: this.deckY - Math.min(3, Math.floor(left / 4)) };
+    return { x: this.frame.side ? this.deckX() : STOCK_X, y: this.deckY - Math.min(3, Math.floor(left / 4)) };
+  }
+
+  /** The `k`th coming card: beside the hand, or on its side in a row under it. */
+  private nextPos(k: number): Point {
+    if (this.frame.side) return { x: this.deckX() + k * NEXT_STEP, y: this.deckY + CH + 8 };
+    return { x: NEXT_X + k * NEXT_STEP, y: this.deckY };
   }
 
   private outPanel() {
     const w = 150;
     const h = 68;
     const b = this.gridBox();
-    return { x: Math.round((this.game.display.w - w) / 2), y: b.y + Math.floor((GRID_H - h) / 2), w, h };
+    return { x: Math.round(this.frame.cx - w / 2), y: b.y + Math.floor((GRID_H - h) / 2), w, h };
   }
 
   private handsPanel() {
     const w = 150;
     const h = 18 + HAND_LIST.length * 10;
     const b = this.gridBox();
-    return { x: Math.round((this.game.display.w - w) / 2), y: b.y + Math.floor((GRID_H + LABEL_H - h) / 2), w, h };
+    return { x: Math.round(this.frame.cx - w / 2), y: b.y + Math.floor((GRID_H + LABEL_H - h) / 2), w, h };
   }
 
   private cellAt(p: Point): number | null {
@@ -259,7 +287,8 @@ export class SquaresScene extends TableScene {
     const r = finishGrid(this.sq)!;
     this.party = { t: 0, deal, grid: g, burst: false, coinAt, won: coin !== null };
     this.outShown = false;
-    this.rewards.pay(r.reward, this.game.display.w - 30, 40, AT + 0.35);
+    const from = this.payFrom();
+    this.rewards.pay(r.reward, from.x, from.y, AT + 0.35);
     if (coinAt !== null) {
       const c = this.cellPos(coinAt);
       this.payCoin(coin, c.x + CW / 2, c.y + CH / 2, AT + 0.55);
@@ -417,9 +446,7 @@ export class SquaresScene extends TableScene {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.room.drawWall(g, this.chalk, this.signs);
-    this.drawSigns(g);
-    this.room.drawTable(g);
+    this.drawRoom(g);
     this.critters.draw(g);
     this.drawGrid(g);
     this.drawDeck(g);
@@ -432,14 +459,14 @@ export class SquaresScene extends TableScene {
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     const p = this.party;
-    if (p) drawOrder(g, p.deal, p.t >= AT ? p.t - AT : null, Infinity, this.room.time);
-    else drawOrder(g, this.sq.deal, null, this.cardT, this.room.time);
+    if (p) drawOrder(g, p.deal, p.t >= AT ? p.t - AT : null, Infinity, this.room.time, this.frame.card);
+    else drawOrder(g, this.sq.deal, null, this.cardT, this.room.time, this.frame.card);
     this.rewards.drawTopBar(g, msg("Tavern"), "g");
     this.drawInfo(g);
     if (this.handsShown) this.drawHands(g);
     else if (this.outShown) this.drawOut(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -515,11 +542,11 @@ export class SquaresScene extends TableScene {
     // The coming cards, in the shade, each over the edge of the one before.
     const next = party ? [] : coming(s);
     next.forEach((c, k) => {
-      const x = NEXT_X + k * NEXT_STEP;
-      g.rectA(x + 2, this.deckY + 2, CW, CH, "0", 0.3);
-      this.drawCard(g, c, x, this.deckY);
-      g.rectA(x, this.deckY, CW, CH, "0", 0.18);
-      if (s.deal.coin === s.moves.length + 1 + k) this.drawCoin(g, x + CW - 2, this.deckY + CH - 3, "open");
+      const { x, y } = this.nextPos(k);
+      g.rectA(x + 2, y + 2, CW, CH, "0", 0.3);
+      this.drawCard(g, c, x, y);
+      g.rectA(x, y, CW, CH, "0", 0.18);
+      if (s.deal.coin === s.moves.length + 1 + k) this.drawCoin(g, x + CW - 2, y + CH - 3, "open");
     });
   }
 
@@ -537,12 +564,17 @@ export class SquaresScene extends TableScene {
     else if (this.sq.tries > 0 && this.sq.moves.length === 0) text = t("The same cards again");
     else if (this.sq.deal.coin === this.sq.moves.length) text = t("Lucky coin! Score it in row and column");
     else text = tn(CELLS - this.sq.moves.length, "{n} card to go", "{n} cards to go");
-    if (text) g.text(text, g.w / 2, this.deckY - 11, c, { align: "center", shadow: "0" });
+    const side = this.frame.side;
+    // On its side the line goes in the side column under the signs, the figures under the coming cards.
+    if (side) drawInfo(g, this.frame, text, 0, [t("Hands"), t("Hint")], this.signsBottom(), c);
+    else if (text) g.text(text, g.w / 2, this.deckY - 11, c, { align: "center", shadow: "0" });
+    const ix = side ? this.deckX() : INFO_X;
+    const iy = side ? this.deckY + 2 * CH + 14 : this.deckY;
     const reached = pts >= deal.target;
-    g.text(t("Score {n}", { n: pts }), INFO_X, this.deckY, reached ? "g" : "f", { shadow: "0" });
-    g.text(t("Target {n}", { n: deal.target }), INFO_X, this.deckY + 10, "e", { shadow: "0" });
+    g.text(t("Score {n}", { n: pts }), ix, iy, reached ? "g" : "f", { shadow: "0" });
+    g.text(t("Target {n}", { n: deal.target }), ix, iy + 10, "e", { shadow: "0" });
     const placed = this.party ? CELLS : this.sq.moves.length;
-    g.text(t("Card {n} of {all}", { n: Math.min(CELLS, placed + 1), all: CELLS }), INFO_X, this.deckY + 20, "p", { shadow: "0" });
+    g.text(t("Card {n} of {all}", { n: Math.min(CELLS, placed + 1), all: CELLS }), ix, iy + 20, "p", { shadow: "0" });
   }
 
   /** The scoring card: every hand and what it scores. */

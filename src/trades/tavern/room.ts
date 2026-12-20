@@ -14,7 +14,8 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { edgeShade, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
+import type { Rect } from "../frame";
 
 /** Where the back wall starts, under the order card. */
 export const WALL_TOP = 58;
@@ -22,6 +23,22 @@ export const WALL_TOP = 58;
 export const SIGN_Y = WALL_TOP;
 export const SIGN_H = 12;
 const SIGNS_ROOM = SIGN_H + 3;
+
+/** The signs' boxes upright: in a row across the wall under the order card. */
+export function wallSigns(screenW: number, n: number, w: number): Rect[] {
+  return signXs(screenW, n, w).map((x) => ({ x, y: SIGN_Y, w, h: SIGN_H }));
+}
+
+/**
+ * The signs' boxes on its side, under the order card in the side column `s`
+ * from `top`: all in a row if they fit, else two to a row, else stacked.
+ */
+export function sideSigns(s: Rect, top: number, n: number, w: number): Rect[] {
+  const room = s.w - 12;
+  const per = n * w + (n - 1) * 3 <= room ? n : 2 * w + 3 <= room ? 2 : 1;
+  const sw = per === 1 ? room : Math.floor((room - (per - 1) * 3) / per);
+  return Array.from({ length: n }, (_, k) => ({ x: s.x + 6 + (k % per) * (sw + 3), y: top + Math.floor(k / per) * (SIGN_H + 2), w: sw, h: SIGN_H }));
+}
 
 /** Where each of `n` signs `w` wide hangs on a screen `screenW` wide. */
 export function signXs(screenW: number, n: number, w: number): number[] {
@@ -50,6 +67,10 @@ export class Room {
   time = 0;
   /** Top of the card table; the wall fills the space above it. */
   feltTop = 0;
+  /** The room's left edge (on its side, right of the side column), where its lanterns hang from, and the table's front rim's height. */
+  left = 0;
+  wallTop = WALL_TOP;
+  foot = 25;
   private calm = new CalmClock();
   private flame = 0;
   /** The wall with the lanterns' light on it, one for each flicker of the light (see drawWall). */
@@ -73,34 +94,40 @@ export class Room {
    * shelves of the tavern's stock. `signs`: leave room for the table signs.
    */
   drawWall(g: Gfx, chalk: Chalk, signs = false): void {
-    const top = WALL_TOP + (signs ? SIGNS_ROOM : 0);
+    const top = this.wallTop + (signs ? SIGNS_ROOM : 0);
     const room = this.feltTop - 10 - top;
     // The lanterns' light pools on the bare wall, clear of everything on it, so it is painted into
-    // the wall: one layer for each way it flickers.
-    const lanterns = [14, g.w - 15];
+    // the wall: one layer for each way it flickers. A wall too low for them (on its side) goes without.
+    const lit = this.feltTop - this.wallTop >= 24;
+    const lanterns = lit ? [this.left + 14, g.w - 15] : [];
+    const ly = this.wallTop - 4;
     const flick = this.flame % 2;
-    this.wallLayers[flick]!.draw(g, `${this.feltTop}|${top}`, (lg) => {
+    this.wallLayers[flick]!.draw(g, `${this.feltTop}|${top}|${this.left}|${this.wallTop}`, (lg) => {
       this.paintWall(lg, top, room);
-      lanterns.forEach((x, k) => this.drawGlow(lg, x, WALL_TOP - 4, (flick + k) % 2));
+      lanterns.forEach((x, k) => this.drawGlow(lg, x, ly, (flick + k) % 2));
     });
     // The house rules on a chalkboard, a window on the harbour if there is room, and a shelf of stock.
-    if (room >= (signs ? 58 : 70)) this.drawChalkboard(g, Math.round(g.w / 2) - 42, top + 3, chalk);
-    if (room >= 125) this.drawWindow(g, Math.round(g.w / 2) - 30, top + 40);
-    this.drawShelf(g, this.feltTop - 8, 0);
+    const mid = Math.round((this.left + g.w) / 2);
+    if (room >= (signs ? 58 : 70)) this.drawChalkboard(g, mid - 42, top + 3, chalk);
+    if (room >= 125) this.drawWindow(g, mid - 30, top + 40);
+    if (this.feltTop - 18 >= this.wallTop - 4) this.drawShelf(g, this.feltTop - 8, 0);
     // Lanterns hang on either side; their light pools on the wall.
-    for (const [k, x] of lanterns.entries()) this.drawLantern(g, x, WALL_TOP - 4, k);
+    for (const [k, x] of lanterns.entries()) this.drawLantern(g, x, ly, k);
   }
 
   /** The signs that switch tables, hanging on cords: the one on show lit up, a pressed one sunk a pixel. */
-  drawSigns(g: Gfx, names: readonly string[], current: number, w: number, pressed: number | null): void {
-    signXs(g.w, names.length, w).forEach((x, k) => {
-      const on = k === current;
-      const y = SIGN_Y + (pressed === k && !on ? 1 : 0);
-      // Cords up to the beam behind the order card.
+  drawSigns(g: Gfx, names: readonly string[], current: number, boxes: readonly Rect[], pressed: number | null): void {
+    // Cords up to the beam behind the order card (or to the sign above), all before any sign.
+    boxes.forEach(({ x, y: at, w }, k) => {
+      const y = at + (pressed === k && k !== current ? 1 : 0);
       for (const cx of [x + 4, x + w - 5]) {
-        g.rect(cx, SIGN_Y - 4, 1, 4 + (y - SIGN_Y), "0");
-        g.pixel(cx, SIGN_Y - 4, "t");
+        g.rect(cx, at - 4, 1, 4 + (y - at), "0");
+        g.pixel(cx, at - 4, "t");
       }
+    });
+    boxes.forEach(({ x, y: at, w }, k) => {
+      const on = k === current;
+      const y = at + (pressed === k && !on ? 1 : 0);
       g.rectA(x + 2, y + 2, w, SIGN_H, "0", 0.3);
       g.panel(x, y, w, SIGN_H, on ? "f" : "d", on ? "a" : "0", on ? "6" : "e");
       if (!on) g.rect(x + 3, y + SIGN_H - 3, w - 6, 1, "c");
@@ -147,16 +174,16 @@ export class Room {
     // Either side of the chalkboard, where there is room: a dartboard and
     // a ship's wheel from a wreck.
     if (room >= 70) {
-      dartboard(g, 26, top + 34 + Math.min(20, Math.round((room - 70) * 0.3)));
+      dartboard(g, this.left + 26, top + 34 + Math.min(20, Math.round((room - 70) * 0.3)));
       shipsWheel(g, g.w - 26, top + 38 + Math.min(20, Math.round((room - 70) * 0.3)));
     }
     // The lanterns' warmth either side, the middle of the wall and the
     // corners by the table in shade.
-    const lamps = [{ x: 14, y: WALL_TOP + 10 }, { x: g.w - 15, y: WALL_TOP + 10 }];
+    const lamps = [{ x: this.left + 14, y: this.wallTop + 10 }, { x: g.w - 15, y: this.wallTop + 10 }];
     lightMap(g, 0, 18, g.w, bottom - 18, TAVERN_LIGHT, (x, y) => {
       let l = 0.9;
       for (const lp of lamps) l += 2.6 * falloff(x, y, lp.x, lp.y, 70, 0.9);
-      return l + 0.6 * falloff(x, y, g.w / 2, bottom, 90, 0.5);
+      return l + 0.6 * falloff(x, y, (this.left + g.w) / 2, bottom, 90, 0.5);
     });
     // Smoke-darkened up under the beams.
     for (let y = 18; y < 60; y += 2) g.rectA(0, y, g.w, 2, "0", 0.3 * (1 - (y - 18) / 42));
@@ -254,12 +281,13 @@ export class Room {
       ["tv_mug", 8, 9], ["tv_bottle", 9, 7], ["tv_mug", 8, 9], ["tv_keg", 8, 10], ["tv_bottle", 9, 7], ["tv_mug", 8, 9],
       ["tv_bottle", 9, 7], ["tv_keg", 8, 10],
     ];
-    g.rectA(4, y + 4, g.w - 8, 3, "0", 0.3);
-    g.rect(3, y, g.w - 6, 4, "0");
-    g.rect(4, y + 1, g.w - 8, 1, "e");
-    g.rect(4, y + 2, g.w - 8, 1, "d");
-    g.rect(4, y + 3, g.w - 8, 1, "c");
-    for (const bx of [20, g.w - 26]) {
+    const L = this.left;
+    g.rectA(L + 4, y + 4, g.w - L - 8, 3, "0", 0.3);
+    g.rect(L + 3, y, g.w - L - 6, 4, "0");
+    g.rect(L + 4, y + 1, g.w - L - 8, 1, "e");
+    g.rect(L + 4, y + 2, g.w - L - 8, 1, "d");
+    g.rect(L + 4, y + 3, g.w - L - 8, 1, "c");
+    for (const bx of [L + 20, g.w - 26]) {
       g.rectA(bx + 2, y + 5, 6, 6, "0", 0.25);
       g.rect(bx, y + 4, 6, 2, "0");
       g.rect(bx + 3, y + 6, 3, 2, "0");
@@ -267,7 +295,7 @@ export class Room {
       g.rect(bx + 1, y + 4, 4, 1, "u");
       g.rect(bx + 4, y + 5, 1, 4, "t");
     }
-    let x = 32 + (k % 2) * 6;
+    let x = L + 32 + (k % 2) * 6;
     for (let n = 0; x < g.w - 38; n++) {
       const [name, h, w] = props[(n + k * 3) % props.length]!;
       g.ellipse(x + w / 2, y, w / 2, 1, "0", 0.2);
@@ -279,41 +307,44 @@ export class Room {
   /** The card table: a wooden rim round green baize, with the edge the buttons sit on. */
   drawTable(g: Gfx): void {
     // The shadow falls on the wall, so it is drawn live; the rest is opaque (the lamplight lands on the cloth).
-    g.rectA(0, this.feltTop - 3, g.w, 3, "0", 0.3);
-    this.tableLayer.draw(g, `${this.feltTop}`, (lg) => this.paintTable(lg));
+    g.rectA(this.left, this.feltTop - 3, g.w - this.left, 3, "0", 0.3);
+    this.tableLayer.draw(g, `${this.feltTop}|${this.left}|${this.foot}`, (lg) => this.paintTable(lg));
   }
 
   private paintTable(g: Gfx): void {
     const top = this.feltTop;
-    const bottom = g.h - 25;
-    g.rect(0, top, g.w, g.h - top, "0");
-    g.rect(0, top + 1, g.w, 2, "d");
-    g.rect(0, top + 1, g.w, 1, "e");
-    g.rect(0, top + 3, g.w, 1, "c");
-    g.rect(3, top + 4, g.w - 6, bottom - top - 4, "a");
-    g.rect(4, top + 5, g.w - 8, bottom - top - 6, "n");
-    g.rect(4, top + 5, g.w - 8, 1, "o");
-    g.rect(4, top + 5, 1, bottom - top - 6, "o");
+    const bottom = g.h - this.foot;
+    const L = this.left;
+    const W = g.w - L;
+    g.rect(L, top, W, g.h - top, "0");
+    g.rect(L, top + 1, W, 2, "d");
+    g.rect(L, top + 1, W, 1, "e");
+    g.rect(L, top + 3, W, 1, "c");
+    g.rect(L + 3, top + 4, W - 6, bottom - top - 4, "a");
+    g.rect(L + 4, top + 5, W - 8, bottom - top - 6, "n");
+    g.rect(L + 4, top + 5, W - 8, 1, "o");
+    g.rect(L + 4, top + 5, 1, bottom - top - 6, "o");
     // A soft weave in the baize, barely there.
-    for (let y = top + 9; y < bottom - 2; y += 4) for (let x = 8 + ((y >> 2) % 2) * 4; x < g.w - 6; x += 8) g.rectA(x, y, 2, 1, "o", 0.35);
+    for (let y = top + 9; y < bottom - 2; y += 4) for (let x = L + 8 + ((y >> 2) % 2) * 4; x < g.w - 6; x += 8) g.rectA(x, y, 2, 1, "o", 0.35);
     // Lamplight pooled on the cloth, its far reaches falling into shade.
-    lightMap(g, 4, top + 5, g.w - 8, bottom - top - 6, FELT_LIGHT, (x, y) =>
-      1 + 2.2 * falloff(x, y, g.w / 2, top + Math.min(60, (bottom - top) * 0.3), Math.max(90, (bottom - top) * 0.7), 0.7));
-    g.rectA(4, top + 5, g.w - 8, 4, "0", 0.25);
-    g.rectA(4, top + 9, 4, bottom - top - 10, "0", 0.2);
+    lightMap(g, L + 4, top + 5, W - 8, bottom - top - 6, FELT_LIGHT, (x, y) =>
+      1 + 2.2 * falloff(x, y, L + W / 2, top + Math.min(60, (bottom - top) * 0.3), Math.max(90, (bottom - top) * 0.7), 0.7));
+    g.rectA(L + 4, top + 5, W - 8, 4, "0", 0.25);
+    g.rectA(L + 4, top + 9, 4, bottom - top - 10, "0", 0.2);
     g.rectA(g.w - 8, top + 9, 4, bottom - top - 10, "0", 0.12);
-    g.rectA(8, bottom - 5, g.w - 16, 4, "0", 0.12);
+    g.rectA(L + 8, bottom - 5, W - 16, 4, "0", 0.12);
     // Grain along the table's rim.
-    for (let x = 6; x < g.w - 8; x += 17) g.rect(x + (x % 5), top + 2, 6, 1, "c");
-    g.rect(0, bottom, g.w, g.h - bottom, "0");
-    g.rect(0, bottom + 1, g.w, g.h - bottom - 1, "c");
-    g.rect(0, bottom + 1, g.w, 1, "e");
-    g.rect(0, bottom + 2, g.w, 1, "d");
-    for (let x = 30; x < g.w; x += 44) {
+    for (let x = L + 6; x < g.w - 8; x += 17) g.rect(x + (x % 5), top + 2, 6, 1, "c");
+    g.rect(L, bottom, W, g.h - bottom, "0");
+    if (this.foot < 3) return;
+    g.rect(L, bottom + 1, W, g.h - bottom - 1, "c");
+    g.rect(L, bottom + 1, W, 1, "e");
+    g.rect(L, bottom + 2, W, 1, "d");
+    for (let x = L + 30; x < g.w; x += 44) {
       g.rect(x, bottom + 3, 1, g.h - bottom - 3, "b");
       g.rect(x + 1, bottom + 3, 1, g.h - bottom - 3, "d");
     }
-    for (let x = 8; x < g.w; x += 19) g.rect(x + (x % 7), bottom + 6 + (x % 3) * 4, 7, 1, "b");
+    for (let x = L + 8; x < g.w; x += 19) if (bottom + 6 + (x % 3) * 4 < g.h) g.rect(x + (x % 7), bottom + 6 + (x % 3) * 4, 7, 1, "b");
   }
 }
 
@@ -322,11 +353,11 @@ export class Room {
  * patron's thanks began (the card bobs, then slides away), or null while
  * the order stands. `cardT`: seconds since a new order came in (it drops in).
  */
-export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: number, time: number): void {
-  const x = 4;
-  const w = g.w - 8;
-  const h = 32;
-  let y = 22;
+export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: number, time: number, box?: Rect): void {
+  const x = box?.x ?? 4;
+  const w = box?.w ?? g.w - 8;
+  const h = box?.h ?? 32;
+  let y = box?.y ?? 22;
   const thanks = thanksT !== null;
   if (thanksT !== null) {
     const k = thanksT;
@@ -336,13 +367,13 @@ export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: n
   }
   cardPanel(g, x, y, w, h, thanks);
   if (thanks) {
-    cardThanks(g, x, y + 6, order.patron, t("Cheers, that hits the spot!"));
+    cardThanks(g, x, y + 6, order.patron, t("Cheers, that hits the spot!"), w, h);
     cardHeart(g, x + w - 12, y + 22, time);
     return;
   }
-  g.sprite("tv_sign", x + 3, y + 8);
+  g.sprite("tv_sign", x + 3, signY(y, h, 8));
   cardAsk(g, x, y, w, order.patron, t("would like {order}", { order: t(order.order) }), h);
-  cardPay(g, x + w, y, h, order.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
+  cardPay(g, x + w, y, h, order.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11), undefined, w);
 }
 
 /** Lantern light on the panelling: shade between and below the lamps, warm close by. */
