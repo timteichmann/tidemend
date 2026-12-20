@@ -140,3 +140,11 @@ describe("the net loft and the cargo dock", () => {
     expect(back.history).toEqual(s.history);
   });
 });
+
+describe("the Tavern's first table", () => {
+  it("counts Barnaby's old introduction as Tideturn's, so Klondike's is told", () => {
+    const st = parseState(oldSave({ version: 2, seenGuides: ["workshop", "tavern", "tavern:pyramid"] }));
+    expect(st.seenGuides).toEqual(["workshop", "tavern:tideturn", "tavern:pyramid"]);
+    expect(parseState(oldSave({ version: 2, seenGuides: ["workshop"] })).seenGuides).toEqual(["workshop"]);
+  });
+});

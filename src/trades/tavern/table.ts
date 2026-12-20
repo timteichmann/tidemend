@@ -24,7 +24,7 @@ import { audio } from "../../engine/audio";
 import { TradeScene } from "../tradeScene";
 import { loadTrade } from "../stage";
 import { TABLES, TABLE_INFO, newHouse, openTable, parseHouse, tideTable, type HouseState, type TableId } from "./house";
-import { Room, SIGN_H, SIGN_Y, WALL_TOP, sideSigns, wallSigns } from "./room";
+import { Room, SIGN_H, WALL_TOP, sideSigns, wallSigns } from "./room";
 import { MIN_PLAY, drawSide, payFrom, type Rect } from "../frame";
 import type { Card } from "./logic";
 import { CH, CW, cardSprite } from "./sprites";
@@ -50,8 +50,11 @@ export interface Flight<D> {
   dur: number;
   delay: number;
   arc: number;
-  /** +1 turns face up on the way, -1 face down, 0 stays face up. */
+  /** +1 turns face up on the way, -1 face down, 0 stays face up (or face down with `back`). */
   flip: number;
+  back?: boolean;
+  /** Shown where it starts while it waits to go (else it shows only once it moves). */
+  waits?: boolean;
   dest: D;
 }
 
@@ -80,8 +83,8 @@ export abstract class TableScene extends TradeScene<HouseState> {
 
   constructor(game: Game, house: HouseState, readonly table: TableId) {
     super(game, "tavern", house, TOP_RESOURCES);
-    // Each table tells its own introduction (Tideturn's is the trade's).
-    game.tradeTopic = table === "tideturn" ? null : table;
+    // Each table tells its own introduction (Klondike's is the trade's).
+    game.tradeTopic = table === "klondike" ? null : table;
   }
 
   enter(): void {
@@ -116,6 +119,13 @@ export abstract class TableScene extends TradeScene<HouseState> {
     return wallSigns(F.w, TABLES.length, signW());
   }
 
+  /** Upright: how far down the wall the signs reach from its top, a little below them; 0 without signs. */
+  protected signsRoom(): number {
+    if (!this.signs || this.frame.side) return 0;
+    const b = this.signBoxes();
+    return b[b.length - 1]!.y + SIGN_H + 3 - WALL_TOP;
+  }
+
   /** The lowest the signs reach (or the card's foot without them), for what the side column shows under them. */
   protected signsBottom(): number {
     const F = this.frame;
@@ -131,13 +141,13 @@ export abstract class TableScene extends TradeScene<HouseState> {
   protected drawRoom(g: Gfx): void {
     const F = this.frame;
     if (!F.side) {
-      this.room.drawWall(g, this.chalk, this.signs);
+      this.room.drawWall(g, this.chalk, this.signsRoom());
       this.drawSigns(g);
       this.room.drawTable(g);
       return;
     }
     this.zoomed(g, (bg) => {
-      this.room.drawWall(bg, this.chalk, false);
+      this.room.drawWall(bg, this.chalk);
       this.room.drawTable(bg);
     });
     drawSide(g, F);
@@ -220,7 +230,7 @@ export abstract class TableScene extends TradeScene<HouseState> {
       this.deckY = h - 30 - CH;
       // On tall screens the table grows upward rather than leaving a bare wall; on short ones
       // it stops under the signs, and the table packs its cards closer (see `tableHeight`).
-      const lowest = WALL_TOP + (this.signs ? SIGN_H + 3 : 4) + 14;
+      const lowest = WALL_TOP + (this.signs ? this.signsRoom() : 4) + 14;
       this.room.feltTop = Math.max(lowest, Math.min(this.deckY - 16 - this.tableHeight() - 8, WALL_TOP + 140));
     }
     this.resetButtons();
@@ -248,8 +258,8 @@ export abstract class TableScene extends TradeScene<HouseState> {
       return;
     }
     // The order card ends at y 58; the shelf sits just above the table.
-    if (p.y > (this.signs ? SIGN_Y + SIGN_H + 3 : 62) && p.y < this.room.feltTop - 12) {
-      return this.critters.play("spider", p.x, p.y, { top: Math.max(this.signs ? SIGN_Y + SIGN_H + 2 : 59, p.y - 34) });
+    if (p.y > (this.signs ? WALL_TOP + this.signsRoom() : 62) && p.y < this.room.feltTop - 12) {
+      return this.critters.play("spider", p.x, p.y, { top: Math.max(this.signs ? WALL_TOP + this.signsRoom() - 1 : 59, p.y - 34) });
     }
     if (p.y > this.room.feltTop + 8 && p.y < this.deckY - 6 && p.x > 6 && p.x < this.game.display.w - 6) this.critters.play("coin", p.x, p.y);
   }
@@ -277,13 +287,13 @@ export abstract class TableScene extends TradeScene<HouseState> {
 
   /** A card in flight with its shadow on the cloth, lifted to `scale` while it stays face up. */
   protected drawFlight(g: Gfx, f: Flight<unknown>, scale = 1.08): void {
-    if (f.delay > 0) return;
-    const t = clamp01(f.t);
+    if (f.delay > 0 && !f.waits) return;
+    const t = f.delay > 0 ? 0 : clamp01(f.t);
     const k = easeOutQuad(t);
     const x = lerp(f.from.x, f.to.x, k);
     const y = lerp(f.from.y, f.to.y, k) - Math.sin(t * Math.PI) * f.arc;
     g.ellipse(x + CW / 2, lerp(f.from.y, f.to.y, k) + CH + 2, CW / 2 - 2, 1.5, "0", 0.2);
-    if (f.flip === 0) return this.drawCard(g, f.card, x, y, { sx: scale, sy: scale });
+    if (f.flip === 0) return this.drawCard(g, f.card, x, y, f.back ? { back: true } : { sx: scale, sy: scale });
     // Turn over halfway: squeeze to an edge, then open up showing the other side.
     const faceUp = f.flip > 0 ? t >= 0.5 : t < 0.5;
     this.drawCard(g, f.card, x, y, { sx: Math.max(0.08, Math.abs(1 - t * 2)), back: !faceUp });
@@ -369,5 +379,5 @@ export function tableState<S>(game: Game, house: HouseState, table: TableId): S 
 
 /** The Tavern's saved house at the building's stage (the tide puzzle's own, while that is played). */
 export function loadHouse(game: Game): HouseState {
-  return loadTrade(game, "tavern", parseHouse, (seed, stage) => newHouse(seed, stage, game.tideTrade === "tavern" ? tideTable(seed) : "tideturn"));
+  return loadTrade(game, "tavern", parseHouse, (seed, stage) => newHouse(seed, stage, game.tideTrade === "tavern" ? tideTable(seed) : "klondike"));
 }

@@ -12,7 +12,7 @@ import { RESOURCE_IDS, emptyWallet, type Wallet } from "./resources";
 import { newWorksState, parseWorks, type WorksState } from "./works";
 
 /** The save format's version: the newest step's in legacy.ts, which moves older saves over. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface GameState {
   version: number;

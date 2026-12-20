@@ -1,17 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-/** German for the Tavern's three tables. The cards keep their usual letters: A, J, Q and K. */
+/** German for the Tavern's four tables. The cards keep their usual letters: A, J, Q and K. */
 export const TAVERN: Record<string, string> = {
-  "Pull up a chair! Barnaby's the name. Fancy a hand of Tideturn? House rules, nice and easy.":
-    "Nimm dir einen Stuhl! Ich heiße Barnaby. Lust auf eine Runde Flutwende? Hausregeln, schön einfach.",
   "Tap a card one higher or one lower than the top of the pile below. King and Ace count as neighbours too.":
     "Tippe eine Karte, die eins höher oder eins niedriger ist als die oberste auf dem Stapel unten. König und Ass gelten auch als Nachbarn.",
   "Only cards with nothing on top can be taken. Nothing fits? Tap the stock to turn a new card.":
     "Nur Karten, auf denen nichts liegt, lassen sich nehmen. Nichts passt? Tippe auf den Stapel, um eine neue Karte aufzudecken.",
   "Clear the table to win the deal. Out of stock, what you cleared still pays a little. A lucky coin on a card? Play it before the stock, once it's free.":
     "Räum den Tisch ab, um die Runde zu gewinnen. Ist der Stapel leer, bringt das Abgeräumte ein wenig. Eine Glücksmünze auf einer Karte? Spiel sie, sobald sie frei ist, vor dem Stapel.",
-  "Two more tables, Pyramid and Poker Squares: tap their signs under the order to sit down. Every table keeps its own deal.":
-    "Es gibt zwei weitere Tische, Pyramide und Poker-Quadrat: Tippe auf ihre Schilder unter der Bestellung, um dich zu setzen. Jeder Tisch behält seine eigene Runde.",
   "Pyramid, is it? Same deck, but here the cards go in pairs.": "Pyramide also? Gleiches Blatt, aber hier gehen die Karten paarweise.",
   "Tap two uncovered cards that add up to 13 and both come off. Jacks count 11, Queens 12. A King is 13 on his own: one tap.":
     "Tippe zwei freie Karten an, die zusammen 13 ergeben, und beide gehen weg. Buben (J) zählen 11, Damen (Q) 12. Ein König ist allein 13: einmal tippen.",
@@ -115,4 +111,31 @@ export const TAVERN: Record<string, string> = {
   "Three of a kind": "Drilling",
   "Two pair": "Zwei Paare",
   "One pair": "Ein Paar",
+  // Klondike
+  "Pull up a chair! Barnaby's the name. Fancy a hand of Klondike? The patience everyone knows.":
+    "Nimm dir einen Stuhl! Ich heiße Barnaby. Lust auf eine Runde Klondike? Die Patience, die jeder kennt.",
+  "Build the columns down, one rank lower each time, warm on cool and cool on warm: shells and lanterns are warm, anchors and fish cool.":
+    "Leg die Spalten abwärts, jedes Mal eins niedriger, warm auf kühl und kühl auf warm: Muscheln und Laternen sind warm, Anker und Fische kühl.",
+  "Tap a card to send it where it fits, or drag it. A run moves with the card it starts on, and only a King goes in an empty column.":
+    "Tippe eine Karte an, damit sie dorthin geht, wo sie passt, oder zieh sie. Eine Reihe wandert mit der Karte, an der sie beginnt, und in eine leere Spalte kommt nur ein König.",
+  "Bring every suit home, Ace to King, to win the deal. Stuck? Tap the stock to turn a card. A lucky coin on a card? Get it home before the stock turns over.":
+    "Bring jede Farbe heim, vom Ass bis zum König, um die Runde zu gewinnen. Kommst du nicht weiter? Tippe auf den Stapel, um eine Karte aufzudecken. Eine Glücksmünze auf einer Karte? Bring sie heim, bevor der Stapel umgedreht wird.",
+  "Three more tables, Tideturn, Pyramid and Poker Squares: tap their signs under the order to sit down. Every table keeps its own deal.":
+    "Es gibt drei weitere Tische, Flutwende, Pyramide und Poker-Quadrat: Tippe auf ihre Schilder unter der Bestellung, um dich zu setzen. Jeder Tisch behält seine eigene Runde.",
+  "Tideturn, is it? The house's own game, nice and easy.": "Flutwende also? Das Spiel des Hauses, schön einfach.",
+  "Klondike": "Klondike",
+  "Down, warm on cool": "Abwärts, warm/kühl",
+  "Each suit A to K": "Jede Farbe A bis K",
+  "No more turns of the stock": "Der Stapel wird nicht mehr umgedreht",
+  "The stock turned over: the coin is gone": "Stapel umgedreht: Die Münze ist weg",
+  "It fits nowhere yet": "Passt noch nirgends",
+  "Home goes up from the Ace, a suit each": "Heim geht es ab dem Ass, je Farbe",
+  "Only a King goes in an empty column": "In leere Spalten nur ein König",
+  "One lower, warm on cool or cool on warm": "Eins niedriger, warm auf kühl",
+  "Tap a card to send it on, or drag it": "Tippe eine Karte an oder zieh sie",
+  "Lucky coin! Get its card home before the stock turns over": "Glücksmünze! Bring ihre Karte heim, bevor der Stapel umgedreht wird",
+  "No moves left": "Keine Züge mehr",
+  "Home {n} of {all}": "{n} von {all} daheim",
+  "{n} card home": "{n} Karte daheim",
+  "{n} cards home": "{n} Karten daheim",
 };

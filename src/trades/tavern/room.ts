@@ -22,11 +22,15 @@ export const WALL_TOP = 58;
 /** The signs to switch tables hang just under the order card, this tall; the wall's things move down below them. */
 export const SIGN_Y = WALL_TOP;
 export const SIGN_H = 12;
-const SIGNS_ROOM = SIGN_H + 3;
 
-/** The signs' boxes upright: in a row across the wall under the order card. */
+/** The signs' boxes upright: in a row across the wall under the order card, or two rows if one is too wide. */
 export function wallSigns(screenW: number, n: number, w: number): Rect[] {
-  return signXs(screenW, n, w).map((x) => ({ x, y: SIGN_Y, w, h: SIGN_H }));
+  const per = n * w + (n - 1) * 3 <= screenW - 4 ? n : Math.ceil(n / 2);
+  return Array.from({ length: n }, (_, k) => {
+    const row = Math.floor(k / per);
+    const inRow = Math.min(per, n - row * per);
+    return { x: signXs(screenW, inRow, w)[k % per]!, y: SIGN_Y + row * (SIGN_H + 2), w, h: SIGN_H };
+  });
 }
 
 /**
@@ -93,10 +97,10 @@ export class Room {
 
   /**
    * Back wall: panelling, lanterns, the chalkboard with the house rules and
-   * shelves of the tavern's stock. `signs`: leave room for the table signs.
+   * shelves of the tavern's stock. `signs`: the room the table signs take under the wall's top.
    */
-  drawWall(g: Gfx, chalk: Chalk, signs = false): void {
-    const top = this.wallTop + (signs ? SIGNS_ROOM : 0);
+  drawWall(g: Gfx, chalk: Chalk, signs = 0): void {
+    const top = this.wallTop + signs;
     const room = this.feltTop - 10 - top;
     // The lanterns' light pools on the bare wall, clear of everything on it, so it is painted into
     // the wall: one layer for each way it flickers. A wall too low for them (on its side) goes without.
@@ -110,7 +114,7 @@ export class Room {
     });
     // The house rules on a chalkboard, a window on the harbour if there is room, and a shelf of stock.
     const mid = Math.round((this.left + g.w) / 2);
-    if (room >= (signs ? 58 : 70)) this.drawChalkboard(g, mid - 42, top + 3, chalk);
+    if (room >= (signs > 0 ? 58 : 70)) this.drawChalkboard(g, mid - 42, top + 3, chalk);
     if (room >= 125) this.drawWindow(g, mid - 30, top + 40);
     if (this.feltTop - 18 >= this.wallTop - 4) this.drawShelf(g, this.feltTop - 8, 0);
     // Lanterns hang on either side; their light pools on the wall.

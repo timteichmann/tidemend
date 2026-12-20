@@ -191,6 +191,14 @@ export const MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    to: 3,
+    added: "2026-12-20",
+    what: "Barnaby's introduction to the Tavern told Tideturn until Klondike became the Tavern's first table; Tideturn's became its own table's. A save that heard it has heard Tideturn's, and Klondike's is still to be told.",
+    up(raw) {
+      if (Array.isArray(raw.seenGuides)) renameIn(raw, "seenGuides", "tavern", "tavern:tideturn");
+    },
+  },
 ];
 
 /** Bring raw save data of any older version up to date, in place. Call with a valid version only. */

@@ -7,7 +7,7 @@ import { newPyramid } from "./pyramid";
 describe("tavern house", () => {
   it("keeps every table's own state and the one on show, at the house's stage", () => {
     const h = newHouse(1, 2);
-    expect(h.table).toBe("tideturn");
+    expect(h.table).toBe("klondike");
     const p = openTable(h, "pyramid", () => 9);
     expect(h.pyramid).toBe(p);
     expect(p.stage).toBe(2);
@@ -15,7 +15,8 @@ describe("tavern house", () => {
     const back = parseHouse(JSON.parse(JSON.stringify(h)), 4)!;
     expect(back.table).toBe("pyramid");
     expect(back.pyramid!.deal).toEqual(h.pyramid!.deal);
-    expect(back.tideturn!.deal).toEqual(h.tideturn!.deal);
+    expect(back.klondike!.deal).toEqual(h.klondike!.deal);
+    expect(back.tideturn).toBeUndefined();
     expect(back.squares).toBeUndefined();
     // A table opened later plays at the house's stage.
     expect(openTable({ ...newHouse(1), pyramid: newPyramid(3, 1), stage: 5 }, "pyramid", () => 0).stage).toBe(5);
@@ -24,7 +25,7 @@ describe("tavern house", () => {
   it("opens a table without a state yet from a seed, and only then asks for one", () => {
     const h = newHouse(1);
     let asked = 0;
-    openTable(h, "tideturn", () => ++asked);
+    openTable(h, "klondike", () => ++asked);
     expect(asked).toBe(0);
     openTable(h, "squares", () => ++asked);
     expect(asked).toBe(1);
@@ -33,7 +34,7 @@ describe("tavern house", () => {
 
   it("drops damaged tables and unknown table names", () => {
     const h = parseHouse({ table: "darts", tideturn: { rngState: "x" }, pyramid: 3 })!;
-    expect(h.table).toBe("tideturn");
+    expect(h.table).toBe("klondike");
     expect(h.tideturn).toBeUndefined();
     expect(h.pyramid).toBeUndefined();
     expect(parseHouse(null)).toBeNull();

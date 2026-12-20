@@ -6,6 +6,7 @@ import type { Scene } from "../../engine/scene";
 import type { TradeDef } from "../types";
 import type { HouseState } from "./house";
 import { INTRO, TOPICS } from "./intro";
+import { KlondikeScene } from "./klondikeScene";
 import { PyramidScene } from "./pyramidScene";
 import { TavernScene } from "./scene";
 import { SquaresScene } from "./squaresScene";
@@ -14,6 +15,7 @@ import "./sprites";
 
 /** The scene of the table on show (see house.ts). */
 function tableScene(game: Game, house: HouseState): Scene {
+  if (house.table === "klondike") return new KlondikeScene(game, house);
   if (house.table === "pyramid") return new PyramidScene(game, house);
   if (house.table === "squares") return new SquaresScene(game, house);
   return new TavernScene(game, house);
