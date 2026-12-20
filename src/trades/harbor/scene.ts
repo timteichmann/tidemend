@@ -41,13 +41,15 @@ import { recordFind } from "../finds";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
-import { drawInfo, drawSide, payFrom, sideTop } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom, sideTop } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
 const BOARD = SIZE * CELL;
 /** Height of the stone breakwater above the basin and of the quay below it. */
 const WALL = 6;
 const QUAY = 12;
+/** The least of the quay shown in landscape. */
+const QUAY_EDGE = 6;
 /** In landscape the breakwater's side walls are this thick, with open water beyond them. */
 const SIDE_WALL = 13;
 /** Seconds: the barge sailing out, the skipper's thanks, the old boats fading, the new ones arriving. */
@@ -101,7 +103,7 @@ export class HarborScene extends TradeScene<HarborState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Fish, dolphins, gulls, hares and crabs, when the bay is tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private downAt: Point | null = null;
   /** Shown position of every boat, in cells; glides after the real one. */
   private shown: number[] = [];
@@ -137,15 +139,24 @@ export class HarborScene extends TradeScene<HarborState> {
     this.startPlan();
   }
 
+  /**
+   * Zoomed where the basin fits with its breakwater (the barge's way out) and
+   * the quay's edge: on the smallest screens the breakwater tucks under the top bar.
+   */
+  protected boardSize(): { w: number; h: number } {
+    return { w: MIN_PLAY.w, h: WALL + BOARD + QUAY_EDGE };
+  }
+
   protected layout(): void {
-    const { w, h } = this.game.display;
-    const F = this.frame;
+    const { w, h } = this.board;
+    const F = this.board;
     if (F.landscape) {
       // Beside the side column, in open water. On the shortest screens the breakwater tucks
       // under the top bar and the quay shows only its edge; spare height goes to the sea above.
       const spare = h - F.top - (WALL + BOARD + QUAY);
       this.seaTop = F.top;
-      this.by = spare >= 0 ? F.top + WALL + Math.floor(spare * 0.6) : Math.max(F.top, h - BOARD - QUAY);
+      // Short of that, the breakwater shows first as long as the quay keeps its edge.
+      this.by = spare >= 0 ? F.top + WALL + Math.floor(spare * 0.6) : Math.max(Math.min(F.top + WALL, h - BOARD - QUAY_EDGE), h - BOARD - QUAY);
       this.bx = F.play.x + Math.floor((F.play.w - BOARD) / 2);
     } else {
       // Sea above the breakwater, then wall, basin and quay; spare height mostly goes to the sea.
@@ -216,6 +227,7 @@ export class HarborScene extends TradeScene<HarborState> {
   pointerDown(p: Point): void {
     this.downAt = null;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     if (this.busy()) return;
     const i = this.boatAt(p);
@@ -229,6 +241,7 @@ export class HarborScene extends TradeScene<HarborState> {
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     const d = this.drag;
     if (!d) return;
     const b = this.s.charter.boats[d.boat]!;
@@ -243,6 +256,7 @@ export class HarborScene extends TradeScene<HarborState> {
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const d = this.drag;
     this.drag = null;
     if (!d && isTap(this.downAt, p)) return this.tapBackdrop(p);
@@ -265,8 +279,8 @@ export class HarborScene extends TradeScene<HarborState> {
 
   /** The open bay, the far shore or the quay; not the basin. */
   private tapBackdrop(p: Point): void {
-    const { h } = this.game.display;
-    const F = this.frame;
+    const { h } = this.board;
+    const F = this.board;
     if (p.x < F.play.x || p.y < this.seaTop || p.y > (F.landscape ? h : h - 22)) return;
     const wall = this.by - WALL;
     // In landscape there is open water beside the breakwater too.
@@ -302,7 +316,7 @@ export class HarborScene extends TradeScene<HarborState> {
     const from = payFrom(this.frame, 40);
     this.rewards.pay(reward, from.x, from.y, SAIL + 0.3);
     if (raft) {
-      const at = this.slipway(charter)!;
+      const at = this.toScreen(this.slipway(charter)!);
       this.rewards.pay(raft, at.x, at.y, SAIL + 0.5, false);
       this.findLabel.say(t("The logs are landed!"), at.x, at.y - 10, SAIL);
     }
@@ -363,7 +377,7 @@ export class HarborScene extends TradeScene<HarborState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const card = this.frame.card;
+    const card = this.board.card;
     const mx = this.bx + EXIT_COL * CELL + CELL / 2;
     this.fx.burst(mx, this.by - WALL, 12, 50, { g: 40, life: 0.6, drag: 0.1 }, ["6", "5", "g"]);
     for (let k = 0; k < 24; k++) {
@@ -424,7 +438,7 @@ export class HarborScene extends TradeScene<HarborState> {
     this.critters.update(dt);
     for (const gl of this.gulls) {
       gl.x += gl.v * calmStep;
-      if (gl.x > this.game.display.w + 10) {
+      if (gl.x > this.board.w + 10) {
         gl.x = -10;
         gl.y = rand(this.seaTop + 4, Math.max(this.seaTop + 6, this.by - 16));
       }
@@ -484,14 +498,16 @@ export class HarborScene extends TradeScene<HarborState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.drawSea(g);
-    this.drawShip(g);
-    this.drawBasin(g);
-    this.drawWalls(g);
-    this.drawQuay(g);
-    this.drawSlipway(g);
-    this.critters.draw(g);
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.drawSea(bg);
+      this.drawShip(bg);
+      this.drawBasin(bg);
+      this.drawWalls(bg);
+      this.drawQuay(bg);
+      this.drawSlipway(bg);
+      this.critters.draw(bg);
+      this.fx.draw(bg);
+    });
     if (sh) g.ctx.restore();
     drawSide(g, this.frame);
     this.rewards.drawIcons(g);
@@ -866,8 +882,8 @@ export class HarborScene extends TradeScene<HarborState> {
       }
     };
     // Side walls: stacked blocks, staggered. In landscape only a wall's thickness, open water beyond.
-    const outL = this.frame.landscape ? bx - SIDE_WALL : 0;
-    const outR = this.frame.landscape ? bx + BOARD + SIDE_WALL : g.w;
+    const outL = this.board.landscape ? bx - SIDE_WALL : 0;
+    const outR = this.board.landscape ? bx + BOARD + SIDE_WALL : g.w;
     for (const [x0, x1] of [[outL, bx - 1], [bx + BOARD + 1, outR]] as const) {
       for (let y = top, row = 0; y < bottom; y += 8, row++) {
         const off = row % 2 ? 0 : -6;
@@ -885,15 +901,15 @@ export class HarborScene extends TradeScene<HarborState> {
     const y = this.by + BOARD;
     this.quayLayer.draw(g, `${this.by}`, (lg) => this.paintQuay(lg));
     // In landscape they stand along the basin's edge as upright, wherever the basin is.
-    const ox = this.frame.landscape ? this.bx - 12 : 0;
+    const ox = this.board.landscape ? this.bx - 12 : 0;
     for (const x of [24 + ox, 66 + ox, 112 + ox, 152 + ox]) {
       g.ellipse(x + 3, y + 8, 3, 1, "0", 0.25);
       g.sprite("hb_bollard", x, y + 3);
     }
     const land = y + QUAY + 1;
-    const end = this.game.display.h - (this.frame.landscape ? 0 : 36);
+    const end = this.board.h - (this.board.landscape ? 0 : 36);
     const room = end - land;
-    if (room < 18 || this.frame.landscape) return;
+    if (room < 18 || this.board.landscape) return;
     // The yard: timber stacked by the quay, crates and barrels, a lamp.
     const prop = (name: string, x: number, base: number, h: number, w: number) => {
       g.ellipse(x + w / 2, base, w / 2 + 1, 2, "0", 0.22);
@@ -945,7 +961,7 @@ export class HarborScene extends TradeScene<HarborState> {
     g.rectA(0, y + QUAY + 1, g.w, 2, "0", 0.2);
     // Sandy paving down to the bottom bar, with the odd flagstone.
     const land = y + QUAY + 1;
-    const end = this.game.display.h - (this.frame.landscape ? 0 : 36);
+    const end = this.board.h - (this.board.landscape ? 0 : 36);
     g.rect(0, land, g.w, Math.max(0, end - land), "e");
     for (let yy = land + 3, row = 0; yy < end - 3; yy += 7, row++) {
       for (let x = ((row * 13) % 17) - 6; x < g.w; x += 17 + (row % 3) * 4) {
@@ -957,15 +973,15 @@ export class HarborScene extends TradeScene<HarborState> {
     // Fishing gear about the yard where there is room: rope, lobster pots,
     // a net drying on its rack and a basket of fish.
     const room = end - land;
-    if (room >= 18 && !this.frame.landscape) {
+    if (room >= 18 && !this.board.landscape) {
       ropeCoil(g, 52, land + 14);
       lobsterPots(g, 100, land + 14);
     }
-    if (room > 50 && !this.frame.landscape) {
+    if (room > 50 && !this.board.landscape) {
       netRack(g, 10, land + Math.min(room - 6, 44));
       fishBasket(g, 86, land + Math.min(room - 6, 44));
     }
-    if (room > 90 && !this.frame.landscape) {
+    if (room > 90 && !this.board.landscape) {
       lobsterPots(g, 40, land + Math.min(room - 6, 80));
       ropeCoil(g, 76, land + Math.min(room - 6, 80));
     }
@@ -975,7 +991,7 @@ export class HarborScene extends TradeScene<HarborState> {
         2.6 - 1.4 * Math.max(0, 1 - (yy - land) / 10) - 1.2 * Math.max(0, 1 - Math.min(x, g.w - x) / 30) + 0.6 * falloff(x, yy, g.w * 0.4, land + room * 0.4, room, 0.7));
     }
     // A low wall of dark timbers along the foot, for the status line and the buttons.
-    if (this.frame.landscape) return;
+    if (this.board.landscape) return;
     const foot = Math.max(land, end);
     g.rectA(0, foot - 3, g.w, 3, "0", 0.25);
     g.rect(0, foot, g.w, g.h - foot, "a");
