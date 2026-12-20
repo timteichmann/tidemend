@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { msg } from "../../engine/i18n";
 import type { TradeDef } from "../types";
-import { INTRO } from "./intro";
+import { LESSON } from "./lesson";
 import { SmithyScene } from "./scene";
 import "./sprites";
 
@@ -12,6 +12,6 @@ export const smithy: TradeDef = {
   kind: msg("Chain links"),
   produces: ["iron"],
   icon: "sm_sign",
-  intro: INTRO,
+  lesson: LESSON,
   createScene: (game) => new SmithyScene(game),
 };

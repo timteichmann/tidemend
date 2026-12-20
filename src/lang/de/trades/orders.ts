@@ -47,8 +47,11 @@ export const ORDER_TRADES: Record<string, string> = {
   // Smithy
   "Greta. Smith. The storm broke half the cove's chains. Let's forge new ones.":
     "Greta. Schmiedin. Der Sturm hat die Hälfte der Ketten in der Bucht zerrissen. Schmieden wir neue.",
-  "Each rivet's number says how many links it holds. Drag from a rivet towards a neighbour, or tap the gap between, to add a link.":
-    "Die Zahl auf jeder Niete sagt, wie viele Glieder sie hält. Zieh von einer Niete zu einem Nachbarn oder tippe die Lücke dazwischen an, um ein Glied anzufügen.",
+  "Each rivet's number says how many links it holds.": "Die Zahl auf jeder Niete sagt, wie viele Glieder sie hält.",
+  "Drag from this rivet towards its neighbour to add a link.": "Zieh von dieser Niete zu ihrem Nachbarn, um ein Glied anzufügen.",
+  "A pair can hold two links side by side. Tap the gap between them for the second.":
+    "Ein Paar kann zwei Glieder nebeneinander halten. Tippe die Lücke dazwischen an für das zweite.",
+  "The 3 wants one more. Drag it down to the 1.": "Die 3 will noch eins. Zieh sie hinunter zur 1.",
   "Two links at most between a pair. Tap again and they come off. Chains run straight, and never cross.":
     "Höchstens zwei Glieder zwischen einem Paar. Tippst du nochmal, gehen sie ab. Ketten laufen gerade und kreuzen sich nie.",
   "Every number right and all the rivets hung together as one piece: done. No guessing needed. Plates pay in ironwork.":

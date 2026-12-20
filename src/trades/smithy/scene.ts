@@ -227,6 +227,11 @@ export class SmithyScene extends TradeScene<SmithyState> {
     return { x: this.bx + r.x * this.cell + half, y: this.by + r.y * this.cell + half };
   }
 
+  /** Plate cell (`x`, `y`) on the screen, a rivet's or a gap's, for the lesson (see lesson.ts). */
+  lessonCell(x: number, y: number): { x: number; y: number; w: number; h: number } {
+    return this.screenRect({ x: this.bx + x * this.cell, y: this.by + y * this.cell, w: this.cell, h: this.cell });
+  }
+
   private rivetAt(p: Point): number | null {
     const v = this.view();
     const reach = Math.max(RIVET / 2 + 2, this.cell / 2);
