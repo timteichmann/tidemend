@@ -45,7 +45,23 @@ describe("motion setting", () => {
     expect(near(c.t, 1)).toBe(true);
     const fx = new Particles(true);
     fx.add({ x: 0, y: 0, calm: true });
+    fx.update(1 / 15);
     expect(fx.list).toHaveLength(1);
+  });
+
+  it("shows a calm particle from the next calm step, not the frame it was added", () => {
+    setMotion("normal");
+    const fx = new Particles();
+    fx.update(1 / 60);
+    const p = fx.add({ x: 3, y: 4, vy: -15, calm: true });
+    expect(fx.list).toHaveLength(0);
+    // Frames between steps: still waiting.
+    fx.update(1 / 60);
+    expect(fx.list).toHaveLength(0);
+    for (let i = 0; i < 4; i++) fx.update(1 / 60);
+    // It joins on the step, where it was added.
+    expect(fx.list).toEqual([p]);
+    expect(p.y).toBe(4);
   });
 
   it("adds no calm particles when off, but still moves those from player actions", () => {

@@ -192,6 +192,12 @@ interface Particle {
 
 export class Particles {
   list: Particle[] = [];
+  /**
+   * Calm particles added since the last calm step: they show from the next
+   * one, so a spawn between steps doesn't change a frame off the calm clock
+   * (which would keep the frame loop awake, see loop.ts).
+   */
+  private waiting: Particle[] = [];
   private clock: CalmClock;
 
   /** `steady`: calm particles ignore the player's motion setting (see CalmClock). */
@@ -204,7 +210,7 @@ export class Particles {
     // Calm particles live longer on a slowed calm clock (and forever on a stopped one),
     // so drop some to keep the screen from filling up. The caller still gets one to adjust.
     if (full.calm && Math.random() >= this.clock.rate) return full;
-    this.list.push(full);
+    (full.calm ? this.waiting : this.list).push(full);
     return full;
   }
 
@@ -232,6 +238,10 @@ export class Particles {
       p.y += p.vy * pdt;
     }
     prune(this.list, (p) => p.t < p.life);
+    if (step > 0 && this.waiting.length) {
+      for (const p of this.waiting) this.list.push(p);
+      this.waiting.length = 0;
+    }
   }
 
   draw(g: Gfx): void {
