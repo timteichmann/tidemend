@@ -33,9 +33,10 @@ import {
 import { pastrySprite } from "./pastry";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
+import { drawInfo, drawSide, payFrom } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, signY, cardAsk } from "../card";
 
 const TOP_RESOURCES: ResourceId[] = ["goods"];
 /** Tin rim around the tray cells. */
@@ -94,10 +95,17 @@ interface Layout {
   trayX: number;
   trayY: number;
   boxes: Box[];
+  towelX: number;
+  towelW: number;
   towelY: number;
   towelH: number;
   tableY: number;
+  /** The table's front edge: the foot strip in portrait, a thin apron in landscape. */
+  footY: number;
 }
+
+/** In landscape the table's front edge is only this thin apron. */
+const APRON = 6;
 
 const TOWEL_PAD = 5;
 
@@ -143,7 +151,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** A spider on the tiles, a mouse on the table, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
   private glides = new Map<number, Glide>();
   private squash = new Map<number, number>();
   private shakes = new Map<number, number>();
@@ -180,6 +188,10 @@ export class BakeryScene extends TradeScene<BakeryState> {
     return this.game.display.h < 360 ? 32 : 36;
   }
 
+  protected frameSpec(): [number, number, number] {
+    return [21, this.cardH(), FOOT];
+  }
+
   protected layout(): void {
     const { w, h } = this.game.display;
     this.lay = this.fit(this.view().batch, w, h);
@@ -194,6 +206,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
    * fixed place each, so nothing shuffles around while you play.
    */
   private fit(b: Batch, w: number, h: number): Layout {
+    if (this.frame.landscape) return this.fitSide(b);
     const top = 21 + this.cardH() + 5;
     const bottom = h - 36;
     const towelW = w - 8 - TOWEL_PAD * 2;
@@ -223,7 +236,51 @@ export class BakeryScene extends TradeScene<BakeryState> {
     return {
       cell: best.cell, mini: best.mini, trayX: Math.round((w - trayW) / 2) + RIM, trayY,
       boxes: best.boxes.map((bx) => ({ ...bx, x: bx.x + 4 + TOWEL_PAD, y: bx.y + towelY + TOWEL_PAD })),
-      towelY, towelH, tableY: trayY - RIM - Math.min(10, 4 + Math.floor(above / 3)),
+      towelX: 4, towelW: w - 8, towelY, towelH, tableY: trayY - RIM - Math.min(10, 4 + Math.floor(above / 3)), footY: h - FOOT,
+    };
+  }
+
+  /**
+   * Landscape: the tray on the left of the table and the towel beside it on
+   * the right, both as big as the height allows, under a strip of wall.
+   */
+  private fitSide(b: Batch): Layout {
+    const F = this.frame;
+    const footY = F.h - APRON;
+    const left = F.play.x + 8;
+    const right = F.w - 6;
+    // A strip of tiles above the table, a little more where the screen is tall.
+    const tableY = F.top + Math.min(40, 12 + Math.floor((F.h - 180) / 3));
+    const top = tableY + 8;
+    const bottom = footY - 6;
+    const maxCell = Math.min(22, Math.floor((bottom - top - RIM * 2) / b.rows), Math.floor((right - left) * 0.55 / b.cols));
+    let best: { cell: number; mini: number; boxes: Box[]; h: number; towelW: number } | null = null;
+    for (let cell = maxCell; cell >= 9 && !best; cell--) {
+      const towelW = right - left - (b.cols * cell + RIM * 2) - 12;
+      for (let mini = Math.min(cell, 16); mini >= Math.max(7, Math.ceil(cell * 0.6)); mini--) {
+        const pack = packTowel(b, mini, towelW - TOWEL_PAD * 2);
+        if (pack.h + TOWEL_PAD * 2 <= bottom - top) {
+          best = { cell, mini, towelW, ...pack };
+          break;
+        }
+      }
+    }
+    best ??= { cell: 9, mini: 7, towelW: right - left - (b.cols * 9 + RIM * 2) - 12, ...packTowel(b, 7, right - left - (b.cols * 9 + RIM * 2) - 12 - TOWEL_PAD * 2) };
+    const trayW = b.cols * best.cell + RIM * 2;
+    const trayH = b.rows * best.cell + RIM * 2;
+    const towelH = best.h + TOWEL_PAD * 2;
+    // The tray a little off the side column, the towel filling the rest; both centred on the table.
+    const gap = Math.min(24, Math.floor((right - left - trayW - best.towelW) / 2) + 12);
+    const trayX = left + RIM;
+    const towelX = left + trayW + gap;
+    const towelW = right - towelX;
+    const trayY = Math.round(top + (bottom - top - trayH) / 2) + RIM;
+    const towelY = Math.round(top + (bottom - top - towelH) / 2);
+    const packed = packTowel(b, best.mini, towelW - TOWEL_PAD * 2);
+    return {
+      cell: best.cell, mini: best.mini, trayX, trayY,
+      boxes: packed.boxes.map((bx) => ({ ...bx, x: bx.x + towelX + TOWEL_PAD, y: bx.y + towelY + Math.floor((towelH - packed.h) / 2) })),
+      towelX, towelW, towelY, towelH, tableY, footY,
     };
   }
 
@@ -314,13 +371,14 @@ export class BakeryScene extends TradeScene<BakeryState> {
   private tapBackdrop(p: Point): void {
     const L = this.lay;
     const b = this.view().batch;
-    const top = 21 + this.cardH();
-    if (p.y < top + 4 || p.y > this.game.display.h - 22) return;
+    const F = this.frame;
+    const top = F.landscape ? F.top - 4 : 21 + this.cardH();
+    if (p.x < F.play.x || p.y < top + 4 || p.y > (F.landscape ? L.footY : this.game.display.h - 22)) return;
     if (p.y < L.tableY - 1) return this.critters.play("spider", p.x, p.y, { top: Math.max(top + 1, p.y - 34) });
     const tw = b.cols * L.cell + RIM * 2;
     const th = b.rows * L.cell + RIM * 2;
     if (p.x >= L.trayX - 8 && p.x < L.trayX + tw + 8 && p.y >= L.trayY - 3 && p.y < L.trayY + th + 4) return;
-    if (p.y >= L.towelY - 2 && p.y < L.towelY + L.towelH + 3) return;
+    if (p.x >= L.towelX - 2 && p.x < L.towelX + L.towelW + 2 && p.y >= L.towelY - 2 && p.y < L.towelY + L.towelH + 3) return;
     this.critters.play("mouse", p.x, p.y);
   }
 
@@ -427,7 +485,8 @@ export class BakeryScene extends TradeScene<BakeryState> {
     const { reward, tart } = this.collect();
     const at = 0.45;
     this.party = { t: 0, at, batch, spots, reward, burst: false };
-    this.rewards.pay(reward, this.game.display.w - 30, 40, at + 0.35);
+    const from = payFrom(this.frame, 40);
+    this.rewards.pay(reward, from.x, from.y, at + 0.35);
     if (tart && batch.warm !== undefined) {
       // The tart on the warm spot bakes golden: its pay flies up from there.
       const c = this.lay.cell;
@@ -515,7 +574,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     audio.sfx("win");
     const L = this.lay;
     const b = p.batch;
-    const w = this.game.display.w;
+    const card = this.frame.card;
     // Steam rises off the whole tray, and a shine sweeps across it.
     for (let k = 0; k < 18; k++) {
       this.fx.add({
@@ -524,7 +583,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
       });
     }
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+      this.fx.add({ x: rand(card.x + 16, card.x + card.w - 16), y: card.y + 9 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
     this.shine = 0;
     this.shake = 0.06;
@@ -615,6 +674,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     }
     this.drawBackdrop(g);
     this.drawTable(g);
+    drawSide(g, this.frame);
     this.critters.draw(g);
     this.drawBatch(g);
     this.fx.draw(g);
@@ -622,9 +682,9 @@ export class BakeryScene extends TradeScene<BakeryState> {
     if (sh) g.ctx.restore();
     this.drawTopBar(g);
     this.drawCard(g);
-    this.drawInfo(g);
+    this.drawHint(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
     this.drawDragged(g);
   }
@@ -633,7 +693,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
   private backLayer = new Layer();
 
   private drawBackdrop(g: Gfx): void {
-    this.backLayer.draw(g, `${this.lay.tableY},${this.cardH()}`, (lg) => {
+    this.backLayer.draw(g, `${this.lay.tableY},${this.lay.footY},${this.cardH()}`, (lg) => {
       this.paintWall(lg);
       this.paintPlanks(lg);
     });
@@ -671,12 +731,14 @@ export class BakeryScene extends TradeScene<BakeryState> {
       return 1.2 + 1.2 * ((t.y - 18) / Math.max(30, tableY - 18)) + 2.4 * falloff(t.x, t.y, g.w + 10, tableY - 6, 110, 0.7) + ((t.hash % 100) / 100 - 0.5) * 0.4;
     }, 0);
     // A rail of utensils under the card, if there is room.
-    const railY = 21 + this.cardH() + 6;
+    const F = this.frame;
+    const railY = F.landscape ? F.top + 3 : 21 + this.cardH() + 6;
+    const px = F.play.x;
     if (tableY - railY > 26) {
-      g.rectA(8, railY + 2, g.w - 14, 1, "0", 0.25);
-      g.rect(6, railY, g.w - 12, 2, "0");
-      g.rect(7, railY, g.w - 14, 1, "u");
-      const items: [string, number][] = [["bk_whisk", 18], ["bk_mitt", 44], ["bk_whisk", g.w - 52], ["bk_mitt", g.w - 26]];
+      g.rectA(px + 8, railY + 2, g.w - px - 14, 1, "0", 0.25);
+      g.rect(px + 6, railY, g.w - px - 12, 2, "0");
+      g.rect(px + 7, railY, g.w - px - 14, 1, "u");
+      const items: [string, number][] = [["bk_whisk", px + 18], ["bk_mitt", px + 44], ["bk_whisk", g.w - 52], ["bk_mitt", g.w - 26]];
       for (const [name, x] of items) {
         const sp = getSprite(name);
         g.rect(x + Math.floor(sp.w / 2), railY + 2, 1, 2, "a");
@@ -686,7 +748,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
       }
       if (tableY - railY > 34) {
         // A loaf or two cooling on a little shelf in the middle.
-        const sx = Math.round(g.w / 2 - 22);
+        const sx = Math.round(F.cx - 22);
         const sy = railY + 18;
         g.rectA(sx + 2, sy + 3, 44, 3, "0", 0.25);
         g.sprite(pastrySprite([[0, 0], [1, 0]], 2, 8), sx + 4, sy - 8);
@@ -701,7 +763,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
   /** The table's planks and its front edge along the foot (part of the cached backdrop). */
   private paintPlanks(g: Gfx): void {
     const y0 = this.lay.tableY;
-    const foot = g.h - FOOT;
+    const foot = this.lay.footY;
     // The wall's shadow line where it meets the table, then the lit back edge.
     g.rect(0, y0 - 1, g.w, 1, "0");
     g.rect(0, y0, g.w, foot - y0, "d");
@@ -743,7 +805,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     // Flour spilled where the dough was worked.
     for (let k = 0; k < 40; k++) {
       const hsh = hash2(k, 88);
-      const cx = k < 20 ? 28 : g.w - 30;
+      const cx = k < 20 ? this.frame.play.x + 28 : g.w - 30;
       const x = cx + ((hsh % 40) - 20);
       const y = y0 + 6 + ((hsh >>> 8) % Math.max(1, foot - y0 - 12));
       g.pixel(x, y, (hsh >>> 4) % 3 ? "f" : "6");
@@ -770,13 +832,13 @@ export class BakeryScene extends TradeScene<BakeryState> {
     // Flour dusted about the planks.
     for (const m of this.motes) {
       const x = Math.round(m.x);
-      const y = Math.round(y0 + 4 + ((m.y + m.ph * 13) % Math.max(8, g.h - FOOT - y0 - 6)));
+      const y = Math.round(y0 + 4 + ((m.y + m.ph * 13) % Math.max(8, L.footY - y0 - 6)));
       g.pixel(x, y, "f");
       if (m.ph > 5) g.pixel(x + 1, y + 1, "e");
     }
     // The tea towel the pastries wait on.
-    const tx = 4;
-    const tw = g.w - 8;
+    const tx = L.towelX;
+    const tw = L.towelW;
     const ty = L.towelY;
     const th = L.towelH;
     g.rectA(tx + 2, ty + 2, tw, th, "0", 0.2);
@@ -798,8 +860,8 @@ export class BakeryScene extends TradeScene<BakeryState> {
       }
     });
     // Kitchen things on the table where tall screens leave room below the towel.
-    const free = g.h - FOOT - (ty + th);
-    if (free >= 22) {
+    const free = L.footY - (ty + th);
+    if (free >= 22 && !this.frame.landscape) {
       const py = ty + th + Math.floor(free / 2) + 6;
       g.ellipse(22, py, 10, 2, "0", 0.2);
       g.sprite("bk_sack", 17, py - 12);
@@ -815,9 +877,11 @@ export class BakeryScene extends TradeScene<BakeryState> {
     const p = this.party;
     // Slide the finished tray out (to the right) and the next one in (from the left).
     let off = 0;
+    // Far enough to leave the screen: 200 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.frame.w : 200;
     const leaving = !!p && p.t >= p.at + THANKS && p.t < p.at + THANKS + SLIDE_OUT;
-    if (leaving) off = Math.round(easeInQuad(clamp01((p.t - p.at - THANKS) / SLIDE_OUT)) * 200);
-    else if (this.enterT < SLIDE_IN) off = -Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 200);
+    if (leaving) off = Math.round(easeInQuad(clamp01((p.t - p.at - THANKS) / SLIDE_OUT)) * away);
+    else if (this.enterT < SLIDE_IN) off = -Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     this.drawTray(g, b, off);
     const d = this.drag;
     // The hint, then the spot the dragged piece would drop into.
@@ -1034,10 +1098,8 @@ export class BakeryScene extends TradeScene<BakeryState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = this.cardH();
-    let y = 21;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let batch = this.s.batch;
     let thanks = false;
     if (p && p.t < p.at + THANKS + SLIDE_OUT) {
@@ -1052,17 +1114,17 @@ export class BakeryScene extends TradeScene<BakeryState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 6, batch.patron, t("Smells wonderful!"));
+      cardThanks(g, x, y + 6, batch.patron, t("Smells wonderful!"), w, h);
       cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
     // The patron's order on the left, the payment on the right.
-    g.sprite("bk_sign", x + 3, y + Math.floor((h - 16) / 2));
+    g.sprite("bk_sign", x + 3, signY(y, h, Math.floor((h - 16) / 2)));
     cardAsk(g, x, y, w, batch.patron, t("a tray for {order}", { order: t(batch.order) }), h, 38);
-    cardPay(g, x + w, y, h, batch.reward, (n, k) => (n === 1 ? Math.floor(h / 2) - 3 : Math.floor(h / 2) - 9 + k * 12));
+    cardPay(g, x + w, y, h, batch.reward, (n, k) => (n === 1 ? Math.floor(h / 2) - 3 : Math.floor(h / 2) - 9 + k * 12), undefined, w);
   }
 
-  private drawInfo(g: Gfx): void {
+  private drawHint(g: Gfx): void {
     const y = g.h - FOOT + 9;
     const left = this.s.spots.filter((s) => !onTray(s)).length;
     let text: string;
@@ -1078,7 +1140,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     else if (this.s.baked < 2 && left > 0 && this.s.moves.length < 6) text = t("Tap a pastry to turn it");
     else if (this.s.batch.tart !== undefined && this.s.moves.length < 3) text = t("Bake the cherry tart on the warm spot");
     else text = t("Batch {n}   Left {left}", { n: this.s.baked + 1, left });
-    g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+    drawInfo(g, this.frame, text, y);
   }
 }
 

@@ -1,0 +1,137 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Where the parts of a trade's screen go, upright or on its side.
+ *
+ * Upright (portrait) every trade stacks the same way: the top bar, the order
+ * card under it, the puzzle, and a foot strip with the hint line and the
+ * buttons. On its side (landscape) there is no height to spare for that, so
+ * the card, the hint and the buttons move into a column down the left, below
+ * the top bar, and the puzzle gets everything right of it, top to bottom.
+ *
+ * Each trade still draws its own room; it takes the card's box, the puzzle's
+ * area and the hint's place from here instead of fixed numbers. Portrait
+ * values are exactly the numbers the trades always used.
+ */
+import { isLandscape, type Point } from "../engine/display";
+import { LINE_H, upTo, wrapText } from "../engine/font";
+import type { Gfx } from "../engine/gfx";
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The top bar's height (see topbar.ts); its shadow reaches two rows further. */
+export const BAR_H = 17;
+
+/** Side column: about a third of the screen, within these widths. */
+const SIDE_MIN = 112;
+const SIDE_MAX = 148;
+/** The order card in the side column: tall enough for the name, three lines of ask and the payment. */
+export const SIDE_CARD_H = 62;
+/** Buttons stacked at the side column's foot. */
+const SIDE_BTN_H = 14;
+const SIDE_BTN_STEP = 17;
+
+export interface TradeFrame {
+  landscape: boolean;
+  /** The screen's size. */
+  w: number;
+  h: number;
+  /** The order card's box (where it rests, before any drop or hop). */
+  card: Rect;
+  /** Where the puzzle may go: from `top` to `foot`, `x` to `x + w`. Portrait: below the card, above the foot strip. */
+  play: Rect;
+  /** Top and bottom of the puzzle's area, and its horizontal middle. */
+  top: number;
+  foot: number;
+  cx: number;
+  /** The side column (landscape only). */
+  side: Rect | null;
+}
+
+/**
+ * The frame for a screen `w` x `h`. The portrait numbers are the trade's own:
+ * its card's top and height, and its foot strip's height.
+ */
+export function tradeFrame(w: number, h: number, cardY = 22, cardH = 32, foot = 38): TradeFrame {
+  if (!isLandscape(w, h)) {
+    const top = cardY + cardH;
+    return {
+      landscape: false, w, h,
+      card: { x: 4, y: cardY, w: w - 8, h: cardH },
+      play: { x: 0, y: top, w, h: h - foot - top },
+      top, foot: h - foot, cx: w / 2,
+      side: null,
+    };
+  }
+  const sw = sideWidth(w);
+  const top = BAR_H + 1;
+  return {
+    landscape: true, w, h,
+    card: { x: 4, y: BAR_H + 4, w: sw - 8, h: SIDE_CARD_H },
+    play: { x: sw, y: top, w: w - sw, h: h - top },
+    top, foot: h, cx: sw + (w - sw) / 2,
+    side: { x: 0, y: top, w: sw, h: h - top },
+  };
+}
+
+export function sideWidth(w: number): number {
+  return Math.max(SIDE_MIN, Math.min(SIDE_MAX, Math.round(w * 0.3)));
+}
+
+/** Boxes for `n` buttons stacked at the foot of the side column, top to bottom. */
+export function sideButtons(f: TradeFrame, n: number): Rect[] {
+  const s = f.side!;
+  const y0 = f.h - 5 - (n - 1) * SIDE_BTN_STEP - SIDE_BTN_H;
+  return Array.from({ length: n }, (_, k) => ({ x: s.x + 8, y: y0 + k * SIDE_BTN_STEP, w: s.w - 16, h: SIDE_BTN_H }));
+}
+
+/** The room in the side column between the card and the buttons, for the hint line. */
+function sideInfo(f: TradeFrame, buttons: number): { top: number; bottom: number } {
+  const top = f.card.y + f.card.h + 4;
+  const bottom = buttons ? sideButtons(f, buttons)[0]!.y - 4 : f.h - 4;
+  return { top, bottom };
+}
+
+/**
+ * The side column: night-blue like the top bar, which it hangs from, with
+ * an ink edge and a soft shadow falling on the room to its right.
+ */
+export function drawSide(g: Gfx, f: TradeFrame): void {
+  const s = f.side;
+  if (!s) return;
+  const r = s.x + s.w;
+  g.rect(s.x, s.y, s.w - 1, s.h, "1");
+  g.rect(r - 2, s.y, 1, s.h, "2");
+  g.rect(r - 1, s.y, 1, s.h, "0");
+  g.rectA(r, s.y, 2, s.h, "0", 0.22);
+}
+
+/**
+ * The hint line: in portrait centred at (`cx`, `y`) as the trade always had
+ * it; in landscape wrapped into the side column, centred in the room
+ * between the card and `buttons` stacked buttons.
+ */
+export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons = 3): void {
+  if (!text) return;
+  if (!f.side) {
+    g.text(text, f.cx, y, "f", { align: "center", shadow: "0" });
+    return;
+  }
+  const { top, bottom } = sideInfo(f, buttons);
+  const max = Math.max(1, Math.floor((bottom - top) / LINE_H));
+  const lines = upTo(wrapText(text, f.side.w - 10), max);
+  const y0 = Math.round(top + (bottom - top - lines.length * LINE_H) / 2);
+  const cx = f.side.x + Math.floor(f.side.w / 2);
+  lines.forEach((l, i) => g.text(l, cx, y0 + i * LINE_H, "f", { align: "center", shadow: "0" }));
+}
+
+/** Where a payment flies from: the card's payment, `portraitY` down in portrait as the trade has it. */
+export function payFrom(f: TradeFrame, portraitY: number): Point {
+  if (!f.landscape) return { x: f.w - 30, y: portraitY };
+  return { x: f.card.x + Math.floor(f.card.w / 2), y: f.card.y + f.card.h - 8 };
+}

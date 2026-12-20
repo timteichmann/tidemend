@@ -14,21 +14,41 @@ import { t } from "../engine/i18n";
 import { Button, ButtonGroup, type ButtonOpts, undoIcon } from "../engine/ui";
 import { Rewards, type RewardStyle } from "./rewards";
 import { storeTrade } from "./stage";
+import { sideButtons, tradeFrame, type TradeFrame } from "./frame";
 import * as topBar from "./topbar";
 
 export abstract class TradeScene<S> implements Scene {
   protected ui = new ButtonGroup();
   protected rewards: Rewards;
   private unsubscribe: (() => void) | null = null;
+  /** Where the card, the puzzle and the hint go on this screen (see frame.ts); set before each layout. */
+  protected frame: TradeFrame;
 
   /** `s`: the trade's state (see loadTrade); `shown`: the resources the top bar counts. */
   constructor(protected game: Game, protected readonly tradeId: string, protected s: S, shown: readonly ResourceId[], style?: RewardStyle) {
     this.rewards = new Rewards(game, tradeId, shown, style);
+    this.frame = this.makeFrame();
   }
 
   enter(): void {
+    this.relayout();
+    this.unsubscribe = this.game.display.onResize(() => this.relayout());
+  }
+
+  /** The frame and then the trade's own layout, for the display's size now. */
+  protected relayout(): void {
+    this.frame = this.makeFrame();
     this.layout();
-    this.unsubscribe = this.game.display.onResize(() => this.layout());
+  }
+
+  private makeFrame(): TradeFrame {
+    const { w, h } = this.game.display;
+    return tradeFrame(w, h, ...this.frameSpec());
+  }
+
+  /** The trade's portrait card top, card height and foot strip height (see tradeFrame). */
+  protected frameSpec(): [cardY: number, cardH: number, foot: number] {
+    return [22, 32, 38];
   }
 
   exit(): void {
@@ -47,8 +67,16 @@ export abstract class TradeScene<S> implements Scene {
     topBar.addButtons(this.ui, this.game, this.tradeId);
   }
 
-  /** Equal buttons spread evenly along the foot of the screen. */
+  /** Equal buttons spread evenly along the foot of the screen; in landscape stacked down the side column's foot. */
   protected addFootButtons(buttons: readonly [label: string, act: () => void, opts?: ButtonOpts][]): void {
+    if (this.frame.side) {
+      const boxes = sideButtons(this.frame, buttons.length);
+      buttons.forEach(([label, act, opts], k) => {
+        const b = boxes[k]!;
+        this.ui.add(new Button(b.x, b.y, b.w, b.h, label, act, opts));
+      });
+      return;
+    }
     const { w, h } = this.game.display;
     const bw = 52;
     const gap = Math.floor((w - buttons.length * bw) / (buttons.length + 1));

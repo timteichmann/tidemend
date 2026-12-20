@@ -7,7 +7,7 @@
  */
 import { entries } from "../core/economy";
 import { RESOURCES, type Bundle, type ResourceId } from "../core/resources";
-import { LINE_H, upTo, wrapText } from "../engine/font";
+import { LINE_H, textWidth, upTo, wrapText } from "../engine/font";
 import { clamp01, easeInQuad, easeOutBack } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
@@ -33,8 +33,29 @@ export function cardPanel(g: Gfx, x: number, y: number, w: number, h: number, th
   g.panel(x, y, w, h, thanks ? "p" : "f", thanks ? "n" : "a");
 }
 
-/** Who says thanks and what, on two lines from `y`. */
-export function cardThanks(g: Gfx, x: number, y: number, who: string, text: string): void {
+/**
+ * A card in the landscape side column (see frame.ts): narrow and tall, so
+ * the ask runs under the name and the payment along the foot.
+ */
+export function isTallCard(h: number): boolean {
+  return h >= 50;
+}
+
+/** Where a trade's sign sits on the card: `portraitY` below the top as the trade has it, or the top-left corner of a tall card. */
+export function signY(y: number, h: number, portraitY: number): number {
+  return y + (isTallCard(h) ? 4 : portraitY);
+}
+
+/**
+ * Who says thanks and what, on two lines from `y`. On a tall card `w` wide
+ * the thanks may wrap, a line further down for each.
+ */
+export function cardThanks(g: Gfx, x: number, y: number, who: string, text: string, w = 0, h = 0): void {
+  if (isTallCard(h)) {
+    g.text(`${who}:`, x + 6, y + 4, "n");
+    upTo(wrapText(text, w - 12), 3).forEach((l, k) => g.text(l, x + 6, y + 16 + k * LINE_H, "n"));
+    return;
+  }
   g.text(`${who}:`, x + 8, y, "n");
   g.text(text, x + 8, y + 12, "n");
 }
@@ -61,6 +82,12 @@ export function askLines(ask: string, room: number): readonly string[] {
  * payment column.
  */
 export function cardAsk(g: Gfx, x: number, y: number, w: number, who: string, ask: string, h = 32, payW = 34): void {
+  if (isTallCard(h)) {
+    // The name beside the sign, the ask under both across the card.
+    g.text(who, x + 22, y + 8, "a");
+    upTo(wrapText(ask, w - 10), 3).forEach((l, k) => g.text(l, x + 5, y + 22 + k * 9, "c"));
+    return;
+  }
   const tx = x + 22;
   const roomy = h >= 36;
   g.text(who, tx, y + (roomy ? 4 : 3), "a");
@@ -75,9 +102,24 @@ export function cardAsk(g: Gfx, x: number, y: number, w: number, who: string, as
 export function cardPay(
   g: Gfx, right: number, y: number, h: number, pay: Bundle,
   rowY: (n: number, k: number) => number, color: (id: ResourceId) => PaletteKey = () => "a",
+  w = 0,
 ): void {
-  g.rect(right - 34, y + 4, 1, h - 8, "e");
   const items = entries(pay);
+  if (isTallCard(h)) {
+    // Along the foot of a tall card `w` wide, behind a rule, centred.
+    const left = right - w;
+    g.rect(left + 4, y + h - 15, w - 8, 1, "e");
+    const widths = items.map(([, n]) => 10 + textWidth(String(n)));
+    const all = widths.reduce((a, b) => a + b, 0) + (items.length - 1) * 6;
+    let ix = left + Math.round((w - all) / 2);
+    items.forEach(([id, n], k) => {
+      g.sprite(RESOURCES[id].icon, ix, y + h - 11);
+      g.text(String(n), ix + 10, y + h - 11, color(id));
+      ix += widths[k]! + 6;
+    });
+    return;
+  }
+  g.rect(right - 34, y + 4, 1, h - 8, "e");
   items.forEach(([id, n], k) => {
     const ry = y + rowY(items.length, k);
     g.sprite(RESOURCES[id].icon, right - 28, ry);
