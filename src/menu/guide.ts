@@ -169,7 +169,7 @@ export class Guide implements PointerHandler {
 
   private box() {
     const { w, h } = this.game.display;
-    return dialogBox(w, h, Math.max(...this.pages.map((p) => dialogLines(p, w).length)));
+    return dialogBox(w, h, Math.max(...this.pages.map((p) => dialogLines(p, w, h).length)));
   }
 
   private layout(): void {
@@ -239,7 +239,7 @@ export class Guide implements PointerHandler {
     g.dim(0.35);
     const r = this.box();
     const host = this.host;
-    const lines = dialogLines(this.pages[this.page] ?? "", this.game.display.w);
+    const lines = dialogLines(this.pages[this.page] ?? "", this.game.display.w, this.game.display.h);
     drawDialog(g, r, { id: host.id, frame: this.face(), title: t(host.name), sub: t(host.role) }, lines, this.typed);
 
     // A dot per page, the current one lit.

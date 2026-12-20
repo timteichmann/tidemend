@@ -364,12 +364,12 @@ export class TownScene implements Scene {
 
   private storyBox(text: string): DialogBox {
     const { w, h } = this.game.display;
-    return dialogBox(w, h, dialogLines(t(text), w).length);
+    return dialogBox(w, h, dialogLines(t(text), w, h).length);
   }
 
   private letterBox(): DialogBox {
     const { w, h } = this.game.display;
-    return dialogBox(w, h, dialogLines(this.letterText(), w).length);
+    return dialogBox(w, h, dialogLines(this.letterText(), w, h).length);
   }
 
   /** Height of the open building's sheet: taller by a band for a favour. */
@@ -1152,14 +1152,14 @@ export class TownScene implements Scene {
       g.dim(0.5);
       const c = getCharacter(m.keeper);
       const box = this.storyBox(m.text);
-      drawDialog(g, box, { id: c.id, frame: idleFace(this.time), title: t(c.name), sub: t(c.role) }, dialogLines(t(m.text), g.w));
+      drawDialog(g, box, { id: c.id, frame: idleFace(this.time), title: t(c.name), sub: t(c.role) }, dialogLines(t(m.text), g.w, this.game.display.h));
       drawHearts(g, box.x + box.w - 7 - MAX_HEARTS * 7, box.y + 39, m.hearts);
       return;
     }
     g.dim(0.5);
     if (m.kind === "intro" || m.kind === "letter") {
       const who = { id: "marrow", frame: idleFace(this.time), title: t("A letter"), sub: t("from Auntie Marrow") };
-      drawDialog(g, this.letterBox(), who, dialogLines(this.letterText(), g.w));
+      drawDialog(g, this.letterBox(), who, dialogLines(this.letterText(), g.w, this.game.display.h));
     } else if (m.kind === "finished") {
       const f = m.f;
       const title = f.kind === "work" ? t("{name} built!", { name: t(f.work.name) }) : t("Cove Festival {n}!", { n: f.n });

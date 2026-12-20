@@ -8,6 +8,7 @@
  * Buttons go in its foot, which callers lay out from `foot()`.
  */
 import { BIG_PORTRAIT_H, BIG_PORTRAIT_W, drawBigPortrait } from "../art/bigPortraits";
+import { isLandscape } from "../engine/display";
 import { textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { drawPaper, drawRule } from "../engine/ui";
@@ -17,6 +18,8 @@ const TITLE_SCALE = 2;
 const LINE_H = 11;
 /** The box's widest, and its margin to the screen's edges. */
 const MAX_W = 196;
+/** On a screen on its side, wider: the text takes fewer lines of the short height. */
+const MAX_W_SIDE = 280;
 const MARGIN = 4;
 export const PAD = 7;
 const HEAD_H = BIG_PORTRAIT_H + 10;
@@ -40,21 +43,23 @@ export interface DialogBox {
   h: number;
 }
 
-/** The box's width on a screen `w` wide. */
-function boxWidth(w: number): number {
-  return Math.min(MAX_W, w - 2 * MARGIN);
+/** The box's width on a screen `w` x `h`. */
+function boxWidth(w: number, h: number): number {
+  return Math.min(isLandscape(w, h) ? MAX_W_SIDE : MAX_W, w - 2 * MARGIN);
 }
 
-/** `text` broken into the lines of a box on a screen `w` wide. */
-export function dialogLines(text: string, w: number): string[] {
-  return wrapText(text, boxWidth(w) - 2 * PAD);
+/** `text` broken into the lines of a box on a screen `w` x `h`. */
+export function dialogLines(text: string, w: number, h: number): string[] {
+  return wrapText(text, boxWidth(w, h) - 2 * PAD);
 }
 
 /** The box on a `w` x `h` screen, tall enough for `lines` lines of text. */
 export function dialogBox(w: number, h: number, lines: number): DialogBox {
-  const bw = boxWidth(w);
+  const bw = boxWidth(w, h);
   const bh = HEAD_H + lines * LINE_H + 6 + FOOT_H;
-  return { x: Math.floor((w - bw) / 2), y: Math.max(TOP, Math.floor((h - bh) / 2)), w: bw, h: bh };
+  // Over the header only where the screen is too short for it below.
+  const y = Math.min(Math.max(TOP, Math.floor((h - bh) / 2)), Math.max(0, h - bh));
+  return { x: Math.floor((w - bw) / 2), y, w: bw, h: bh };
 }
 
 /** Top of the buttons in the box's foot; they are 15 tall. */
