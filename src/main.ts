@@ -102,7 +102,8 @@ async function boot(): Promise<void> {
     },
     busy: () => scenes.animating || game.guide.animating,
   }, undefined, !experiments.nosleep);
-  if (TOOLED) (window as unknown as { __loop: FrameLoop }).__loop = loop;
+  // For tools/redraws.ts: how often the loop wakes and what each redraw costs.
+  if (TOOLED) Object.assign(window, { __loop: loop, __recorder: recorder });
   // The battery saver caps the frame rate at 60 (see engine/battery.ts); off unless chosen.
   loop.capped = batterySaverOn();
   onBatterySaver((on) => (loop.capped = on));
