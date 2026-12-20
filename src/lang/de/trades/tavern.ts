@@ -34,6 +34,10 @@ export const TAVERN: Record<string, string> = {
     "Die Karten kommen einzeln. Tippe ein leeres Feld an, um die Karte dorthin zu legen. Sie bleibt liegen, also überleg, wo sie am besten passt.",
   "Every row and every column is a poker hand. A pair scores 2, a straight 15, a flush 20, a full house 25. Hands lists them all.":
     "Jede Zeile und jede Spalte ist eine Pokerhand. Ein Paar zählt 2, eine Straße 15, ein Flush 20, ein Full House 25. Unter Hände stehen alle.",
+  "Cards come one at a time. Tap an empty square to put the card there. This King makes the top row all shells.":
+    "Die Karten kommen einzeln. Tippe ein leeres Feld an, um die Karte dorthin zu legen. Dieser König macht die oberste Zeile zu lauter Muscheln.",
+  "A card stays put, so think where it fits best. These two finish the grid.":
+    "Eine Karte bleibt liegen, also überleg, wo sie am besten passt. Diese zwei machen das Raster voll.",
   "Reach the patron's target score and they pay in full. Fall short and a share is yours, or try the same cards again.":
     "Erreichst du das Ziel des Gastes, zahlt er voll. Bleibst du darunter, bekommst du einen Teil, oder versuchst dieselben Karten noch einmal.",
 

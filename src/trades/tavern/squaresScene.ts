@@ -29,7 +29,7 @@ import {
 } from "./squares";
 import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
-import { drawInfo } from "../frame";
+import { drawInfo, type Rect } from "../frame";
 
 const GAP_X = 3;
 const GAP_Y = 2;
@@ -216,6 +216,12 @@ export class SquaresScene extends TableScene {
     const w = 150;
     const h = 18 + HAND_LIST.length * 10;
     return this.panelOver({ y: this.gridBox().y, h: this.gridH() + LABEL_H }, w, h);
+  }
+
+  /** Square `i` of the grid, on the screen, for the lesson (see squaresLesson.ts). */
+  lessonCell(i: number): Rect {
+    const c = this.cellPos(i);
+    return this.screenRect({ x: c.x, y: c.y, w: CW, h: CH });
   }
 
   private cellAt(p: Point): number | null {

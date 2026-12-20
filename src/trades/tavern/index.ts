@@ -11,6 +11,7 @@ import { KlondikeScene } from "./klondikeScene";
 import { LESSON as PYRAMID } from "./pyramidLesson";
 import { PyramidScene } from "./pyramidScene";
 import { TavernScene } from "./scene";
+import { LESSON as SQUARES } from "./squaresLesson";
 import { SquaresScene } from "./squaresScene";
 import { LESSON as TIDETURN } from "./tideturnLesson";
 import { loadHouse, setTableScenes } from "./table";
@@ -33,7 +34,7 @@ export const tavern: TradeDef = {
   icon: "tv_sign",
   intro: INTRO,
   lesson: KLONDIKE,
-  lessons: { tideturn: TIDETURN, pyramid: PYRAMID },
+  lessons: { tideturn: TIDETURN, pyramid: PYRAMID, squares: SQUARES },
   topics: TOPICS,
   createScene: (game) => tableScene(game, loadHouse(game)),
 };
