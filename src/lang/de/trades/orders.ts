@@ -107,8 +107,12 @@ export const ORDER_TRADES: Record<string, string> = {
   // Bell Tower
   "Oh, hello! I'm Linnet. Nobody remembers how the old peal went. Will you help me find it?":
     "Oh, hallo! Ich bin Linnet. Keiner weiß mehr, wie das alte Geläut ging. Hilfst du mir, es zu finden?",
-  "Tap bells to fill the places, then Ring to try your peal. Tap a place to empty it again.":
-    "Tippe Glocken an, um die Plätze zu füllen, dann Läuten, um dein Geläut zu probieren. Tippe einen Platz an, um ihn wieder zu leeren.",
+  "Tap bells to fill the places: the 1, the 2, then the 3.": "Tippe Glocken an, um die Plätze zu füllen: die 1, die 2, dann die 3.",
+  "Now Ring, to try your peal.": "Jetzt Läuten, um dein Geläut zu probieren.",
+  "So the 1 is right, and the 2 and 3 want swapping. Tap a place to empty it again.":
+    "Die 1 stimmt also, und die 2 und die 3 gehören getauscht. Tippe einen Platz an, um ihn wieder zu leeren.",
+  "The 3 first this time, then the 2.": "Diesmal zuerst die 3, dann die 2.",
+  "And ring it!": "Und jetzt läuten!",
   "Each try gets an answer: gold for a right bell in the right place, white for a right bell in the wrong place.":
     "Jeder Versuch bekommt eine Antwort: Gold für eine richtige Glocke am richtigen Platz, Weiß für eine richtige Glocke am falschen Platz.",
   "Let the answers narrow it down. Tries are unlimited, and Hint only tells what the answers already prove. Peals pay in goods.":

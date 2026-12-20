@@ -38,7 +38,7 @@ import { TradeScene } from "../tradeScene";
 import { ceilingShade, edgeShade, falloff, floorShade, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { timber } from "../props";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
-import { drawInfo, drawSide, payFrom } from "../frame";
+import { drawInfo, drawSide, payFrom, type Rect } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
@@ -261,6 +261,24 @@ export class BellTowerScene extends TradeScene<BellState> {
     const step = SOCKET + 4;
     const x0 = zoneX + Math.floor((zoneW - step * n + 4) / 2);
     return Array.from({ length: n }, (_, i) => x0 + i * step);
+  }
+
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** Bell `b` on the beam, as it takes taps. */
+  lessonBell(b: number): Rect {
+    const { xs, step } = this.bellXs();
+    return this.screenRect({ x: xs[b]! + Math.ceil(BELL_W / 2 - step / 2), y: this.beamY + 2, w: step, h: BELL_H + 8 });
+  }
+
+  /** Place `k` of the peal being set up. */
+  lessonSocket(k: number): Rect {
+    return this.screenRect({ x: this.socketXs()[k]!, y: this.draftY, w: SOCKET, h: SOCKET });
+  }
+
+  /** The peal board: the tries and their answers, and the key. */
+  lessonBoard(): Rect {
+    return this.screenRect({ x: this.boardX0, y: this.boardTop, w: this.boardX1 - this.boardX0, h: this.boardBottom - this.boardTop });
   }
 
   private bellAt(p: Point): number | null {
