@@ -43,7 +43,7 @@ import { takeHeirloom } from "../heirlooms";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { limewash, stonePatch, timber } from "../props";
 import { askLines, cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
-import { drawInfo, drawSide, payFrom, sideButtons } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom, sideButtons } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 const CARD_Y = 22;
@@ -277,7 +277,7 @@ export class CroftScene extends TradeScene<CroftState> {
 
   // ---- visual-only ----
   private fx = new Particles();
-  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private downAt: Point | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -317,8 +317,13 @@ export class CroftScene extends TradeScene<CroftState> {
     this.cardT = 0;
   }
 
+  /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */
+  protected boardSize(): { w: number; h: number } {
+    return MIN_PLAY;
+  }
+
   protected layout(): void {
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     this.geoCache = null;
     this.ui.clear();
     this.stuckUi.clear();
@@ -340,7 +345,8 @@ export class CroftScene extends TradeScene<CroftState> {
       this.ui.add(new Button(r!.x, r!.y, r!.w, r!.h, t("Start again"), () => this.doRestart()));
       // The stuck notice offers the same two ways out, right where the eye is.
       const geo = this.geo();
-      this.stuckY = geo.fy + Math.round(geo.fh / 2) - 23;
+      // On the screen, over the picture's middle (zoomed or not).
+      this.stuckY = Math.round(this.zoom * (geo.fy + geo.fh / 2)) - 23;
       this.stuckUndoBtn = this.stuckUi.add(new Button(cx - 62, this.stuckY + 27, 58, 14, "", () => this.doUndo()));
       this.stuckUi.add(new Button(cx + 4, this.stuckY + 27, 58, 14, t("Start again"), () => this.doRestart(), { style: "primary" }));
     }
@@ -367,10 +373,10 @@ export class CroftScene extends TradeScene<CroftState> {
 
   geo(): Geo {
     const pz = this.view.puzzle;
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     const key = `${pz.rows.length}|${pz.columns.length}|${pz.slots}|${w}x${h}`;
     if (this.geoCache?.key === key) return this.geoCache.geo;
-    if (this.frame.landscape) return this.cacheGeo(key, this.geoSide(pz));
+    if (this.board.landscape) return this.cacheGeo(key, this.geoSide(pz));
     const ox = contentX(w);
     const n = pz.rows.length;
     // Bottom up: buttons, the basket, the winder; the picture takes the rest.
@@ -408,7 +414,7 @@ export class CroftScene extends TradeScene<CroftState> {
    * right, standing on the floor.
    */
   private geoSide(pz: Puzzle): Geo {
-    const F = this.frame;
+    const F = this.board;
     const n = pz.rows.length;
     const slots = pz.slots;
     const sw = slots * SLOT_W + (slots - 1) * SLOT_GAP;
@@ -485,7 +491,7 @@ export class CroftScene extends TradeScene<CroftState> {
     this.downAt = null;
     if (this.stuckReady() && this.stuckUi.down(p)) return;
     if (this.ui.down(p)) return;
-    this.downAt = p;
+    this.downAt = this.toBoard(p);
   }
 
   pointerMove(p: Point): void {
@@ -496,6 +502,7 @@ export class CroftScene extends TradeScene<CroftState> {
   pointerUp(p: Point): void {
     if (this.stuckReady() && this.stuckUi.up(p)) return;
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     if (!isTap(this.downAt, p)) return;
     if (this.party || this.enterT < SLIDE_IN) return;
     const col = this.columnAt(p);
@@ -511,8 +518,8 @@ export class CroftScene extends TradeScene<CroftState> {
   /** The bare croft wall or floorboards. */
   private tapBackdrop(p: Point): void {
     const geo = this.geo();
-    const { h } = this.game.display;
-    const F = this.frame;
+    const { h } = this.board;
+    const F = this.board;
     if (p.x < F.play.x || p.y < (F.landscape ? F.top + 2 : CARD_Y + CARD_H + 8) || p.y > (F.landscape ? h - SIDE_FLOOR : h - 22)) return;
     if (p.x >= geo.fx - 3 && p.x < geo.fx + geo.fw + 3 && p.y >= geo.fy - 3 && p.y < geo.fy + geo.fh + 3) return;
     if (p.y >= geo.slotY - 4) return;
@@ -621,10 +628,11 @@ export class CroftScene extends TradeScene<CroftState> {
   /** A finished heirloom shows: its label, and its extra cloth flies in once the picture has. */
   private heirloom(h: { first: boolean; pay: Bundle }, delay: number): void {
     const first = h.first;
-    const x = this.frame.cx;
-    const y = Math.round(this.game.display.h * 0.45);
-    this.rewards.pay(h.pay, x, y, delay + 0.3, false);
-    this.findLabel.say(first ? t("A new heirloom for the logbook!") : t("An heirloom of the cove!"), x, y - 12, delay);
+    const x = this.board.cx;
+    const y = Math.round(this.board.h * 0.45);
+    const s = this.toScreen({ x, y });
+    this.rewards.pay(h.pay, s.x, s.y, delay + 0.3, false);
+    this.findLabel.say(first ? t("A new heirloom for the logbook!") : t("An heirloom of the cove!"), s.x, s.y - 12, delay);
   }
 
   /** Move on from a finished picture: it slides away and the next one comes in. */
@@ -801,20 +809,23 @@ export class CroftScene extends TradeScene<CroftState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.drawBackdrop(g);
+    this.zoomed(g, (bg) => this.drawBackdrop(bg));
+    drawSide(g, this.frame);
     this.drawCard(g);
-    this.critters.draw(g);
-    const off = this.boardOffset();
-    if (off) {
-      g.ctx.save();
-      g.ctx.translate(off, 0);
-    }
-    this.drawPicture(g);
-    this.drawWinder(g);
-    this.drawBasket(g);
-    this.drawMoving(g);
-    if (off) g.ctx.restore();
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      const off = this.boardOffset();
+      if (off) {
+        bg.ctx.save();
+        bg.ctx.translate(off, 0);
+      }
+      this.drawPicture(bg);
+      this.drawWinder(bg);
+      this.drawBasket(bg);
+      this.drawMoving(bg);
+      if (off) bg.ctx.restore();
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.rewards.drawTopBar(g, msg("Wool Croft"), "g");
@@ -829,7 +840,7 @@ export class CroftScene extends TradeScene<CroftState> {
   private boardOffset(): number {
     const p = this.party;
     // Far enough to leave the screen: 200 px upright, the screen's width on its side.
-    const away = this.frame.landscape ? this.frame.w : 200;
+    const away = this.board.landscape ? this.board.w : 200;
     if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * away);
     if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
@@ -843,8 +854,7 @@ export class CroftScene extends TradeScene<CroftState> {
     const win = this.windowRect(g);
     this.backLayer.draw(g, `${geo.colX.join()}|${geo.slotY}|${win ? `${win.y},${win.h}` : ""}`, (lg) => this.paintCroft(lg, geo, win));
     if (win) this.drawWindow(g, win);
-    if (!this.frame.landscape) this.drawProps(g);
-    drawSide(g, this.frame);
+    if (!this.board.landscape) this.drawProps(g);
   }
 
   /** Where the croft window goes, if tall screens leave room for it above the picture. */
@@ -852,7 +862,7 @@ export class CroftScene extends TradeScene<CroftState> {
     const geo = this.geo();
     const top = CARD_Y + CARD_H + 14;
     const room = geo.fy - 10 - top;
-    if (room < 40 || this.frame.landscape) return null;
+    if (room < 40 || this.board.landscape) return null;
     const h = Math.min(70, room);
     const w = Math.min(110, Math.round(h * 1.5));
     return { x: Math.round((g.w - w) / 2), y: top + Math.round((room - h) / 2), w, h };
@@ -867,7 +877,7 @@ export class CroftScene extends TradeScene<CroftState> {
    */
   private paintCroft(g: Gfx, geo: Geo, win: { x: number; y: number; w: number; h: number } | null): void {
     const { w, h } = g;
-    const fy = this.frame.landscape ? h - SIDE_FLOOR : h - BOTTOM - 4;
+    const fy = this.board.landscape ? h - SIDE_FLOOR : h - BOTTOM - 4;
     const top = 22;
     g.clear("s");
     limewash(g, top, fy, 3, stonePatch);
@@ -879,7 +889,7 @@ export class CroftScene extends TradeScene<CroftState> {
     const left = geo.colX[0]! - 6;
     const right = w - (geo.colX[geo.colX.length - 1]! + COL_W + 6);
     // (In landscape the left corner is behind the side column.)
-    const hearth = left >= 30 && !this.frame.landscape ? Math.min(left - 2, 40) : 0;
+    const hearth = left >= 30 && !this.board.landscape ? Math.min(left - 2, 40) : 0;
     const wheel = right >= 32;
     // Pegs beside the basket with hanks of yarn hung to dry, over the wheel.
     if (right >= 22) {

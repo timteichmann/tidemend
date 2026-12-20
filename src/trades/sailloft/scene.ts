@@ -38,7 +38,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { takeHeirloom } from "../heirlooms";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
-import { drawInfo, drawSide, payFrom, sideButtons } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom, sideButtons } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 /** Card at the top: position and height. */
@@ -155,7 +155,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** A spider on the wall, a mouse on the floor, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private downAt: Point | null = null;
   /** Per-cell pop timers (seconds since the square changed; negative = still waiting). */
   private pops = new Map<number, number>();
@@ -189,7 +189,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   }
 
   protected layout(): void {
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     this.geoCache = null;
     this.resetButtons();
     const by = h - 19;
@@ -278,15 +278,20 @@ export class SailloftScene extends TradeScene<SailloftState> {
     return out;
   }
 
+  /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */
+  protected boardSize(): { w: number; h: number } {
+    return MIN_PLAY;
+  }
+
   geo(): Geo {
     const rows = this.viewPuzzle().rows;
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     if (this.geoCache && this.geoCache.rows === rows && this.geoCache.h === h && this.geoCache.w === w) return this.geoCache.geo;
     const n = widthOf(rows);
     const clues = cluesOf(rows);
     const rowW = Math.max(...clues.rows.map(rowClueWidth));
     const colH = Math.max(1, ...clues.cols.map((c) => c.length)) * CLUE_LINE - 2;
-    const F = this.frame;
+    const F = this.board;
     const top = F.landscape ? F.top + 2 : CARD_Y + CARD_H + 6;
     const bottom = F.landscape ? h - 2 : h - BOTTOM;
     // In landscape the board has the room right of the side column.
@@ -344,6 +349,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   pointerDown(p: Point): void {
     this.downAt = null;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     if (this.party || this.enterT < SLIDE_IN) return;
     const i = this.cellAt(p);
@@ -363,6 +369,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     const st = this.stroke;
     if (!st) return;
     const i = this.cellAt(p, true)!;
@@ -375,6 +382,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const st = this.stroke;
     this.stroke = null;
     if (st) this.commit(st);
@@ -384,8 +392,8 @@ export class SailloftScene extends TradeScene<SailloftState> {
   /** The bare loft wall or floorboards. */
   private tapBackdrop(p: Point): void {
     const g = this.geo();
-    const { h } = this.game.display;
-    const F = this.frame;
+    const { h } = this.board;
+    const F = this.board;
     const wallTop = F.landscape ? F.top + 2 : CARD_Y + CARD_H + 12;
     if (p.x < F.play.x || p.y < wallTop || p.y > (F.landscape ? h - 2 : h - 22)) return;
     if (p.x >= g.fx - 3 && p.x < g.fx + g.fw + 3 && p.y >= g.fy - 3 && p.y < g.fy + g.fh + 3) return;
@@ -485,11 +493,12 @@ export class SailloftScene extends TradeScene<SailloftState> {
   /** A finished heirloom shows: its label, and its extra cloth flies in once the picture has. */
   private heirloom(h: { first: boolean; pay: Bundle }, delay: number): void {
     const first = h.first;
-    const x = this.frame.cx;
+    const x = this.board.cx;
     // Below the sail, so the picture shows whole.
-    const y = this.game.display.h - 80;
-    this.rewards.pay(h.pay, x, y, delay + 0.3, false);
-    this.findLabel.say(first ? t("A new heirloom for the logbook!") : t("An heirloom of the cove!"), x, y - 12, delay);
+    const y = this.board.h - 80;
+    const s = this.toScreen({ x, y });
+    this.rewards.pay(h.pay, s.x, s.y, delay + 0.3, false);
+    this.findLabel.say(first ? t("A new heirloom for the logbook!") : t("An heirloom of the cove!"), s.x, s.y - 12, delay);
   }
 
   /** Move on from a finished sail: it slides away and the next one comes in. */
@@ -547,8 +556,8 @@ export class SailloftScene extends TradeScene<SailloftState> {
       const pos = this.cellCenter(r * n + c);
       this.fx.burst(pos.x, pos.y, 3, 30, { g: 40, life: 0.6, drag: 0.1 }, [ch as PaletteKey, "6", "g"]);
     }
-    const w = this.game.display.w;
-    const px = this.frame.play.x;
+    const w = this.board.w;
+    const px = this.board.play.x;
     for (let k = 0; k < 24; k++) {
       this.fx.add({ x: rand(px + 20, w - 20), y: g.fy + rand(0, 10), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
@@ -619,11 +628,14 @@ export class SailloftScene extends TradeScene<SailloftState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.drawBackdrop(g);
+    this.zoomed(g, (bg) => this.drawBackdrop(bg));
+    drawSide(g, this.frame);
     this.drawCard(g);
-    this.drawBoard(g);
-    this.critters.draw(g);
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.drawBoard(bg);
+      this.critters.draw(bg);
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawTopBar(g);
@@ -638,7 +650,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
 
   /** The floorboards' top: under the buttons, or a thin strip along the foot in landscape. */
   private floorY(): number {
-    return this.game.display.h - (this.frame.landscape ? 6 : 44);
+    return this.board.h - (this.board.landscape ? 6 : 44);
   }
 
   private drawBackdrop(g: Gfx): void {
@@ -654,8 +666,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     }
     this.drawWindow(g);
     this.drawBunting(g);
-    if (!this.frame.landscape) this.drawFloorProps(g, fy);
-    drawSide(g, this.frame);
+    if (!this.board.landscape) this.drawFloorProps(g, fy);
   }
 
   /**
@@ -700,7 +711,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
         pegRope(g, Math.round(win.x / 2) - 6, win.y + 8);
         palmAndFid(g, g.w - Math.round(win.x / 2) - 5, win.y + 10);
       }
-    } else if (!this.frame.landscape && geo.fy - (CARD_Y + CARD_H + 16) >= 34) {
+    } else if (!this.board.landscape && geo.fy - (CARD_Y + CARD_H + 16) >= 34) {
       // No window: the rope and tools hang on the open wall under the bunting.
       pegRope(g, 16, CARD_Y + CARD_H + 18);
       palmAndFid(g, g.w - 30, CARD_Y + CARD_H + 20);
@@ -708,7 +719,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     // Below the frame on tall screens: a finished sail hung up to air, and a
     // sea chest against the wall.
     const below = fy - (geo.fy + geo.fh + 6);
-    if (below >= 80 && !this.frame.landscape) {
+    if (below >= 80 && !this.board.landscape) {
       hungSail(g, g.w - 70, geo.fy + geo.fh + 14, Math.min(below - 26, 110));
       seaChest(g, 40, fy - 1);
     }
@@ -740,7 +751,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     const geo = this.geo();
     const top = CARD_Y + CARD_H + 18;
     const room = geo.fy - 10 - top;
-    if (room < 50 || this.frame.landscape) return null;
+    if (room < 50 || this.board.landscape) return null;
     const h = Math.min(104, room);
     const w = Math.min(96, Math.round(h * 0.9));
     return { x: Math.round((g.w - w) / 2), y: top + Math.round((room - h) / 2), w, h };
@@ -813,7 +824,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     const geo = this.geo();
     const y = CARD_Y + CARD_H + 4;
     // Only where the board leaves room (never in landscape, where the board reaches the top bar).
-    if (geo.fy - y < 14 || this.frame.landscape) return;
+    if (geo.fy - y < 14 || this.board.landscape) return;
     // The string sags in a gentle curve; runs of pixels at the same height are drawn as one rect.
     const sag = (x: number) => y + Math.round(Math.sin((x / g.w) * Math.PI) * 3);
     for (let x0 = 0, x = 1; x <= g.w; x++) {
@@ -900,7 +911,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   private boardOffset(): number {
     const p = this.party;
     // Far enough to leave the screen: 200 px upright, the screen's width on its side.
-    const away = this.frame.landscape ? this.frame.w : 200;
+    const away = this.board.landscape ? this.board.w : 200;
     if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * away);
     if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
