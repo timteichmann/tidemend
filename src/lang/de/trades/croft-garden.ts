@@ -55,8 +55,10 @@ export const CROFT_HARBOR_GARDEN: Record<string, string> = {
   "And off goes the barge! Drag it up through the mouth.": "Und los geht der Kahn! Zieh ihn hoch durch die Einfahrt.",
   "The fewer moves, the finer the seamanship. Undo, Restart and Hint are free. Every charter pays in timber.":
     "Je weniger Züge, desto feiner die Seemannskunst. Zurück, Neustart und Tipp kosten nichts. Jede Fahrt zahlt mit Holz.",
-  "Later on, a log raft may lie in the basin. Have it against its slipway when the barge gets out and the logs are landed: that pays extra. It takes a few moves more than the best route.":
-    "Später liegt manchmal ein Floß im Becken. Liegt es an seiner Helling, wenn der Kahn hinausfährt, kommen die Stämme an Land: Das zahlt extra. Es kostet ein paar Züge mehr als der beste Weg.",
+  "Later on, a log raft may lie in the basin. Have it against its slipway when the barge gets out and the logs are landed: that pays extra.":
+    "Später liegt manchmal ein Floß im Becken. Liegt es an seiner Helling, wenn der Kahn hinausfährt, kommen die Stämme an Land: Das zahlt extra.",
+  "Landing the logs takes a few moves more than the best route, so choose, love.":
+    "Die Stämme an Land zu bringen kostet ein paar Züge mehr als der beste Weg, also entscheide dich, Schatz.",
   "the Oak Queen": "die Eichenkönigin",
   "the Larch": "die Lärche",
   "the Sawdust Sal": "die Sägemehl-Sal",

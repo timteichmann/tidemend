@@ -58,6 +58,7 @@ export const LESSON = lesson<HarborScene>({
       say: msg("The fewer moves, the finer the seamanship. Undo, Restart and Hint are free. Every charter pays in timber."),
       cue: (sc) => buttonsCue(sc, [t("Undo"), t("Restart"), t("Hint")]),
     },
-    { say: msg("Later on, a log raft may lie in the basin. Have it against its slipway when the barge gets out and the logs are landed: that pays extra. It takes a few moves more than the best route.") },
+    { say: msg("Later on, a log raft may lie in the basin. Have it against its slipway when the barge gets out and the logs are landed: that pays extra.") },
+    { say: msg("Landing the logs takes a few moves more than the best route, so choose, love.") },
   ],
 });
