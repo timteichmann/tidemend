@@ -55,18 +55,26 @@ describe.runIf(process.env.SHOTS)("lesson screenshots", () => {
           const k = L.stepIndex;
           run(3.4);
           snap();
-          const c = L.cue();
-          const p = c?.tap ? mid(c.tap) : c?.drag ? mid(c.drag[0]) : mid((button("Next") ?? button("Let's go"))!);
-          input.pointerDown(p);
-          if (c?.drag) {
-            const b = mid(c.drag[1]);
-            for (let n = 1; n <= 8; n++) {
-              input.pointerMove({ x: p.x + ((b.x - p.x) * n) / 8, y: p.y + ((b.y - p.y) * n) / 8 });
-              run(0.05);
+          // A step may take a few moves: follow its cue until it is done.
+          for (let move = 0; move < 8 && L.active && L.stepIndex === k; move++) {
+            const c = L.cue();
+            if (move > 0 && !c && !button("Next") && !button("Let's go")) {
+              for (let f = 0; f < 200 && L.active && L.stepIndex === k; f++) run(0.05);
+              break;
             }
-            input.pointerUp(b);
-          } else input.pointerUp(p);
-          for (let f = 0; f < 200 && L.active && L.stepIndex === k; f++) run(0.05);
+            const p = c?.tap ? mid(c.tap) : c?.drag ? mid(c.drag[0]) : mid((button("Next") ?? button("Let's go"))!);
+            input.pointerDown(p);
+            if (c?.drag) {
+              const b = mid(c.drag[1]);
+              for (let n = 1; n <= 8; n++) {
+                input.pointerMove({ x: p.x + ((b.x - p.x) * n) / 8, y: p.y + ((b.y - p.y) * n) / 8 });
+                run(0.05);
+              }
+              input.pointerUp(b);
+            } else input.pointerUp(p);
+            const cued = JSON.stringify(c);
+            for (let f = 0; f < 200 && L.active && L.stepIndex === k && JSON.stringify(L.cue()) === cued; f++) run(0.05);
+          }
         }
         const out = new FakeCanvas();
         const per = Math.min(frames.length, tag ? 3 : 6);

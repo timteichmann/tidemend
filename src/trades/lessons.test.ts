@@ -91,14 +91,23 @@ function playThrough(s: ReturnType<typeof setup>): number {
     const k = L.stepIndex;
     // Let the scene come in and the step's cue show.
     s.frame(12);
-    const c = L.cue();
-    const next = s.lessonButton("Next") ?? s.lessonButton("Let's go");
-    if (c?.tap) s.tap(s.mid(c.tap));
-    else if (c?.drag) s.drag(s.mid(c.drag[0]), s.mid(c.drag[1]));
-    else if (next) s.tap(s.mid(next));
-    else throw new Error(`step ${k}: no cue and no Next`);
-    // The move plays out.
-    for (let f = 0; f < 200 && L.active && L.stepIndex === k; f++) s.frame();
+    // A step may take a few moves (filling places one by one): follow its cue until it is done.
+    let c = L.cue();
+    for (let move = 0; move < 8 && L.active && L.stepIndex === k; move++) {
+      c = L.cue();
+      const next = s.lessonButton("Next") ?? s.lessonButton("Let's go");
+      if (c?.tap) s.tap(s.mid(c.tap));
+      else if (c?.drag) s.drag(s.mid(c.drag[0]), s.mid(c.drag[1]));
+      else if (next) s.tap(s.mid(next));
+      else if (move > 0) {
+        // Done moving; what was done plays out.
+        for (let f = 0; f < 200 && L.active && L.stepIndex === k; f++) s.frame();
+        break;
+      } else throw new Error(`step ${k}: no cue and no Next`);
+      // The move plays out.
+      const cued = JSON.stringify(c);
+      for (let f = 0; f < 200 && L.active && L.stepIndex === k && JSON.stringify(L.cue()) === cued; f++) s.frame();
+    }
     if (L.active && L.stepIndex === k) throw new Error(`step ${k} was not done by its cue (${JSON.stringify(c)}); state ${JSON.stringify((s.game.scenes.current as unknown as { lessonState: unknown }).lessonState).slice(0, 300)}`);
     steps++;
   }
