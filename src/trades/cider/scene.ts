@@ -36,7 +36,8 @@ import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { bucket, broom, cobweb, herbs, limewash, timber } from "../props";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
+import { drawInfo, drawSide, payFrom } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["fruit"];
 const CARD_Y = 22;
@@ -63,6 +64,9 @@ const FOOT = 38;
 /** The press, drawn under the cellar on screens tall enough for it. */
 const PRESS_H = 58;
 const PRESS_MIN_H = 420;
+/** On its side: floorboards only a strip along the foot, and the room the press takes beside the cellar. */
+const SIDE_FOOT = 8;
+const PRESS_ROOM = 76;
 
 /** What the cellar shows: the live order, or the finished one while it celebrates. */
 interface Rect {
@@ -95,7 +99,7 @@ export class CiderScene extends TradeScene<CiderState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Mice on the cellar floor, spiders down the wall (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   /** The hedgehog's walk still to show: the squares it passes, and time into the current step. */
   private route: number[] = [];
   private routeT = 0;
@@ -139,6 +143,40 @@ export class CiderScene extends TradeScene<CiderState> {
     this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
   }
 
+  /**
+   * Zoomed where the cellar fits at its smallest squares, so they come out
+   * bigger than its biggest unzoomed.
+   */
+  protected boardSize(): { w: number; h: number } {
+    const p = this.view().puzzle;
+    const S = CELLS[CELLS.length - 1]!;
+    return { w: (p.cols - 2) * S + 2 * WALL + 4, h: (p.rows - 2) * S + 2 * WALL + 8 + 4 + SIDE_FOOT };
+  }
+
+  /** Top of the wall: under the top bar. */
+  private wallTop(): number {
+    return this.frame.landscape ? this.board.top : 18;
+  }
+
+  /** Top of the floorboards. */
+  private floorY(): number {
+    return this.board.h - (this.frame.landscape ? SIDE_FOOT : FOOT);
+  }
+
+  /** The jug shelf: under the card upright, under the top bar on its side. */
+  private shelfY(): number {
+    return this.frame.landscape ? this.board.top + 12 : CARD_Y + CARD_H + 16;
+  }
+
+  /** On its side, where the cellar leaves room beside it: the middle of the press standing on the floor. */
+  private pressBeside(v = this.view()): number | null {
+    const F = this.board;
+    if (!F.landscape) return null;
+    const fw = (v.puzzle.cols - 2) * this.cell(v) + 2 * WALL;
+    if (F.play.w - fw < 24 + PRESS_ROOM || this.floorY() - F.top < PRESS_H + 20) return null;
+    return F.w - Math.floor(PRESS_ROOM / 2) - 6;
+  }
+
   // ---- geometry ----
 
   private view(): View {
@@ -149,7 +187,8 @@ export class CiderScene extends TradeScene<CiderState> {
 
   /** Room for the cellar: below the card, above the foot (and the press, when it shows). */
   private bounds(): { top: number; bottom: number } {
-    const { h } = this.game.display;
+    const { h } = this.board;
+    if (this.frame.landscape) return { top: this.board.top + 4, bottom: this.floorY() - 4 };
     const top = CARD_Y + CARD_H + 8;
     const bottom = h - FOOT - 4 - (h >= PRESS_MIN_H ? PRESS_H : 0);
     return { top, bottom };
@@ -157,21 +196,23 @@ export class CiderScene extends TradeScene<CiderState> {
 
   /** The biggest square size the cellar fits at, floor plus its wall band. */
   private cell(v = this.view()): CellSize {
-    const { w } = this.game.display;
+    const { play } = this.board;
     const { top, bottom } = this.bounds();
     const n = v.puzzle.cols - 2;
     const m = v.puzzle.rows - 2;
-    return CELLS.find((S) => n * S + 2 * WALL <= w - 4 && m * S + 2 * WALL <= bottom - top) ?? 16;
+    return CELLS.find((S) => n * S + 2 * WALL <= play.w - 4 && m * S + 2 * WALL <= bottom - top) ?? 16;
   }
 
   /** Top-left of the cellar's square 0. Square 0 is outer wall, so it sits a square up and left of the floor. */
   private origin(v = this.view()): Point {
-    const { w } = this.game.display;
+    const { play } = this.board;
     const { top, bottom } = this.bounds();
     const S = this.cell(v);
     const fw = (v.puzzle.cols - 2) * S;
     const fh = (v.puzzle.rows - 2) * S;
-    const x = Math.floor((w - fw) / 2);
+    // Left of the press, where it stands beside the cellar.
+    const room = play.w - (this.pressBeside(v) !== null ? PRESS_ROOM : 0);
+    const x = play.x + Math.floor((room - fw) / 2);
     const y = top + WALL + Math.max(0, Math.floor((bottom - top - fh - 2 * WALL) / 2));
     return { x: x - S, y: y - S };
   }
@@ -220,8 +261,9 @@ export class CiderScene extends TradeScene<CiderState> {
       return this.doMove(d);
     }
     if (!isTap(at, p)) return;
-    const cell = this.cellAt(p);
-    if (cell === null || cell !== this.cellAt(at)) return this.tapScenery(p);
+    // Swipes are measured on the screen; squares are found in the (zoomed) cellar.
+    const cell = this.cellAt(this.toBoard(p));
+    if (cell === null || cell !== this.cellAt(this.toBoard(at))) return this.tapScenery(this.toBoard(p));
     this.tapCell(cell);
   }
 
@@ -290,11 +332,12 @@ export class CiderScene extends TradeScene<CiderState> {
   /** The russets slide onto the hatch at `to` and go down it; the first time in a cellar, they pay. */
   private sinkRussets(from: number, to: number, paid: boolean): void {
     this.sinking = { from, to, t: 0 };
-    const { x, y } = this.centre(to);
+    const { x, y } = this.toScreen(this.centre(to));
     if (!paid) return;
     recordFind(this.game, "russets");
-    this.rewards.pay(russetPay(this.s.puzzle.tier), x, y - 6, SLIDE + SINK, false);
-    this.findLabel.say(t("Russets for the cellar!"), x, y - 16, SLIDE + SINK * 0.6);
+    const z = this.zoom;
+    this.rewards.pay(russetPay(this.s.puzzle.tier), x, y - 6 * z, SLIDE + SINK, false);
+    this.findLabel.say(t("Russets for the cellar!"), x, y - 16 * z, SLIDE + SINK * 0.6);
   }
 
   private startWalk(from: number, route: Dir[]): void {
@@ -335,11 +378,12 @@ export class CiderScene extends TradeScene<CiderState> {
 
   /** The floor gets a mouse; the wall a spider. */
   private tapScenery(p: Point): void {
-    const { h } = this.game.display;
-    if (p.y < CARD_Y + CARD_H + 2 || p.y > h - 22) return;
+    const { h } = this.board;
+    const side = this.frame.landscape;
+    if (p.x < this.board.play.x || p.y < (side ? this.wallTop() + 2 : CARD_Y + CARD_H + 2) || (!side && p.y > h - 22)) return;
     const cell = this.cellAt(p);
     if (cell !== null && isFloor(this.view().puzzle, cell)) return;
-    if (p.y > h - FOOT) return this.critters.play("mouse", p.x, h - FOOT + 3);
+    if (p.y > this.floorY()) return this.critters.play("mouse", p.x, this.floorY() + 3);
     this.critters.play("spider", p.x, p.y);
   }
 
@@ -386,7 +430,8 @@ export class CiderScene extends TradeScene<CiderState> {
     this.party = { t: 0, view, who, burst: false };
     this.shownHint = null;
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, 0.5);
+    const from = payFrom(this.frame, CARD_Y + 14);
+    this.rewards.pay(reward, from.x, from.y, 0.5);
   }
 
   // ---- frame ----
@@ -452,7 +497,8 @@ export class CiderScene extends TradeScene<CiderState> {
         this.enterT = 0;
         this.cardT = 0;
         this.finishAnimation();
-        this.layout();
+        // The next cellar may be another size, and zoom differently.
+        this.relayout();
       }
       if (p.t >= THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
@@ -464,9 +510,12 @@ export class CiderScene extends TradeScene<CiderState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const w = this.board.w;
+    // Over the card: across the top upright, in the side column on its side.
+    const card = this.board.card;
+    const side = this.frame.landscape;
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "i", "k", "p"]), size: 2 });
+      this.fx.add({ x: side ? rand(card.x + 16, card.x + card.w - 16) : rand(20, w - 20), y: (side ? card.y + 8 : 34) + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "i", "k", "p"]), size: 2 });
     }
     for (const c of p.view.crates) {
       if (c < 0) continue;
@@ -481,8 +530,10 @@ export class CiderScene extends TradeScene<CiderState> {
   /** Horizontal slide of the cellar: out to the left when done, in from the right when new. */
   private boardOff(): number {
     const p = this.party;
-    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * 220);
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 220);
+    // Far enough to leave the screen: 220 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.board.w : 220;
+    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * away);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
@@ -491,24 +542,27 @@ export class CiderScene extends TradeScene<CiderState> {
     const o = this.origin(v);
     const S = this.cell(v);
     const board = { x: o.x + S - WALL, y: o.y + S - WALL, w: (v.puzzle.cols - 2) * S + 2 * WALL, h: (v.puzzle.rows - 2) * S + 2 * WALL };
-    this.wallLayer.draw(g, `cellar|${board.y},${board.h}`, (lg) => this.paintCellar(lg, board));
-    this.critters.draw(g);
-    const off = this.boardOff();
-    if (off) {
-      g.ctx.save();
-      g.ctx.translate(off, 0);
-    }
-    boardShadow(g, board.x, board.y, board.w, board.h, 3, 0.35);
-    this.floorLayer.draw(g, `${v.puzzle.map}|${v.puzzle.goals.join()}|${v.puzzle.hatch}|${o.x},${o.y},${S}`, (lg) => this.paintFloor(lg, v));
-    this.drawPieces(g, v);
-    if (off) g.ctx.restore();
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => this.wallLayer.draw(bg, `cellar|${board.x},${board.y},${board.w},${board.h}:${this.wallTop()},${this.floorY()},${this.pressBeside(v)}`, (lg) => this.paintCellar(lg, board)));
+    drawSide(g, this.frame);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      const off = this.boardOff();
+      if (off) {
+        bg.ctx.save();
+        bg.ctx.translate(off, 0);
+      }
+      boardShadow(bg, board.x, board.y, board.w, board.h, 3, 0.35);
+      this.floorLayer.draw(bg, `${v.puzzle.map}|${v.puzzle.goals.join()}|${v.puzzle.hatch}|${o.x},${o.y},${S}`, (lg) => this.paintFloor(lg, v));
+      this.drawPieces(bg, v);
+      if (off) bg.ctx.restore();
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     this.drawCard(g);
     this.rewards.drawTopBar(g, msg("Cider Press"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -522,9 +576,12 @@ export class CiderScene extends TradeScene<CiderState> {
    */
   private paintCellar(g: Gfx, board: Rect): void {
     const { w, h } = g;
-    const foot = h - FOOT;
-    const top = 18;
-    const sy = CARD_Y + CARD_H + 16;
+    const foot = this.floorY();
+    const top = this.wallTop();
+    const sy = this.shelfY();
+    // The play area's left edge (the side column covers what is left of it, on its side).
+    const px = this.board.play.x;
+    const press = this.pressBeside();
     const above = board.y - (sy + 8);
     const below = foot - (board.y + board.h + 4);
     g.clear("s");
@@ -560,14 +617,14 @@ export class CiderScene extends TradeScene<CiderState> {
       }
     }
     // A shelf of jugs and bottles just under the card, on two brackets.
-    boardShadow(g, 2, sy, w - 4, 3, 2, 0.3);
-    timber(g, 2, sy, w - 4, 3, 4, false);
-    for (const bx of [12, w - 16]) {
+    boardShadow(g, px + 2, sy, w - px - 4, 3, 2, 0.3);
+    timber(g, px + 2, sy, w - px - 4, 3, 4, false);
+    for (const bx of [px + 12, w - 16]) {
       g.rect(bx, sy + 3, 2, 5, "a");
       g.rect(bx + 2, sy + 3, 1, 1, "a");
       g.rectA(bx + 2, sy + 4, 2, 5, "0", 0.25);
     }
-    for (let x = 10, k = 0; x < w - 14; x += 13 + (k % 3) * 2, k++) {
+    for (let x = px + 10, k = 0; x < w - 14; x += 13 + (k % 3) * 2, k++) {
       const hsh = hash2(k, 3);
       if (hsh % 5 === 0) continue;
       g.rectA(x + 3, sy - 1, 7, 1, "0", 0.3);
@@ -576,28 +633,32 @@ export class CiderScene extends TradeScene<CiderState> {
     }
     // The light: daylight from the window (or from off the top left when
     // there is no room for it), and the lantern's warm pool.
-    const win = above >= 44 ? { x: 14, y: sy + 14 } : null;
+    const win = above >= 44 ? { x: px + 14, y: sy + 14 } : null;
     const lantern = above >= 30 ? { x: w - 30, y: sy + 9 } : null;
     if (win) this.paintWindow(g, win.x, win.y);
     if (above >= 22) {
       for (const [k, x] of [w - 70, w - 58, w - 46].entries()) appleString(g, x, sy + 3, Math.min(above - 6, 14 + k * 5));
       // A bunch of dried herbs hung from the shelf's left bracket.
-      herbs(g, 62, sy + 3);
+      herbs(g, px + 62, sy + 3);
     }
     if (above >= 16) cobweb(g, w - 3, sy + 4);
     if (lantern) this.paintLantern(g, lantern.x, lantern.y);
     // Below the cellar, on tall enough screens: the press, casks, crates of
     // apples waiting their turn, a bucket and a broom against the wall.
-    if (h >= PRESS_MIN_H) this.paintPress(g, Math.floor(w / 2), foot - 2);
+    if (press !== null) this.paintPress(g, press, foot - 2);
+    else if (h >= PRESS_MIN_H && !this.frame.landscape) this.paintPress(g, Math.floor(w / 2), foot - 2);
     if (below >= 30) {
-      broom(g, w - 12, foot - 1);
-      this.paintCasks(g, 6, foot - 1);
-      appleCrate(g, w - 50, foot - 1);
-      appleCrate(g, w - 46, foot - 12);
-      bucket(g, 40, foot - 1);
+      // The right-hand corner is the press's, where it stands beside the cellar.
+      if (press === null) broom(g, w - 12, foot - 1);
+      this.paintCasks(g, px + 6, foot - 1);
+      if (press === null) {
+        appleCrate(g, w - 50, foot - 1);
+        appleCrate(g, w - 46, foot - 12);
+      }
+      bucket(g, px + 40, foot - 1);
     } else if (below >= 16) {
-      bucket(g, 10, foot - 1);
-      this.paintSack(g, w - 26, foot - 1);
+      bucket(g, px + 10, foot - 1);
+      if (press === null) this.paintSack(g, w - 26, foot - 1);
     }
     const sun = win ?? { x: -10, y: top };
     const reach = Math.hypot(w, foot - top);
@@ -963,10 +1024,8 @@ export class CiderScene extends TradeScene<CiderState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < THANKS + SLIDE_OUT) {
@@ -979,13 +1038,13 @@ export class CiderScene extends TradeScene<CiderState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, t(p!.who), t("Sweet as summer! Thank you!"));
+      cardThanks(g, x, y + 5, t(p!.who), t("Sweet as summer! Thank you!"), w, h);
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
-    g.sprite("cp_sign", x + 3, y + 8);
-    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask));
-    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
+    g.sprite("cp_sign", x + 3, signY(y, h, 8));
+    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask), h);
+    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11), undefined, w);
   }
 
   private drawInfo(g: Gfx): void {
@@ -1003,7 +1062,7 @@ export class CiderScene extends TradeScene<CiderState> {
       const left = s.crates.filter((c, k) => k !== s.puzzle.russet && !s.puzzle.goals.includes(c)).length;
       text = t("Crates to go {n}   Pushes {pushes}", { n: left, pushes: s.pushes });
     }
-    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
+    if (text) drawInfo(g, this.frame, text, y, 3, undefined, color);
   }
 }
 
