@@ -11,6 +11,7 @@
  * grows to fill the screen, and scenes lay out for it (portrait scenes centre
  * their 180 px wide content, see contentX; landscape ones spread out).
  */
+import { canTurnView, onViewChoice, viewTurn } from "./view";
 import { UI_SIZE_CAP, onUiSize, uiSize } from "./uisize";
 
 export const LOGICAL_W = 180;
@@ -86,6 +87,8 @@ export class Display {
   w = LOGICAL_W;
   h = MIN_H;
   scale = 1;
+  /** Degrees clockwise the canvas is turned to show as the View setting asks (view.ts): 0 or ±90. */
+  turn = 0;
   private listeners: ((w: number, h: number) => void)[] = [];
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -96,6 +99,9 @@ export class Display {
     window.addEventListener("resize", () => this.resize());
     window.visualViewport?.addEventListener("resize", () => this.resize());
     onUiSize(() => this.resize());
+    onViewChoice(() => this.resize());
+    // Turning the phone from one side onto the other keeps the size, but not which way the canvas turns.
+    screen.orientation?.addEventListener?.("change", () => this.resize());
   }
 
   /** Wider than tall: scenes use their landscape layouts. */
@@ -122,23 +128,40 @@ export class Display {
 
   resize(): void {
     const { vw, vh, dpr } = viewport();
-    const { scale: s, w, h } = fitViewport(vw, vh, UI_SIZE_CAP[uiSize()] * dpr);
+    // Turned a quarter, the game fits the screen the other way round.
+    const turn = canTurnView() ? viewTurn(vw, vh) : 0;
+    const [fw, fh] = turn ? [vh, vw] : [vw, vh];
+    const { scale: s, w, h } = fitViewport(fw, fh, UI_SIZE_CAP[uiSize()] * dpr);
     this.scale = s;
+    this.turn = turn;
     this.w = w;
     this.h = h;
     this.canvas.width = this.w;
     this.canvas.height = this.h;
     this.canvas.style.width = `${(this.w * s) / dpr}px`;
     this.canvas.style.height = `${(this.h * s) / dpr}px`;
+    // Turned about its centre, which the page keeps in the middle of the screen.
+    this.canvas.style.transform = turn ? `rotate(${turn}deg)` : "";
     this.ctx.imageSmoothingEnabled = false;
     for (const fn of this.listeners) fn(this.w, this.h);
   }
 
   toLogical(clientX: number, clientY: number): Point {
     const r = this.canvas.getBoundingClientRect();
+    if (!this.turn) {
+      return {
+        x: ((clientX - r.left) / r.width) * this.w,
+        y: ((clientY - r.top) / r.height) * this.h,
+      };
+    }
+    // Turn the point back about the centre, into the canvas's own (unturned) frame.
+    const dx = clientX - (r.left + r.width / 2);
+    const dy = clientY - (r.top + r.height / 2);
+    const [lx, ly] = this.turn > 0 ? [dy, -dx] : [-dy, dx];
+    // Turned, the box's width is the canvas's height and the other way round.
     return {
-      x: ((clientX - r.left) / r.width) * this.w,
-      y: ((clientY - r.top) / r.height) * this.h,
+      x: (lx / r.height + 0.5) * this.w,
+      y: (ly / r.width + 0.5) * this.h,
     };
   }
 }

@@ -85,7 +85,8 @@ export function pwa(): Plugin {
         start_url: "./",
         scope: "./",
         display: "standalone",
-        orientation: "portrait",
+        // Turns with the device; the View setting can keep it one way (src/engine/view.ts).
+        orientation: "any",
         background_color: COLOR,
         theme_color: COLOR,
         icons,

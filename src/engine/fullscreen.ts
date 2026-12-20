@@ -5,6 +5,8 @@
  * it, as does Safari on iPad (prefixed). Safari on iPhone does not; there the
  * menu hides the option ("Add to Home Screen" gives a similar result).
  */
+import { lockView } from "./view";
+
 type Doc = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
 type El = HTMLElement & { webkitRequestFullscreen?: () => void };
 
@@ -35,9 +37,8 @@ async function toggleFullscreen(): Promise<void> {
     const el = d.documentElement as El;
     if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: "hide" });
     else el.webkitRequestFullscreen?.();
-    // Keep portrait where the browser allows it; ignored elsewhere.
-    const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
-    await orientation.lock?.("portrait").catch(() => {});
+    // Fullscreen, the browser may lock the screen's orientation: as the View setting asks (view.ts).
+    lockView();
   } catch {
     // Refused by the browser (e.g. not triggered by a tap); nothing to do.
   }

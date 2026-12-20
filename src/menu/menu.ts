@@ -24,6 +24,7 @@ import { LANGUAGE_NAMES, language, nextLanguage, setLanguage, t } from "../engin
 import { MOTION_NAMES, getMotion, nextMotion, setMotion } from "../engine/motion";
 import { batterySaverOn, setBatterySaver } from "../engine/battery";
 import { UI_SIZES, UI_SIZE_NAMES, setUiSize, uiSize } from "../engine/uisize";
+import { VIEWS, VIEW_NAMES, canTurnView, setViewChoice, viewChoice } from "../engine/view";
 import { Button, ButtonGroup, drawPaper, drawRule } from "../engine/ui";
 import {
   SEASON_CHOICES, TIME_CHOICES, WEATHER_CHOICES, getSeasonChoice, getTimeChoice, getWeatherChoice, nextChoice, seasonLabel,
@@ -143,6 +144,8 @@ export class Menu implements PointerHandler {
       setting(t("Motion: {v}", { v: t(MOTION_NAMES[getMotion()]) }), () => setMotion(nextMotion(getMotion())));
       // At most 60 frames a second, and the screen may dim when idle: off unless chosen.
       setting(batterySaverOn() ? t("Battery saver: on") : t("Battery saver: off"), () => setBatterySaver(!batterySaverOn()));
+      // Follow the device as it turns, or keep the game upright or on its side: only where a screen turns.
+      if (canTurnView()) setting(t("View: {v}", { v: t(VIEW_NAMES[viewChoice()]) }), () => setViewChoice(VIEWS[(VIEWS.indexOf(viewChoice()) + 1) % VIEWS.length]!));
       // How big the pixels get on tablets and desktops; phones never reach the cap, so they don't get asked.
       if (this.game.display.sizeMatters) {
         setting(t("Size: {v}", { v: t(UI_SIZE_NAMES[uiSize()]) }), () => setUiSize(UI_SIZES[(UI_SIZES.indexOf(uiSize()) + 1) % UI_SIZES.length]!));
