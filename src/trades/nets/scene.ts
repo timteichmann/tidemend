@@ -16,7 +16,7 @@ import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
-import { MAX_H, type Point } from "../../engine/display";
+import { MAX_W, type Point } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -922,7 +922,7 @@ export class NetsScene extends TradeScene<NetsState> {
 }
 
 /** Longest stretch of twine a strip covers: any coordinate on the screen. */
-const STRIP_SPAN = MAX_H + 4;
+const STRIP_SPAN = MAX_W + 4;
 const strips = new Map<string, Baked>();
 
 /**

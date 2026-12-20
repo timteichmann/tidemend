@@ -1,22 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Owns the canvas. The game renders at a low logical resolution (portrait,
- * designed for 180 x 320) and the canvas is scaled up by a whole number of
- * device pixels, so pixel art never gets blurry or uneven. The logical size
- * then grows to fill the screen: wider (up to MAX_W) so there are no bars at
- * the sides, and taller (up to MAX_H). Scenes centre their 180 px wide
- * content (see contentX) and spread out to use the height.
+ * Owns the canvas. The game renders at a low logical resolution and the
+ * canvas is scaled up by a whole number of device pixels, so pixel art never
+ * gets blurry or uneven. Held upright the game is designed for 180 x 320; on
+ * its side (landscape phones, tablets, desktops) for 320 x 180. The scale is
+ * the largest that fits that size, but at most a few CSS pixels per game
+ * pixel (the UI size setting, see uisize.ts): phones never reach that cap,
+ * while desktops get more room rather than a giant UI. The logical size then
+ * grows to fill the screen, and scenes lay out for it (portrait scenes centre
+ * their 180 px wide content, see contentX; landscape ones spread out).
  */
+import { UI_SIZE_CAP, onUiSize, uiSize } from "./uisize";
+
 export const LOGICAL_W = 180;
 export const MIN_H = 320;
 /**
- * Covers portrait phones and tablets: with whole-number scales a phone ends
- * up at most a scale step wider than 180 (e.g. 1170 / 6 = 195), an iPad at
- * ~234. Wider screens (landscape, desktop) keep bars beside the game.
+ * Only safety limits: past them the scale goes up rather than the logical
+ * size. Nothing is ever taller than MAX_H; only landscape gets wider than it.
  */
-export const MAX_W = 240;
-/** Only a safety limit; any real portrait screen stays well below it. */
+export const MAX_W = 1024;
 export const MAX_H = 640;
 
 interface Fit {
@@ -28,14 +31,25 @@ interface Fit {
   h: number;
 }
 
-/** Largest whole-number scale that fits the viewport (in device pixels), and the size that fills it. */
-export function fitViewport(vw: number, vh: number): Fit {
+/**
+ * The scale for a viewport (in device pixels) and the logical size that fills
+ * it: the largest whole-number scale that fits the design size (180 x 320, or
+ * 320 x 180 on a screen wider than tall), but no more than `maxScale`.
+ */
+export function fitViewport(vw: number, vh: number, maxScale = Infinity): Fit {
   // Round first: fractional DPRs make e.g. 1080 come out as 1079.99.
   vw = Math.round(vw);
   vh = Math.round(vh);
-  const scale = Math.max(1, Math.floor(Math.min(vw / LOGICAL_W, vh / MIN_H)));
-  const w = Math.max(LOGICAL_W, Math.min(MAX_W, Math.floor(vw / scale)));
-  const h = Math.max(MIN_H, Math.min(MAX_H, Math.floor(vh / scale)));
+  const wide = vw > vh;
+  const minW = wide ? MIN_H : LOGICAL_W;
+  const minH = wide ? LOGICAL_W : MIN_H;
+  const maxW = wide ? MAX_W : MAX_H;
+  const maxH = MAX_H;
+  const fits = Math.max(1, Math.floor(Math.min(vw / minW, vh / minH)));
+  const atLeast = Math.ceil(Math.max(vw / maxW, vh / maxH));
+  const scale = Math.max(1, Math.min(fits, Math.max(Math.floor(maxScale), atLeast)));
+  const w = Math.max(minW, Math.min(maxW, Math.floor(vw / scale)));
+  const h = Math.max(minH, Math.min(maxH, Math.floor(vh / scale)));
   return { scale, w, h };
 }
 
@@ -47,9 +61,24 @@ export function contentX(w: number): number {
   return Math.floor((w - LOGICAL_W) / 2);
 }
 
+/** The visible viewport in device pixels. */
+function viewport(): { vw: number; vh: number; dpr: number } {
+  const dpr = window.devicePixelRatio || 1;
+  return {
+    vw: (window.visualViewport?.width ?? window.innerWidth) * dpr,
+    vh: (window.visualViewport?.height ?? window.innerHeight) * dpr,
+    dpr,
+  };
+}
+
 export interface Point {
   x: number;
   y: number;
+}
+
+/** A logical size is laid out on its side: wider than tall. */
+export function isLandscape(w: number, h: number): boolean {
+  return w > h;
 }
 
 export class Display {
@@ -66,6 +95,21 @@ export class Display {
     this.resize();
     window.addEventListener("resize", () => this.resize());
     window.visualViewport?.addEventListener("resize", () => this.resize());
+    onUiSize(() => this.resize());
+  }
+
+  /** Wider than tall: scenes use their landscape layouts. */
+  get landscape(): boolean {
+    return isLandscape(this.w, this.h);
+  }
+
+  /**
+   * The UI size setting changes something on this screen: the scale the
+   * smallest size allows is below the one that fits. Phones never get there.
+   */
+  get sizeMatters(): boolean {
+    const { vw, vh, dpr } = viewport();
+    return fitViewport(vw, vh).scale > fitViewport(vw, vh, UI_SIZE_CAP.small * dpr).scale;
   }
 
   /** Subscribe to size changes; returns an unsubscribe function. */
@@ -77,10 +121,8 @@ export class Display {
   }
 
   resize(): void {
-    const dpr = window.devicePixelRatio || 1;
-    const vw = (window.visualViewport?.width ?? window.innerWidth) * dpr;
-    const vh = (window.visualViewport?.height ?? window.innerHeight) * dpr;
-    const { scale: s, w, h } = fitViewport(vw, vh);
+    const { vw, vh, dpr } = viewport();
+    const { scale: s, w, h } = fitViewport(vw, vh, UI_SIZE_CAP[uiSize()] * dpr);
     this.scale = s;
     this.w = w;
     this.h = h;
