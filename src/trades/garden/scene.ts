@@ -28,7 +28,7 @@ import { DARK, type PaletteKey } from "../../engine/palette";
 import { registerOutbuilding, type BuildingArt } from "../../town/buildingArt";
 import { depthOf } from "../../town/depth";
 import { hash2 } from "../../engine/rng";
-import { Button, undoIcon } from "../../engine/ui";
+import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   bitOf, conflicts, countPlanted, finishPuzzle, beeUnit, honeyed, takeHoney, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
   undo, unitDone, type GardenState, type Hint, type Puzzle, type Shape, type Size,
@@ -105,6 +105,17 @@ function packetRect(g: Geo, v: number): { x: number; y: number; w: number; h: nu
   return { x: g.tx + col * g.tw, y: g.ty + row * TRAY_H, w: g.tw - 1, h: g.down > 1 ? TRAY_H - 1 : TRAY_H };
 }
 
+/** The plot's planks, paths and furrows across and down: its size beyond the patches. */
+function plotExtra(n: Size): { extraW: number; extraH: number } {
+  const shape = shapeOf(n);
+  const across = n / shape.boxW;
+  const down = n / shape.boxH;
+  return {
+    extraW: 2 * BORDER + (n - across) * FURROW + (across - 1) * GAP,
+    extraH: 2 * BORDER + (n - down) * FURROW + (down - 1) * GAP,
+  };
+}
+
 /** A finished plot on display. `t` counts from the moment of finishing. */
 interface Celebration {
   t: number;
@@ -135,11 +146,13 @@ export class GardenScene extends TradeScene<GardenState> {
   private marking = false;
   private selected: number | null = null;
   private geoCache: { key: string; geo: Geo } | null = null;
+  /** The seed packets, in the plot's (zoomed) coordinates; the other buttons are the screen's. */
+  private packetUi = new ButtonGroup();
 
   // ---- visual-only state ----
   private fx = new Particles();
   /** A hare in the grass, a butterfly from the flowers, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private downAt: Point | null = null;
   /** Per-cell pop timers (seconds since the patch changed). */
   private pops = new Map<number, number>();
@@ -172,9 +185,10 @@ export class GardenScene extends TradeScene<GardenState> {
   }
 
   protected layout(): void {
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     this.geoCache = null;
     this.resetButtons();
+    this.packetUi.clear();
     const by = h - BUTTONS_UP;
     const F = this.frame;
     if (this.party) {
@@ -204,12 +218,26 @@ export class GardenScene extends TradeScene<GardenState> {
       const geo = this.geo();
       for (let v = 1; v <= geo.n; v++) {
         const r = packetRect(geo, v);
-        const b = this.ui.add(new Button(r.x, r.y, r.w, r.h, "", () => this.onSeed(v), { style: "plain" }));
+        const b = this.packetUi.add(new Button(r.x, r.y, r.w, r.h, "", () => this.onSeed(v), { style: "plain" }));
         b.icon = (g) => this.drawPacket(g, b, v);
       }
     }
     const bk: PaletteKey[] = ["6", "q", "k", "g"];
     this.butterflies = Array.from({ length: 3 }, (_, k) => ({ ph: rand(0, 10), k: bk[k % bk.length]!, hx: rand(0.15, 0.85), hy: rand(0, 1) }));
+  }
+
+  /**
+   * Zoomed only where the plot's patches come out at least as big as they
+   * grow unzoomed (MAX_CELL), so a big plot is never shown smaller.
+   */
+  protected boardSize(): { w: number; h: number } {
+    const n = this.viewPuzzle().size;
+    const { extraW, extraH } = plotExtra(n);
+    const cell = Math.ceil(MAX_CELL / 2);
+    const h = n * cell + extraH + 12;
+    const down = n * TRAY_H > h - 12 - 2 * RACK ? Math.ceil(n / 2) : n;
+    const rackW = Math.ceil(n / down) * SIDE_PACKET_W + 2 * RACK;
+    return { w: n * cell + extraW + 24 + rackW, h };
   }
 
   /** The labels of the buttons that have them, to see whether they fit two to a row (see sideButtons). */
@@ -291,15 +319,12 @@ export class GardenScene extends TradeScene<GardenState> {
 
   geo(): Geo {
     const n = this.viewPuzzle().size;
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     const key = `${n}|${w}x${h}`;
     if (this.geoCache?.key === key) return this.geoCache.geo;
     const shape = shapeOf(n);
-    const across = n / shape.boxW;
-    const down = n / shape.boxH;
-    const extraW = 2 * BORDER + (n - across) * FURROW + (across - 1) * GAP;
-    const extraH = 2 * BORDER + (n - down) * FURROW + (down - 1) * GAP;
-    if (this.frame.landscape) {
+    const { extraW, extraH } = plotExtra(n);
+    if (this.board.landscape) {
       const geo = this.geoSide(n, shape, extraW, extraH);
       this.geoCache = { key, geo };
       return geo;
@@ -334,7 +359,7 @@ export class GardenScene extends TradeScene<GardenState> {
    * packets standing in a rack beside it, in two columns if one is too tall.
    */
   private geoSide(n: Size, shape: Shape, extraW: number, extraH: number): Geo {
-    const F = this.frame;
+    const F = this.board;
     const top = F.top + 6;
     const bottom = F.h - 6;
     const down = n * TRAY_H > bottom - top - 2 * RACK ? Math.ceil(n / 2) : n;
@@ -398,15 +423,20 @@ export class GardenScene extends TradeScene<GardenState> {
   pointerDown(p: Point): void {
     this.downAt = null;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
+    if (this.packetUi.down(p)) return;
     this.downAt = p;
   }
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    this.packetUi.move(this.toBoard(p));
   }
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
+    if (this.packetUi.up(p)) return;
     if (!isTap(this.downAt, p)) return;
     if (this.party || this.enterT < SLIDE_IN) return;
     const i = this.cellAt(p);
@@ -416,6 +446,7 @@ export class GardenScene extends TradeScene<GardenState> {
 
   pointerCancel(): void {
     this.ui.cancel();
+    this.packetUi.cancel();
   }
 
   private select(i: number): void {
@@ -429,8 +460,8 @@ export class GardenScene extends TradeScene<GardenState> {
   /** The grass around the plot. */
   private tapBackdrop(p: Point): void {
     const g = this.geo();
-    const { h } = this.game.display;
-    const F = this.frame;
+    const { h } = this.board;
+    const F = this.board;
     if (F.landscape) {
       if (p.x < F.play.x || p.y < F.top + 2 || (p.x >= g.tx - RACK - 2 && p.y >= g.ty - RACK - 2 && p.y < g.ty + g.down * TRAY_H + RACK + 2)) return;
     } else if (p.y < CARD_Y + CARD_H + 4 || p.y > h - TRAY_UP - 3) return;
@@ -544,7 +575,8 @@ export class GardenScene extends TradeScene<GardenState> {
     // Pay now; the counters wait for the icons.
     const from = payFrom(this.frame, CARD_Y + 12);
     this.rewards.pay(reward, from.x, from.y, done + 0.2);
-    const skep = this.skepAt(puzzle);
+    const at = this.skepAt(puzzle);
+    const skep = at && this.toScreen(at);
     if (honey && skep) {
       this.rewards.pay(honey, skep.x, skep.y, done + 0.4, false);
       this.findLabel.say(t("Honey from the bees!"), skep.x, skep.y - 10, done);
@@ -644,9 +676,9 @@ export class GardenScene extends TradeScene<GardenState> {
       const pos = this.cellCenter(i);
       this.fx.burst(pos.x, pos.y, 3, 30, { g: 40, life: 0.6, drag: 0.1 }, [herb.color, herb.light, "6"]);
     }
-    const w = this.game.display.w;
+    const w = this.board.w;
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(this.frame.play.x + 20, w - 20), y: g.py + rand(0, 10), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "q", "p", "6", "l"]), size: 2 });
+      this.fx.add({ x: rand(this.board.play.x + 20, w - 20), y: g.py + rand(0, 10), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "q", "p", "6", "l"]), size: 2 });
     }
     this.shake = 0.06;
   }
@@ -689,7 +721,8 @@ export class GardenScene extends TradeScene<GardenState> {
         this.glints.clear();
         this.enterT = 0;
         this.cardT = 0;
-        this.layout();
+        // The next plot may be another size, and zoom differently.
+        this.relayout();
       }
     }
 
@@ -731,20 +764,23 @@ export class GardenScene extends TradeScene<GardenState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.drawBackdrop(g);
+    this.zoomed(g, (bg) => this.drawBackdrop(bg));
     drawSide(g, this.frame);
-    this.critters.draw(g);
+    this.zoomed(g, (bg) => this.critters.draw(bg));
     this.drawCard(g);
-    this.drawBoard(g);
-    if (!this.boardOffset()) this.drawSkep(g, this.geo());
-    this.drawButterflies(g);
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.drawBoard(bg);
+      if (!this.boardOffset()) this.drawSkep(bg, this.geo());
+      this.drawButterflies(bg);
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawTopBar(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
     this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
+    this.zoomed(g, (bg) => this.packetUi.draw(bg));
     this.ui.draw(g);
   }
 
@@ -757,7 +793,7 @@ export class GardenScene extends TradeScene<GardenState> {
   }
 
   private paintGarden(g: Gfx, geo: Geo): void {
-    const side = this.frame.landscape;
+    const side = this.board.landscape;
     // On its side the lawn runs to the bottom edge; the seeds stand in a rack.
     const patio = side ? g.h : geo.ty - 4;
     g.clear("o");
@@ -966,7 +1002,7 @@ export class GardenScene extends TradeScene<GardenState> {
   /** Butterflies fluttering around the garden, on the calm clock. */
   private drawButterflies(g: Gfx): void {
     const geo = this.geo();
-    const F = this.frame;
+    const F = this.board;
     const top = F.landscape ? F.top + 4 : CARD_Y + CARD_H + 4;
     const bottom = F.landscape ? g.h - 6 : g.h - TRAY_UP - 6;
     const left = F.play.x;
@@ -1037,7 +1073,7 @@ export class GardenScene extends TradeScene<GardenState> {
   /** Horizontal offset of the plot for sliding in and out. */
   private boardOffset(): number {
     const p = this.party;
-    const away = this.frame.landscape ? this.frame.w : 220;
+    const away = this.board.landscape ? this.board.w : 220;
     if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * away);
     if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
