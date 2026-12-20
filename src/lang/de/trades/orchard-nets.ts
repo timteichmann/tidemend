@@ -6,12 +6,16 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   "Orchard": "Obstgarten",
   "Hello hello! I'm Posy. The trees are so heavy this year, I can't pick it all on my own!":
     "Hallo, hallo! Ich bin Posy. Die Bäume hängen dieses Jahr so voll, ich schaffe das Pflücken nicht allein!",
-  "Swap two neighbours to line up three or more of a kind. They clear, and fresh fruit tumbles in from the top.":
-    "Tausche zwei Nachbarn, um drei oder mehr Gleiche in eine Reihe zu bringen. Sie verschwinden, und von oben purzelt frisches Obst nach.",
-  "Line up four for a bee: it clears its whole row or column. Five in a row, or an L or a T, makes a sunbeam. Swap it to clear all of one kind!":
-    "Vier in einer Reihe ergeben eine Biene: Sie räumt ihre ganze Zeile oder Spalte ab. Fünf in einer Reihe, ein L oder ein T ergeben einen Sonnenstrahl. Tausch ihn, um eine ganze Sorte abzuräumen!",
-  "The baskets up top fill with what you clear. Tap one to fill it first. Full baskets pay in fruit and herbs. No moves left? I'll shuffle.":
-    "Die Körbe oben füllen sich mit dem, was du abräumst. Tippe einen an, um ihn zuerst zu füllen. Volle Körbe zahlen mit Obst und Kräutern. Kein Zug mehr? Dann mische ich.",
+  "Swap two neighbours to line up three or more of a kind. Slide this apple down into the row.":
+    "Tausch zwei Nachbarn, um drei oder mehr Gleiche in eine Reihe zu bringen. Schieb diesen Apfel nach unten in die Reihe.",
+  "They clear, and fresh fruit tumbles in from the top. What you clear fills the baskets up here. Tap one to fill it first.":
+    "Sie verschwinden, und frisches Obst purzelt von oben nach. Was du abräumst, füllt die Körbe hier oben. Tipp einen an, um ihn zuerst zu füllen.",
+  "Line up four for a bee: it clears its whole row or column. Slide the pear down and see!":
+    "Vier in einer Reihe ergeben eine Biene: Sie räumt ihre ganze Zeile oder Spalte ab. Schieb die Birne nach unten und sieh selbst!",
+  "Five in a row, or an L or a T, makes a sunbeam. Swap it to clear all of one kind!":
+    "Fünf in einer Reihe, ein L oder ein T ergeben einen Sonnenstrahl. Tausch ihn, um eine ganze Sorte abzuräumen!",
+  "Full baskets pay in fruit and herbs. No moves left? I'll shuffle.":
+    "Volle Körbe zahlen mit Obst und Kräutern. Kein Zug mehr möglich? Dann mische ich neu.",
   "Once the orchard is mended up a stage, a full basket now and then shakes a golden apple loose. It never matches, but bring it down to the bottom to pick it. It pays well!":
     "Ist der Obstgarten eine Stufe weiter, schüttelt ein voller Korb ab und zu einen goldenen Apfel los. Er passt zu nichts, aber bring ihn ganz nach unten, dann pflückst du ihn. Er zahlt gut!",
   "Golden apple": "Goldener Apfel",

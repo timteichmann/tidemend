@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { msg } from "../../engine/i18n";
 import type { TradeDef } from "../types";
-import { INTRO } from "./intro";
+import { LESSON } from "./lesson";
 import { OrchardScene } from "./scene";
 
 export const orchard: TradeDef = {
@@ -11,6 +11,6 @@ export const orchard: TradeDef = {
   kind: msg("Match 3"),
   produces: ["fruit", "herbs"],
   icon: "or_apple",
-  intro: INTRO,
+  lesson: LESSON,
   createScene: (game) => new OrchardScene(game),
 };

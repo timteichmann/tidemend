@@ -36,7 +36,7 @@ import "./sprites";
 import { loadTrade } from "../stage";
 import { recordFind } from "../finds";
 import { FindLabel, LIVELY, flyerPos, stepFlyers, type Flyer } from "../rewards";
-import { MIN_PLAY, drawSideColumn } from "../frame";
+import { MIN_PLAY, drawSideColumn, type Rect } from "../frame";
 import { TradeScene } from "../tradeScene";
 
 const CELL = 22;
@@ -251,6 +251,26 @@ export class OrchardScene extends TradeScene<OrchardState> {
     const y = Math.floor((p.y - this.by) / this.cell);
     if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return null;
     return y * COLS + x;
+  }
+
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** The side column is the orchard's own, as wide as the basket cards. */
+  lessonSide(): Rect | null {
+    const sd = this.side;
+    if (!sd) return null;
+    return this.screenRect({ x: 4, y: this.board.top + 2, w: sd.colW - 6, h: this.board.h - this.board.top - 6 });
+  }
+
+  /** Cell `i` on the screen. */
+  lessonCell(i: number): Rect {
+    const p = this.cellPos(i);
+    return this.screenRect({ x: p.x, y: p.y, w: this.cell, h: this.cell });
+  }
+
+  /** Basket card `slot` on the screen. */
+  lessonCard(slot: number): Rect {
+    return this.screenRect(this.cardRect(slot));
   }
 
   /** Open grass: not the board, the cards, the legend or the top bar. */
