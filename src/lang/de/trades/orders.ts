@@ -6,8 +6,11 @@ export const ORDER_TRADES: Record<string, string> = {
   "Lamp Room": "Lampenraum",
   "Evening. Oswin, lamp keeper. Boats are out in the dark bay, and the light must reach every one of them.":
     "Guten Abend. Oswin, Leuchtturmwärter. Draußen in der dunklen Bucht sind Boote, und das Licht muss jedes erreichen.",
-  "The beam runs straight from the lamp. Mirrors turn it a quarter. Tap a mirror on a raft to flip it. Ones set in stone stay put.":
-    "Der Strahl läuft geradeaus von der Lampe. Spiegel lenken ihn um eine Vierteldrehung. Tippe einen Spiegel auf einem Floß an, um ihn zu kippen. Die im Stein bleiben, wie sie sind.",
+  "The beam runs straight from the lamp. Mirrors turn it a quarter. This one sends it off into the night.":
+    "Der Strahl läuft geradeaus von der Lampe. Spiegel lenken ihn um eine Vierteldrehung. Dieser hier schickt ihn hinaus in die Nacht.",
+  "Tap the mirror on its raft to flip it.": "Tippe den Spiegel auf seinem Floß an, um ihn zu kippen.",
+  "Ones set in stone stay put, but this one floats. Flip it to light the last boat.":
+    "Die im Stein bleiben, wie sie sind, aber dieser schwimmt. Kipp ihn, um das letzte Boot anzuleuchten.",
   "Glass lets the beam through and sends a copy sideways. Rocks stop it. Boats let it pass and light their lanterns.":
     "Glas lässt den Strahl durch und schickt eine Kopie zur Seite. Felsen halten ihn auf. Boote lassen ihn durch und zünden ihre Laternen an.",
   "Light every boat at once and they all come home. Undo, Restart and Hint are free. Nights pay in ironwork.":

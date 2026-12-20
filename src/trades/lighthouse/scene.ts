@@ -264,6 +264,12 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     return base + whole * this.cell + (v - whole > 0.25 ? Math.floor(this.cell / 2) : 0);
   }
 
+  /** Bay cell `i` on the screen, for the lesson (see lesson.ts). */
+  lessonCell(i: number): { x: number; y: number; w: number; h: number } {
+    const c = this.cellPos(i);
+    return this.screenRect({ x: c.x, y: c.y, w: this.cell, h: this.cell });
+  }
+
   private cellAt(p: Point): number | null {
     const { cols, rows } = this.view().puzzle;
     const c = Math.floor((p.x - this.bx) / this.cell);
