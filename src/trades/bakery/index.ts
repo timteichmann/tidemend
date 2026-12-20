@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { msg } from "../../engine/i18n";
 import type { TradeDef } from "../types";
-import { INTRO } from "./intro";
+import { LESSON } from "./lesson";
 import { BakeryScene } from "./scene";
 import "./sprites";
 
@@ -12,6 +12,6 @@ export const bakery: TradeDef = {
   kind: msg("Packing"),
   produces: ["goods"],
   icon: "bk_sign",
-  intro: INTRO,
+  lesson: LESSON,
   createScene: (game) => new BakeryScene(game),
 };

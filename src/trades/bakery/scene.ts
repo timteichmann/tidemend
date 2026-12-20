@@ -27,13 +27,13 @@ import { blockAt, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import { drawHintArrow } from "../../engine/ui";
 import {
-  extent, finishBatch, fits, hint, isSolved, takeTart, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
+  cellsAt, extent, finishBatch, fits, hint, isSolved, takeTart, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
   turnOnTray, undo, type BakeryState, type Batch, type Hint, type Spot,
 } from "./logic";
 import { pastrySprite } from "./pastry";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
-import { MIN_PLAY, drawInfo, drawSide, payFrom } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom, type Rect } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, signY, cardAsk } from "../card";
@@ -337,6 +337,29 @@ export class BakeryScene extends TradeScene<BakeryState> {
 
   private busy(): boolean {
     return this.party !== null;
+  }
+
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** Where piece `i` lies, on the screen: its place on the counter, or its cells on the tray. */
+  lessonPiece(i: number): Rect {
+    const spot = this.s.spots[i]!;
+    if (onTray(spot)) {
+      const cells = cellsAt(this.s.batch.pieces[i]!, spot);
+      const xs = cells.map((c) => c[0]);
+      const ys = cells.map((c) => c[1]);
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      return this.lessonTray(x, y, Math.max(...xs) - x + 1, Math.max(...ys) - y + 1);
+    }
+    const b = this.lay.boxes[i]!;
+    return this.screenRect({ x: b.x, y: b.y, w: b.size, h: b.size });
+  }
+
+  /** Tray cells from (`x`, `y`), `w` by `h`, on the screen. */
+  lessonTray(x: number, y: number, w: number, h: number): Rect {
+    const L = this.lay;
+    return this.screenRect({ x: L.trayX + x * L.cell, y: L.trayY + y * L.cell, w: w * L.cell, h: h * L.cell });
   }
 
   // ---- input ----

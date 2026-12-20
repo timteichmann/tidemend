@@ -3,13 +3,14 @@
 /** German for the Bakery and the Sail Loft (with every picture a sail can carry). */
 export const BAKERY_SAILLOFT: Record<string, string> = {
   // Bakery
-  "Morning! I'm Tilly. The oven's hot and the trays are waiting.": "Morgen! Ich bin Tilly. Der Ofen ist heiß, und die Bleche warten.",
-  "Drag pastries from the counter onto the tray. Tap one to turn it a quarter. It goes where it glows.":
-    "Zieh Gebäck vom Tresen aufs Blech. Tippe eins an, um es eine Vierteldrehung zu drehen. Es passt dort, wo es leuchtet.",
-  "Fill every square of the tray, and leave the burnt spots be. Any way that fits counts, not only mine.":
-    "Füll jedes Feld des Blechs und lass die angebrannten Stellen frei. Jede Lösung, die passt, zählt, nicht nur meine.",
-  "Undo, Restart and Hint are all free. Full trays pay in goods. Mind your fingers, it's hot!":
-    "Zurück, Neustart und Tipp kosten nichts. Volle Bleche zahlen mit Waren. Pass auf deine Finger auf, es ist heiß!",
+  "Morning! I'm Tilly. The oven's hot, so let's fill a tray together.": "Morgen! Ich bin Tilly. Der Ofen ist heiß, also füllen wir zusammen ein Blech.",
+  "This one lies crosswise. Tap it to turn it a quarter.": "Das hier liegt quer. Tippe es an, um es eine Vierteldrehung zu drehen.",
+  "Now drag it onto the tray, down the left side. It goes where it glows.": "Jetzt zieh es aufs Blech, links an den Rand. Es passt dort, wo es leuchtet.",
+  "That dark square is burnt. Leave it be: nothing goes there.": "Das dunkle Feld ist angebrannt. Lass es frei: Da kommt nichts hin.",
+  "Drag the last pastry into the gap. Every square filled but the burnt one, and the tray is done!":
+    "Zieh das letzte Gebäck in die Lücke. Jedes Feld gefüllt außer dem angebrannten, und das Blech ist fertig!",
+  "Full trays pay in goods. Undo, Restart and Hint are all free, and any way that fits counts, not only mine.":
+    "Volle Bleche zahlen mit Waren. Zurück, Neustart und Tipp kosten nichts, und jede Lösung, die passt, zählt, nicht nur meine.",
   "Later on, a cherry tart may come with a warm spot on the tray. Fill the tray with the tart over it and it bakes golden: that pays extra.":
     "Später kommt manchmal eine Kirschtarte mit einer warmen Stelle auf dem Blech. Füll das Blech mit der Tarte darüber, dann backt sie golden: Das zahlt extra.",
   "the ferry crossing": "die Fährüberfahrt",
