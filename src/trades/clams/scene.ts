@@ -37,7 +37,7 @@ import { NUMBER_INK, STAKE_H, STAKE_POLE, STAKE_S_H } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, askLines, cardAsk, isTallCard } from "../card";
-import { drawInfo, drawSide, footButtons, payFrom } from "../frame";
+import { drawInfo, drawSide, footButtons, payFrom, type Rect } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
@@ -201,6 +201,25 @@ export class ClamsScene extends TradeScene<ClamState> {
     const x0 = play.x + Math.floor((play.w - cs * cols) / 2);
     const y0 = top + Math.max(0, Math.floor((bottom - top - cs * rows) / 2));
     return { x0, y0, cs, cols, rows };
+  }
+
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** Square `i` on the screen. */
+  lessonCell(i: number): Rect {
+    const g = this.geo();
+    return this.screenRect({ x: g.x0 + (i % g.cols) * g.cs, y: g.y0 + Math.floor(i / g.cols) * g.cs, w: g.cs, h: g.cs });
+  }
+
+  /** The dig / mark switch on the screen. */
+  lessonToggle(): Rect | null {
+    const b = this.ui.buttons.find((k) => k.label === "" && k.style !== "bare");
+    return b ? { x: b.x, y: b.y, w: b.w, h: b.h } : null;
+  }
+
+  /** Marking (the flag) rather than digging. */
+  get lessonMarking(): boolean {
+    return this.tool === "mark";
   }
 
   private cellAt(p: Point): number | null {

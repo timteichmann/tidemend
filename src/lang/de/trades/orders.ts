@@ -151,14 +151,19 @@ export const ORDER_TRADES: Record<string, string> = {
   // Clam Flats
   "Ahoy! I'm Wenna. When the tide's out, the flats are full of clams, if you know where to dig.":
     "Ahoi! Ich bin Wenna. Bei Ebbe ist das Watt voller Muscheln, wenn man weiß, wo man graben muss.",
-  "Tap sand to dig it. A dug hole shows how many clams hide in the eight squares around it.":
-    "Tippe Sand an, um zu graben. Ein gegrabenes Loch zeigt, wie viele Muscheln in den acht Feldern ringsum stecken.",
-  "Mark a clam with the flag, or hold a square. Tap a number whose clams are all marked to dig round it.":
-    "Markiere eine Muschel mit der Fahne oder halte ein Feld gedrückt. Tippe eine Zahl an, deren Muscheln alle markiert sind, um rundherum zu graben.",
+  "A dug hole shows how many clams hide in the eight squares around it. This 1 has just one sandy square beside it.":
+    "Ein gegrabenes Loch zeigt, wie viele Muscheln in den acht Feldern ringsum stecken. Diese 1 hat nur ein sandiges Feld neben sich.",
+  "So the clam is there. Pick the flag, to mark it.": "Also steckt die Muschel dort. Nimm die Fahne, um sie zu markieren.",
+  "Now tap the square. (Holding a square does the other tool, too.)":
+    "Jetzt tippe das Feld an. (Hältst du ein Feld gedrückt, geht auch das andere Werkzeug.)",
+  "This 1's clam is marked now. Tap a number whose clams are all marked to dig round it.":
+    "Die Muschel dieser 1 ist jetzt markiert. Tippe eine Zahl an, deren Muscheln alle markiert sind, um rundherum zu graben.",
+  "One empty square left. Pick the spade again and dig it.": "Ein leeres Feld ist noch übrig. Nimm wieder den Spaten und grab es auf.",
   "Dig every empty square to fill the order. Dig into a clam and it gets away, so the order pays a bit less.":
     "Grab jedes leere Feld auf, um den Auftrag zu erfüllen. Gräbst du eine Muschel an, entwischt sie, und der Auftrag zahlt etwas weniger.",
-  "You never need to guess: Hint shows a square the numbers already prove. Clams pay in fish. A pearl on the order? Let no clam get away and it's yours.":
-    "Raten musst du nie: Tipp zeigt ein Feld, das die Zahlen schon beweisen. Muscheln zahlen mit Fisch. Eine Perle auf dem Auftrag? Lass keine Muschel entwischen, dann gehört sie dir.",
+  "You never need to guess: Hint shows a square the numbers already prove. Clams pay in fish.":
+    "Raten musst du nie: Tipp zeigt ein Feld, das die Zahlen schon beweisen. Muscheln zahlen mit Fisch.",
+  "A pearl on the order? Let no clam get away and it's yours.": "Eine Perle auf dem Auftrag? Lass keine Muschel entwischen, dann gehört sie dir.",
   "wants clams for a chowder": "möchte Muscheln für eine Suppe",
   "asks for a bucket of cockles": "bittet um einen Eimer Herzmuscheln",
   "wants bait for the long lines": "möchte Köder für die Langleinen",
