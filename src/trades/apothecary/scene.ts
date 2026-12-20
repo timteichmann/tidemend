@@ -34,7 +34,8 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
+import { drawInfo, drawSide, payFrom } from "../frame";
 
 // ---- bottle geometry ----
 
@@ -44,6 +45,10 @@ export const BH = 60;
 const UNIT = 11;
 const SLOT = 34;
 const ROW_H = 84;
+/** The shelves' spacing in landscape. */
+const SIDE_ROW_H = 68;
+/** In landscape the counter is only a thin edge along the foot. */
+const SIDE_FOOT = 6;
 const LIFT = 7;
 /** First row of the bottle's body, and the last row of its glass highlight stripe. */
 const BODY_TOP = 13;
@@ -341,11 +346,13 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   private selected: number | null = null;
   private downBottle: number | null = null;
   private shelfTop = 0;
+  /** From one working shelf to the next: closer in landscape, where the height is short. */
+  private rowH = ROW_H;
 
   // ---- visual-only state ----
   private fx = new Particles();
   /** A spider drops down the wall when it is tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
   private downAt: Point | null = null;
   private pourAnim: PourAnim | null = null;
   private lift: number[] = [];
@@ -381,8 +388,16 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   protected layout(): void {
     const { w, h } = this.game.display;
-    // Always two shelves, centred between the herbs and the buttons; a small brew uses the lower one and props fill the upper.
-    this.shelfTop = Math.max(96, Math.floor((h + 46) / 2) - Math.floor((ROW_H + BH) / 2));
+    const F = this.frame;
+    if (F.landscape) {
+      // Both shelves centred in the room right of the side column, closer together.
+      this.rowH = SIDE_ROW_H;
+      this.shelfTop = F.top + 12 + Math.max(0, Math.floor((h - F.top - 12 - (this.rowH + BH + 10)) / 2));
+    } else {
+      this.rowH = ROW_H;
+      // Always two shelves, centred between the herbs and the buttons; a small brew uses the lower one and props fill the upper.
+      this.shelfTop = Math.max(96, Math.floor((h + 46) / 2) - Math.floor((this.rowH + BH) / 2));
+    }
     this.resetButtons();
     this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
     this.dust = Array.from({ length: 10 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
@@ -391,6 +406,8 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   // ---- geometry ----
 
   private rowsFor(n: number): number {
+    // In landscape a row holds as many as fit the width beside the side column.
+    if (this.frame.landscape) return n * SLOT <= this.frame.play.w - 40 ? 1 : 2;
     return n > 5 ? 2 : 1;
   }
 
@@ -401,20 +418,21 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   /** Bottles on each working shelf, upper first. */
   private rowSizes(n = this.view().length): [number, number] {
-    if (n <= 5) return [0, n];
+    if (this.rowsFor(n) === 1) return [0, n];
     const perRow = Math.ceil(n / 2);
     return [perRow, n - perRow];
   }
 
   /** Top-left of bottle `i` standing on its shelf. */
   private home(i: number, n = this.view().length): Point {
-    const perRow = n > 5 ? Math.ceil(n / 2) : n;
+    const perRow = this.rowsFor(n) > 1 ? Math.ceil(n / 2) : n;
     const row = Math.floor(i / perRow);
     const inRow = row === 0 ? perRow : n - perRow;
     const col = i - row * perRow;
-    const x0 = Math.round((this.game.display.w - inRow * SLOT) / 2) + (SLOT - BW) / 2;
+    const F = this.frame;
+    const x0 = F.play.x + Math.round((F.play.w - inRow * SLOT) / 2) + (SLOT - BW) / 2;
     const first = this.rowsFor(n) === 1 ? 1 : 0;
-    return { x: x0 + col * SLOT, y: this.shelfTop + (row + first) * ROW_H };
+    return { x: x0 + col * SLOT, y: this.shelfTop + (row + first) * this.rowH };
   }
 
   private bottleAt(p: Point): number | null {
@@ -448,8 +466,11 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const i = this.downBottle;
     this.downBottle = null;
     // Bare wall below the order card (the card ends at y 58).
-    if (i === null && isTap(this.downAt, p) && p.y > 64 && p.y < this.game.display.h - 22 && this.bottleAt(p) === null) {
-      return this.critters.play("spider", p.x, p.y, { top: Math.max(59, p.y - 34) });
+    const F = this.frame;
+    const wallTop = F.landscape ? F.top + 4 : 64;
+    const wallFoot = F.landscape ? F.h - SIDE_FOOT : this.game.display.h - 22;
+    if (i === null && isTap(this.downAt, p) && p.x >= F.play.x && p.y > wallTop && p.y < wallFoot && this.bottleAt(p) === null) {
+      return this.critters.play("spider", p.x, p.y, { top: Math.max(wallTop - 5, p.y - 34) });
     }
     if (i === null || this.busy()) return;
     const at = this.bottleAt(p);
@@ -529,7 +550,8 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const at = animTimes(a).end + 0.55;
     this.party = { t: 0, at, shelf, brew, reward, burst: false };
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, 40, at + 0.35);
+    const from = payFrom(this.frame, 40);
+    this.rewards.pay(reward, from.x, from.y, at + 0.35);
   }
 
   /** The drop of moonwater in bottle `i` is free: it rises out once the pour is done (`wait`), and pays. */
@@ -592,7 +614,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   update(dt: number): void {
     // A wisp of candle smoke now and then (the candle sits on the lower working shelf).
-    if (this.hasCandle() && chance(dt * 0.8)) this.fx.add({ x: 10, y: this.shelfTop + ROW_H + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9", calm: true });
+    if (this.hasCandle() && chance(dt * 0.8)) this.fx.add({ x: this.frame.play.x + 10, y: this.shelfTop + this.rowH + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9", calm: true });
     // Background animation steps on the calm clock (see engine/fx.ts).
     const calmStep = this.calm.tick(dt);
     this.time = this.calm.t;
@@ -748,14 +770,14 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const card = this.frame.card;
     for (let i = 0; i < p.shelf.length; i++) {
       if (p.shelf[i]!.length === 0) continue;
       const h = this.home(i);
       this.fx.burst(h.x + BW / 2, h.y + 20, 8, 45, { g: 40, life: 0.6, drag: 0.1 }, ["6", "g", LIQUIDS[p.shelf[i]![0]!]!.hi]);
     }
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+      this.fx.add({ x: rand(card.x + 16, card.x + card.w - 16), y: card.y + 8 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
     this.shake = 0.06;
   }
@@ -769,6 +791,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
       g.ctx.translate(sh, 0);
     }
     this.drawBackdrop(g);
+    drawSide(g, this.frame);
     this.drawCard(g);
     this.drawShelves(g);
     this.critters.draw(g);
@@ -781,16 +804,16 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawTopBar(g);
-    this.drawInfo(g);
+    this.drawInfoLine(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
   private drawBackdrop(g: Gfx): void {
     // Candlelight pooled around the lower shelf, painted into the wall: one wall for each flicker.
     const flick = this.flame % 2;
-    this.wallLayers[flick]!.draw(g, `wall|${this.shelfTop}|${this.shelfRows().join()}|${this.hasCandle()}`, (lg) => {
+    this.wallLayers[flick]!.draw(g, `wall|${this.shelfTop}|${this.rowH}|${this.shelfRows().join()}|${this.hasCandle()}`, (lg) => {
       this.paintWall(lg);
       if (this.hasCandle()) this.drawCandlelight(lg, flick);
     });
@@ -809,7 +832,8 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
    */
   private paintWall(g: Gfx): void {
     const { w, h } = g;
-    const foot = h - FOOT;
+    const foot = this.frame.landscape ? h - SIDE_FOOT : h - FOOT;
+    const px = this.frame.play.x;
     g.clear("b");
     for (let k = 0, x = 0; x < w; k++, x += BOARD) {
       const hsh = hash2(k, 17);
@@ -850,21 +874,21 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     // Where the shelves leave room: a hanging oil lamp and a framed herbal
     // print above them, a cabinet of little drawers and a crock below.
     const rows = this.shelfRows();
-    const topShelf = this.shelfTop + Math.min(...rows) * ROW_H + BH;
-    const lowShelf = this.shelfTop + Math.max(...rows) * ROW_H + BH;
+    const topShelf = this.shelfTop + Math.min(...rows) * this.rowH + BH;
+    const lowShelf = this.shelfTop + Math.max(...rows) * this.rowH + BH;
     const above = topShelf - 34 - 80;
     const below = foot - (lowShelf + 12);
     const lamp = above >= 40 ? { x: Math.round(w / 2) + 30, y: 80 + Math.min(18, Math.round(above * 0.25)) } : null;
-    if (above >= 40) herbalPrint(g, 18, 84 + Math.round((above - 40) * 0.3), Math.min(46, above - 6));
+    if (above >= 40) herbalPrint(g, px + 18, 84 + Math.round((above - 40) * 0.3), Math.min(46, above - 6));
     if (lamp) oilLamp(g, lamp.x, lamp.y);
     if (below >= 40) {
-      drawerCabinet(g, 14, foot - 1, Math.min(56, below - 6));
+      drawerCabinet(g, px + 14, foot - 1, Math.min(56, below - 6));
       crock(g, w - 40, foot - 1);
     }
     // The light: the oil lamp (or lamplight from above), the candle on the
     // lower shelf, the rest of the shop sinking into shade.
-    const glow = lamp ? { x: lamp.x + 4, y: lamp.y + 14 } : { x: w / 2, y: 30 };
-    const candle = this.hasCandle() ? { x: 10, y: this.candleY() } : null;
+    const glow = lamp ? { x: lamp.x + 4, y: lamp.y + 14 } : { x: this.frame.cx, y: 30 };
+    const candle = this.hasCandle() ? { x: px + 10, y: this.candleY() } : null;
     lightMap(g, 0, 18, w, foot - 18, SHOP_LIGHT, (x, y) =>
       0.5 + 2.8 * falloff(x, y, glow.x, glow.y, Math.max(120, (foot - 18) * 0.6), 0.9) + (candle ? 1.6 * falloff(x, y, candle.x, candle.y, 44, 0.8) : 0));
     if (lamp) lightPool(g, glow.x, glow.y - 4, 34, "g", 0.07);
@@ -890,13 +914,13 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   private drawCandlelight(g: Gfx, flick: number): void {
-    const cx = 14;
+    const cx = this.frame.play.x + 14;
     const cy = this.candleY();
     for (const [r, al] of [[26, 0.04], [14, 0.05]] as const) g.ellipse(cx, cy, r + flick, r * 0.7 + flick, "g", al);
   }
 
   private candleY(): number {
-    return this.shelfTop + ROW_H + BH - 9;
+    return this.shelfTop + this.rowH + BH - 9;
   }
 
   private drawTopBar(g: Gfx): void {
@@ -905,10 +929,9 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = 36;
-    let y = 22;
+    const { x, w } = this.frame.card;
+    const h = this.frame.landscape ? this.frame.card.h : 36;
+    let y = this.frame.card.y;
     let brew = this.s.brew;
     let thanks = false;
     if (p && p.t < p.at + THANKS + SLIDE_OUT) {
@@ -924,14 +947,14 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 6, brew.patron, t("Thank you kindly!"));
+      cardThanks(g, x, y + 6, brew.patron, t("Thank you kindly!"), w, h);
       cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
     // Patron's request on the left, the payment on the right.
-    g.sprite("ap_flask", x + 3, y + 10);
+    g.sprite("ap_flask", x + 3, signY(y, h, 10));
     cardAsk(g, x, y, w, brew.patron, t("needs {remedy}", { remedy: t(brew.remedy) }), h);
-    cardPay(g, x + w, y, h, brew.reward, (n, k) => (n === 1 ? 14 : 8 + k * 12));
+    cardPay(g, x + w, y, h, brew.reward, (n, k) => (n === 1 ? 14 : 8 + k * 12), undefined, w);
   }
 
   private drawShelves(g: Gfx): void {
@@ -940,20 +963,22 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const rows = this.rowsFor(n);
     // Planks: the two working shelves, plus stock shelves where tall screens leave room.
     for (const r of this.shelfRows()) {
-      const y = this.shelfTop + r * ROW_H + BH;
+      const y = this.shelfTop + r * this.rowH + BH;
+      const px = this.frame.play.x;
+      const pw = g.w - px;
       // The plank casts its shadow down and to the right onto the wall.
-      g.rectA(6, y + 5, g.w - 9, 3, "0", 0.3);
-      g.rectA(7, y + 8, g.w - 10, 2, "0", 0.15);
+      g.rectA(px + 6, y + 5, pw - 9, 3, "0", 0.3);
+      g.rectA(px + 7, y + 8, pw - 10, 2, "0", 0.15);
       // A lit top seen from just above, then the front of the plank.
-      g.rect(3, y - 2, g.w - 6, 7, "0");
-      g.rect(4, y - 1, g.w - 8, 1, "d");
-      g.rect(4, y, g.w - 8, 1, "f");
-      g.rect(4, y + 1, g.w - 8, 1, "e");
-      g.rect(4, y + 2, g.w - 8, 2, "d");
-      g.rect(4, y + 4, g.w - 8, 1, "c");
-      for (let x = 12; x < g.w - 8; x += 23) g.rect(x, y + 2, 3, 1, "c");
+      g.rect(px + 3, y - 2, pw - 6, 7, "0");
+      g.rect(px + 4, y - 1, pw - 8, 1, "d");
+      g.rect(px + 4, y, pw - 8, 1, "f");
+      g.rect(px + 4, y + 1, pw - 8, 1, "e");
+      g.rect(px + 4, y + 2, pw - 8, 2, "d");
+      g.rect(px + 4, y + 4, pw - 8, 1, "c");
+      for (let x = px + 12; x < g.w - 8; x += 23) g.rect(x, y + 2, 3, 1, "c");
       // Iron brackets, lit on their upper edge.
-      for (const bx of [14, g.w - 20]) {
+      for (const bx of [px + 14, g.w - 20]) {
         g.rectA(bx + 2, y + 6, 6, 7, "0", 0.25);
         g.rect(bx, y + 5, 6, 2, "0");
         g.rect(bx + 3, y + 7, 3, 2, "0");
@@ -970,10 +995,12 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const a = this.pourAnim;
     const order = [...Array(n).keys()].filter((i) => !a || i !== a.src);
     if (a) order.push(a.src);
+    // Far enough to leave the screen: 200 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.frame.w : 200;
     for (const i of order) {
       let off = 0;
-      if (outK > 0) off = -Math.round(easeInQuad(clamp01(outK * 1.4 - i * 0.05)) * 200);
-      else if (this.enterT < SLIDE_IN + 0.3) off = Math.round((1 - easeOutQuad(clamp01((this.enterT - i * 0.04) / SLIDE_IN))) * 200);
+      if (outK > 0) off = -Math.round(easeInQuad(clamp01(outK * 1.4 - i * 0.05)) * away);
+      else if (this.enterT < SLIDE_IN + 0.3) off = Math.round((1 - easeOutQuad(clamp01((this.enterT - i * 0.04) / SLIDE_IN))) * away);
       this.drawBottle(g, i, off);
     }
     if (this.hintMove && !a) this.drawHint(g, this.hintMove);
@@ -981,7 +1008,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   /** A shelf with `k` bottles leaves room for props at both ends. */
   private roomAtEnds(k: number): boolean {
-    return k * SLOT <= this.game.display.w - 36;
+    return k * SLOT <= this.frame.play.w - 36;
   }
 
   private hasCandle(): boolean {
@@ -989,17 +1016,18 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   private drawCandle(g: Gfx, lowY: number): void {
-    g.ellipse(10, lowY, 4, 1, "0", 0.25);
-    g.sprite("ap_candle", 7, lowY - 8);
+    const cx = this.frame.play.x + 10;
+    g.ellipse(cx, lowY, 4, 1, "0", 0.25);
+    g.sprite("ap_candle", cx - 3, lowY - 8);
     const fl = this.flame;
-    g.pixel(10, lowY - 9, "0");
-    g.rect(10, lowY - 12 - (fl === 3 ? 1 : 0), 1, 3, fl === 1 ? "f" : "g");
-    g.pixel(10, lowY - 10, "6");
-    if (fl !== 2) g.pixel(fl === 0 ? 9 : 11, lowY - 11, "h");
+    g.pixel(cx, lowY - 9, "0");
+    g.rect(cx, lowY - 12 - (fl === 3 ? 1 : 0), 1, 3, fl === 1 ? "f" : "g");
+    g.pixel(cx, lowY - 10, "6");
+    if (fl !== 2) g.pixel(fl === 0 ? cx - 1 : cx + 1, lowY - 11, "h");
   }
 
   private drawProps(g: Gfx, rows: number): void {
-    const lowY = this.shelfTop + ROW_H + BH;
+    const lowY = this.shelfTop + this.rowH + BH;
     const upY = this.shelfTop + BH;
     // The end props only stand where a full row of bottles leaves them room.
     const [upper, lower] = this.rowSizes().map((k) => this.roomAtEnds(k));
@@ -1007,18 +1035,20 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     if (this.hasCandle()) this.drawCandle(g, lowY);
     if (lower) g.sprite("ap_mortar", g.w - 17, lowY - 9);
     if (rows > 1) {
-      if (upper) g.sprite("ap_jar", 6, upY - 8);
+      if (upper) g.sprite("ap_jar", this.frame.play.x + 6, upY - 8);
       if (upper) g.sprite("ap_book", g.w - 15, upY - 6);
     } else {
       this.drawStock(g, upY, 0);
     }
-    for (const r of this.shelfRows()) if (r < 0 || r > 1) this.drawStock(g, this.shelfTop + r * ROW_H + BH, r);
-    // Herbs drying on a string under the card.
-    const sy = 66;
-    g.rect(0, sy, g.w, 1, "a");
+    for (const r of this.shelfRows()) if (r < 0 || r > 1) this.drawStock(g, this.shelfTop + r * this.rowH + BH, r);
+    // Herbs drying on a string under the card (in landscape under the top bar, where the shelves leave room).
+    const F = this.frame;
+    const sy = F.landscape ? F.top + 4 : 66;
+    if (F.landscape && this.shelfTop < sy + 16) return;
+    g.rect(F.play.x, sy, F.play.w, 1, "a");
     // Five bunches 35 px apart on the 180 px design; more on wider screens, centred.
-    const bunches = Math.floor((g.w - 40) / 35) + 1;
-    const x0 = Math.round((g.w - (bunches - 1) * 35) / 2);
+    const bunches = Math.floor((F.play.w - 40) / 35) + 1;
+    const x0 = F.play.x + Math.round((F.play.w - (bunches - 1) * 35) / 2);
     for (let k = 0; k < bunches; k++) {
       const hx = x0 + k * 35;
       const sw = sway(this.time * 0.6, hx * 3, 1);
@@ -1041,8 +1071,9 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   private shelfRows(): number[] {
     const rows = [0, 1];
     // At most one stock shelf above and one below, so the working shelves stay the focus.
-    if (this.shelfTop - ROW_H + BH - 20 > 80) rows.push(-1);
-    if (this.shelfTop + 2 * ROW_H + BH < this.game.display.h - 44) rows.push(2);
+    if (this.frame.landscape) return rows;
+    if (this.shelfTop - this.rowH + BH - 20 > 80) rows.push(-1);
+    if (this.shelfTop + 2 * this.rowH + BH < this.game.display.h - 44) rows.push(2);
     return rows;
   }
 
@@ -1052,7 +1083,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
       ["ap_jar", 8], ["ap_flask", 16], ["ap_book", 6], ["ap_jar", 8], ["ap_mortar", 9], ["ap_flask", 16], ["ap_jar", 8], ["ap_candle", 8],
     ];
     const shift = ((variant % props.length) + props.length) % props.length;
-    let x = 20 + (variant & 1) * 6;
+    let x = this.frame.play.x + 20 + (variant & 1) * 6;
     for (let k = 0; k < props.length && x < g.w - 26; k++) {
       const [name, h] = props[(k + shift * 3) % props.length]!;
       g.ellipse(x + 4, y, 4, 1, "0", 0.2);
@@ -1214,7 +1245,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     drawHintArrow(g, t.x + BW / 2, t.y - 10 - bob, "g");
   }
 
-  private drawInfo(g: Gfx): void {
+  private drawInfoLine(g: Gfx): void {
     const y = g.h - FOOT + 9;
     const brewNo = this.s.brewed + 1;
     const pours = this.s.moves.length;
@@ -1225,7 +1256,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     else if (pours === 0 && this.s.brewed < 2) text = t("Tap a bottle, then another");
     else if (pours === 0 && moonWaiting(this.s)) text = t("Empty the moonwater's bottle");
     else text = t("Brew {n}   Pours {pours}", { n: brewNo, pours });
-    g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+    drawInfo(g, this.frame, text, y);
   }
 }
 
