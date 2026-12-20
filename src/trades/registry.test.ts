@@ -59,7 +59,7 @@ describe("trade lessons", () => {
         // Beside the keeper's portrait on the narrowest screen: a box of few lines leaves the board in view.
         expect(wrapText(step.say, 180 - 8 - 10 - 29).length, step.say).toBeLessThanOrEqual(6);
         for (const ch of step.say) expect(glyphs.has(ch), `"${ch}" in ${id}`).toBe(true);
-        if (step.done) expect(step.cue, `${id}: a move to make needs a cue`).toBeDefined();
+        if (step.done || step.moves) expect(step.cue, `${id}: a move to make needs a cue`).toBeDefined();
       }
     }
   });

@@ -236,7 +236,7 @@ export class Lessons implements PointerHandler {
 
   /** The step has a move to make, rather than a Next to tap. */
   private get acts(): boolean {
-    return !!this.step?.done;
+    return !!this.step?.done || !!this.step?.moves;
   }
 
   /**
@@ -395,17 +395,18 @@ export class Lessons implements PointerHandler {
     }
     if (r.settle < 0 && JSON.stringify(this.box()) !== this.laidOut) this.layout();
     const s = this.step;
-    if (!s?.done || !this.ready) return;
+    if (!(s?.done || s?.moves) || !this.ready) return;
     if (r.settle >= 0) {
       if ((r.settle -= dt) < 0) this.next();
       return;
     }
-    if (s.done(r.scene)) {
+    const moved = JSON.stringify(r.scene.lessonState) !== r.start;
+    if (s.moves ? moved : s.done!(r.scene)) {
       r.settle = s.settle ?? 0.5;
       this.ui.clear();
       return;
     }
-    if (this.pressed !== "scene" && JSON.stringify(r.scene.lessonState) !== r.start) this.retry();
+    if (this.pressed !== "scene" && moved) this.retry();
   }
 
   // ---- drawing ----

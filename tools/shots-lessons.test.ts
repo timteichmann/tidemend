@@ -53,7 +53,7 @@ describe.runIf(process.env.SHOTS)("lesson screenshots", () => {
         s.game.openTrade(trade);
         for (let guard = 0; guard < 40 && L.active; guard++) {
           const k = L.stepIndex;
-          run(2.6);
+          run(3.4);
           snap();
           const c = L.cue();
           const p = c?.tap ? mid(c.tap) : c?.drag ? mid(c.drag[0]) : mid((button("Next") ?? button("Let's go"))!);

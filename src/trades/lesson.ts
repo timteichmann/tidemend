@@ -30,8 +30,10 @@ export interface LessonStep<Sc> {
   say: string;
   /** What to point at, and the one move allowed; none: a word only, turned with Next. */
   cue?: (sc: Sc) => Cue | null;
-  /** The move is made: on to the next step. Required with a tap or drag cue. */
+  /** The move is made: on to the next step. A tap or drag cue needs this or `moves`. */
   done?: (sc: Sc) => boolean;
+  /** Done once the cued move has changed the puzzle at all (where what follows is chance: cascades, say). */
+  moves?: true;
   /** Seconds to let what was done play out before the next step. */
   settle?: number;
 }
