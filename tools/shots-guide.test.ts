@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-/** Screenshots of the townsfolk's portraits and their trade introductions. Run with `npm run shots`. */
+/** Screenshots of the townsfolk's portraits (the lessons: shots-lessons.test.ts). Run with `npm run shots`. */
 import { describe, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
 import { save, shotKit } from "./shotkit";
@@ -78,38 +78,6 @@ describe.runIf(process.env.SHOTS)("guide screenshots", () => {
         out.getContext().drawImage(s.canvas, 0, s.canvas.height - 200, 180, 200, k * 184, 0, 180, 200);
       }
       save("guide_sheets", out, 3);
-    }
-
-    // Each trade's introduction over its screen: the first page as it types, then every page in full.
-    {
-      const { TRADES } = await import("../src/trades/registry");
-      const { getTrade } = await import("../src/trades/registry");
-      for (const t of TRADES) {
-        const s = kit.stage({ dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene(g) ?? null });
-        s.state.restored.push(...TRADES.map((d) => d.id));
-        s.game.openTrade(t.id);
-        const pages = t.intro?.length ?? 0;
-        const out = new FakeCanvas();
-        out.width = 184 * (pages + 1);
-        out.height = s.canvas.height;
-        const frame = (k: number) => {
-          s.render();
-          s.game.guide.draw(s.g);
-          out.getContext().drawImage(s.canvas, 0, 0, 180, s.canvas.height, k * 184, 0, 180, s.canvas.height);
-        };
-        const run = (sec: number) => {
-          for (let n = 0; n < sec / 0.05; n++) { s.step(0.05); s.game.guide.update(0.05); }
-        };
-        run(0.6);
-        frame(0);
-        for (let p = 0; p < pages; p++) {
-          run(6);
-          frame(p + 1);
-          s.game.guide.pointerDown({ x: 90, y: s.canvas.height / 2 });
-          s.game.guide.pointerUp({ x: 90, y: s.canvas.height / 2 });
-        }
-        save(`guide_${t.id}`, out, 2);
-      }
     }
   });
 });

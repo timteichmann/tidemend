@@ -31,22 +31,6 @@ describe("soft interdependence", () => {
   });
 });
 
-describe("trade introductions", () => {
-  it("tell every trade in a few pages that fit the guide's box and font", () => {
-    const glyphs = new Set(GLYPH_ORDER);
-    const stories = TRADES.filter((t) => !t.lesson).flatMap((t) => [{ id: t.id, pages: t.intro ?? [] }, ...Object.entries(t.topics ?? {}).filter(([k]) => !t.lessons?.[k]).map(([k, pages]) => ({ id: `${t.id}:${k}`, pages }))]);
-    for (const t of stories) {
-      const pages = t.pages;
-      expect(pages.length, t.id).toBeGreaterThanOrEqual(2);
-      expect(pages.length, t.id).toBeLessThanOrEqual(5);
-      for (const page of pages) {
-        // The box on the narrowest screen: 180 px less margins and padding.
-        expect(wrapText(page, 180 - 8 - 14).length, page).toBeLessThanOrEqual(7);
-        for (const ch of page) expect(glyphs.has(ch), `"${ch}" in ${t.id}`).toBe(true);
-      }
-    }
-  });
-});
 
 describe("trade lessons", () => {
   it("teach in a handful of short steps, in letters the font has", () => {

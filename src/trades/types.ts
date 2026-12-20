@@ -23,23 +23,11 @@ export interface TradeDef {
   /** Sprite used as the trade's sign. */
   icon: string;
   /**
-   * How to play, told a page at a time by the keeper of the trade's building
-   * (see menu/guide.ts) the first time the trade is opened. Keep pages short:
-   * about six lines of the dialog box.
-   */
-  intro?: readonly string[];
-  /**
-   * Introductions of the parts of a trade that has several (the Tavern's
-   * tables), by topic: told instead of `intro` the first time the part is
-   * on show (see Game.tradeTopic), with the same limits.
-   */
-  topics?: Readonly<Record<string, readonly string[]>>;
-  /**
    * How to play, taught live on a practice board (see trades/lesson.ts):
-   * played instead of `intro` the first time and from "?" in the top bar.
+   * played the first time and from "?" in the top bar.
    */
   lesson?: Lesson;
-  /** Lessons of the parts, by topic, as `topics`. */
+  /** Lessons of the parts of a trade that has several (the Tavern's tables), by topic (see Game.tradeTopic). */
   lessons?: Readonly<Record<string, Lesson>>;
   createScene: (game: Game) => Scene;
 }

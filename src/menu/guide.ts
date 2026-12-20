@@ -28,7 +28,6 @@ import type { Gfx } from "../engine/gfx";
 import type { PointerHandler } from "../engine/input";
 import { getMotion } from "../engine/motion";
 import { Button, ButtonGroup } from "../engine/ui";
-import { getTrade } from "../trades/registry";
 import { Lessons } from "./lessons";
 import { PAD, dialogBox, dialogFoot, dialogFootMid, dialogLines, drawDialog, idleFace } from "./dialog";
 
@@ -79,54 +78,33 @@ export class Guide implements PointerHandler {
     return this.trade !== null;
   }
 
-  /**
-   * The pages to tell for a trade, and the key they count as heard under:
-   * the intro of the part on show (see TradeDef.topics, Game.tradeTopic) or
-   * else the trade's own.
-   */
-  private story(tradeId: string): { key: string; pages: readonly string[] } | null {
-    const trade = getTrade(tradeId);
-    const topic = this.game.trade === tradeId ? this.game.tradeTopic : null;
-    const part = topic ? trade?.topics?.[topic] : undefined;
-    if (part?.length) return { key: `${tradeId}:${topic}`, pages: part };
-    return trade?.intro?.length ? { key: tradeId, pages: trade.intro } : null;
-  }
-
   /** The lesson of the trade (of the part on show), if it has one. */
   private lesson(tradeId: string) {
     return Lessons.of(tradeId, this.game.trade === tradeId ? this.game.tradeTopic : null);
   }
 
-  /** The trade has an introduction to tell. */
-  has(tradeId: string): boolean {
-    return (!!this.story(tradeId) || !!this.lesson(tradeId)) && !!hostOf(tradeId);
+  /** The key a lesson of the trade (of the part on show) counts as seen under. */
+  private key(tradeId: string): string {
+    const topic = this.game.trade === tradeId ? this.game.tradeTopic : null;
+    return topic ? `${tradeId}:${topic}` : tradeId;
   }
 
-  /** Teach the trade (the part on show, if it has its own): live, if it has a lesson, else told in pages. */
+  /** The trade (the part on show) has a lesson to teach. */
+  has(tradeId: string): boolean {
+    return !!this.lesson(tradeId) && !!hostOf(tradeId);
+  }
+
+  /** Teach the trade (the part on show, if it has its own) live, in its lesson. */
   open(tradeId: string): void {
     const lesson = this.lesson(tradeId);
-    if (lesson) {
-      const topic = this.game.trade === tradeId ? this.game.tradeTopic : null;
-      this.close(false);
-      this.lessons.start(tradeId, topic ? `${tradeId}:${topic}` : tradeId, lesson);
-      return;
-    }
-    const story = this.story(tradeId);
-    const host = hostOf(tradeId);
-    if (!story || !host) return;
-    this.scenes.pointerCancel();
-    this.trade = story.key;
-    this.host = host;
-    this.pages = story.pages.map((p) => t(p));
-    this.unsubscribe = [this.game.display.onResize(() => this.layout())];
-    this.turnTo(0);
+    if (!lesson) return;
+    this.close(false);
+    this.lessons.start(tradeId, this.key(tradeId), lesson);
   }
 
-  /** Play the introduction once, the first time the trade (or the part of it on show) is opened. */
+  /** Play the lesson once, the first time the trade (or the part of it on show) is opened. */
   openFirstTime(tradeId: string): void {
-    const topic = this.game.trade === tradeId ? this.game.tradeTopic : null;
-    const key = this.lesson(tradeId) ? (topic ? `${tradeId}:${topic}` : tradeId) : this.story(tradeId)?.key;
-    if (key && !this.game.state.seenGuides.includes(key)) this.open(tradeId);
+    if (this.lesson(tradeId) && !this.game.state.seenGuides.includes(this.key(tradeId))) this.open(tradeId);
   }
 
   /**

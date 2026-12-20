@@ -406,7 +406,7 @@ export async function scenes(): Promise<SceneDef[]> {
       add(`trade ${label}`, (c) => {
         for (const stage of [1, 5]) {
           const s = c.setup({ restored: "all" });
-          s.state.seenGuides = TRADES.map((t) => t.id).concat(TRADES.flatMap((t) => Object.keys(t.topics ?? {}).map((k) => `${t.id}:${k}`)));
+          s.state.seenGuides = TRADES.map((t) => t.id).concat(TRADES.flatMap((t) => Object.keys(t.lessons ?? {}).map((k) => `${t.id}:${k}`)));
           c.openTrade(s, trade.id, stage, table ? { saved: { table } } : undefined);
           c.shot(s, `stage ${stage}`);
           if (stage === 5) menuPages(c, s, "trade");
@@ -418,14 +418,13 @@ export async function scenes(): Promise<SceneDef[]> {
         c.openTrade(s, trade.id, 1, table ? { saved: { table } } : undefined);
         if (table) s.game.tradeTopic = table;
         if (!s.game.guide.has(trade.id)) return;
+        // The lesson's first word, typed out (every word's fit is checked in trades/registry.test.ts).
         s.game.guide.open(trade.id);
-        const g = s.game.guide as unknown as { pages: readonly string[]; turnTo(p: number): void; layout(): void; typed: number };
-        for (let p = 0; p < g.pages.length; p++) {
-          g.turnTo(p);
-          g.typed = 9999;
-          g.layout();
-          c.shot(s, `page ${p + 1}`, (x) => x.game.guide.draw(x.g));
+        for (let n = 0; n < 80; n++) {
+          s.step(0.05);
+          s.game.guide.update(0.05);
         }
+        c.shot(s, "lesson", (x) => x.game.guide.draw(x.g));
       });
     }
     if (!NOT_TIDAL.includes(trade.id)) {
