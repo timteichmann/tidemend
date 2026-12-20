@@ -57,6 +57,7 @@ export const LESSON = lesson<SmithyScene>({
       say: msg("Every number right and all the rivets hung together as one piece: done. No guessing needed. Plates pay in ironwork."),
       cue: (sc) => buttonsCue(sc, [t("Undo"), t("Restart"), t("Hint")]),
     },
-    { say: msg("Later on, a plate may have a brass rivet on a square washer. Make the very last link you lay one on it, and the chain is sealed in brass: that pays extra. The plate is done without it too.") },
+    { say: msg("Later on, a plate may have a brass rivet on a square washer. Make the very last link you lay one on it, and the chain is sealed in brass.") },
+    { say: msg("That pays extra. The plate is done without it too.") },
   ],
 });

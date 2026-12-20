@@ -99,8 +99,9 @@ export const ORDER_TRADES: Record<string, string> = {
     "Später steht manchmal ein Bienenkorb an einem Beet. Mach dieses Beet vor jeder Reihe, Spalte und jedem anderen Beet fertig, dann bringen die Bienen Honig: Das zahlt extra. Zurück nimmt es zurück.",
   "Later on, one wheel may carry a grindstone. Get the water to that wheel before any other and the saws are sharpened: that pays extra. Undo or Restart to try again. The mill runs without it too.":
     "Später trägt manchmal ein Rad einen Schleifstein. Bring das Wasser zu diesem Rad vor allen anderen, dann werden die Sägen geschärft: Das zahlt extra. Mit Zurück oder Neustart noch einmal versuchen. Die Mühle läuft auch ohne.",
-  "Later on, a plate may have a brass rivet on a square washer. Make the very last link you lay one on it, and the chain is sealed in brass: that pays extra. The plate is done without it too.":
-    "Später hat eine Platte manchmal eine Messingniete auf einer eckigen Scheibe. Leg das allerletzte Glied an sie, dann ist die Kette mit Messing versiegelt: Das zahlt extra. Die Platte gelingt auch ohne sie.",
+  "Later on, a plate may have a brass rivet on a square washer. Make the very last link you lay one on it, and the chain is sealed in brass.":
+    "Später hat eine Platte manchmal eine Messingniete auf einer eckigen Scheibe. Leg das allerletzte Glied an sie, dann ist die Kette mit Messing versiegelt.",
+  "That pays extra. The plate is done without it too.": "Das zahlt extra. Die Platte gelingt auch ohne sie.",
   "Order {n}   Rivets {done}/{all}": "Auftrag {n}   Nieten {done}/{all}",
 
   // Bell Tower
