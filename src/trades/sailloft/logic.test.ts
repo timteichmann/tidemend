@@ -265,6 +265,13 @@ describe("sail loft orders", () => {
     expect(new Set(seen).size).toBe(seen.length);
   });
 
+  it("sets out generated emblems from the second stage on, even on a fresh loft (the tide puzzle's)", () => {
+    let emblems = 0;
+    for (let seed = 1; seed <= 200; seed++) if (newSailloft(seed, 2).puzzle.motif === "emblem") emblems++;
+    expect(emblems).toBeGreaterThan(10);
+    for (let seed = 1; seed <= 200; seed++) expect(newSailloft(seed, 1).puzzle.motif).not.toBe("emblem");
+  });
+
   it("does not keep setting out an heirloom already in the logbook", () => {
     const s = newSailloft(11, 5);
     const found = ["heirloom_crest", "heirloom_lighthouse", "heirloom_knot", "heirloom_fish"];

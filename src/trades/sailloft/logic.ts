@@ -484,8 +484,8 @@ export function makePuzzle(s: SailloftState, found: readonly string[] = []): voi
     motif = heirloom.id;
     name = heirloom.name;
   }
-  // Once the player knows the craft, now and then a generated emblem instead of a picture.
-  if (!rows && s.solved >= 6 && nextRandom(s) < EMBLEM_CHANCE(size)) {
+  // Once the player knows the craft (a few sails in, or any later stage), now and then a generated emblem instead of a picture.
+  if (!rows && ((s.stage ?? 1) >= 2 || s.solved >= 6) && nextRandom(s) < EMBLEM_CHANCE(size)) {
     rows = generateEmblem(s, size);
     motif = "emblem";
     name = msg("a sailmaker's knot");
