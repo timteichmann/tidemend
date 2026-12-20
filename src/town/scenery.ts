@@ -23,6 +23,7 @@ import type { Season } from "../core/seasons";
 import { PLACEMENTS, TownFrame } from "./layout";
 import { heavensAt, moonLit, moonRows, type Body, type Heavens } from "./sky";
 import type { WeatherFx } from "./weather";
+import { paintWorld } from "./world";
 
 /** Sky tones per time of day: overhead, body, horizon band, sun halo. */
 const SKY_TONES: Record<Daylight["sky"], [PaletteKey, PaletteKey, PaletteKey, PaletteKey]> = {
@@ -599,6 +600,8 @@ export class Scenery {
       g.ellipse(rx - 1, ry - 2, r - 1, r - 2, "8");
       g.pixel(rx - r + 1, ry - r + 1, "7");
     }
+    // The country round the town, on screens wider than it.
+    paintWorld(g, this.f, shore, lanes);
   }
 
   /**
