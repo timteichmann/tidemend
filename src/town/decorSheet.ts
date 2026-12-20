@@ -16,7 +16,7 @@ import type { Game } from "../core/game";
 import { masteryAt } from "../core/mastery";
 import { RESOURCES } from "../core/resources";
 import { audio } from "../engine/audio";
-import { LOGICAL_W, contentX, type Point } from "../engine/display";
+import { LOGICAL_W, contentX, isLandscape, type Point } from "../engine/display";
 import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { getSprite } from "../engine/sprites";
@@ -63,24 +63,31 @@ export class DecorSheet {
     return { spot: this.spot, id: this.pick, ghost: !owns(this.game.state, this.pick) };
   }
 
-  private get ox(): number {
-    return contentX(this.game.display.w);
+  /** Where the tray's contents start across: its 180 px design centred in its box. */
+  private ox(r: { x: number; w: number }): number {
+    return r.x + contentX(r.w);
   }
 
-  /** The tray's top and height: under the spot, or over it when the spot is low on the screen. */
-  rect(f: TownFrame): { y: number; h: number } {
-    const h = this.game.display.h;
-    if (!this.spot) return { y: h - HINT_H, h: HINT_H };
+  /**
+   * The tray's box: the hint along the foot while no spot is chosen; then
+   * the tray under the spot, or over it when the spot is low on the screen.
+   * On a screen on its side the tray is a panel as wide as upright, down
+   * the side away from the spot, from the header to the foot.
+   */
+  rect(f: TownFrame): { x: number; y: number; w: number; h: number } {
+    const { w, h } = this.game.display;
+    if (!this.spot) return { x: 0, y: h - HINT_H, w, h: HINT_H };
     const spot = getSpot(this.spot)!;
+    if (isLandscape(w, h)) return { x: f.ox + spot.x > w / 2 ? 0 : w - LOGICAL_W, y: HEADER_H, w: LOGICAL_W, h: h - HEADER_H };
     // On the screen: the map scrolled by the camera.
     const bottom = spotFoot(f, spot) + 4 - f.camY;
-    return bottom > h - TRAY_H ? { y: HEADER_H, h: TRAY_H } : { y: h - TRAY_H, h: TRAY_H };
+    return bottom > h - TRAY_H ? { x: 0, y: HEADER_H, w, h: TRAY_H } : { x: 0, y: h - TRAY_H, w, h: TRAY_H };
   }
 
   /** The press at `p` is on the tray or strip (not the map). */
   covers(f: TownFrame, p: Point): boolean {
     const r = this.rect(f);
-    return p.y >= r.y && p.y < r.y + r.h;
+    return p.y >= r.y && p.y < r.y + r.h && p.x >= r.x && p.x < r.x + r.w;
   }
 
   /** A tap on the map at map point `m`: choose the spot there, or let go of the one chosen. */
@@ -93,8 +100,9 @@ export class DecorSheet {
   }
 
   layout(ui: ButtonGroup, f: TownFrame): void {
-    const { w } = this.game.display;
     const r = this.rect(f);
+    const w = r.x + r.w;
+    const ox = this.ox(r);
     if (!this.spot) {
       ui.add(new Button(w - 46, r.y + 8, 40, 15, t("Done"), this.close, { style: "primary" }));
       return;
@@ -102,7 +110,7 @@ export class DecorSheet {
     ui.add(new Button(w - 16, r.y + 4, 12, 11, "X", () => this.tapMap(null), { style: "plain" }));
     DECOR.forEach((d, i) => {
       const c = this.cell(i, r.y);
-      ui.add(new Button(this.ox + c.x, c.y, CELL_W, CELL_H, "", () => {
+      ui.add(new Button(ox + c.x, c.y, CELL_W, CELL_H, "", () => {
         audio.sfx("tap");
         this.pick = d.id;
         this.relayout();
@@ -111,7 +119,7 @@ export class DecorSheet {
     const st = this.game.state;
     const by = r.y + r.h - 20;
     if (st.decor.placed[this.spot]) {
-      ui.add(new Button(this.ox + 6, by, 56, 14, t("Take down"), () => {
+      ui.add(new Button(ox + 6, by, 56, 14, t("Take down"), () => {
         takeDown(st, this.spot!);
         this.pick = null;
         audio.sfx("drop");
@@ -122,9 +130,9 @@ export class DecorSheet {
     const d = this.pick ? getDecor(this.pick) : undefined;
     if (!d || st.decor.placed[this.spot] === d.id) return;
     if (owns(st, d.id)) {
-      ui.add(new Button(this.ox + LOGICAL_W - 62, by, 56, 14, t("Put up"), () => this.putUp(d), { style: "primary" }));
+      ui.add(new Button(ox + LOGICAL_W - 62, by, 56, 14, t("Put up"), () => this.putUp(d), { style: "primary" }));
     } else if (d.cost) {
-      ui.add(new Button(this.ox + LOGICAL_W - 62, by, 56, 14, t("Buy"), () => {
+      ui.add(new Button(ox + LOGICAL_W - 62, by, 56, 14, t("Buy"), () => {
         if (!buyDecor(st, d.id)) return;
         audio.sfx("reward");
         this.game.toasts.show(t("{name} bought!", { name: t(d.name) }));
@@ -168,15 +176,17 @@ export class DecorSheet {
 
   draw(g: Gfx, f: TownFrame): void {
     const r = this.rect(f);
-    g.rect(0, r.y - 1, g.w, 1, "0");
-    g.rect(0, r.y + r.h, g.w, 1, "0");
-    g.panel(0, r.y, g.w, r.h, "f", "a");
-    g.content(this.ox, () => {
+    const ox = this.ox(r);
+    if (r.w < g.w) g.rectA(r.x ? r.x - 3 : r.w, r.y, 3, r.h, "0", 0.25);
+    g.rect(r.x, r.y - 1, r.w, 1, "0");
+    g.rect(r.x, r.y + r.h, r.w, 1, "0");
+    g.panel(r.x, r.y, r.w, r.h, "f", "a");
+    g.content(ox, () => {
       if (!this.spot) {
         const title = t("Decorate");
         g.text(title, 6, r.y + 5, "b");
         // Left of the Done button. A hint too long for its line starts on the title's, after it.
-        const room = g.w - 46 - this.ox - 3 - 6;
+        const room = r.x + r.w - 46 - ox - 3 - 6;
         const hint = t("Tap a spot to decorate it.");
         if (textWidth(hint) <= room) {
           g.text(hint, 6, r.y + 16, "a");

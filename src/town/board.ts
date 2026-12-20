@@ -15,7 +15,8 @@ import {
   stillNeeded, type Finished,
 } from "../core/works";
 import { audio } from "../engine/audio";
-import { LOGICAL_W, contentX } from "../engine/display";
+import { LOGICAL_W, contentX, isLandscape } from "../engine/display";
+import { drawSideColumn, sideWidth } from "../trades/frame";
 import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { Button, drawSunk, type ButtonGroup } from "../engine/ui";
@@ -25,6 +26,10 @@ import { Logbook, type Rect } from "./logbook";
 type BoardTab = "logbook" | "works" | "exchange" | "animals";
 
 export const BOARD_SHEET_H = 190;
+/** The tabs' row at the sheet's top; on a screen on its side they stand in a side column instead and the pages move up by it. */
+const TABS_H = 17;
+/** The tallest page's height below the tabs (the works', the animals'). */
+const PAGE_H = BOARD_SHEET_H - TABS_H;
 
 const CELL_W = 84;
 const ROW_H = 19;
@@ -47,8 +52,49 @@ export class BoardSheet {
     this.animals = new AnimalsTab(game, relayout);
   }
 
+  /**
+   * The sheet's top, where its tabs' row starts. On a screen on its side
+   * the board fills the screen, its tabs down a side column: the pages
+   * keep their places below this top, which lies a tab row above the
+   * page, centred in the height.
+   */
   top(): number {
-    return this.game.display.h - BOARD_SHEET_H;
+    const { h } = this.game.display;
+    const b = this.box();
+    if (!b) return h - BOARD_SHEET_H;
+    return b.y - TABS_H + Math.max(0, Math.floor((b.h - PAGE_H) / 2));
+  }
+
+  /** Is the screen point `p` off the board (a tap there closes it)? */
+  outside(p: Point): boolean {
+    const b = this.box();
+    if (!b) return p.y < this.top();
+    return p.x < b.x || p.x >= b.x + b.w || p.y < b.y || p.y >= b.y + b.h;
+  }
+
+  /** On a screen on its side, the width of the column of tabs; upright null. */
+  private side(): number | null {
+    const { w, h } = this.game.display;
+    return isLandscape(w, h) ? sideWidth(w) : null;
+  }
+
+  /**
+   * On a screen on its side, the board's window: the tabs' column and the
+   * page beside it, centred over the town; as big as the screen where that
+   * is no bigger. Upright null.
+   */
+  private box(): { x: number; y: number; w: number; h: number } | null {
+    const sw = this.side();
+    if (sw === null) return null;
+    const { w, h } = this.game.display;
+    const bw = Math.min(w, sw + LOGICAL_W + 24);
+    const bh = Math.min(h, PAGE_H + 16);
+    return { x: Math.floor((w - bw) / 2), y: Math.floor((h - bh) / 2), w: bw, h: bh };
+  }
+
+  /** The middle of the page across (upright, the screen's). */
+  private cx(): number {
+    return this.side() ? this.ox() + LOGICAL_W / 2 : this.game.display.w / 2;
   }
 
   /** A press on the sheet: on the logbook it may become a drag that scrolls. */
@@ -76,9 +122,12 @@ export class BoardSheet {
     return { x: this.ox() + 4, y, w: LOGICAL_W - 8, h: this.game.display.h - y };
   }
 
-  /** The sheet spans the screen; its contents are laid out 180 px wide, centred from here. */
+  /** The sheet spans the screen; its contents are laid out 180 px wide, centred from here (right of the tabs' column on its side). */
   private ox(): number {
-    return contentX(this.game.display.w);
+    const sw = this.side();
+    const b = this.box();
+    if (sw === null || !b) return contentX(this.game.display.w);
+    return b.x + sw + Math.max(0, Math.floor((b.w - sw - LOGICAL_W) / 2));
   }
 
   /** A resource's cell, in the sheet's content coordinates. */
@@ -89,17 +138,24 @@ export class BoardSheet {
   layout(ui: ButtonGroup): void {
     const { w } = this.game.display;
     const y = this.top();
-    const tab = (x: number, bw: number, label: string, t: BoardTab, icon?: (g: Gfx, x: number, y: number) => void) =>
-      ui.add(new Button(x, y + 4, bw, 13, label, () => {
+    const sw = this.side();
+    const b = this.box();
+    let k = 0;
+    // Upright in a row along the top; on its side down the column, a tab to a row, with Close at its foot.
+    const tab = (x: number, bw: number, label: string, t: BoardTab, icon?: (g: Gfx, x: number, y: number) => void) => {
+      const at = sw === null || !b ? { x, y: y + 4, w: bw } : { x: b.x + 6, y: b.y + 6 + 17 * k++, w: sw - 14 };
+      ui.add(new Button(at.x, at.y, at.w, sw === null ? 13 : 14, label, () => {
         this.tab = t;
         this.relayout();
       }, { style: this.tab === t ? "primary" : "plain", icon }));
+    };
     tab(this.ox() + 4, 46, t("Logbook"), "logbook");
     tab(this.ox() + 53, 36, t("Works"), "works");
     tab(this.ox() + 92, 48, t("Exchange"), "exchange");
-    // The animals' tab is a paw print: there is no room left for a word.
-    tab(this.ox() + 143, 17, "", "animals", (g, x, iy) => g.sprite("paw", x + 1, iy));
-    ui.add(new Button(w - 16, y + 4, 12, 11, "X", this.close, { style: "plain" }));
+    // The animals' tab is a paw print: there is no room left for a word, but in the column.
+    tab(this.ox() + 143, 17, sw === null ? "" : t("Animals"), "animals", (g, x, iy) => g.sprite("paw", x + 1, iy));
+    if (sw === null || !b) ui.add(new Button(w - 16, y + 4, 12, 11, "X", this.close, { style: "plain" }));
+    else ui.add(new Button(b.x + 6, b.y + b.h - 19, sw - 14, 14, t("Close"), this.close));
     if (this.tab === "works") this.layoutWorks(ui);
     else if (this.tab === "exchange") this.layoutExchange(ui);
     else if (this.tab === "animals") this.animals.layout(ui, this.ox(), y);
@@ -108,7 +164,6 @@ export class BoardSheet {
 
   private layoutWorks(ui: ButtonGroup): void {
     const st = this.game.state;
-    const { w } = this.game.display;
     RESOURCE_IDS.forEach((id, i) => {
       const need = stillNeeded(st.works, id);
       if (need === 0) return;
@@ -118,7 +173,7 @@ export class BoardSheet {
       }, { enabled: st.resources[id] > 0 }));
     });
     const any = RESOURCE_IDS.some((id) => stillNeeded(st.works, id) > 0 && st.resources[id] > 0);
-    ui.add(new Button(w / 2 - 30, this.top() + 170, 60, 14, t("Give all"), () => {
+    ui.add(new Button(this.cx() - 30, this.top() + 170, 60, 14, t("Give all"), () => {
       contributeAll(st);
       this.paid();
     }, { style: "primary", enabled: any }));
@@ -134,7 +189,6 @@ export class BoardSheet {
 
   private layoutExchange(ui: ButtonGroup): void {
     const st = this.game.state;
-    const { w } = this.game.display;
     const y = this.top();
     const row = (ry: number, pick: () => ResourceId, set: (id: ResourceId) => void) => {
       RESOURCE_IDS.forEach((id, i) => {
@@ -161,15 +215,30 @@ export class BoardSheet {
       this.relayout();
     };
     const can = st.resources[this.from] >= rate;
-    ui.add(new Button(w / 2 - 66, y + 156, 42, 14, t("Swap"), swap(1), { style: "primary", enabled: can }));
-    ui.add(new Button(w / 2 - 21, y + 156, 42, 14, "x10", swap(10), { enabled: can }));
-    ui.add(new Button(w / 2 + 24, y + 156, 42, 14, "x100", swap(100), { enabled: can }));
+    const cx = this.cx();
+    ui.add(new Button(cx - 66, y + 156, 42, 14, t("Swap"), swap(1), { style: "primary", enabled: can }));
+    ui.add(new Button(cx - 21, y + 156, 42, 14, "x10", swap(10), { enabled: can }));
+    ui.add(new Button(cx + 24, y + 156, 42, 14, "x100", swap(100), { enabled: can }));
   }
 
   draw(g: Gfx): void {
     const y = this.top();
-    g.rect(0, y - 1, g.w, 1, "0");
-    g.panel(0, y, g.w, g.h - y + 2, "f", "a");
+    const sw = this.side();
+    const b = this.box();
+    if (sw === null || !b) {
+      g.rect(0, y - 1, g.w, 1, "0");
+      g.panel(0, y, g.w, g.h - y + 2, "f", "a");
+    } else {
+      // The window: the page, and the column of tabs down its left, over the town dimmed where it shows.
+      if (b.w < g.w || b.h < g.h) {
+        g.dim(0.5);
+        g.shadow(b.x - 1, b.y - 1, b.w + 2, b.h + 2, 0.3);
+      }
+      // Full screen, the page's border tucks past the screen's edges.
+      const m = b.w < g.w || b.h < g.h ? 0 : 2;
+      g.panel(b.x + sw - 2, b.y - m, b.w - sw + 2 + m, b.h + 2 * m, "f", "a");
+      drawSideColumn(g, { x: b.x, y: b.y, w: sw, h: b.h });
+    }
     if (this.tab === "logbook") return this.logbook.draw(g, this.logRect());
     g.content(this.ox(), () => {
       if (this.tab === "works") this.drawWorks(g, y);

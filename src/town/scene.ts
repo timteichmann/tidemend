@@ -33,7 +33,7 @@ import { WeatherFx } from "./weather";
 import { Harbour, traderCalls } from "./harbour";
 import { cargoReady, cratesWaiting, hasWork, stillNeeded, takeCargo, today, worksUnlocked, type Finished } from "../core/works";
 import { audio } from "../engine/audio";
-import type { Point } from "../engine/display";
+import { LOGICAL_W, isLandscape, type Point } from "../engine/display";
 import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import { CalmClock, chance, pickOne, rand } from "../engine/fx";
 import { Gfx } from "../engine/gfx";
@@ -291,8 +291,19 @@ export class TownScene implements Scene {
   // ---- layout & modals ----
 
   private setModal(m: Modal): void {
+    const was = this.modal;
     this.modal = m;
+    // A building's sheet opened on a screen shorter than the town: the camera finds the building.
+    if (m.kind === "building" && (was.kind !== "building" || was.id !== m.id)) this.camOn(m.id);
     this.layout();
+  }
+
+  /** On a screen shorter than the town, scroll the building `id` into the middle of what the header leaves. */
+  private camOn(id: string): void {
+    const p = PLACEMENTS.find((q) => q.id === id);
+    if (!p) return;
+    const f = this.f;
+    f.camY = this.clampCam(Math.round(f.y(p.y) + p.art.h / 2 - (HEADER_H + f.screenH) / 2));
   }
 
   private layout(): void {
@@ -307,7 +318,8 @@ export class TownScene implements Scene {
     this.ui.clear();
     const m = this.modal;
     // The resource row fills the header's width, so the button is a little shorter than in the trades.
-    this.ui.add(menuButton(this.game, 1, 11));
+    // Not over the board where it fills a screen on its side (its Close button is in its column).
+    if (!(m.kind === "board" && isLandscape(w, h))) this.ui.add(menuButton(this.game, 1, 11));
     if (m.kind === "none" && decorOpen(this.game.state)) {
       const label = t("Decorate");
       const bw = textWidth(label) + 8;
@@ -367,11 +379,36 @@ export class TownScene implements Scene {
   }
 
   private sheetY(): number {
-    return this.game.display.h - this.sheetH();
+    const { w, h } = this.game.display;
+    // On its side: a panel down from the header (over it only where the sheet needs the room).
+    if (isLandscape(w, h)) return Math.max(0, Math.min(HEADER_H, h - this.sheetH()));
+    return h - this.sheetH();
+  }
+
+  /**
+   * The building sheet's left edge and width: the screen's, upright; on a
+   * screen on its side a panel as wide as the upright sheet, on the side
+   * away from the building, so it shows beside it.
+   */
+  private sheetBox(): { x: number; w: number } {
+    const { w, h } = this.game.display;
+    const m = this.modal;
+    if (!isLandscape(w, h) || m.kind !== "building") return { x: 0, w };
+    const p = PLACEMENTS.find((q) => q.id === m.id);
+    const right = p ? this.f.ox + p.x + p.art.w / 2 > w / 2 : false;
+    return { x: right ? 0 : w - LOGICAL_W, w: LOGICAL_W };
+  }
+
+  /** Is the screen point `p` on the open building's sheet? */
+  private onSheet(p: Point): boolean {
+    const s = this.sheetBox();
+    return p.y >= this.sheetY() && p.x >= s.x && p.x < s.x + s.w;
   }
 
   private layoutBuilding(b: BuildingDef): void {
-    const { w } = this.game.display;
+    // Laid out across the sheet's box: its right edge where upright the screen's is.
+    const s = this.sheetBox();
+    const w = s.x + s.w;
     const y = this.sheetY();
     this.ui.add(new Button(w - 16, y + 4, 12, 11, "X", () => this.setModal({ kind: "none" }), { style: "plain" }));
     if (this.isRestored(b.id)) {
@@ -380,7 +417,7 @@ export class TownScene implements Scene {
         // Wide enough for the longest trade's name (German's "Gezeitenmühle öffnen").
         const label = t("Open {trade}", { trade: t(trade.name) });
         const bw = Math.max(90, textWidth(label) + 8);
-        this.ui.add(new Button(Math.round(w / 2 - bw / 2), y + this.sheetH() - 23, bw, 15, label, () => this.game.openTrade(trade.id), { style: "primary" }));
+        this.ui.add(new Button(Math.round(s.x + s.w / 2 - bw / 2), y + this.sheetH() - 23, bw, 15, label, () => this.game.openTrade(trade.id), { style: "primary" }));
       }
       const bands = this.bands(b.id);
       bands.forEach((band, i) => {
@@ -672,7 +709,7 @@ export class TownScene implements Scene {
       const at = this.onMap(p);
       return this.decor.tapMap(spotAt(this.f, at.x, at.y)?.id ?? null);
     }
-    if ((m.kind === "building" && p.y < this.sheetY()) || (m.kind === "board" && p.y < this.board.top())) {
+    if ((m.kind === "building" && !this.onSheet(p)) || (m.kind === "board" && this.board.outside(p))) {
       this.setModal({ kind: "none" });
       return;
     }
@@ -1096,7 +1133,18 @@ export class TownScene implements Scene {
   private drawModal(g: Gfx): void {
     const m = this.modal;
     if (m.kind === "none") return;
-    if (m.kind === "building") return this.drawBuildingSheet(g, getBuilding(m.id));
+    if (m.kind === "building") {
+      const s = this.sheetBox();
+      if (s.w === g.w) return this.drawBuildingSheet(g, getBuilding(m.id));
+      // A panel: the sheet drawn as on a screen its own width, its shadow falling on the town.
+      g.rectA(s.x ? s.x - 3 : s.w, this.sheetY(), 3, g.h, "0", 0.25);
+      return g.clip(s.x, 0, s.w, g.h, () => {
+        g.ctx.save();
+        g.ctx.translate(s.x, 0);
+        this.drawBuildingSheet(new Gfx(g.ctx, s.w, g.h), getBuilding(m.id));
+        g.ctx.restore();
+      });
+    }
     if (m.kind === "board") return this.board.draw(g);
     if (m.kind === "decor") return this.decor.draw(g, this.f);
     if (m.kind === "keepsake") return drawKeepsakeCard(g, getKeepsake(m.id)!, m.hint);

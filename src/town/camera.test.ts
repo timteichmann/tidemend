@@ -91,4 +91,29 @@ describe("town camera", () => {
     input.pointerUp(at);
     expect(sc.modal).toMatchObject({ kind: "building", id: p.id });
   });
+
+  it("opens a building's sheet as a panel beside it, closed by a tap on the town", () => {
+    const { sc, input } = setup(320, 180);
+    const p = PLACEMENTS.filter((q) => q.y < 220).sort((a, b) => b.y - a.y)[0]!;
+    const at = () => ({ x: sc.f.ox + p.x + Math.floor(p.art.w / 2), y: sc.f.y(p.y) + Math.floor(p.art.h / 2) - sc.f.camY });
+    const tap = (q: { x: number; y: number }) => {
+      input.pointerDown(q);
+      input.pointerUp(q);
+    };
+    tap(at());
+    expect(sc.modal).toMatchObject({ kind: "building", id: p.id });
+    // The camera brought the building into view, and the panel stands on the other side.
+    const b = at();
+    expect(b.y).toBeGreaterThan(26);
+    expect(b.y).toBeLessThan(180);
+    const box = (sc as unknown as { sheetBox(): { x: number; w: number } }).sheetBox();
+    expect(box.w).toBe(180);
+    // On the half of the screen away from the building (on a narrow screen it may still reach over its edge).
+    expect(box.x === 0).toBe(b.x > 160);
+    // A tap inside the panel keeps it; one on the town beside it closes it.
+    tap({ x: box.x + 90, y: 120 });
+    expect(sc.modal.kind).toBe("building");
+    tap({ x: box.x ? 10 : 310, y: 120 });
+    expect(sc.modal.kind).toBe("none");
+  });
 });
