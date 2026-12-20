@@ -37,7 +37,8 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
+import { drawInfo, drawSide, payFrom } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
 const CARD_Y = 22;
@@ -61,6 +62,8 @@ const FOOT = 38;
 /** The saw bench, drawn under the floor on screens tall enough for it. */
 const SAW_H = 46;
 const SAW_MIN_H = 430;
+/** On its side the tarred timbers are only a strip along the foot. */
+const SIDE_FOOT = 8;
 
 /** What the floor shows: the live order, or the finished one while it celebrates. */
 interface View {
@@ -121,7 +124,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Fish in the pond, mice on the floor, spiders down the wall (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   /** Flumes turning: square -> how it lay before and time since. */
   private turning = new Map<number, { from: number; t: number }>();
   /** Flumes just pinned or unpinned, or set by a hint, with time since. */
@@ -166,6 +169,31 @@ export class TideMillScene extends TradeScene<TideMillState> {
   }
 
   /**
+   * Zoomed where the floor and its pond fit at the smallest squares, so they
+   * come out bigger than its biggest unzoomed.
+   */
+  protected boardSize(): { w: number; h: number } {
+    const p = this.view().puzzle;
+    const S = CELLS[CELLS.length - 1]!;
+    return { w: p.cols * S + 2 * FRAME + 4, h: p.rows * S + 2 * FRAME + POND_MIN + 8 + SIDE_FOOT };
+  }
+
+  /** Top of the wall: under the top bar. */
+  private wallTop(): number {
+    return this.frame.landscape ? this.board.top : 18;
+  }
+
+  /** Top of the tarred timbers along the foot. */
+  private floorY(): number {
+    return this.board.h - (this.frame.landscape ? SIDE_FOOT : FOOT);
+  }
+
+  /** The rack of saws: under the card upright, under the top bar on its side. */
+  private rackY(): number {
+    return this.frame.landscape ? this.board.top + 6 : CARD_Y + CARD_H + 10;
+  }
+
+  /**
    * After the rules changed the flumes: water drains at once from flumes it
    * no longer reaches, and runs on from where it stands into the new ones.
    * `fresh`: a new floor, the water runs in from the sluice.
@@ -196,22 +224,23 @@ export class TideMillScene extends TradeScene<TideMillState> {
 
   /** Room for the pond and the floor: below the card, above the foot (and the saw, when it shows). */
   private bounds(): { top: number; bottom: number } {
-    const { h } = this.game.display;
+    const { h } = this.board;
+    if (this.frame.landscape) return { top: this.board.top + 4, bottom: this.floorY() - 4 };
     return { top: CARD_Y + CARD_H + 6, bottom: h - FOOT - 4 - (h >= SAW_MIN_H ? SAW_H : 0) };
   }
 
   private geo(v = this.view()): Geo {
-    const { w } = this.game.display;
+    const { play } = this.board;
     const { top, bottom } = this.bounds();
     const { cols, rows } = v.puzzle;
     const room = bottom - top - 2 * FRAME - POND_MIN;
-    const S = CELLS.find((S) => cols * S + 2 * FRAME <= w - 4 && rows * S <= room) ?? 16;
+    const S = CELLS.find((S) => cols * S + 2 * FRAME <= play.w - 4 && rows * S <= room) ?? 16;
     const slack = Math.max(0, room - rows * S);
     // The pond grows into spare height, but never dwarfs a small floor.
     const pond = POND_MIN + Math.min(POND_EXTRA, Math.floor(slack * 0.7), Math.floor(rows * S * 0.5));
     const rest = slack - (pond - POND_MIN);
     const y = top + Math.floor(rest / 2) + pond + FRAME;
-    return { S, x: Math.floor((w - cols * S) / 2), y, pondY: y - FRAME - pond };
+    return { S, x: play.x + Math.floor((play.w - cols * S) / 2), y, pondY: y - FRAME - pond };
   }
 
   private cellAt(p: Point): number | null {
@@ -238,6 +267,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
     this.downCell = null;
     this.held = false;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     this.downCell = this.cellAt(p);
     this.heldT = 0;
@@ -245,11 +275,13 @@ export class TideMillScene extends TradeScene<TideMillState> {
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     if (this.downAt && !isTap(this.downAt, p)) this.downCell = null;
   }
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const at = this.downAt;
     const cell = this.downCell;
     this.downAt = null;
@@ -300,15 +332,16 @@ export class TideMillScene extends TradeScene<TideMillState> {
 
   /** The pond gets a fish; the floor round the frame a mouse; the wall a spider. */
   private tapScenery(p: Point): void {
-    const { h } = this.game.display;
-    if (p.y < CARD_Y + CARD_H + 2 || p.y > h - 22) return;
+    const { h } = this.board;
+    const side = this.frame.landscape;
+    if (p.x < this.board.play.x || p.y < (side ? this.wallTop() + 2 : CARD_Y + CARD_H + 2) || (!side && p.y > h - 22)) return;
     const v = this.view();
     const g = this.geo(v);
     const left = g.x - FRAME;
     const right = g.x + v.puzzle.cols * g.S + FRAME;
     if (p.x >= left && p.x < right && p.y >= g.pondY && p.y < g.y - FRAME) return this.critters.play("fish", p.x, p.y);
     if (p.x >= left && p.x < right && p.y >= g.pondY && p.y < g.y + v.puzzle.rows * g.S + FRAME) return;
-    if (p.y > h - FOOT) return this.critters.play("mouse", p.x, h - FOOT + 3);
+    if (p.y > this.floorY()) return this.critters.play("mouse", p.x, this.floorY() + 3);
     this.critters.play("spider", p.x, p.y);
   }
 
@@ -373,12 +406,15 @@ export class TideMillScene extends TradeScene<TideMillState> {
     const { reward, stone } = this.collect();
     this.party = { t: 0, view, who, burst: false, won: stone !== null };
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, 0.5);
+    const from = payFrom(this.frame, CARD_Y + 14);
+    this.rewards.pay(reward, from.x, from.y, 0.5);
     if (stone && at !== undefined) {
       const g = this.geo(view);
       const c = this.cellXY(at, g, view.puzzle.cols);
-      this.rewards.pay(stone, c.x + g.S / 2, c.y + g.S / 2, 0.75, false);
-      this.findLabel.say(t("Sharp saws!"), c.x + g.S / 2, c.y - 6, 0.3);
+      const mid = this.toScreen({ x: c.x + g.S / 2, y: c.y + g.S / 2 });
+      const label = this.toScreen({ x: c.x + g.S / 2, y: c.y - 6 });
+      this.rewards.pay(stone, mid.x, mid.y, 0.75, false);
+      this.findLabel.say(t("Sharp saws!"), label.x, label.y, 0.3);
     }
   }
 
@@ -430,7 +466,8 @@ export class TideMillScene extends TradeScene<TideMillState> {
         this.cardT = 0;
         this.turning.clear();
         this.reflow(true);
-        this.layout();
+        // The next floor may be another size, and zoom differently.
+        this.relayout();
       }
       if (p.t >= THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
@@ -481,9 +518,12 @@ export class TideMillScene extends TradeScene<TideMillState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const w = this.board.w;
+    // Over the card: across the top upright, in the side column on its side.
+    const card = this.board.card;
+    const side = this.frame.landscape;
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "e", "5", "p"]), size: 2 });
+      this.fx.add({ x: side ? rand(card.x + 16, card.x + card.w - 16) : rand(20, w - 20), y: (side ? card.y + 8 : 34) + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "e", "5", "p"]), size: 2 });
     }
     // Sawdust off every wheel.
     const g = this.geo(p.view);
@@ -499,8 +539,10 @@ export class TideMillScene extends TradeScene<TideMillState> {
   /** Horizontal slide of the floor: out to the left when done, in from the right when new. */
   private boardOff(): number {
     const p = this.party;
-    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * 220);
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 220);
+    // Far enough to leave the screen: 220 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.board.w : 220;
+    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * away);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
@@ -510,25 +552,28 @@ export class TideMillScene extends TradeScene<TideMillState> {
     const p = v.puzzle;
     const fw = p.cols * geo.S + 2 * FRAME;
     const fh = p.rows * geo.S + (geo.y - geo.pondY) + FRAME;
-    this.roomLayer.draw(g, `mill|${geo.pondY},${geo.pondY + fh}`, (lg) => this.paintRoom(lg, geo.pondY, geo.pondY + fh));
-    this.critters.draw(g);
-    const off = this.boardOff();
-    if (off) {
-      g.ctx.save();
-      g.ctx.translate(off, 0);
-    }
-    boardShadow(g, geo.x - FRAME, geo.pondY, fw, fh, 3, 0.32);
-    this.floorLayer.draw(g, `${p.cols}x${p.rows}|${p.rocks.join()}|${p.sluice}|${geo.x},${geo.y},${geo.S},${geo.pondY}`, (lg) => this.paintFloor(lg, v, geo));
-    this.drawPond(g, v, geo);
-    this.drawFlumes(g, v, geo);
-    if (off) g.ctx.restore();
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => this.roomLayer.draw(bg, `mill|${geo.pondY},${geo.pondY + fh}:${geo.x - FRAME},${fw}:${this.wallTop()},${this.floorY()}`, (lg) => this.paintRoom(lg, geo.pondY, geo.pondY + fh, geo.x - FRAME)));
+    drawSide(g, this.frame);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      const off = this.boardOff();
+      if (off) {
+        bg.ctx.save();
+        bg.ctx.translate(off, 0);
+      }
+      boardShadow(bg, geo.x - FRAME, geo.pondY, fw, fh, 3, 0.32);
+      this.floorLayer.draw(bg, `${p.cols}x${p.rows}|${p.rocks.join()}|${p.sluice}|${geo.x},${geo.y},${geo.S},${geo.pondY}`, (lg) => this.paintFloor(lg, v, geo));
+      this.drawPond(bg, v, geo);
+      this.drawFlumes(bg, v, geo);
+      if (off) bg.ctx.restore();
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     this.drawCard(g);
     this.rewards.drawTopBar(g, msg("Tide Mill"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -541,12 +586,18 @@ export class TideMillScene extends TradeScene<TideMillState> {
    * floor, so the window and clutter go where they show. Painted once per
    * layout.
    */
-  private paintRoom(g: Gfx, top: number, bottom: number): void {
+  private paintRoom(g: Gfx, top: number, bottom: number, left: number): void {
     const { w, h } = g;
-    const foot = h - FOOT;
+    const foot = this.floorY();
+    const side = this.frame.landscape;
+    const c = this.wallTop();
+    // The play area's left edge (the side column covers what is left of it, on its side).
+    const px = this.board.play.x;
+    // The boards start at 18 as upright, two at a time higher where the wall reaches higher.
+    const y0 = 18 - 18 * Math.ceil(Math.max(0, 18 - c) / 18);
     g.clear("b");
     // Weatherboards: overlapping planks, each a slightly different tone, lit along the top lip.
-    for (let y = 18, k = 0; y < foot; y += 9, k++) {
+    for (let y = y0, k = 0; y < foot; y += 9, k++) {
       const tone: PaletteKey = hash2(k, 5) % 3 === 0 ? "b" : "a";
       g.rect(0, y, w, 9, tone);
       g.rect(0, y, w, 1, tone === "a" ? "b" : "c");
@@ -565,42 +616,46 @@ export class TideMillScene extends TradeScene<TideMillState> {
       g.rect(x + bw - 1, y, 1, bh, "a");
     };
     for (let x = -3; x < w + 40; x += 58) {
-      g.rectA(x + 7, 18, 2, foot - 18, "0", 0.2);
-      beam(x, 18, 7, foot - 18);
+      g.rectA(x + 7, c, 2, foot - c, "0", 0.2);
+      beam(x, c, 7, foot - c);
       for (let y = 28; y < foot; y += 34) {
         g.pixel(x + 2, y, "t");
         g.pixel(x + 2, y + 1, "a");
       }
     }
     // A rack of saws under the card: a peg rail with a bow saw and a pit saw hanging.
-    const ry = CARD_Y + CARD_H + 10;
-    g.rectA(4, ry + 3, w - 8, 2, "0", 0.25);
-    beam(2, ry, w - 4, 3);
-    for (let x = 14, k = 0; x < w - 24; x += 34, k++) {
+    const ry = this.rackY();
+    g.rectA(px + 4, ry + 3, w - px - 8, 2, "0", 0.25);
+    beam(px + 2, ry, w - px - 4, 3);
+    for (let x = px + 14, k = 0; x < w - 24; x += 34, k++) {
       g.rect(x, ry + 1, 2, 2, "a");
       if (k % 2 === 0) this.paintBowSaw(g, x, ry + 3);
       else this.paintPitSaw(g, x, ry + 3);
     }
-    if (h >= SAW_MIN_H) this.paintBench(g, Math.floor(w / 2), foot - 3);
+    if (h >= SAW_MIN_H && !side) this.paintBench(g, Math.floor(w / 2), foot - 3);
     // Above the pond, where there is room: a window over the estuary; below
     // the floor, a spare cog leaning on the wall and sacks of meal.
     const above = top - (ry + 22);
-    const win = above >= 40 ? { x: 16, y: ry + 22 + Math.round((above - 32) / 2), w: 30, h: 26 } : null;
+    // On its side the window looks out beside the floor, where the wall left of it has room.
+    const beside = left - px;
+    const win = side
+      ? (beside >= 46 && bottom - top >= 60 ? { x: px + Math.floor((beside - 30) / 2), y: top + 12, w: 30, h: 26 } : null)
+      : above >= 40 ? { x: 16, y: ry + 22 + Math.round((above - 32) / 2), w: 30, h: 26 } : null;
     if (win) estuaryWindow(g, win.x, win.y, win.w, win.h);
-    const below = foot - (h >= SAW_MIN_H ? SAW_H : 0) - bottom;
+    const below = foot - (h >= SAW_MIN_H && !side ? SAW_H : 0) - bottom;
     if (below >= 40) {
       spareCog(g, w - 34, foot - 3 - (h >= SAW_MIN_H ? 0 : 0));
-      mealSacks(g, 10, foot - 2);
+      mealSacks(g, px + 10, foot - 2);
     }
     // The lantern hangs between the third and fourth saws.
-    const lantern = { x: 14 + 34 * 2 + 17 - 3, y: ry + 24 };
+    const lantern = { x: px + 14 + 34 * 2 + 17 - 3, y: ry + 24 };
     hangingLantern(g, lantern.x, lantern.y);
     // The light: daylight from the window (or the top left), the lantern's
     // warmth, the low corners in shade. Board by board, so the steps follow them.
-    const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h / 2 } : { x: -10, y: 18 };
-    const reach = Math.hypot(w, foot - 18);
-    lightMap(g, 0, 18, w, foot - 18, MILL_LIGHT, (x, py) => {
-      const y = 18 + Math.floor((py - 18) / 9) * 9 + 4;
+    const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h / 2 } : { x: px - 10, y: c };
+    const reach = Math.hypot(w, foot - c);
+    lightMap(g, 0, c, w, foot - c, MILL_LIGHT, (x, py) => {
+      const y = y0 + Math.floor((py - y0) / 9) * 9 + 4;
       return 0.6 + 2.8 * falloff(x, y, sun.x, sun.y, reach * 0.85, 1.1) + 1.4 * falloff(x, y, lantern.x + 3, lantern.y + 6, 50, 0.8);
     }, 0.15);
     if (win) {
@@ -616,9 +671,9 @@ export class TideMillScene extends TradeScene<TideMillState> {
       sunbeam(g, win.x + 4, win.y + win.h + 3, win.w - 8, Math.min(140, Math.max(20, foot - win.y - win.h - 3)), 0.55, "f", 0.08);
     }
     lightPool(g, lantern.x + 3, lantern.y + 7, 26, "g", 0.08);
-    ceilingShade(g, 18, 6);
+    ceilingShade(g, c, 6);
     floorShade(g, foot, 6);
-    edgeShade(g, 18, foot - 18);
+    edgeShade(g, c, foot - c);
     // Tarred timbers along the foot, dark enough for the status line to read on.
     g.rect(0, foot, w, h - foot, "1");
     g.rect(0, foot, w, 1, "0");
@@ -924,10 +979,8 @@ export class TideMillScene extends TradeScene<TideMillState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < THANKS + SLIDE_OUT) {
@@ -940,13 +993,13 @@ export class TideMillScene extends TradeScene<TideMillState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, t(p!.who), t("Fine straight boards! Thank you!"));
+      cardThanks(g, x, y + 5, t(p!.who), t("Fine straight boards! Thank you!"), w, h);
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
-    g.sprite("tm_sign", x + 3, y + 8);
-    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask));
-    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
+    g.sprite("tm_sign", x + 3, signY(y, h, 8));
+    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask), h);
+    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11), undefined, w);
   }
 
   private drawInfo(g: Gfx): void {
@@ -964,7 +1017,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
       const { turning, all } = wheelCount(s);
       text = this.spills.length ? t("Wheels {n}/{all}   Spilling {spills}", { n: turning, all, spills: this.spills.length }) : t("Wheels turning {n}/{all}", { n: turning, all });
     }
-    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
+    if (text) drawInfo(g, this.frame, text, y, 3, undefined, color);
   }
 }
 
