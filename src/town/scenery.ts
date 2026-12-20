@@ -362,7 +362,13 @@ export class Scenery {
     this.weather?.drawSky(g);
     this.landLayer.draw(g, this.f.key, (lg) => this.paintLand(lg, shore));
     const season = this.season;
-    if (season !== "summer") this.seasonLayer.draw(g, `${this.f.key}:${season}`, (lg) => this.paintSeason(lg, season, shore));
+    if (season !== "summer") {
+      this.seasonLayer.draw(g, `${this.f.key}:${season}`, (lg) => {
+        this.paintSeason(lg, season, shore);
+        // The country round the town in the season's colours, over the drifts or leaves where it is woods, cliff or field.
+        paintWorld(lg, this.f, shore, townLanes(this.f), season);
+      });
+    }
     this.weather?.drawGround(g);
     // Grass tufts and flowers, swaying with the wind.
     // Before anything is mended, the tufts are tall dry weeds instead.
@@ -400,7 +406,8 @@ export class Scenery {
   /**
    * The season over the land: in winter snow on the hills' crest and the
    * far trees and drifts across the grass; in spring blossom scattered over
-   * it; in autumn fallen leaves. Transparent elsewhere.
+   * it; in autumn fallen leaves. Transparent elsewhere. (The world beyond the
+   * town, world.ts, is painted over it afterwards.)
    */
   private paintSeason(g: Gfx, season: Season, shore: number): void {
     const ty = (y: number) => this.f.y(y);
