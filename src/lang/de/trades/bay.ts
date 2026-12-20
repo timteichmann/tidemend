@@ -56,14 +56,16 @@ export const BAY: Readonly<Record<string, string>> = {
   // Cargo Dock
   "Mind your toes, these are heavy. I'm Bryn. Every crate that leaves this cove goes through my loading frame first.":
     "Pass auf deine Zehen auf, die sind schwer. Ich bin Bryn. Jede Kiste, die diese Bucht verlässt, geht zuerst durch meinen Laderahmen.",
-  "Drag a crate from the cart into the frame. Crates go in as they are: no turning them.":
-    "Zieh eine Kiste vom Karren in den Rahmen. Kisten kommen so hinein, wie sie sind: drehen geht nicht.",
+  "Drag a crate from the cart into the frame. Crates go in as they are: no turning them. This pair finishes the bottom row.":
+    "Zieh eine Kiste vom Karren in den Rahmen. Kisten kommen so hinein, wie sie sind: drehen geht nicht. Dieses Paar macht die unterste Reihe voll.",
+  "Now the upright pair, to finish that column.": "Jetzt das stehende Paar, um diese Spalte voll zu machen.",
   "Fill a row or a column from end to end and that's a sling load. The crane swings it aboard and the bays are free again.":
     "Füll eine Reihe oder Spalte von Ende zu Ende, und eine Ladung ist fertig. Der Kran schwenkt sie an Bord, und die Fächer sind wieder frei.",
   "Set all three and the cart brings more. If none of them fits, I'll swap them for ones that do. Nothing's ever wasted here.":
     "Setz alle drei, und der Karren bringt neue. Passt keine mehr, tausche ich sie gegen welche, die passen. Hier geht nichts verloren.",
-  "Load what the order asks and the ship sails, and timber comes back on the tide. Hint shows a good spot. A sealed crate? Load it in a sling for a bonus.":
-    "Verlade, was der Auftrag verlangt, dann legt das Schiff ab, und mit der Flut kommt Holz zurück. Tipp zeigt einen guten Platz. Eine versiegelte Kiste? Verlade sie in einer Ladung, für einen Bonus.",
+  "Load what the order asks and the ship sails, and timber comes back on the tide. Hint shows a good spot.":
+    "Verlade, was der Auftrag verlangt, dann legt das Schiff ab, und mit der Flut kommt Holz zurück. Tipp zeigt einen guten Platz.",
+  "A sealed crate? Load it in a sling for a bonus.": "Eine versiegelte Kiste? Verlade sie in einer Ladung, für einen Bonus.",
   "wants timber for a boathouse": "möchte Holz für ein Bootshaus",
   "asks for planks for the quay steps": "bittet um Planken für die Kaitreppe",
   "wants beams for a crane": "möchte Balken für einen Kran",

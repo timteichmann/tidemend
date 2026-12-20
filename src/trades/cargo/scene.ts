@@ -262,6 +262,40 @@ export class CargoScene extends TradeScene<CargoState> {
     return { x: s.x - Math.round((cw * g.mini) / 2), y: s.y + 4 + Math.round((3 * g.mini - ch * g.mini) / 2) };
   }
 
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** The crate in cart slot `k` on the screen, or null if it is gone. */
+  lessonSlot(k: number): Rect | null {
+    const crate = this.s.cart[k];
+    if (!crate) return null;
+    const g = this.geo();
+    const tl = this.slotTopLeft(k, crate, g);
+    const [cw, ch] = extent(crate.shape);
+    return this.screenRect({ x: tl.x, y: tl.y, w: cw * g.mini, h: ch * g.mini });
+  }
+
+  /** The bays the crate in slot `k` covers with its top left at bay `at`, on the screen. */
+  lessonBays(k: number, at: number): Rect | null {
+    const crate = this.s.cart[k];
+    if (!crate) return null;
+    const g = this.geo();
+    const [cw, ch] = extent(crate.shape);
+    return this.screenRect({ x: g.x + (at % COLS) * g.S, y: g.y + Math.floor(at / COLS) * g.S, w: cw * g.S, h: ch * g.S });
+  }
+
+  /**
+   * Where to let go of the crate in slot `k`, picked up by its middle, for it
+   * to land at bay `at`: the bays, as far below as it is held above the finger.
+   */
+  lessonDrop(k: number, at: number): Rect | null {
+    const crate = this.s.cart[k];
+    if (!crate) return null;
+    const g = this.geo();
+    const [cw, ch] = extent(crate.shape);
+    const lift = Math.round(lerp(4, g.S * 1.1, clamp01((g.S - g.mini) / 6)));
+    return this.screenRect({ x: g.x + (at % COLS) * g.S, y: g.y + Math.floor(at / COLS) * g.S + lift, w: cw * g.S, h: ch * g.S });
+  }
+
   /** The cart slot whose crate is under `p`, if any (generously: anywhere in its third of the cart). */
   private slotAt(p: Point): number | null {
     const g = this.geo();
