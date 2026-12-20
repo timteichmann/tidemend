@@ -354,6 +354,19 @@ export class MarketScene extends TradeScene<MarketState> {
     return { x: z * p.x + ((z - 1) * FW) / 2, y: z * p.y + (z - 1) * FH };
   }
 
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** Heap tile `i` on the screen. */
+  lessonTile(i: number): Rect {
+    const q = this.tilePos(this.s.tiles[i]!);
+    return this.screenRect({ x: q.x, y: q.y, w: FW, h: FH });
+  }
+
+  /** The tray on the screen (it is never zoomed). */
+  lessonTray(): Rect {
+    return { x: this.trayX - 5, y: this.trayY, w: TRAY_SLOTS * SLOT - 1 + 10, h: 34 };
+  }
+
   private slotX(k: number): number {
     return this.trayX + k * SLOT;
   }

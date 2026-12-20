@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { msg } from "../../engine/i18n";
 import type { TradeDef } from "../types";
-import { INTRO } from "./intro";
+import { LESSON } from "./lesson";
 import { MarketScene } from "./scene";
 
 export const market: TradeDef = {
@@ -11,6 +11,6 @@ export const market: TradeDef = {
   kind: msg("Tile matching"),
   produces: ["goods"],
   icon: "mk_sign",
-  intro: INTRO,
+  lesson: LESSON,
   createScene: (game) => new MarketScene(game),
 };

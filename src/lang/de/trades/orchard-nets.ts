@@ -94,12 +94,17 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   // Market Stall
   "Ooh, a customer! No? A helper! Even better. I'm Dot, and these crates won't stock the stall by themselves.":
     "Oh, Kundschaft! Nein? Eine Hilfe! Noch besser. Ich bin Dot, und diese Kisten räumen den Stand nicht von allein ein.",
-  "Tap a free tile, one with nothing on top and an open side, and it goes down to the tray. Three alike in the tray clear away.":
-    "Tippe ein freies Plättchen an, eines ohne etwas obendrauf und mit einer offenen Seite, dann wandert es aufs Tablett. Drei gleiche auf dem Tablett verschwinden.",
+  "Tap a free tile and it goes down to the tray.": "Tippe ein freies Plättchen an, dann wandert es aufs Tablett.",
+  "A tile needs nothing on top and an open side. This cheese sits on a jar of jam: tap it first.":
+    "Ein Plättchen braucht nichts obendrauf und eine offene Seite. Dieser Käse liegt auf einem Glas Marmelade: Tippe ihn zuerst an.",
+  "Now the jam underneath is free. Tap it.": "Jetzt ist die Marmelade darunter frei. Tippe sie an.",
+  "Three alike in the tray clear away. Tap the last jam!": "Drei gleiche auf dem Tablett verschwinden. Tippe die letzte Marmelade an!",
+  "Clear the whole heap to fill the order. Two cheeses to go.": "Räum den ganzen Haufen ab, um die Bestellung zu erfüllen. Noch zwei Käse.",
+  "And the last one!": "Und der letzte!",
   "The tray holds five. Fill it without making three and the round is lost, but you can try the same heap again. No harm done.":
     "Aufs Tablett passen fünf. Ist es voll ohne einen Dreier, ist die Runde verloren, aber du kannst denselben Haufen noch einmal versuchen. Nichts passiert.",
-  "Clear the whole heap to fill the order. You get a few UNDOs and SHUFFLEs per order, so look ahead. Orders pay in goods.":
-    "Räum den ganzen Haufen ab, um die Bestellung zu erfüllen. Pro Bestellung gibt es ein paar ZURÜCK und MISCHEN, also plane voraus. Bestellungen zahlen mit Waren.",
+  "You get a few UNDOs and SHUFFLEs per order, so look ahead. Orders pay in goods.":
+    "Pro Bestellung gibt es ein paar ZURÜCK und MISCHEN, also plane voraus. Bestellungen zahlen mit Waren.",
   "Later on, some ask for a tidy stall: never more than three tiles in the tray at once. Manage it and they tip half the order again.":
     "Später wünschen sich manche einen ordentlichen Stand: nie mehr als drei Plättchen zugleich auf dem Tablett. Schaffst du das, geben sie die Hälfte des Auftrags als Trinkgeld.",
   "market day": "den Markttag",
