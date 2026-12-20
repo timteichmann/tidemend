@@ -292,7 +292,7 @@ export class MarketScene extends TradeScene<MarketState> {
     const side = F.side!;
     this.cardY = F.card.y;
     this.trayX = side.x + Math.floor((side.w - (TRAY_SLOTS * SLOT - 1)) / 2);
-    this.trayY = F.card.y + F.card.h + 6;
+    this.trayY = F.card.y + F.card.h + 4;
     // The heap's room, in the play area's terms (see TradeScene.zoom).
     this.areaTop = this.board.top + 14;
     this.areaBottom = this.board.h - 4;
@@ -1241,7 +1241,8 @@ export class MarketScene extends TradeScene<MarketState> {
       : tidyPossible(this.s) ? t("Tidy: three in the tray at most")
       : t("Three alike in the tray sell");
     // A row up, so the descenders' shadow stays off the buttons under it.
-    drawInfo(g, this.frame, text, g.h - FOOT + 8, this.buttonLabels(), this.trayY + 38);
+    // Below the tray's shadow (3 px under its 34).
+    drawInfo(g, this.frame, text, g.h - FOOT + 8, this.buttonLabels(), this.trayY + 37);
   }
 
   private drawLost(g: Gfx): void {

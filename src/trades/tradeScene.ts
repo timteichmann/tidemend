@@ -16,7 +16,7 @@ import { t } from "../engine/i18n";
 import { Button, ButtonGroup, type ButtonOpts, undoIcon } from "../engine/ui";
 import { Rewards, type RewardStyle } from "./rewards";
 import { storeTrade } from "./stage";
-import { MAX_ZOOM, footButtons, tradeFrame, zoomFrame, type TradeFrame } from "./frame";
+import { MAX_ZOOM, buttonNeeds, footButtons, tradeFrame, zoomFrame, type TradeFrame } from "./frame";
 import * as topBar from "./topbar";
 
 export abstract class TradeScene<S> implements Scene {
@@ -130,7 +130,7 @@ export abstract class TradeScene<S> implements Scene {
 
   /** The foot buttons, where every trade has them (see footButtons). */
   protected addFootButtons(buttons: readonly [label: string, act: () => void, opts?: ButtonOpts][]): void {
-    const boxes = footButtons(this.frame, buttons.length, buttons.map(([label]) => label));
+    const boxes = footButtons(this.frame, buttons.length, buttons.map(([label, , opts]) => buttonNeeds(label, !!opts?.icon)));
     buttons.forEach(([label, act, opts], k) => {
       const b = boxes[k]!;
       this.ui.add(new Button(b.x, b.y, b.w, b.h, label, act, opts));

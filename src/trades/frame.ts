@@ -85,9 +85,14 @@ export function sideWidth(w: number): number {
   return Math.max(SIDE_MIN, Math.min(SIDE_MAX, Math.round(w * 0.3)));
 }
 
-/** The labels of the foot buttons most trades have (see TradeScene.addFootButtons). */
-export function footLabels(): string[] {
-  return [t("Undo"), t("Restart"), t("Hint")];
+/** The width a button needs for `label`: a little room either side, and an icon's (see Button) if it has one. */
+export function buttonNeeds(label: string, icon: boolean): number {
+  return textWidth(label) + (icon ? 12 : 8);
+}
+
+/** The widths of the foot buttons most trades have (see TradeScene.addPlayButtons): Undo with its icon, Restart, Hint. */
+export function footLabels(): number[] {
+  return [buttonNeeds(t("Undo"), true), buttonNeeds(t("Restart"), false), buttonNeeds(t("Hint"), false)];
 }
 
 /**
@@ -122,7 +127,7 @@ export function footButtons(f: TradeFrame, n: number, labels: readonly (string |
 export function sideButtons(f: TradeFrame, n: number, labels: readonly (string | number)[] = []): Rect[] {
   const s = f.side!;
   const bw = Math.floor((s.w - 20) / 2);
-  // Labels too long for half the column (an icon's worth spare) stack the buttons instead.
+  // Labels too long for half the column (an icon's worth spare, unless given as a width) stack the buttons instead.
   const fits = (l: string | number) => (typeof l === "number" ? l : textWidth(l) + 12) <= bw;
   const fit = labels.every(fits);
   if (n === 3 && labels.length === 3 && labels.slice(0, 2).every(fits)) {
@@ -191,10 +196,19 @@ export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons
   // Below something else the trade keeps in the column, if any.
   const top = below ?? room.top;
   const bottom = room.bottom;
-  const max = Math.max(1, Math.floor((bottom - top) / LINE_H));
-  const lines = upTo(wrapText(text, f.side.w - 10), max);
-  const y0 = Math.round(top + (bottom - top - lines.length * LINE_H) / 2);
+  const all = wrapText(text, f.side.w - 10);
   const cx = f.side.x + Math.floor(f.side.w / 2);
+  const max = Math.max(1, Math.floor((bottom - top) / LINE_H));
+  if (all.length > max) {
+    // Short of room: the lines 9 px apart as on the short card (a line is 7 tall), as many as fit.
+    const n = Math.max(1, Math.floor((bottom - top - 7) / (LINE_H - 1)) + 1);
+    const lines = upTo(all, n);
+    const y0 = Math.round(top + (bottom - top - ((lines.length - 1) * (LINE_H - 1) + 7)) / 2);
+    lines.forEach((l, i) => g.text(l, cx, y0 + i * (LINE_H - 1), color, { align: "center", shadow: "0" }));
+    return;
+  }
+  const lines = all;
+  const y0 = Math.round(top + (bottom - top - lines.length * LINE_H) / 2);
   lines.forEach((l, i) => g.text(l, cx, y0 + i * LINE_H, color, { align: "center", shadow: "0" }));
 }
 
