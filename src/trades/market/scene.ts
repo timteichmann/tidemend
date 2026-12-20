@@ -26,7 +26,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
-import { textWidth } from "../../engine/font";
+import { textWidth, upTo, wrapText } from "../../engine/font";
 import { WAKE_LEAD } from "../../engine/loop";
 import { edgeShade, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
@@ -42,7 +42,8 @@ import { CALM, flyerPos, stepFlyers, type Arc } from "../rewards";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardHeart, cardPanel, cardPay, cardThanks } from "../card";
+import { cardHeart, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
+import { drawInfo, drawSide, payFrom, sideButtons, type Rect } from "../frame";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
 const FW = 21;
@@ -204,7 +205,7 @@ export class MarketScene extends TradeScene<MarketState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** A spider on the back wall, a mouse on the counter, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
   private downAt: Point | null = null;
   private flyers: TileFlyer[] = [];
   private tray: TrayEntry[] = [];
@@ -250,6 +251,7 @@ export class MarketScene extends TradeScene<MarketState> {
 
   protected layout(): void {
     const { w, h } = this.game.display;
+    if (this.frame.landscape) return this.layoutSide();
     const extra = h - 320;
     const btnY = h - 19;
     // The tray stands on the counter, just above the dark foot.
@@ -273,6 +275,31 @@ export class MarketScene extends TradeScene<MarketState> {
     this.lostUi.add(new Button(w / 2 - 34, 0, 68, 15, t("Try again"), () => this.tryAgain(), { style: "primary" }));
   }
 
+  /**
+   * Landscape: the card, the tray under it, the status line and the buttons
+   * in the side column; the heap gets the whole wall right of it.
+   */
+  private layoutSide(): void {
+    const F = this.frame;
+    const side = F.side!;
+    this.cardY = F.card.y;
+    this.trayX = side.x + Math.floor((side.w - (TRAY_SLOTS * SLOT - 1)) / 2);
+    this.trayY = F.card.y + F.card.h + 6;
+    this.areaTop = F.top + 14;
+    this.areaBottom = F.h - 4;
+    this.fitHeap();
+    this.resetButtons();
+    const [u, sh] = sideButtons(F, 2) as [Rect, Rect];
+    this.undoBtn = this.ui.add(new Button(u.x, u.y, u.w, u.h, t("Undo"), () => this.doUndo(), {
+      icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a"),
+    }));
+    this.shuffleBtn = this.ui.add(new Button(sh.x, sh.y, sh.w, sh.h, t("Shuffle"), () => this.doShuffle(), {
+      icon: (g, x, y) => g.sprite("mk_icon_shuffle", x, y),
+    }));
+    this.lostUi.clear();
+    this.lostUi.add(new Button(Math.round(F.cx) - 34, 0, 68, 15, t("Try again"), () => this.tryAgain(), { style: "primary" }));
+  }
+
   /** Centre the current heap in the space between the card and the tray. */
   private fitHeap(): void {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -285,7 +312,8 @@ export class MarketScene extends TradeScene<MarketState> {
       y1 = Math.max(y1, y + FH + THICK);
     }
     if (x0 === Infinity) return;
-    this.hx = Math.round((this.game.display.w - (x1 - x0)) / 2 - x0);
+    const F = this.frame;
+    this.hx = Math.round(F.play.x + (F.play.w - (x1 - x0)) / 2 - x0);
     this.hy = Math.round(this.areaTop + Math.max(0, (this.areaBottom - this.areaTop - (y1 - y0)) / 2) - y0);
     this.heapTop = this.hy + y0;
     this.heapBottom = this.hy + y1;
@@ -403,6 +431,10 @@ export class MarketScene extends TradeScene<MarketState> {
     const tx = this.trayX - 5;
     const inTray = p.x >= tx - 2 && p.x < tx + TRAY_SLOTS * SLOT + 11 && p.y >= this.trayY - 2 && p.y < this.trayY + 37;
     if (inTray) return;
+    if (this.frame.landscape) {
+      if (p.x >= this.frame.play.x && p.y > this.areaTop) this.critters.play("spider", p.x, p.y, { top: Math.max(this.areaTop - 3, p.y - 34) });
+      return;
+    }
     if (p.y >= this.trayY + 14) return this.critters.play("mouse", p.x, p.y);
     if (p.y > this.cardY + 36) this.critters.play("spider", p.x, p.y, { top: Math.max(this.cardY + 33, p.y - 34) });
   }
@@ -632,7 +664,7 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private celebrate(reward: Bundle): void {
-    const cx = this.game.display.w / 2;
+    const cx = this.frame.cx;
     const cy = (this.areaTop + this.areaBottom) / 2;
     // Confetti in every colour of the goods just sold.
     const colors = [...new Set(Object.values(GOOD_COLORS).flat())];
@@ -641,13 +673,14 @@ export class MarketScene extends TradeScene<MarketState> {
     }
     this.fx.burst(cx, cy, 14, 40, { life: 0.7, twinkle: true, drag: 0.1 }, ["6", "g"]);
     this.shake = 0.06;
-    this.rewards.pay(reward, this.game.display.w / 2, this.cardY + 40, 0.5);
+    const from = this.frame.landscape ? payFrom(this.frame, 0) : { x: this.game.display.w / 2, y: this.cardY + 40 };
+    this.rewards.pay(reward, from.x, from.y, 0.5);
   }
 
   /** A tidy stall: the patron tips, counted in the logbook. */
   private tip(tip: Bundle): void {
     recordFind(this.game, "tidy");
-    const x = this.game.display.w / 2;
+    const x = this.frame.landscape ? this.trayX + Math.floor((TRAY_SLOTS * SLOT) / 2) : this.game.display.w / 2;
     this.rewards.pay(tip, x, this.trayY - 4, 0.9, false);
     this.findLabel.say(t("A tidy stall! A tip"), x, this.trayY - 16, 0.5);
   }
@@ -786,6 +819,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.drawBackdrop(g);
     this.drawHeap(g);
     this.critters.draw(g);
+    drawSide(g, this.frame);
     this.drawTray(g);
     this.drawInfo(g);
     if (this.s.lost && this.lostT > 0.25) this.drawLost(g);
@@ -798,7 +832,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.drawCard(g);
     this.drawTopBar(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.landscape ? 2 : 2, g.w - 2);
     this.ui.draw(g);
     if (this.s.lost && this.lostT > 0.25) this.lostUi.draw(g);
   }
@@ -982,7 +1016,8 @@ export class MarketScene extends TradeScene<MarketState> {
    */
   private paintStall(g: Gfx): void {
     const { w, h } = g;
-    const cy = this.trayY + 14;
+    // In landscape the tray is in the side column: the wall runs to the foot, no counter.
+    const cy = this.frame.landscape ? h : this.trayY + 14;
     g.clear("b");
     for (let k = 0, x = 0; x < w; k++, x += 15) {
       const hsh = hash2(k, 43);
@@ -1017,7 +1052,7 @@ export class MarketScene extends TradeScene<MarketState> {
     const above = this.heapTop - 8 - (this.areaTop - 2);
     if (above >= 34) goodsShelf(g, this.heapTop - 10 - Math.round((above - 34) / 2));
     const below = this.trayY - 8 - (this.heapBottom + 6);
-    if (below >= 34) {
+    if (below >= 34 && !this.frame.landscape) {
       priceSlate(g, 14, this.heapBottom + 8 + Math.round((below - 34) / 2));
       hangingScale(g, w - 34, this.heapBottom + 6 + Math.round((below - 34) / 2));
     }
@@ -1026,6 +1061,7 @@ export class MarketScene extends TradeScene<MarketState> {
     lightMap(g, 0, 17, w, cy - 17, STALL_LIGHT, (x, y) =>
       0.4 + 3 * Math.min(1, (y - 17) / Math.max(80, (cy - 17) * 0.7)) - 1.1 * Math.max(0, 1 - Math.min(x, w - x) / 26));
     edgeShade(g, 17, cy - 17);
+    if (this.frame.landscape) return;
     // The counter: a worn, lit front edge, then planks running across it.
     g.rectA(0, cy - 3, w, 3, "0", 0.3);
     g.rect(0, cy, w, h - cy, "c");
@@ -1055,9 +1091,11 @@ export class MarketScene extends TradeScene<MarketState> {
   /** Striped awning with a scalloped edge that flutters in the wind. */
   private drawAwning(g: Gfx): void {
     const top = 17;
-    const h = 9 + Math.floor((this.cardY - 33) / 2);
-    g.rectA(0, top + h + 2, g.w, 3, "0", 0.18);
-    for (let x = -2, k = 0; x < g.w; x += 10, k++) {
+    const h = this.frame.landscape ? 9 : 9 + Math.floor((this.cardY - 33) / 2);
+    // In landscape only over the wall, right of the side column.
+    const left = this.frame.landscape ? this.frame.play.x : 0;
+    g.rectA(left, top + h + 2, g.w - left, 3, "0", 0.18);
+    for (let x = left - 2, k = 0; x < g.w; x += 10, k++) {
       const red = k % 2 === 0;
       const flap = Math.max(0, sway(this.time, x, 1));
       // Each stripe is opaque and stays within its 10 px: one look per colour and flap.
@@ -1075,7 +1113,7 @@ export class MarketScene extends TradeScene<MarketState> {
         g.rect(x + 9, top + h, 1, 2 + flap, red ? "j" : "e");
       });
     }
-    g.rect(0, top + 3, g.w, 1, "0");
+    g.rect(left, top + 3, g.w - left, 1, "0");
   }
 
   private drawTopBar(g: Gfx): void {
@@ -1083,7 +1121,7 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private drawCard(g: Gfx): void {
-    const r = { x: 4, y: this.cardY, w: g.w - 8, h: 32 };
+    const r = this.frame.landscape ? { ...this.frame.card } : { x: 4, y: this.cardY, w: g.w - 8, h: 32 };
     let info: CardAnim["old"] = { patron: this.s.patron, occasion: this.s.occasion, reward: this.s.reward };
     let dy = 0;
     let thanks = false;
@@ -1107,16 +1145,17 @@ export class MarketScene extends TradeScene<MarketState> {
     const y = r.y + dy;
     cardPanel(g, r.x, y, r.w, r.h, thanks);
     if (thanks) {
-      cardThanks(g, r.x, y + 6, info.patron, `${t("Thank you!")} ${t("Just in time.")}`);
+      cardThanks(g, r.x, y + 6, info.patron, `${t("Thank you!")} ${t("Just in time.")}`, r.w, r.h);
       cardHeart(g, r.x + r.w - 12, y + 13, this.time);
       return;
     }
+    const tidy = !c && tidyPossible(this.s);
+    if (isTallCard(r.h)) return this.drawTallCard(g, r.x, y, r.w, r.h, info, tidy);
     // The patron's order on the left, the payment on the right.
     g.sprite("mk_sign", r.x + 3, y + 8);
     const tx = r.x + 22;
     g.text(info.patron, tx, y + 3, "a");
     // A tidy stall asked for, while it still can be one.
-    const tidy = !c && tidyPossible(this.s);
     g.text(tidy ? t("Stock a tidy stall for") : t("Stock my stall for"), tx, y + 12, tidy ? "n" : "c");
     const occasion = t(info.occasion);
     g.text(occasion, tx, y + 21, "c");
@@ -1139,6 +1178,27 @@ export class MarketScene extends TradeScene<MarketState> {
     if ((!c || c.t > 1.15) && roomy) g.text(left, bx - 3, by - 2, "c", { align: "right" });
   }
 
+  /** The card in the landscape side column: the ask under the name, the shelf filling and the payment along the foot. */
+  private drawTallCard(g: Gfx, x: number, y: number, w: number, h: number, info: CardAnim["old"], tidy: boolean): void {
+    g.sprite("mk_sign", x + 3, y + 4);
+    g.text(info.patron, x + 22, y + 8, "a");
+    const ask = `${tidy ? t("Stock a tidy stall for") : t("Stock my stall for")} ${t(info.occasion)}`;
+    upTo(wrapText(ask, w - 10), 2).forEach((l, k) => g.text(l, x + 5, y + 22 + k * 9, k === 0 && tidy ? "n" : "c"));
+    // Progress: a little shelf filling with goods, and the goods left.
+    const bw = w - 34;
+    const bx = x + 5;
+    const by = y + 42;
+    g.rect(bx, by, bw, 4, "a");
+    g.rect(bx + 1, by + 1, bw - 2, 2, "e");
+    const fillW = Math.round((bw - 2) * clamp01(this.progress));
+    if (fillW > 0) {
+      g.rect(bx + 1, by + 1, fillW, 2, "p");
+      g.rect(bx + 1, by + 1, fillW, 1, "q");
+    }
+    if (!this.card || this.card.t > 1.15) g.text(String(this.s.tiles.filter((t) => t.at !== "gone").length), x + w - 5, by - 2, "c", { align: "right" });
+    cardPay(g, x + w, y, h, info.reward, () => 0, undefined, w);
+  }
+
   /** The status line on the foot: how the stall works, and what a tidy order asks. */
   private drawInfo(g: Gfx): void {
     if (this.card || this.s.lost) return;
@@ -1147,16 +1207,19 @@ export class MarketScene extends TradeScene<MarketState> {
       : tidyPossible(this.s) ? t("Tidy: three in the tray at most")
       : t("Three alike in the tray sell");
     // A row up, so the descenders' shadow stays off the buttons under it.
-    g.text(text, g.w / 2, g.h - FOOT + 8, "f", { align: "center", shadow: "0" });
+    drawInfo(g, this.frame, text, g.h - FOOT + 8, 2, this.trayY + 38);
   }
 
   private drawLost(g: Gfx): void {
     const k = easeOutBack(clamp01((this.lostT - 0.25) / 0.35));
     const w = 120;
     const h = this.s.undosLeft > 0 ? 73 : 60;
-    const x = Math.round((g.w - w) / 2);
+    const F = this.frame;
+    const x = Math.round(F.cx - w / 2);
     const y = Math.round((this.areaTop + this.areaBottom) / 2 - h / 2 - (1 - k) * 24);
-    g.rectA(0, this.cardY + 34, g.w, this.trayY - this.cardY - 36, "0", 0.35 * clamp01((this.lostT - 0.25) / 0.2));
+    const dim = 0.35 * clamp01((this.lostT - 0.25) / 0.2);
+    if (F.landscape) g.rectA(F.play.x, F.top, F.play.w, F.h - F.top, "0", dim);
+    else g.rectA(0, this.cardY + 34, g.w, this.trayY - this.cardY - 36, "0", dim);
     drawPaper(g, x, y, w, h);
     g.text(t("The tray is full"), g.w / 2, y + 6, "a", { align: "center" });
     g.text(t("No harm done -"), g.w / 2, y + 18, "c", { align: "center" });

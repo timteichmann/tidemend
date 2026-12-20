@@ -83,9 +83,17 @@ export function sideWidth(w: number): number {
   return Math.max(SIDE_MIN, Math.min(SIDE_MAX, Math.round(w * 0.3)));
 }
 
-/** Boxes for `n` buttons stacked at the foot of the side column, top to bottom. */
+/**
+ * Boxes for `n` buttons at the foot of the side column, top to bottom: two
+ * side by side, more stacked.
+ */
 export function sideButtons(f: TradeFrame, n: number): Rect[] {
   const s = f.side!;
+  if (n === 2) {
+    const bw = Math.floor((s.w - 20) / 2);
+    const y = f.h - 5 - SIDE_BTN_H;
+    return [{ x: s.x + 6, y, w: bw, h: SIDE_BTN_H }, { x: s.x + s.w - 8 - bw, y, w: bw, h: SIDE_BTN_H }];
+  }
   const y0 = f.h - 5 - (n - 1) * SIDE_BTN_STEP - SIDE_BTN_H;
   return Array.from({ length: n }, (_, k) => ({ x: s.x + 8, y: y0 + k * SIDE_BTN_STEP, w: s.w - 16, h: SIDE_BTN_H }));
 }
@@ -114,15 +122,18 @@ export function drawSide(g: Gfx, f: TradeFrame): void {
 /**
  * The hint line: in portrait centred at (`cx`, `y`) as the trade always had
  * it; in landscape wrapped into the side column, centred in the room
- * between the card and `buttons` stacked buttons.
+ * between the card (or `below`) and `buttons` stacked buttons.
  */
-export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons = 3): void {
+export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons = 3, below?: number): void {
   if (!text) return;
   if (!f.side) {
     g.text(text, f.cx, y, "f", { align: "center", shadow: "0" });
     return;
   }
-  const { top, bottom } = sideInfo(f, buttons);
+  const room = sideInfo(f, buttons);
+  // Below something else the trade keeps in the column, if any.
+  const top = below ?? room.top;
+  const bottom = room.bottom;
   const max = Math.max(1, Math.floor((bottom - top) / LINE_H));
   const lines = upTo(wrapText(text, f.side.w - 10), max);
   const y0 = Math.round(top + (bottom - top - lines.length * LINE_H) / 2);
