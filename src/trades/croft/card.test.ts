@@ -6,7 +6,8 @@ import { setLanguage, t, LANGUAGES } from "../../engine/i18n";
 import { MOTIFS } from "../sailloft/motifs";
 import { HEIRLOOMS } from "../heirlooms";
 import { askLines } from "../card";
-import { textWidth } from "../../engine/font";
+import { textWidth, wrapText } from "../../engine/font";
+import { tradeFrame } from "../frame";
 import { GARMENTS } from "./logic";
 
 describe("croft order card", () => {
@@ -28,8 +29,24 @@ describe("croft order card", () => {
     }
     // These German names need a shorter wording (see the text fit report); nothing else may join them.
     expect([...long].sort()).toEqual([
-      "de: a butterfly on a flower", "de: a four-leaf clover", "de: a frog on a lily pad",
+      "de: a frog on a lily pad",
       "de: a lighthouse on a rock", "de: the lamplighters' lantern", "de: the shipwrights' compass rose",
     ]);
+  });
+
+  it("fits every garment and pattern in three lines on the side column's card, in every language", () => {
+    // The smallest screen on its side has the narrowest side card; the scene wraps the ask to its width less 10.
+    const room = tradeFrame(320, 180).card.w - 10;
+    const long: string[] = [];
+    for (const lang of LANGUAGES) {
+      setLanguage(lang);
+      for (const g of GARMENTS) {
+        for (const m of [...MOTIFS, ...HEIRLOOMS]) {
+          const ask = `${t(g)} ${t("with {pattern}", { pattern: t(m.name) })}`;
+          if (wrapText(ask, room).length > 3) long.push(`${lang}: ${ask}`);
+        }
+      }
+    }
+    expect(long).toEqual([]);
   });
 });
