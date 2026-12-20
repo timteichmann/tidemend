@@ -39,6 +39,20 @@ const SCREENS: Record<string, [number, number, number]> = {
 const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill", "moorings", "cargo"];
 /** The Tavern's other tables, each opened from the Tavern by its sign. */
 const TABLES = ["tavern-pyramid", "tavern-squares"];
+/** The town's overlays, each opened over the town: a building's sheet, the board's tabs, the decorating tray, a keepsake, a keeper's story, Auntie's letter. */
+const OVERLAYS: Record<string, string> = {
+  "town-building": `{ kind: "building", id: "workshop" }`,
+  "town-ruin": `{ kind: "building", id: "lighthouse" }`,
+  "town-logbook": `(s.board.tab = "logbook", { kind: "board" })`,
+  "town-works": `(s.board.tab = "works", { kind: "board" })`,
+  "town-exchange": `(s.board.tab = "exchange", { kind: "board" })`,
+  "town-animals": `(s.board.tab = "animals", { kind: "board" })`,
+  "town-decor": `(s.decor.open(), { kind: "decor" })`,
+  "town-decorspot": `(s.decor.open(), s.decor.spot = "smithy", { kind: "decor" })`,
+  "town-keepsake": `{ kind: "keepsake", id: "cockle", hint: "The tide brings more every day." }`,
+  "town-story": `{ kind: "story", keeper: "hobb", hearts: 2, text: "Every plank in this town has a story. Most of them are about me dropping it." }`,
+  "town-letter": `{ kind: "letter" }`,
+};
 const SCENES = ["town", ...TRADES, ...TABLES, "guide"];
 
 const screens = list("screens") ?? Object.keys(SCREENS);
@@ -61,6 +75,11 @@ await withGame(async (browser, url) => {
       if (scene === "guide") {
         await page.eval(`(() => { window.__game.openTrade("workshop"); window.__game.guide.open("workshop"); })()`);
         await page.wait(3500); // till the first page has typed out
+      } else if (OVERLAYS[scene]) {
+        await page.eval(`window.__game.goTown()`);
+        await page.wait(700);
+        await page.eval(`(() => { const s = window.__game.scenes.current; s.setModal(${OVERLAYS[scene]}); })()`);
+        await page.wait(900);
       } else if (TABLES.includes(scene)) {
         await page.eval(`window.__game.openTrade("tavern")`);
         await page.wait(300);
