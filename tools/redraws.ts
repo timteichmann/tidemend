@@ -16,6 +16,7 @@
  *   npm run redraws
  *   npm run redraws -- --trades=town,nets --secs 6
  *   npm run redraws -- --whole        # repaint whole frames, to compare
+ *   npm run redraws -- --trades=town --season=winter --weather=rain   # a fixed look (town/look.ts)
  *
  * The game settles after a few seconds here instead of 20, to keep the run
  * short (--settle-ms). Needs the dev-only window.__loop and __recorder hooks
@@ -30,6 +31,9 @@ const arg = (name: string, def: number) => {
 const SECS = arg("secs", 4);
 const SETTLE_MS = arg("settle-ms", 7000);
 const WHOLE = process.argv.includes("--whole");
+const pick = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const SEASON = pick("season");
+const WEATHER = pick("weather");
 const only = process.argv.find((a) => a.startsWith("--trades="))?.slice("--trades=".length).split(",");
 
 /** Counts animation frames and the canvas calls that reach the game's canvas. */
@@ -72,6 +76,9 @@ await withGame(async (browser, url) => {
   await page.wait(1500);
   const all = ["town", ...(await page.eval<string[]>(`import("/src/trades/registry.ts").then(m => m.TRADES.map(t => t.id))`))];
   const scenes = only ?? all;
+  if (SEASON || WEATHER) {
+    await page.eval(`import("/src/town/look.ts").then((m) => { ${SEASON ? `m.setSeasonChoice(${JSON.stringify(SEASON)});` : ""} ${WEATHER ? `m.setWeatherChoice(${JSON.stringify(WEATHER)});` : ""} })`);
+  }
   await page.eval(`window.__game.state.seenGuides.push(...${JSON.stringify(scenes)}); window.__loop.settleAfterMs = ${SETTLE_MS}; window.__recorder.partial = ${!WHOLE}`);
 
   console.log(`${"".padEnd(12)}  ${"idle".padEnd(28)}  settled`);

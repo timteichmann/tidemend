@@ -15,7 +15,7 @@
  */
 import type { Season } from "../core/seasons";
 import type { Weather } from "../core/weather";
-import { chance, rand, settled } from "../engine/fx";
+import { CalmClock, calmFrame, chance, rand, settled } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import { getMotion } from "../engine/motion";
 import type { PaletteKey } from "../engine/palette";
@@ -23,6 +23,9 @@ import { hash2 as hash } from "../engine/rng";
 import { defineSprite } from "../engine/sprites";
 import type { TownFrame } from "./layout";
 import { SHORE_Y, laneH, laneTop, townLanes } from "./scenery";
+
+/** Settled, the weather's slow changes come in steps of this many seconds (see WeatherFx.step). */
+const SETTLED_STEP = 1;
 
 /** What a weather asks of each part. */
 interface Levels {
@@ -113,7 +116,14 @@ export class WeatherFx {
   wet = 0;
   weather: Weather = "clear";
   season: Season = "summer";
+  /** Calm time, for the drifting and falling (see step). */
   private time = 0;
+  /** The rain, snow, clouds and fog move on the calm clock, like the rest of the town: steady. */
+  private calm = new CalmClock(true);
+  /** Seconds, every frame: the lightning flickers at the full frame rate. */
+  private flashTime = 0;
+  /** Seconds not yet handed to the slow changes (easing, drying): they go on calm steps. */
+  private slowDt = 0;
   private clouds: Cloud[] = [];
   private drops: Drop[] = [];
   private splashes: Splash[] = [];
@@ -165,10 +175,38 @@ export class WeatherFx {
   }
 
   step(dt: number): void {
-    // Settled (engine/fx.ts), the clouds and the rain or snow hold still: they move every frame
-    // otherwise. The weather itself still comes and goes, and storms still strike.
-    const move = settled() ? 0 : dt;
-    this.time += move;
+    // The clouds, rain and snow step on the calm clock (engine/fx.ts), so idle frames repeat between
+    // steps and the frame loop can sleep; settled, they hold still. Storms strike at any frame.
+    const step = this.calm.tick(dt);
+    this.time = this.calm.t;
+    this.flashTime += dt;
+    const left = -this.f.ox;
+    const right = this.f.w - this.f.ox;
+    for (const c of this.clouds) {
+      c.x += c.speed * (0.5 + this.wind * 3) * step;
+      if (c.x > right + 4) c.x = left - 30;
+    }
+    if (step > 0) this.fall(step, left, right);
+    this.lightning(dt, left, right);
+    // The weather comes and goes, and the ground dries, by calm steps too (each step makes up for
+    // the time since the last). Settled, once a second, told to the frame loop like a calm step,
+    // so it wakes for it and doesn't take the change for motion that keeps it awake (loop.ts).
+    this.slowDt += dt;
+    if (!settled()) {
+      if (step > 0) {
+        this.ease(this.slowDt);
+        this.slowDt = 0;
+      }
+    } else if (this.slowDt >= SETTLED_STEP) {
+      this.ease(this.slowDt);
+      this.slowDt = 0;
+      calmFrame.stepped = true;
+    }
+    if (settled()) calmFrame.next = Math.min(calmFrame.next, SETTLED_STEP - this.slowDt);
+  }
+
+  /** Bring the levels `dt` seconds closer to what the weather wants. */
+  private ease(dt: number): void {
     const want = WANTS[this.weather];
     const k = Math.min(1, dt / EASE);
     this.overcast += (want.overcast - this.overcast) * k;
@@ -182,15 +220,6 @@ export class WeatherFx {
     // Easing never quite arrives: land on the wanted level once within a hair of it, or every
     // frame would draw with a slightly different alpha, the same pixels, and never be skipped.
     for (const l of ["overcast", "rain", "fog", "wind"] as const) if (Math.abs(this[l] - want[l]) < 0.0005) this[l] = want[l];
-
-    const left = -this.f.ox;
-    const right = this.f.w - this.f.ox;
-    for (const c of this.clouds) {
-      c.x += c.speed * (0.5 + this.wind * 3) * move;
-      if (c.x > right + 4) c.x = left - 30;
-    }
-    this.fall(move, left, right);
-    this.lightning(dt, left, right);
   }
 
   /** Rain or snow: drops come in from the top, land at their row, and splash. */
@@ -378,7 +407,7 @@ export class WeatherFx {
 
   /** Over the night shade: the lightning, which lights up the dark as much as the day. */
   drawFlash(g: Gfx): void {
-    if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash * (Math.floor(this.time * 30) % 3 ? 1 : 0.5));
+    if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash * (Math.floor(this.flashTime * 30) % 3 ? 1 : 0.5));
     const b = this.bolt;
     if (!b) return;
     g.content(this.f.ox, () => {
