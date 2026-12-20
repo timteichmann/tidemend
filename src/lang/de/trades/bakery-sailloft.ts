@@ -46,8 +46,15 @@ export const BAKERY_SAILLOFT: Record<string, string> = {
     "Ahoi! Merryn, Segelmacherin. Jeder Seemann will ein Wappen auf seinem Segel, und ich habe mehr Aufträge als Nadeln.",
   "The numbers by each row and column are the runs of stitches in that line, in order. 3 1 means three stitched, a gap, then one more.":
     "Die Zahlen an jeder Zeile und Spalte sind die Stichfolgen darin, der Reihe nach. 3 1 heißt: drei gestickt, eine Lücke, dann noch einer.",
-  "Drag to stitch squares. Switch to marking to put an X where the canvas stays plain. Marks only help you think.":
-    "Zieh, um Felder zu sticken. Schalte aufs Markieren, um ein X zu setzen, wo das Tuch frei bleibt. Markierungen helfen nur beim Denken.",
+  "This row says 5, and it is five squares wide: every square is stitched. Drag across it.":
+    "Diese Zeile sagt 5, und sie ist fünf Felder breit: Jedes Feld wird gestickt. Zieh einmal quer darüber.",
+  "The middle column says 5 too. Drag down it.": "Die mittlere Spalte sagt auch 5. Zieh an ihr hinunter.",
+  "The top row's one stitch is in already, so its other squares stay plain. Switch to marking to put an X there.":
+    "Der eine Stich der obersten Zeile ist schon drin, also bleiben ihre anderen Felder frei. Schalte aufs Markieren, um dort ein X zu setzen.",
+  "Tap a square to mark it. Marks only help you think.": "Tippe ein Feld an, um es zu markieren. Markierungen helfen nur beim Denken.",
+  "Back to stitching.": "Zurück zum Sticken.",
+  "This row wants three, around the middle one. Stitch them and the sail is done!":
+    "Diese Zeile will drei, rund um den mittleren. Stick sie, und das Segel ist fertig!",
   "You never need to guess: one line at a time always tells you more. Hint explains the next step. Sails pay in canvas.":
     "Raten musst du nie: Eine Zeile nach der anderen verrät immer mehr. Tipp erklärt den nächsten Schritt. Segel zahlen mit Segeltuch.",
   "the Gull's Rest": "die Möwenruh",

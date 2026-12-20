@@ -38,7 +38,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { takeHeirloom } from "../heirlooms";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
-import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, sideButtons } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, sideButtons, type Rect } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 /** Card at the top: position and height. */
@@ -327,6 +327,31 @@ export class SailloftScene extends TradeScene<SailloftState> {
     const g = this.geo();
     const p = this.cellPos(i, g);
     return { x: p.x + Math.floor((g.cell - 1) / 2), y: p.y + Math.floor((g.cell - 1) / 2) };
+  }
+
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** Square (`r`, `c`) on the screen. */
+  lessonCell(r: number, c: number): Rect {
+    const g = this.geo();
+    return this.screenRect({ x: g.gx + c * g.cell, y: g.gy + r * g.cell, w: g.cell, h: g.cell });
+  }
+
+  /** The grid with its clues, left and above, on the screen. */
+  lessonClues(): Rect {
+    const g = this.geo();
+    return this.screenRect({ x: g.gx - g.rowW, y: g.gy - g.colH, w: g.size + g.rowW, h: g.size + g.colH });
+  }
+
+  /** The stitch / mark switch on the screen. */
+  lessonToggle(): Rect | null {
+    const b = this.ui.buttons.find((k) => k.label === "" && k.style !== "bare");
+    return b ? { x: b.x, y: b.y, w: b.w, h: b.h } : null;
+  }
+
+  /** Marking (crosses) rather than stitching. */
+  get lessonMarking(): boolean {
+    return this.mode === CROSS;
   }
 
   /** Cell under `p`, or null; with `clamp`, the nearest cell when outside the grid (for drags). */
