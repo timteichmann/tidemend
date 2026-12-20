@@ -290,6 +290,69 @@ export interface Solutions {
   complete: boolean;
 }
 
+/** What `Beam.run` returns when the beam is decided and lights every boat (else NOT_ALL_LIT or the cell it needs). */
+const ALL_LIT = -2;
+const NOT_ALL_LIT = -1;
+
+/**
+ * The solver's beam: the same walk as `trace`, but it only tells which
+ * turnable cell is still open, or whether every boat is lit. It keeps its
+ * buffers between runs (marked with a run number instead of cleared), as the
+ * solver traces the bay thousands of times.
+ */
+class Beam {
+  private readonly seen: Uint32Array;
+  private readonly lit: Uint32Array;
+  private readonly queue: Int32Array;
+  private readonly boats: number[];
+  private run_ = 0;
+
+  constructor(private readonly p: Puzzle) {
+    const n = p.rows * p.cols;
+    this.seen = new Uint32Array(n * 4);
+    this.lit = new Uint32Array(n);
+    // Each cell and direction is queued at most once.
+    this.queue = new Int32Array(n * 4 + 1);
+    this.boats = boatsOf(p);
+  }
+
+  run(orient: ArrayLike<number>): number {
+    const { rows, cols, cells } = this.p;
+    const { seen, lit, queue } = this;
+    const id = ++this.run_;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = lampIndex(this.p) * 4 + this.p.lampDir;
+    while (head < tail) {
+      let cell = queue[head]! >> 2;
+      let dir = (queue[head++]! & 3) as Dir;
+      for (;;) {
+        const key = cell * 4 + dir;
+        if (seen[key] === id) break;
+        seen[key] = id;
+        const nx = (cell % cols) + DX[dir];
+        const ny = Math.floor(cell / cols) + DY[dir];
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) break;
+        const next = ny * cols + nx;
+        const k = cells[next]!;
+        if (k === ROCK || k === LAMP) break;
+        cell = next;
+        if (k === BOAT) {
+          lit[next] = id;
+          continue;
+        }
+        if (!isMirrorLike(k)) continue;
+        const o = orient[next]!;
+        if (o !== 0 && o !== 1) return next;
+        if (isSplitter(k)) queue[tail++] = next * 4 + dir;
+        dir = REFLECT[o]![dir]!;
+      }
+    }
+    for (const b of this.boats) if (lit[b] !== id) return NOT_ALL_LIT;
+    return ALL_LIT;
+  }
+}
+
 /**
  * Find beam routes that light every boat. Turnable cells are decided only
  * when the beam reaches them, so the search follows the light instead of
@@ -302,20 +365,21 @@ export function solve(p: Puzzle, max = Infinity, budget = 50_000): Solutions {
   const list: Int8Array[] = [];
   let nodes = 0;
   let complete = true;
+  const beam = new Beam(p);
   const dfs = (): void => {
     if (list.length >= max || !complete) return;
     if (++nodes > budget) {
       complete = false;
       return;
     }
-    const t = trace(p, assign);
-    if (t.need >= 0) {
+    const need = beam.run(assign);
+    if (need >= 0) {
       for (const o of [0, 1]) {
-        assign[t.need] = o;
+        assign[need] = o;
         dfs();
       }
-      assign[t.need] = -1;
-    } else if (allLit(p, t.lit)) {
+      assign[need] = -1;
+    } else if (need === ALL_LIT) {
       list.push(assign.slice());
     }
   };
