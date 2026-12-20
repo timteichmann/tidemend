@@ -32,6 +32,7 @@ import {
 import "./sprites";
 import { loadTrade } from "../stage";
 import { LIVELY, drawFlyer, stepFlyers, type Flyer } from "../rewards";
+import { MIN_PLAY } from "../frame";
 import { TradeScene } from "../tradeScene";
 
 const CELL = 24;
@@ -106,7 +107,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Mice that scurry off when the bench is tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: 0, right: this.board.w }));
   private flyers: Flyer[] = [];
   private anims = new Map<number, CellAnim>();
   /** Cells whose item is still on its way there. */
@@ -140,8 +141,18 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     });
   }
 
+  /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */
+  protected boardSize(): { w: number; h: number } {
+    return { w: 320, h: MIN_PLAY.h };
+  }
+
+  /** The workshop does without the side column: the whole bench under the top bar. */
+  protected zoomRoom(): { w: number; h: number } {
+    return { w: this.frame.w, h: this.frame.play.h };
+  }
+
   protected layout(): void {
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     const extra = h - 320;
     if (this.frame.landscape) this.layoutSide(w, h);
     else {
@@ -168,7 +179,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
    * the height and width allow; the two centred together. No dark foot.
    */
   private layoutSide(w: number, h: number): void {
-    const top = 19;
+    const top = this.board.top + 1;
     const leftW = ORDER_SLOTS * 58 - 2;
     this.cell = Math.max(16, Math.min(CELL, Math.floor((h - top - 10) / ROWS), Math.floor((w - 8 - leftW - 16 - 8) / COLS)));
     const bw = COLS * this.cell;
@@ -232,6 +243,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   pointerDown(p: Point): void {
     this.idle = 0;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     this.dragPos = p;
     this.dragging = false;
@@ -242,6 +254,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     if (!this.downAt) return;
     this.dragVel = lerp(this.dragVel, p.x - this.dragPos.x, 0.5);
     this.dragPos = p;
@@ -258,6 +271,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   pointerUp(p: Point): void {
     this.idle = 0;
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const from = this.downCell;
     if (this.dragging && from !== null) this.finishDrag(from, p);
     else if (from !== null && this.cellAt(p) === from) this.tapCell(from);
@@ -319,7 +333,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
         if (c.level >= 4) this.shake = 0.08;
       }
       // Selling an item is no finished order: it neither solves the tide puzzle nor counts as one.
-      this.rewards.pay(refund, cr.x + cr.w / 2, cr.y, 0, false);
+      const s = this.toScreen({ x: cr.x + cr.w / 2, y: cr.y });
+      this.rewards.pay(refund, s.x, s.y, 0, false);
       this.selected = null;
       this.unlockGenerators();
       this.persist();
@@ -390,7 +405,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       for (let k = 0; k < 18; k++) this.fx.add({ x: x + rand(-8, 8), y, vx: rand(-40, 40), vy: rand(-120, -60), g: 160, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
     const label = itemName(c.chain, c.level) + (this.combo > 1 ? ` x${this.combo}` : "");
-    this.rewards.floaters.say(label, x, y - 10, this.combo > 1 ? "g" : "6");
+    this.float(label, x, y - 10, this.combo > 1 ? "g" : "6");
   }
 
   /** Expanding ring of sparkles (drawn as particles). */
@@ -428,7 +443,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       audio.sfx("tick", 2);
       this.squash(i, 0.35, 0.14, 0.06);
       this.fx.burst(p.x, p.y, 10, 55, { g: 160, size: 2 }, BANDS);
-      this.rewards.floaters.say(t("Crack!"), p.x, p.y - 10, "7");
+      this.float(t("Crack!"), p.x, p.y - 10, "7");
       return;
     }
     audio.sfx("drop");
@@ -442,7 +457,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       this.squash(i, 0.45, 0.18, 0.08);
       this.fx.burst(p.x, p.y, 12 + c.level * 4, 40, { life: 0.8, twinkle: true, drag: 0.05 }, SALVAGE_GLINT);
       this.ring(p.x, p.y, 12);
-      this.rewards.floaters.say(t("Salvage!"), p.x, p.y - 20, "5");
+      this.float(t("Salvage!"), p.x, p.y - 20, "5");
     } else if (c) this.fx.burst(p.x, p.y, 8, 30, { life: 0.6, twinkle: true, drag: 0.05 }, ["6", "g"]);
     if (this.selected === i && !c) this.selected = null;
   }
@@ -452,7 +467,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     const p = this.cellCenter(i);
     audio.sfx("scuttle");
     this.fx.burst(p.x, p.y, 14, 60, { g: 170, size: 2 }, SHELLS);
-    this.rewards.floaters.say(t("Scraped clean!"), p.x, p.y - 18, "5");
+    this.float(t("Scraped clean!"), p.x, p.y - 18, "5");
   }
 
   /** Barnacles crust onto an item with a wet crunch. */
@@ -461,7 +476,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     audio.sfx("scuttle");
     this.squash(i, 0.4, 0.14, 0.06);
     this.fx.burst(p.x, p.y + 4, 10, 35, { g: 120, size: 2 }, ["5", "4", "7"]);
-    this.rewards.floaters.say(t("Barnacles!"), p.x, p.y - 10, "7");
+    this.float(t("Barnacles!"), p.x, p.y - 10, "7");
   }
 
   /** A crate drifts in from the side of the board and lands with a splash. */
@@ -473,7 +488,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       audio.sfx("splash");
       this.squash(at, 0.45, 0.18);
       this.fx.burst(p.x, p.y + 8, 12, 45, { g: 140, size: 2 }, ["5", "4", "6"]);
-      this.rewards.floaters.say(t("Washed in!"), p.x, p.y - 10, "5");
+      this.float(t("Washed in!"), p.x, p.y - 10, "5");
     });
   }
 
@@ -502,7 +517,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
           audio.sfx("merge", 4);
           this.fx.burst(p.x, p.y, 14, 40, { life: 0.8, twinkle: true, drag: 0.05 }, RARE_GLINT);
           this.ring(p.x, p.y, 12);
-          this.rewards.floaters.say(t("Rare find!"), p.x, p.y - 10, "g");
+          this.float(t("Rare find!"), p.x, p.y - 10, "g");
         } else {
           this.squash(at, 0.35, 0.12);
         }
@@ -549,7 +564,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
           this.fx.burst(target.x, target.y, 10, 60, { g: 80, size: 2 }, ["g", "k", "6", "p"]);
           if (k === leaving.length - 1) {
             audio.sfx("reward");
-            this.rewards.pay(reward, target.x, target.y + 10, 0.15);
+            const s = this.toScreen({ x: target.x, y: target.y + 10 });
+            this.rewards.pay(reward, s.x, s.y, 0.15);
           } else audio.sfx("tick", k);
         },
       });
@@ -600,7 +616,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       this.fx.burst(p.x, p.y, 20, 60, { g: 80, size: 2 }, CHAIN_FX[c.chain].colors);
       this.fx.burst(p.x, p.y, 10, 35, { life: 0.8, twinkle: true, drag: 0.05 }, ["6", "g"]);
       this.ring(p.x, p.y, 14);
-      this.rewards.floaters.say(t(CHAIN_DEFS[c.chain].generator!), p.x, p.y - 12, "g");
+      this.float(t(CHAIN_DEFS[c.chain].generator!), p.x, p.y - 12, "g");
       this.selected = k;
     }
     for (const [k, c] of this.cards) {
@@ -647,15 +663,17 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       g.ctx.save();
       g.ctx.translate(sh, sv);
     }
-    this.drawBackdrop(g);
-    for (let i = 0; i < ORDER_SLOTS; i++) this.drawOrder(g, i);
-    this.drawBoard(g);
-    this.drawBottom(g);
-    this.critters.draw(g);
-    this.fx.draw(g);
-    for (const f of this.flyers) drawFlyer(g, f, true);
+    this.zoomed(g, (bg) => {
+      this.drawBackdrop(bg);
+      for (let i = 0; i < ORDER_SLOTS; i++) this.drawOrder(bg, i);
+      this.drawBoard(bg);
+      this.drawBottom(bg);
+      this.critters.draw(bg);
+      this.fx.draw(bg);
+      for (const f of this.flyers) drawFlyer(bg, f, true);
+    });
     this.rewards.drawIcons(g);
-    this.drawDragged(g);
+    this.zoomed(g, (bg) => this.drawDragged(bg));
     if (sh || sv) g.ctx.restore();
 
     this.drawTopBar(g);

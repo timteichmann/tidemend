@@ -35,7 +35,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
-import { drawInfo, drawSide, payFrom } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom } from "../frame";
 
 // ---- bottle geometry ----
 
@@ -352,7 +352,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** A spider drops down the wall when it is tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private downAt: Point | null = null;
   private pourAnim: PourAnim | null = null;
   private lift: number[] = [];
@@ -386,9 +386,14 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.syncCorks();
   }
 
+  /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */
+  protected boardSize(): { w: number; h: number } {
+    return MIN_PLAY;
+  }
+
   protected layout(): void {
-    const { w, h } = this.game.display;
-    const F = this.frame;
+    const { w, h } = this.board;
+    const F = this.board;
     if (F.landscape) {
       // Both shelves centred in the room right of the side column, closer together.
       this.rowH = SIDE_ROW_H;
@@ -407,7 +412,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   private rowsFor(n: number): number {
     // In landscape a row holds as many as fit the width beside the side column.
-    if (this.frame.landscape) return n * SLOT <= this.frame.play.w - 40 ? 1 : 2;
+    if (this.board.landscape) return n * SLOT <= this.board.play.w - 40 ? 1 : 2;
     return n > 5 ? 2 : 1;
   }
 
@@ -429,7 +434,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const row = Math.floor(i / perRow);
     const inRow = row === 0 ? perRow : n - perRow;
     const col = i - row * perRow;
-    const F = this.frame;
+    const F = this.board;
     const x0 = F.play.x + Math.round((F.play.w - inRow * SLOT) / 2) + (SLOT - BW) / 2;
     const first = this.rowsFor(n) === 1 ? 1 : 0;
     return { x: x0 + col * SLOT, y: this.shelfTop + (row + first) * this.rowH };
@@ -453,6 +458,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   pointerDown(p: Point): void {
     this.downAt = null;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     this.downBottle = this.busy() ? null : this.bottleAt(p);
   }
@@ -463,12 +469,13 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const i = this.downBottle;
     this.downBottle = null;
     // Bare wall below the order card (the card ends at y 58).
-    const F = this.frame;
+    const F = this.board;
     const wallTop = F.landscape ? F.top + 4 : 64;
-    const wallFoot = F.landscape ? F.h - SIDE_FOOT : this.game.display.h - 22;
+    const wallFoot = F.landscape ? F.h - SIDE_FOOT : this.board.h - 22;
     if (i === null && isTap(this.downAt, p) && p.x >= F.play.x && p.y > wallTop && p.y < wallFoot && this.bottleAt(p) === null) {
       return this.critters.play("spider", p.x, p.y, { top: Math.max(wallTop - 5, p.y - 34) });
     }
@@ -559,8 +566,10 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     recordFind(this.game, "moonwater");
     this.moonRise = { i, t: -wait };
     const h = this.home(i);
-    this.rewards.pay(moonPay(this.s), h.x + BW / 2, h.y - 6, wait + 0.5, false);
-    this.findLabel.say(t("Moonwater!"), h.x + BW / 2, h.y - 16, wait + 0.4);
+    // Out of the play area (zoomed or not) to the screen.
+    const s = this.toScreen({ x: h.x + BW / 2, y: h.y - 6 });
+    this.rewards.pay(moonPay(this.s), s.x, s.y, wait + 0.5, false);
+    this.findLabel.say(t("Moonwater!"), s.x, s.y - 10, wait + 0.4);
   }
 
   private doUndo(): void {
@@ -614,7 +623,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   update(dt: number): void {
     // A wisp of candle smoke now and then (the candle sits on the lower working shelf).
-    if (this.hasCandle() && chance(dt * 0.8)) this.fx.add({ x: this.frame.play.x + 10, y: this.shelfTop + this.rowH + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9", calm: true });
+    if (this.hasCandle() && chance(dt * 0.8)) this.fx.add({ x: this.board.play.x + 10, y: this.shelfTop + this.rowH + BH - 14, vy: -10, windy: 4, drag: 0.6, life: 1.2, color: "8", fade: "9", calm: true });
     // Background animation steps on the calm clock (see engine/fx.ts).
     const calmStep = this.calm.tick(dt);
     this.time = this.calm.t;
@@ -770,7 +779,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const card = this.frame.card;
+    const card = this.board.card;
     for (let i = 0; i < p.shelf.length; i++) {
       if (p.shelf[i]!.length === 0) continue;
       const h = this.home(i);
@@ -790,17 +799,19 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.drawBackdrop(g);
+    this.zoomed(g, (bg) => this.drawBackdrop(bg));
     drawSide(g, this.frame);
     this.drawCard(g);
-    this.drawShelves(g);
-    this.critters.draw(g);
-    const m = this.moonRise;
-    if (m && m.t >= 0 && m.t < MOON_RISE + 0.2) {
-      const p = this.moonAt(m.i, Math.min(m.t, MOON_RISE));
-      this.drawMoonDrop(g, p.x, p.y, m.t < MOON_RISE ? 1 : 1 - (m.t - MOON_RISE) / 0.2);
-    }
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.drawShelves(bg);
+      this.critters.draw(bg);
+      const m = this.moonRise;
+      if (m && m.t >= 0 && m.t < MOON_RISE + 0.2) {
+        const p = this.moonAt(m.i, Math.min(m.t, MOON_RISE));
+        this.drawMoonDrop(bg, p.x, p.y, m.t < MOON_RISE ? 1 : 1 - (m.t - MOON_RISE) / 0.2);
+      }
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawTopBar(g);
@@ -832,8 +843,8 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
    */
   private paintWall(g: Gfx): void {
     const { w, h } = g;
-    const foot = this.frame.landscape ? h - SIDE_FOOT : h - FOOT;
-    const px = this.frame.play.x;
+    const foot = this.board.landscape ? h - SIDE_FOOT : h - FOOT;
+    const px = this.board.play.x;
     g.clear("b");
     for (let k = 0, x = 0; x < w; k++, x += BOARD) {
       const hsh = hash2(k, 17);
@@ -887,7 +898,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     }
     // The light: the oil lamp (or lamplight from above), the candle on the
     // lower shelf, the rest of the shop sinking into shade.
-    const glow = lamp ? { x: lamp.x + 4, y: lamp.y + 14 } : { x: this.frame.cx, y: 30 };
+    const glow = lamp ? { x: lamp.x + 4, y: lamp.y + 14 } : { x: this.board.cx, y: 30 };
     const candle = this.hasCandle() ? { x: px + 10, y: this.candleY() } : null;
     lightMap(g, 0, 18, w, foot - 18, SHOP_LIGHT, (x, y) =>
       0.5 + 2.8 * falloff(x, y, glow.x, glow.y, Math.max(120, (foot - 18) * 0.6), 0.9) + (candle ? 1.6 * falloff(x, y, candle.x, candle.y, 44, 0.8) : 0));
@@ -914,7 +925,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   private drawCandlelight(g: Gfx, flick: number): void {
-    const cx = this.frame.play.x + 14;
+    const cx = this.board.play.x + 14;
     const cy = this.candleY();
     for (const [r, al] of [[26, 0.04], [14, 0.05]] as const) g.ellipse(cx, cy, r + flick, r * 0.7 + flick, "g", al);
   }
@@ -964,7 +975,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     // Planks: the two working shelves, plus stock shelves where tall screens leave room.
     for (const r of this.shelfRows()) {
       const y = this.shelfTop + r * this.rowH + BH;
-      const px = this.frame.play.x;
+      const px = this.board.play.x;
       const pw = g.w - px;
       // The plank casts its shadow down and to the right onto the wall.
       g.rectA(px + 6, y + 5, pw - 9, 3, "0", 0.3);
@@ -996,7 +1007,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const order = [...Array(n).keys()].filter((i) => !a || i !== a.src);
     if (a) order.push(a.src);
     // Far enough to leave the screen: 200 px upright, the screen's width on its side.
-    const away = this.frame.landscape ? this.frame.w : 200;
+    const away = this.board.landscape ? this.board.w : 200;
     for (const i of order) {
       let off = 0;
       if (outK > 0) off = -Math.round(easeInQuad(clamp01(outK * 1.4 - i * 0.05)) * away);
@@ -1008,7 +1019,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
 
   /** A shelf with `k` bottles leaves room for props at both ends. */
   private roomAtEnds(k: number): boolean {
-    return k * SLOT <= this.frame.play.w - 36;
+    return k * SLOT <= this.board.play.w - 36;
   }
 
   private hasCandle(): boolean {
@@ -1016,7 +1027,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   private drawCandle(g: Gfx, lowY: number): void {
-    const cx = this.frame.play.x + 10;
+    const cx = this.board.play.x + 10;
     g.ellipse(cx, lowY, 4, 1, "0", 0.25);
     g.sprite("ap_candle", cx - 3, lowY - 8);
     const fl = this.flame;
@@ -1035,14 +1046,14 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     if (this.hasCandle()) this.drawCandle(g, lowY);
     if (lower) g.sprite("ap_mortar", g.w - 17, lowY - 9);
     if (rows > 1) {
-      if (upper) g.sprite("ap_jar", this.frame.play.x + 6, upY - 8);
+      if (upper) g.sprite("ap_jar", this.board.play.x + 6, upY - 8);
       if (upper) g.sprite("ap_book", g.w - 15, upY - 6);
     } else {
       this.drawStock(g, upY, 0);
     }
     for (const r of this.shelfRows()) if (r < 0 || r > 1) this.drawStock(g, this.shelfTop + r * this.rowH + BH, r);
     // Herbs drying on a string under the card (in landscape under the top bar, where the shelves leave room).
-    const F = this.frame;
+    const F = this.board;
     const sy = F.landscape ? F.top + 4 : 66;
     if (F.landscape && this.shelfTop < sy + 16) return;
     g.rect(F.play.x, sy, F.play.w, 1, "a");
@@ -1071,9 +1082,9 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   private shelfRows(): number[] {
     const rows = [0, 1];
     // At most one stock shelf above and one below, so the working shelves stay the focus.
-    if (this.frame.landscape) return rows;
+    if (this.board.landscape) return rows;
     if (this.shelfTop - this.rowH + BH - 20 > 80) rows.push(-1);
-    if (this.shelfTop + 2 * this.rowH + BH < this.game.display.h - 44) rows.push(2);
+    if (this.shelfTop + 2 * this.rowH + BH < this.board.h - 44) rows.push(2);
     return rows;
   }
 
@@ -1083,7 +1094,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
       ["ap_jar", 8], ["ap_flask", 16], ["ap_book", 6], ["ap_jar", 8], ["ap_mortar", 9], ["ap_flask", 16], ["ap_jar", 8], ["ap_candle", 8],
     ];
     const shift = ((variant % props.length) + props.length) % props.length;
-    let x = this.frame.play.x + 20 + (variant & 1) * 6;
+    let x = this.board.play.x + 20 + (variant & 1) * 6;
     for (let k = 0; k < props.length && x < g.w - 26; k++) {
       const [name, h] = props[(k + shift * 3) % props.length]!;
       g.ellipse(x + 4, y, 4, 1, "0", 0.2);

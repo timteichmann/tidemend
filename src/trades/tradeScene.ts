@@ -10,6 +10,7 @@ import type { Bundle, ResourceId } from "../core/resources";
 import { audio } from "../engine/audio";
 import { Gfx } from "../engine/gfx";
 import type { Point } from "../engine/display";
+import type { PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
 import { t } from "../engine/i18n";
 import { Button, ButtonGroup, type ButtonOpts, undoIcon } from "../engine/ui";
@@ -88,6 +89,12 @@ export abstract class TradeScene<S> implements Scene {
   /** A point on the screen as the zoomed play area sees it. */
   protected toBoard(p: Point): Point {
     return this.zoom === 1 ? p : { x: p.x / this.zoom, y: p.y / this.zoom };
+  }
+
+  /** A word floating up from a spot in the play area (zoomed or not): it floats on the screen, over the top bar too. */
+  protected float(text: string, x: number, y: number, color: PaletteKey, scale?: number): void {
+    const s = this.toScreen({ x, y });
+    this.rewards.floaters.say(text, s.x, s.y, color, scale);
   }
 
   /** A point in the zoomed play area on the screen. */

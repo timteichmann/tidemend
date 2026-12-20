@@ -43,7 +43,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardHeart, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
-import { drawInfo, drawSide, payFrom, sideButtons, type Rect } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom, sideButtons, type Rect } from "../frame";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
 const FW = 21;
@@ -67,6 +67,14 @@ interface TileFlyer extends Arc {
   entry?: TrayEntry;
   /** The same for a crate. */
   crate?: CrateEntry;
+  /** Its size where it starts and where it lands: the heap's zoom, or 1 in the tray (see TradeScene.zoom). */
+  s0: number;
+  s1: number;
+}
+
+/** A flying tile's size now, growing or shrinking on its way between the heap and the tray. */
+function flyerSize(f: TileFlyer): number {
+  return lerp(f.s0, f.s1, clamp01(f.t));
 }
 
 /** A tile as shown in the tray. */
@@ -205,7 +213,7 @@ export class MarketScene extends TradeScene<MarketState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** A spider on the back wall, a mouse on the counter, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private downAt: Point | null = null;
   private flyers: TileFlyer[] = [];
   private tray: TrayEntry[] = [];
@@ -249,6 +257,11 @@ export class MarketScene extends TradeScene<MarketState> {
     this.progress = this.cleared();
   }
 
+  /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom); the tray in the side column isn't. */
+  protected boardSize(): { w: number; h: number } {
+    return MIN_PLAY;
+  }
+
   protected layout(): void {
     const { w, h } = this.game.display;
     if (this.frame.landscape) return this.layoutSide();
@@ -285,8 +298,9 @@ export class MarketScene extends TradeScene<MarketState> {
     this.cardY = F.card.y;
     this.trayX = side.x + Math.floor((side.w - (TRAY_SLOTS * SLOT - 1)) / 2);
     this.trayY = F.card.y + F.card.h + 6;
-    this.areaTop = F.top + 14;
-    this.areaBottom = F.h - 4;
+    // The heap's room, in the play area's terms (see TradeScene.zoom).
+    this.areaTop = this.board.top + 14;
+    this.areaBottom = this.board.h - 4;
     this.fitHeap();
     this.resetButtons();
     const [u, sh] = sideButtons(F, 2, this.buttonLabels()) as [Rect, Rect];
@@ -317,7 +331,7 @@ export class MarketScene extends TradeScene<MarketState> {
       y1 = Math.max(y1, y + FH + THICK);
     }
     if (x0 === Infinity) return;
-    const F = this.frame;
+    const F = this.board;
     this.hx = Math.round(F.play.x + (F.play.w - (x1 - x0)) / 2 - x0);
     this.hy = Math.round(this.areaTop + Math.max(0, (this.areaBottom - this.areaTop - (y1 - y0)) / 2) - y0);
     this.heapTop = this.hy + y0;
@@ -328,6 +342,16 @@ export class MarketScene extends TradeScene<MarketState> {
 
   private tilePos(t: Spot): Point {
     return { x: this.hx + (t.x * STEP_X) / 2 - t.z * LAYER, y: this.hy + (t.y * STEP_Y) / 2 - t.z * LAYER };
+  }
+
+  /**
+   * Where a tile at `p` in the heap (zoomed or not) is drawn on the screen,
+   * as drawTile places a tile scaled up: by its foot's middle. Flying tiles
+   * travel on the screen, between the heap and the tray in the side column.
+   */
+  private heapToScreen(p: Point): Point {
+    const z = this.zoom;
+    return { x: z * p.x + ((z - 1) * FW) / 2, y: z * p.y + (z - 1) * FH };
   }
 
   private slotX(k: number): number {
@@ -413,7 +437,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.downAt = null;
     if (this.ui.down(p)) return;
     this.downAt = p;
-    const i = this.s.lost ? null : this.tileAt(p);
+    const i = this.s.lost ? null : this.tileAt(this.toBoard(p));
     this.downTile = i !== null && this.visible(i) ? i : null;
   }
 
@@ -426,8 +450,9 @@ export class MarketScene extends TradeScene<MarketState> {
     if (this.lostUi.up(p)) return;
     if (this.ui.up(p)) return;
     const i = this.downTile;
-    if (i !== null && this.tileAt(p) === i) this.tapTile(i);
-    else if (i === null && !this.s.lost && isTap(this.downAt, p) && this.tileAt(p) === null) this.tapBackdrop(p);
+    const at = this.tileAt(this.toBoard(p));
+    if (i !== null && at === i) this.tapTile(i);
+    else if (i === null && !this.s.lost && isTap(this.downAt, p) && at === null) this.tapBackdrop(p);
     this.pointerCancel();
   }
 
@@ -437,7 +462,8 @@ export class MarketScene extends TradeScene<MarketState> {
     const inTray = p.x >= tx - 2 && p.x < tx + TRAY_SLOTS * SLOT + 11 && p.y >= this.trayY - 2 && p.y < this.trayY + 37;
     if (inTray) return;
     if (this.frame.landscape) {
-      if (p.x >= this.frame.play.x && p.y > this.areaTop) this.critters.play("spider", p.x, p.y, { top: Math.max(this.areaTop - 3, p.y - 34) });
+      const b = this.toBoard(p);
+      if (b.x >= this.board.play.x && b.y > this.areaTop) this.critters.play("spider", b.x, b.y, { top: Math.max(this.areaTop - 3, b.y - 34) });
       return;
     }
     if (p.y >= this.trayY + 14) return this.critters.play("mouse", p.x, p.y);
@@ -481,7 +507,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.puff(from.x + FW / 2, from.y + FH, ["f", "e"], 3);
     audio.sfx("pick");
     this.flyers.push({
-      kind, from: { x: from.x, y: from.y - 3 }, to: { x: e.x, y: this.slotY() }, t: 0, dur: 0.26, arc: 14, delay: 0, entry: e,
+      kind, from: this.heapToScreen({ x: from.x, y: from.y - 3 }), to: { x: e.x, y: this.slotY() }, s0: this.zoom, s1: 1, t: 0, dur: 0.26, arc: 14, delay: 0, entry: e,
       land: () => {
         e.arriving = false;
         e.squash = 0;
@@ -533,7 +559,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.puff(from.x + FW / 2, from.y + FH, ["c", "d"], 4);
     audio.sfx("pick");
     this.flyers.push({
-      kind: ~c.hits, from: { x: from.x, y: from.y - 3 }, to: { x: e.x, y: this.slotY() }, t: 0, dur: 0.3, arc: 12, delay: 0, crate: e,
+      kind: ~c.hits, from: this.heapToScreen({ x: from.x, y: from.y - 3 }), to: { x: e.x, y: this.slotY() }, s0: this.zoom, s1: 1, t: 0, dur: 0.3, arc: 12, delay: 0, crate: e,
       land: () => {
         e.arriving = false;
         e.squash = 0;
@@ -586,7 +612,8 @@ export class MarketScene extends TradeScene<MarketState> {
     this.lostT = 0;
     this.inFlight.set(i, (this.inFlight.get(i) ?? 0) + 1);
     this.flyers.push({
-      kind: this.s.tiles[i]!.kind, from: going ? flyerPos(going) : { x: e?.x ?? this.slotX(0), y: this.slotY() }, to, t: 0, dur: 0.3, arc: 16, delay: 0,
+      kind: this.s.tiles[i]!.kind, from: going ? flyerPos(going) : { x: e?.x ?? this.slotX(0), y: this.slotY() }, to: this.heapToScreen(to),
+      s0: going ? flyerSize(going) : 1, s1: this.zoom, t: 0, dur: 0.3, arc: 16, delay: 0,
       land: () => {
         const n = (this.inFlight.get(i) ?? 1) - 1;
         if (n <= 0) this.inFlight.delete(i);
@@ -609,7 +636,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.inFlight.set(id, (this.inFlight.get(id) ?? 0) + 1);
     this.flyers.push({
       kind: ~this.s.crates[k]!.hits, from: going ? flyerPos(going) : { x: e?.x ?? this.crateSlotX(0), y: this.slotY() },
-      to: this.tilePos(this.s.crates[k]!), t: 0, dur: 0.3, arc: 16, delay: 0,
+      to: this.heapToScreen(this.tilePos(this.s.crates[k]!)), s0: going ? flyerSize(going) : 1, s1: this.zoom, t: 0, dur: 0.3, arc: 16, delay: 0,
       land: () => {
         const n = (this.inFlight.get(id) ?? 1) - 1;
         if (n <= 0) this.inFlight.delete(id);
@@ -669,7 +696,7 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private celebrate(reward: Bundle): void {
-    const cx = this.frame.cx;
+    const cx = this.board.cx;
     const cy = (this.areaTop + this.areaBottom) / 2;
     // Confetti in every colour of the goods just sold.
     const colors = [...new Set(Object.values(GOOD_COLORS).flat())];
@@ -781,7 +808,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.fx.burst(x, y, 7, 50, { g: 90, drag: 0.08, size: 2 }, colors);
     this.fx.burst(x, y - 2, 4, 26, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
     if (this.tray.filter((o) => o.clear !== undefined && o.clear < 1 && o.clearTo === e.clearTo).length === 0) {
-      this.rewards.floaters.say(t("Sold!"), x, y - 14, "6");
+      this.float(t("Sold!"), x, y - 14, "6");
     }
   }
 
@@ -791,7 +818,7 @@ export class MarketScene extends TradeScene<MarketState> {
     const y = this.slotY() + FH / 2;
     this.fx.burst(x, y, 10, 60, { g: 140, drag: 0.06, size: 2 }, ["c", "d", "b", "a"]);
     this.fx.burst(x, y - 2, 5, 28, { life: 0.5, twinkle: true, drag: 0.05 }, ["6", "g"]);
-    this.rewards.floaters.say(t("Open!"), x, y - 14, "e");
+    this.float(t("Open!"), x, y - 14, "e");
   }
 
   /** Little bits of life: an occasional glint across a free tile. */
@@ -804,7 +831,9 @@ export class MarketScene extends TradeScene<MarketState> {
     }
     // Per second, so a fast screen doesn't sparkle more.
     if (this.trayGlow > 0.4 && chance(dt * 1.2 * this.trayGlow)) {
-      this.fx.add({ x: this.trayX + rand(0, TRAY_SLOTS * SLOT), y: this.trayY + 1, vy: -10, life: 0.5, twinkle: true, color: "g", calm: true });
+      // The sparkles are drawn with the heap's (zoomed or not): over the tray in its terms.
+      const z = this.zoom;
+      this.fx.add({ x: (this.trayX + rand(0, TRAY_SLOTS * SLOT)) / z, y: (this.trayY + 1) / z, vy: -10, life: 0.5, twinkle: true, color: "g", calm: true });
     }
   }
 
@@ -821,19 +850,21 @@ export class MarketScene extends TradeScene<MarketState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.drawBackdrop(g);
-    this.drawHeap(g);
-    this.critters.draw(g);
+    this.zoomed(g, (bg) => {
+      this.drawBackdrop(bg);
+      this.drawHeap(bg);
+      this.critters.draw(bg);
+    });
     drawSide(g, this.frame);
     this.drawTray(g);
     this.drawInfo(g);
     if (this.s.lost && this.lostT > 0.25) this.drawLost(g);
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => this.fx.draw(bg));
     for (const f of this.flyers) this.drawFlyer(g, f);
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
 
-    this.drawAwning(g);
+    this.zoomed(g, (bg) => this.drawAwning(bg));
     this.drawCard(g);
     this.drawTopBar(g);
     this.rewards.drawFloaters(g);
@@ -1001,8 +1032,10 @@ export class MarketScene extends TradeScene<MarketState> {
     const t = clamp01(f.t);
     const { x, y } = flyerPos(f);
     const lift = Math.sin(t * Math.PI);
-    g.rectA(x + 4, lerp(f.from.y, f.to.y, t) + FH + 2, FW - 4, 2, "0", 0.15 + lift * 0.05);
-    this.drawTile(g, x, y, f.kind, { thick: 3, sx: 1 + lift * 0.04, sy: 1 + lift * 0.04 });
+    const s = flyerSize(f);
+    // Its shadow, under the tile's right part as it is drawn at its size (by its foot's middle).
+    g.rectA(x + (FW * (1 - s)) / 2 + 4 * s, lerp(f.from.y, f.to.y, t) + FH + 2, (FW - 4) * s, 2, "0", 0.15 + lift * 0.05);
+    this.drawTile(g, x, y, f.kind, { thick: Math.round(3 * s), sx: s * (1 + lift * 0.04), sy: s * (1 + lift * 0.04) });
   }
 
   private backLayer = new Layer();
@@ -1095,10 +1128,11 @@ export class MarketScene extends TradeScene<MarketState> {
 
   /** Striped awning with a scalloped edge that flutters in the wind. */
   private drawAwning(g: Gfx): void {
-    const top = 17;
-    const h = this.frame.landscape ? 9 : 9 + Math.floor((this.cardY - 33) / 2);
+    const B = this.board;
+    const top = B.landscape ? B.top - 1 : 17;
+    const h = B.landscape ? 9 : 9 + Math.floor((this.cardY - 33) / 2);
     // In landscape only over the wall, right of the side column.
-    const left = this.frame.landscape ? this.frame.play.x : 0;
+    const left = B.landscape ? B.play.x : 0;
     g.rectA(left, top + h + 2, g.w - left, 3, "0", 0.18);
     for (let x = left - 2, k = 0; x < g.w; x += 10, k++) {
       const red = k % 2 === 0;
@@ -1221,15 +1255,16 @@ export class MarketScene extends TradeScene<MarketState> {
     const h = this.s.undosLeft > 0 ? 73 : 60;
     const F = this.frame;
     const x = Math.round(F.cx - w / 2);
-    const y = Math.round((this.areaTop + this.areaBottom) / 2 - h / 2 - (1 - k) * 24);
+    const y = Math.round((this.zoom * (this.areaTop + this.areaBottom)) / 2 - h / 2 - (1 - k) * 24);
+    const tx = F.landscape ? x + w / 2 : g.w / 2;
     const dim = 0.35 * clamp01((this.lostT - 0.25) / 0.2);
     if (F.landscape) g.rectA(F.play.x, F.top, F.play.w, F.h - F.top, "0", dim);
     else g.rectA(0, this.cardY + 34, g.w, this.trayY - this.cardY - 36, "0", dim);
     drawPaper(g, x, y, w, h);
-    g.text(t("The tray is full"), g.w / 2, y + 6, "a", { align: "center" });
-    g.text(t("No harm done -"), g.w / 2, y + 18, "c", { align: "center" });
-    g.text(t("Same heap, fresh start"), g.w / 2, y + 28, "c", { align: "center" });
-    if (this.s.undosLeft > 0) g.text(t("Or undo a tile"), g.w / 2, y + 60, "8", { align: "center" });
+    g.text(t("The tray is full"), tx, y + 6, "a", { align: "center" });
+    g.text(t("No harm done -"), tx, y + 18, "c", { align: "center" });
+    g.text(t("Same heap, fresh start"), tx, y + 28, "c", { align: "center" });
+    if (this.s.undosLeft > 0) g.text(t("Or undo a tile"), tx, y + 60, "8", { align: "center" });
     const b = this.lostUi.buttons[0]!;
     b.y = y + 40;
   }
