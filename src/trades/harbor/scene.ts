@@ -40,13 +40,16 @@ import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
+import { drawInfo, drawSide, payFrom, sideTop } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["timber"];
 const BOARD = SIZE * CELL;
 /** Height of the stone breakwater above the basin and of the quay below it. */
 const WALL = 6;
 const QUAY = 12;
+/** In landscape the breakwater's side walls are this thick, with open water beyond them. */
+const SIDE_WALL = 13;
 /** Seconds: the barge sailing out, the skipper's thanks, the old boats fading, the new ones arriving. */
 const SAIL = 1.1;
 const THANKS = 1.5;
@@ -98,7 +101,7 @@ export class HarborScene extends TradeScene<HarborState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Fish, dolphins, gulls, hares and crabs, when the bay is tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
   private downAt: Point | null = null;
   /** Shown position of every boat, in cells; glides after the real one. */
   private shown: number[] = [];
@@ -136,14 +139,24 @@ export class HarborScene extends TradeScene<HarborState> {
 
   protected layout(): void {
     const { w, h } = this.game.display;
-    // Sea above the breakwater, then wall, basin and quay; spare height mostly goes to the sea.
-    const top = 62;
-    const bottom = h - 38;
-    const spare = bottom - top - (WALL + BOARD + QUAY);
-    const sea = 22 + Math.max(0, Math.floor((spare - 22) * 0.6));
-    this.seaTop = top;
-    this.by = top + sea + WALL;
-    this.bx = Math.floor((w - BOARD) / 2);
+    const F = this.frame;
+    if (F.landscape) {
+      // Beside the side column, in open water. On the shortest screens the breakwater tucks
+      // under the top bar and the quay shows only its edge; spare height goes to the sea above.
+      const spare = h - F.top - (WALL + BOARD + QUAY);
+      this.seaTop = F.top;
+      this.by = spare >= 0 ? F.top + WALL + Math.floor(spare * 0.6) : Math.max(F.top, h - BOARD - QUAY);
+      this.bx = F.play.x + Math.floor((F.play.w - BOARD) / 2);
+    } else {
+      // Sea above the breakwater, then wall, basin and quay; spare height mostly goes to the sea.
+      const top = 62;
+      const bottom = h - 38;
+      const spare = bottom - top - (WALL + BOARD + QUAY);
+      const sea = 22 + Math.max(0, Math.floor((spare - 22) * 0.6));
+      this.seaTop = top;
+      this.by = top + sea + WALL;
+      this.bx = Math.floor((w - BOARD) / 2);
+    }
     this.resetButtons();
     this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
     this.waves = Array.from({ length: Math.round((h - 80) / 9) }, () => ({ x: rand(0, w), y: rand(this.seaTop, this.by + BOARD), ph: rand(0, 10), len: pickOne([2, 3, 3, 4]) }));
@@ -253,8 +266,12 @@ export class HarborScene extends TradeScene<HarborState> {
   /** The open bay, the far shore or the quay; not the basin. */
   private tapBackdrop(p: Point): void {
     const { h } = this.game.display;
-    if (p.y < this.seaTop || p.y > h - 22) return;
+    const F = this.frame;
+    if (p.x < F.play.x || p.y < this.seaTop || p.y > (F.landscape ? h : h - 22)) return;
     const wall = this.by - WALL;
+    // In landscape there is open water beside the breakwater too.
+    const beside = F.landscape && (p.x < this.bx - SIDE_WALL - 2 || p.x >= this.bx + BOARD + SIDE_WALL + 2) && p.y < this.by + BOARD;
+    if (beside) return this.critters.play("fish", p.x, p.y);
     if (p.y >= wall - 1 && p.y < this.by + BOARD + 2) return;
     if (p.y >= this.by + BOARD + 2) return this.critters.play("crab", p.x, p.y);
     const shore = this.shoreY();
@@ -282,7 +299,8 @@ export class HarborScene extends TradeScene<HarborState> {
     this.plan = null;
     this.planned = null;
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, 40, SAIL + 0.3);
+    const from = payFrom(this.frame, 40);
+    this.rewards.pay(reward, from.x, from.y, SAIL + 0.3);
     if (raft) {
       const at = this.slipway(charter)!;
       this.rewards.pay(raft, at.x, at.y, SAIL + 0.5, false);
@@ -345,11 +363,11 @@ export class HarborScene extends TradeScene<HarborState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const card = this.frame.card;
     const mx = this.bx + EXIT_COL * CELL + CELL / 2;
     this.fx.burst(mx, this.by - WALL, 12, 50, { g: 40, life: 0.6, drag: 0.1 }, ["6", "5", "g"]);
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+      this.fx.add({ x: rand(card.x + 16, card.x + card.w - 16), y: card.y + 8 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
     // A slightly bigger moment for the best route.
     this.shake = p.best ? 0.08 : 0.05;
@@ -474,13 +492,14 @@ export class HarborScene extends TradeScene<HarborState> {
     this.drawSlipway(g);
     this.critters.draw(g);
     this.fx.draw(g);
-    this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
+    drawSide(g, this.frame);
+    this.rewards.drawIcons(g);
     this.drawCard(g);
     this.drawTopBar(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -620,6 +639,8 @@ export class HarborScene extends TradeScene<HarborState> {
   private drawShip(g: Gfx): void {
     const x = this.bx + (EXIT_COL + 1) * CELL + 14;
     const y = this.by - WALL - 26 + Math.round(Math.sin(this.time * 0.6) * 1);
+    // Out of sight where a short landscape screen leaves no sea above the breakwater.
+    if (y < this.seaTop - 8) return;
     g.ellipse(x + 52, y + 13, 50, 9, "0", 0.2);
     g.sprite("hb_ship", x, y);
     // Its pennant streams out with the wind.
@@ -844,15 +865,17 @@ export class HarborScene extends TradeScene<HarborState> {
         if (hsh % 7 === 2) g.pixel(x + 2 + ((hsh >>> 8) % (w - 4)), y + h - 3, "6");
       }
     };
-    // Side walls: stacked blocks, staggered.
-    for (const [x0, x1] of [[0, bx - 1], [bx + BOARD + 1, g.w]] as const) {
+    // Side walls: stacked blocks, staggered. In landscape only a wall's thickness, open water beyond.
+    const outL = this.frame.landscape ? bx - SIDE_WALL : 0;
+    const outR = this.frame.landscape ? bx + BOARD + SIDE_WALL : g.w;
+    for (const [x0, x1] of [[outL, bx - 1], [bx + BOARD + 1, outR]] as const) {
       for (let y = top, row = 0; y < bottom; y += 8, row++) {
         const off = row % 2 ? 0 : -6;
         for (let x = x0 + off; x < x1; x += 12) block(Math.max(x0, x), y, Math.min(12, x1 - Math.max(x0, x)), Math.min(8, bottom - y));
       }
     }
     // Top breakwater either side of the mouth.
-    for (const [x0, x1] of [[0, mouthL - 1], [mouthR + 1, g.w]] as const) {
+    for (const [x0, x1] of [[outL, mouthL - 1], [mouthR + 1, outR]] as const) {
       for (let x = x0; x < x1; x += 12) block(x, top, Math.min(12, x1 - x), WALL);
     }
   }
@@ -861,14 +884,16 @@ export class HarborScene extends TradeScene<HarborState> {
   private drawQuay(g: Gfx): void {
     const y = this.by + BOARD;
     this.quayLayer.draw(g, `${this.by}`, (lg) => this.paintQuay(lg));
-    for (const x of [24, 66, 112, 152]) {
+    // In landscape they stand along the basin's edge as upright, wherever the basin is.
+    const ox = this.frame.landscape ? this.bx - 12 : 0;
+    for (const x of [24 + ox, 66 + ox, 112 + ox, 152 + ox]) {
       g.ellipse(x + 3, y + 8, 3, 1, "0", 0.25);
       g.sprite("hb_bollard", x, y + 3);
     }
     const land = y + QUAY + 1;
-    const end = this.game.display.h - 36;
+    const end = this.game.display.h - (this.frame.landscape ? 0 : 36);
     const room = end - land;
-    if (room < 18) return;
+    if (room < 18 || this.frame.landscape) return;
     // The yard: timber stacked by the quay, crates and barrels, a lamp.
     const prop = (name: string, x: number, base: number, h: number, w: number) => {
       g.ellipse(x + w / 2, base, w / 2 + 1, 2, "0", 0.22);
@@ -920,7 +945,7 @@ export class HarborScene extends TradeScene<HarborState> {
     g.rectA(0, y + QUAY + 1, g.w, 2, "0", 0.2);
     // Sandy paving down to the bottom bar, with the odd flagstone.
     const land = y + QUAY + 1;
-    const end = this.game.display.h - 36;
+    const end = this.game.display.h - (this.frame.landscape ? 0 : 36);
     g.rect(0, land, g.w, Math.max(0, end - land), "e");
     for (let yy = land + 3, row = 0; yy < end - 3; yy += 7, row++) {
       for (let x = ((row * 13) % 17) - 6; x < g.w; x += 17 + (row % 3) * 4) {
@@ -932,15 +957,15 @@ export class HarborScene extends TradeScene<HarborState> {
     // Fishing gear about the yard where there is room: rope, lobster pots,
     // a net drying on its rack and a basket of fish.
     const room = end - land;
-    if (room >= 18) {
+    if (room >= 18 && !this.frame.landscape) {
       ropeCoil(g, 52, land + 14);
       lobsterPots(g, 100, land + 14);
     }
-    if (room > 50) {
+    if (room > 50 && !this.frame.landscape) {
       netRack(g, 10, land + Math.min(room - 6, 44));
       fishBasket(g, 86, land + Math.min(room - 6, 44));
     }
-    if (room > 90) {
+    if (room > 90 && !this.frame.landscape) {
       lobsterPots(g, 40, land + Math.min(room - 6, 80));
       ropeCoil(g, 76, land + Math.min(room - 6, 80));
     }
@@ -950,6 +975,7 @@ export class HarborScene extends TradeScene<HarborState> {
         2.6 - 1.4 * Math.max(0, 1 - (yy - land) / 10) - 1.2 * Math.max(0, 1 - Math.min(x, g.w - x) / 30) + 0.6 * falloff(x, yy, g.w * 0.4, land + room * 0.4, room, 0.7));
     }
     // A low wall of dark timbers along the foot, for the status line and the buttons.
+    if (this.frame.landscape) return;
     const foot = Math.max(land, end);
     g.rectA(0, foot - 3, g.w, 3, "0", 0.25);
     g.rect(0, foot, g.w, g.h - foot, "a");
@@ -971,10 +997,9 @@ export class HarborScene extends TradeScene<HarborState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = 36;
-    let y = 22;
+    const { x, w } = this.frame.card;
+    const h = this.frame.landscape ? this.frame.card.h : 36;
+    let y = this.frame.card.y;
     let c = this.s.charter;
     let thanks = false;
     if (p && p.t < SAIL + THANKS + FADE_OUT) {
@@ -990,14 +1015,14 @@ export class HarborScene extends TradeScene<HarborState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 6, c.skipper, p?.best ? t("Finest seamanship!") : t("Fair winds, thank you!"));
+      cardThanks(g, x, y + 6, c.skipper, p?.best ? t("Finest seamanship!") : t("Fair winds, thank you!"), w, h);
       cardHeart(g, x + w - 14, y + 13, this.time);
       return;
     }
     // The skipper's request on the left, the payment on the right.
-    g.sprite("hb_anchor", x + 3, y + 10);
+    g.sprite("hb_anchor", x + 3, signY(y, h, 10));
     cardAsk(g, x, y, w, c.skipper, t("My barge must reach {ship}", { ship: t(c.ship) }), h, 40);
-    cardPay(g, x + w, y, h, c.reward, (n, k) => (n === 1 ? 14 : n === 2 ? 8 + k * 12 : 4 + k * 10));
+    cardPay(g, x + w, y, h, c.reward, (n, k) => (n === 1 ? 14 : n === 2 ? 8 + k * 12 : 4 + k * 10), undefined, w);
   }
 
   private drawInfo(g: Gfx): void {
@@ -1005,17 +1030,18 @@ export class HarborScene extends TradeScene<HarborState> {
     const p = this.party;
     const c = this.s.charter;
     const moves = this.s.moves.length;
+    const F = this.frame;
     if (p) {
       const text = p.t < SAIL ? "" : p.best ? t("Best route! +{n} bonus", { n: p.charter.bonus }) : t("Safe passage!");
-      g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+      drawInfo(g, F, text, y);
       return;
     }
     if (moves === 0 && this.s.solved < 2) {
-      g.text(t("Drag boats to free the gold barge"), g.w / 2, y, "f", { align: "center", shadow: "0" });
+      drawInfo(g, F, t("Drag boats to free the gold barge"), y);
       return;
     }
     if (moves < 2 && c.raft && !raftLanded(c, this.s.pos)) {
-      g.text(t("A log raft! Float it to the slipway"), g.w / 2, y, "f", { align: "center", shadow: "0" });
+      drawInfo(g, F, t("A log raft! Float it to the slipway"), y);
       return;
     }
     // Moves on the left, the soft goal on the right.
@@ -1023,6 +1049,18 @@ export class HarborScene extends TradeScene<HarborState> {
     const over = moves > c.optimal;
     const left = t("Moves {n}", { n: moves });
     const right = t("Best {n}  +{bonus}", { n: c.optimal, bonus: c.bonus });
+    if (F.side) {
+      // Landscape: the moves over the goal, in the side column.
+      const s = F.side;
+      const cx = s.x + Math.floor(s.w / 2);
+      const top = F.card.y + F.card.h + 4;
+      const mid = Math.round((top + sideTop(F)) / 2);
+      g.text(left, cx, mid - 11, "f", { align: "center", shadow: "0" });
+      const rx = cx - Math.round((textWidth(right) + 10) / 2);
+      g.text(right, rx, mid, over ? "8" : "g", { shadow: "0" });
+      g.sprite(RESOURCES.timber.icon, rx + textWidth(right) + 2, mid - 1, { alpha: over ? 0.5 : 1 });
+      return;
+    }
     const total = textWidth(`${left}   ${right}`) + 9;
     const x0 = Math.round((g.w - total) / 2);
     g.text(left, x0, y, "f", { shadow: "0" });

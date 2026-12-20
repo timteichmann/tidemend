@@ -104,6 +104,11 @@ export function sideButtons(f: TradeFrame, n: number, labels: readonly string[] 
   return Array.from({ length: n }, (_, k) => ({ x: s.x + 8, y: y0 + k * SIDE_BTN_STEP, w: s.w - 16, h: SIDE_BTN_H }));
 }
 
+/** The top of `buttons` buttons stacked in the side column (see sideButtons). */
+export function sideTop(f: TradeFrame, buttons = 3): number {
+  return sideButtons(f, buttons)[0]!.y;
+}
+
 /** The room in the side column between the card and the buttons, for the hint line. */
 function sideInfo(f: TradeFrame, buttons: number | readonly string[]): { top: number; bottom: number } {
   const top = f.card.y + f.card.h + 4;
