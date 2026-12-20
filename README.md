@@ -212,7 +212,7 @@ npm run shots      # render screenshots into shots/ to review art
 npm run browse     # play the start in headless Chromium: screenshots, audio levels, errors
 npm run perf       # profile town and workshop with the CPU slowed to phone speed
 npm run bench      # profile scene switches and puzzle celebrations at phone speed
-npm run redraws    # wakeups and redraws a second in every scene, idle and settled
+npm run redraws    # wakeups and redraws a second in every scene, left idle
 npm run audiobench # how much faster than real time live-synthesised audio renders
 npm run audiolive  # how busy the game's real-time audio thread is, while playing
 npm run icon       # rebuild the favicons from assets-src/branding/icon.txt

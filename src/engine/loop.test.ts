@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-import { afterEach, describe, expect, it } from "vitest";
-import { CalmClock, setSettled, settled } from "./fx";
-import { FrameLoop, INPUT_AWAKE_MS, SETTLE_AFTER_MS, SETTLED_SLEEP_MS, SLEEP_AFTER_FRAMES, type LoopTimers } from "./loop";
+import { describe, expect, it } from "vitest";
+import { CalmClock } from "./fx";
+import { FrameLoop, INPUT_AWAKE_MS, SLEEP_AFTER_FRAMES, type LoopTimers } from "./loop";
 
 const VSYNC = 1000 / 60;
 
@@ -78,13 +78,10 @@ function idleGame() {
 }
 
 describe("frame loop", () => {
-  afterEach(() => setSettled(false));
-
   it("sleeps between calm steps once idle, and keeps time", () => {
     const timers = new FakeTimers();
     const { clock, state, host } = idleGame();
     const loop = new FrameLoop(host, timers);
-    loop.settleAfterMs = Infinity;
     loop.start();
     timers.run(10_000);
     expect(loop.sleeps).toBeGreaterThan(0);
@@ -179,66 +176,5 @@ describe("frame loop", () => {
       } else expect(frames / 10).toBeGreaterThan(118);
       expect(Math.abs(state.time - 10)).toBeLessThan(0.02);
     }
-  });
-
-  it("settles a while after the last input: the calm clocks stop and it wakes once a second", () => {
-    const timers = new FakeTimers();
-    const { clock, state, host } = idleGame();
-    const loop = new FrameLoop(host, timers);
-    loop.start();
-    timers.run(SETTLE_AFTER_MS - 1_000);
-    expect(loop.settled).toBe(false);
-    timers.run(SETTLE_AFTER_MS + 2_000);
-    expect(loop.settled).toBe(true);
-    const still = clock.t;
-    const before = timers.wakeups;
-    timers.run(SETTLE_AFTER_MS + 12_000);
-    expect(timers.wakeups - before).toBeLessThanOrEqual(11);
-    expect(timers.wakeups - before).toBeGreaterThanOrEqual(9);
-    expect(clock.t).toBe(still);
-    // The game's own time still keeps pace with the wall clock (as of the last wakeup).
-    const behind = timers.t - state.time * 1000;
-    expect(behind).toBeGreaterThanOrEqual(-1);
-    expect(behind).toBeLessThan(SETTLED_SLEEP_MS + 2 * VSYNC);
-  });
-
-  it("starts the clocks again on input, from where they stopped", () => {
-    const timers = new FakeTimers();
-    const { clock, host } = idleGame();
-    const loop = new FrameLoop(host, timers);
-    loop.start();
-    const end = SETTLE_AFTER_MS + 5_500;
-    timers.run(end);
-    expect(settled()).toBe(true);
-    const still = clock.t;
-    loop.wake();
-    timers.run(end + 50);
-    expect(loop.settled).toBe(false);
-    expect(clock.t).toBeLessThanOrEqual(still + 1 / 15 + 1e-9);
-    timers.run(end + 1_050);
-    expect(clock.t - still).toBeGreaterThan(0.9);
-    expect(clock.t - still).toBeLessThan(1.1);
-  });
-
-  it("doesn't settle while the game says it animates", () => {
-    const timers = new FakeTimers();
-    const { host } = idleGame();
-    let busy = true;
-    const loop = new FrameLoop({ ...host, busy: () => busy }, timers);
-    loop.start();
-    timers.run(SETTLE_AFTER_MS + 3_000);
-    expect(loop.settled).toBe(false);
-    busy = false;
-    timers.run(SETTLE_AFTER_MS + 3_100);
-    expect(loop.settled).toBe(true);
-  });
-
-  it("never settles when it may not sleep", () => {
-    const timers = new FakeTimers();
-    const { host } = idleGame();
-    const loop = new FrameLoop(host, timers, false);
-    loop.start();
-    timers.run(SETTLE_AFTER_MS + 3_000);
-    expect(loop.settled).toBe(false);
   });
 });

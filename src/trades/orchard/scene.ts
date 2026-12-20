@@ -20,7 +20,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { LINE_H, textWidth, upTo, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, settled, sway, wind, wobble, shakeOffset } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
@@ -710,8 +710,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     // Background animation steps on the calm clock (see engine/fx.ts).
     this.calm.tick(dt);
     this.time = this.calm.t;
-    // Settled (engine/fx.ts), the hint waits where it rests between nudges: the game only settles then.
-    if (!settled()) this.idle += dt;
+    this.idle += dt;
     this.shake = Math.max(0, this.shake - dt);
 
     const due = this.timers.filter((tm) => (tm.at -= dt) <= 0);

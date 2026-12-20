@@ -173,14 +173,9 @@ like they belong to the same game:
   clock: anything driven by `dt` or wall time instead keeps moving when the
   player has turned motion off. The town is exempt and keeps moving: its
   clocks are `new CalmClock(true)` and `new Particles(true)` (steady).
-- **Settling:** 20 s after the last input every calm clock stops, the town's
-  too, so an untouched game stands still and the frame loop wakes only once a
-  second (`src/engine/loop.ts`). Ambient motion that doesn't run on a calm
-  clock (the market's glints, the orchard's hint) checks `settled()` from
-  `src/engine/fx.ts` and holds still as well. The town's weather is on the
-  calm clock too: rain, snow, clouds and fog step 15 times a second, and its
-  slow changes (easing in, drying) go on calm steps.
-  `npm run redraws` shows which scenes keep waking.
+- The town's weather is on the calm clock too: rain, snow, clouds and fog
+  step 15 times a second, and its slow changes (easing in, drying) go on
+  calm steps. `npm run redraws` shows which scenes keep waking.
 - Spawn rates are per second (`chance(dt * rate)`), never per frame, so fast
   screens don't get more.
 - **Tap critters:** a tap on bare scenery that hits nothing else gets a

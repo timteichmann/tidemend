@@ -15,7 +15,7 @@
  */
 import type { Season } from "../core/seasons";
 import type { Weather } from "../core/weather";
-import { CalmClock, calmFrame, chance, rand, settled } from "../engine/fx";
+import { CalmClock, chance, rand } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import { getMotion } from "../engine/motion";
 import type { PaletteKey } from "../engine/palette";
@@ -23,9 +23,6 @@ import { hash2 as hash } from "../engine/rng";
 import { defineSprite } from "../engine/sprites";
 import type { TownFrame } from "./layout";
 import { SHORE_Y, laneH, laneTop, townLanes } from "./scenery";
-
-/** Settled, the weather's slow changes come in steps of this many seconds (see WeatherFx.step). */
-const SETTLED_STEP = 1;
 
 /** What a weather asks of each part. */
 interface Levels {
@@ -176,7 +173,7 @@ export class WeatherFx {
 
   step(dt: number): void {
     // The clouds, rain and snow step on the calm clock (engine/fx.ts), so idle frames repeat between
-    // steps and the frame loop can sleep; settled, they hold still. Storms strike at any frame.
+    // steps and the frame loop can sleep. Storms strike at any frame.
     const step = this.calm.tick(dt);
     this.time = this.calm.t;
     this.flashTime += dt;
@@ -189,20 +186,12 @@ export class WeatherFx {
     if (step > 0) this.fall(step, left, right);
     this.lightning(dt, left, right);
     // The weather comes and goes, and the ground dries, by calm steps too (each step makes up for
-    // the time since the last). Settled, once a second, told to the frame loop like a calm step,
-    // so it wakes for it and doesn't take the change for motion that keeps it awake (loop.ts).
+    // the time since the last): changed between steps, they would keep the frame loop awake.
     this.slowDt += dt;
-    if (!settled()) {
-      if (step > 0) {
-        this.ease(this.slowDt);
-        this.slowDt = 0;
-      }
-    } else if (this.slowDt >= SETTLED_STEP) {
+    if (step > 0) {
       this.ease(this.slowDt);
       this.slowDt = 0;
-      calmFrame.stepped = true;
     }
-    if (settled()) calmFrame.next = Math.min(calmFrame.next, SETTLED_STEP - this.slowDt);
   }
 
   /** Bring the levels `dt` seconds closer to what the weather wants. */
