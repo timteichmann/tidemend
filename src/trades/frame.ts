@@ -200,3 +200,9 @@ export function zoomFrame(f: TradeFrame, z: number): TradeFrame {
     side: { x: 0, y, w: x, h: h - y },
   };
 }
+
+/** The play area on the smallest screen on its side (320 x 180), which every trade's landscape layout fits. */
+export const MIN_PLAY: { w: number; h: number } = (() => {
+  const f = tradeFrame(320, 180);
+  return { w: f.play.w, h: f.play.h };
+})();

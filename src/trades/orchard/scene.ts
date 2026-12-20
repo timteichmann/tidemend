@@ -37,6 +37,7 @@ import "./sprites";
 import { loadTrade } from "../stage";
 import { recordFind } from "../finds";
 import { FindLabel, LIVELY, flyerPos, stepFlyers, type Flyer } from "../rewards";
+import { MIN_PLAY } from "../frame";
 import { TradeScene } from "../tradeScene";
 
 const CELL = 22;
@@ -149,7 +150,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
   private findLabel = new FindLabel();
   private fx = new Particles();
   /** Hares and butterflies in the meadow, when it is tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: 0, right: this.board.w }));
   private flyers: OrchardFlyer[] = [];
   private anims = new Map<number, CellAnim>();
   private nudges = new Map<number, Nudge>();
@@ -185,8 +186,18 @@ export class OrchardScene extends TradeScene<OrchardState> {
     });
   }
 
+  /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */
+  protected boardSize(): { w: number; h: number } {
+    return { w: 320, h: MIN_PLAY.h };
+  }
+
+  /** The orchard does without the side column: the whole meadow under the top bar. */
+  protected zoomRoom(): { w: number; h: number } {
+    return { w: this.frame.w, h: this.frame.play.h };
+  }
+
   protected layout(): void {
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     const extra = h - 320;
     if (this.frame.landscape) {
       this.layoutSide(w, h);
@@ -209,8 +220,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
    * three centred together on the meadow, which has no foot.
    */
   private layoutSide(w: number, h: number): void {
-    const top = 19;
-    this.cell = Math.min(CELL, Math.floor((h - top - 10) / ROWS));
+    const top = this.board.top + 1;
+    this.cell = Math.min(CELL, Math.floor((h - top - 12) / ROWS));
     const bw = COLS * this.cell;
     const textW = Math.max(80, Math.min(120, w - 56 - bw - 40));
     const total = 56 + 12 + bw + 12 + textW;
@@ -220,7 +231,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     this.footTop = h;
     const cardStep = Math.min(58, Math.floor((h - top - 2) / BASKET_SLOTS));
     // The cards' column centred on the board where there is room.
-    const cardsY = Math.max(top, this.by + Math.floor((ROWS * this.cell - (BASKET_SLOTS - 1) * cardStep - 52) / 2));
+    const cardsY = Math.max(top, Math.min(h - 3 - (BASKET_SLOTS - 1) * cardStep - 52, this.by + Math.floor((ROWS * this.cell - (BASKET_SLOTS - 1) * cardStep - 52) / 2)));
     this.side = { cardsX: x0, cardsY, cardStep, legendX: this.bx + bw + 12, legendY: this.by, textW };
   }
 
@@ -291,6 +302,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
   pointerDown(p: Point): void {
     this.idle = 0;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     this.swiped = false;
     this.downCell = this.cellAt(p);
@@ -298,6 +310,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     if (!this.downAt || this.downCell === null || this.swiped) return;
     const dx = p.x - this.downAt.x;
     const dy = p.y - this.downAt.y;
@@ -312,6 +325,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
   pointerUp(p: Point): void {
     this.idle = 0;
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const i = this.downCell;
     if (!this.swiped && i !== null && this.cellAt(p) === i) this.tapCell(i);
     else if (i === null && isTap(this.downAt, p) && this.cardAt(p) !== null) this.focusCard(this.cardAt(p)!);
@@ -523,9 +537,11 @@ export class OrchardScene extends TradeScene<OrchardState> {
           this.ring(x, y, 16, "g");
           this.fx.burst(x, y, 16, 60, { g: 90, drag: 0.08, size: 2, life: 0.6 }, GOLDEN_FX);
           this.fx.burst(x, y - 2, 8, 30, { life: 0.8, twinkle: true, drag: 0.05 }, ["6", "f"]);
-          this.findLabel.say(t("Golden apple!"), x, y - 14);
+          // Labels and pay go from the play area (zoomed or not) to the screen.
+          const s = this.toScreen({ x, y });
+          this.findLabel.say(t("Golden apple!"), s.x, s.y - 14 * this.zoom);
           if (golden) {
-            this.rewards.fly(golden, x, y);
+            this.rewards.fly(golden, s.x, s.y);
             audio.sfx("reward");
           }
         },
@@ -576,7 +592,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
     if (k >= 1 && centres.length) {
       const cx = centres.reduce((a, p) => a + p.x, 0) / centres.length;
       const cy = Math.min(...centres.map((p) => p.y));
-      this.rewards.floaters.say(`x${k + 1}`, cx, cy - 6, k >= 2 ? "g" : "6", 2);
+      const s = this.toScreen({ x: cx, y: cy - 6 });
+      this.rewards.floaters.say(`x${k + 1}`, s.x, s.y, k >= 2 ? "g" : "6", 2);
       if (k >= 3) this.shake = Math.max(this.shake, 0.06);
     }
   }
@@ -743,7 +760,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
           c.t = 0;
           const r = this.cardRect(slot);
           this.fx.burst(r.x + r.w / 2, r.y + 20, 12, 55, { g: 80, size: 2 }, ["g", "k", "6", "p"]);
-          this.rewards.fly(c.reward, r.x + r.w / 2, r.y + 30);
+          const s = this.toScreen({ x: r.x + r.w / 2, y: r.y + 30 });
+          this.rewards.fly(c.reward, s.x, s.y);
           audio.sfx("reward");
         }
         continue;
@@ -802,19 +820,21 @@ export class OrchardScene extends TradeScene<OrchardState> {
       g.ctx.save();
       g.ctx.translate(sh, sv);
     }
-    this.drawBackdrop(g);
-    for (let i = 0; i < BASKET_SLOTS; i++) this.drawCard(g, i);
-    this.drawBoard(g);
-    this.drawBottom(g);
-    this.critters.draw(g);
-    this.fx.draw(g);
-    for (const f of this.flyers) this.drawFlyer(g, f);
+    this.zoomed(g, (bg) => {
+      this.drawBackdrop(bg);
+      for (let i = 0; i < BASKET_SLOTS; i++) this.drawCard(bg, i);
+      this.drawBoard(bg);
+      this.drawBottom(bg);
+      this.critters.draw(bg);
+      this.fx.draw(bg);
+      for (const f of this.flyers) this.drawFlyer(bg, f);
+    });
     this.rewards.drawIcons(g);
     if (sh || sv) g.ctx.restore();
 
     this.drawTopBar(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, this.bx, this.bx + COLS * this.cell);
+    this.findLabel.draw(g, this.bx * this.zoom, (this.bx + COLS * this.cell) * this.zoom);
     this.ui.draw(g);
   }
 
@@ -1239,7 +1259,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     } else {
       lines = [...wrapText(t("Swap neighbours to line up 3 or more."), tw), ...wrapText(t("Tap a basket to fill it first."), tw), t("Baskets: {n}", { n: this.s.delivered })];
     }
-    upTo(lines, this.side ? Math.max(1, Math.floor((this.game.display.h - 4 - ty) / LINE_H)) : 5).forEach((l, k) => g.text(l, tx, ty + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
+    upTo(lines, this.side ? Math.max(1, Math.floor((this.board.h - 4 - ty) / LINE_H)) : 5).forEach((l, k) => g.text(l, tx, ty + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
   }
 }
 

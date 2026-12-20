@@ -33,7 +33,7 @@ import {
 import { pastrySprite } from "./pastry";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
-import { drawInfo, drawSide, payFrom } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, signY, cardAsk } from "../card";
@@ -151,7 +151,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** A spider on the tiles, a mouse on the table, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private glides = new Map<number, Glide>();
   private squash = new Map<number, number>();
   private shakes = new Map<number, number>();
@@ -192,8 +192,13 @@ export class BakeryScene extends TradeScene<BakeryState> {
     return [21, this.cardH(), FOOT];
   }
 
+  /** The least room the play area needs on its side (see TradeScene.zoom). */
+  protected boardSize(): { w: number; h: number } {
+    return MIN_PLAY;
+  }
+
   protected layout(): void {
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     this.lay = this.fit(this.view().batch, w, h);
     this.resetButtons();
     this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
@@ -245,7 +250,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
    * the right, both as big as the height allows, under a strip of wall.
    */
   private fitSide(b: Batch): Layout {
-    const F = this.frame;
+    const F = this.board;
     const footY = F.h - APRON;
     const left = F.play.x + 8;
     const right = F.w - 6;
@@ -338,6 +343,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
 
   pointerDown(p: Point): void {
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     if (this.busy()) return;
     const i = this.pieceAt(p);
     this.down = { i: i !== null && !this.glides.has(i) ? i : null, at: p };
@@ -345,6 +351,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     const d = this.drag;
     if (d) {
       d.vx = lerp(d.vx, p.x - d.p.x, 0.5);
@@ -357,6 +364,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const d = this.drag;
     const dn = this.down;
     this.down = null;
@@ -371,7 +379,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
   private tapBackdrop(p: Point): void {
     const L = this.lay;
     const b = this.view().batch;
-    const F = this.frame;
+    const F = this.board;
     const top = F.landscape ? F.top - 4 : 21 + this.cardH();
     if (p.x < F.play.x || p.y < top + 4 || p.y > (F.landscape ? L.footY : this.game.display.h - 22)) return;
     if (p.y < L.tableY - 1) return this.critters.play("spider", p.x, p.y, { top: Math.max(top + 1, p.y - 34) });
@@ -492,8 +500,10 @@ export class BakeryScene extends TradeScene<BakeryState> {
       const c = this.lay.cell;
       const x = this.lay.trayX + (batch.warm % batch.cols) * c + c / 2;
       const y = this.lay.trayY + Math.floor(batch.warm / batch.cols) * c + c / 2;
-      this.rewards.pay(tart, x, y, at + 0.6, false);
-      this.findLabel.say(t("Baked golden!"), x, y - c, at + 0.3);
+      // Out of the play area (zoomed or not) to the top bar.
+      const s = this.toScreen({ x, y });
+      this.rewards.pay(tart, s.x, s.y, at + 0.6, false);
+      this.findLabel.say(t("Baked golden!"), s.x, s.y - c * this.zoom, at + 0.3);
       this.goldenAt = { x, y, t: -(at + 0.3) };
     }
   }
@@ -574,7 +584,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     audio.sfx("win");
     const L = this.lay;
     const b = p.batch;
-    const card = this.frame.card;
+    const card = this.board.card; // the fx are in the play area's terms
     // Steam rises off the whole tray, and a shine sweeps across it.
     for (let k = 0; k < 18; k++) {
       this.fx.add({
@@ -672,12 +682,16 @@ export class BakeryScene extends TradeScene<BakeryState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.drawBackdrop(g);
-    this.drawTable(g);
+    this.zoomed(g, (bg) => {
+      this.drawBackdrop(bg);
+      this.drawTable(bg);
+    });
     drawSide(g, this.frame);
-    this.critters.draw(g);
-    this.drawBatch(g);
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      this.drawBatch(bg);
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawTopBar(g);
@@ -686,7 +700,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     this.rewards.drawFloaters(g);
     this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
-    this.drawDragged(g);
+    this.zoomed(g, (bg) => this.drawDragged(bg));
   }
 
   /** Wall and table planks, painted once (see engine/layer.ts). */
@@ -703,8 +717,10 @@ export class BakeryScene extends TradeScene<BakeryState> {
   private paintWall(g: Gfx): void {
     g.clear("d");
     const tableY = this.lay.tableY;
+    // The tiles start under the top bar: lower down when zoomed, on rows a whole tile apart.
+    const y0 = 18 - 8 * Math.max(0, Math.ceil((18 - this.board.top) / 8));
     // Glazed tiles, every other row offset: each one lit along its top and left, in shade at its foot.
-    for (let y = 18, row = 0; y < tableY; y += 8, row++) {
+    for (let y = y0, row = 0; y < tableY; y += 8, row++) {
       const off = row % 2 ? 6 : 0;
       for (let x = off - 12, k = 0; x < g.w; x += 12, k++) {
         const hsh = hash2(k + row * 31, 9);
@@ -726,12 +742,12 @@ export class BakeryScene extends TradeScene<BakeryState> {
     }
     // The light, tile by tile: warmth from the oven off to the right, cooler
     // and dimmer up under the card.
-    lightMap(g, 0, 18, g.w, tableY - 18, TILE_LIGHT, (x, y) => {
-      const t = blockAt(x, y, 18, 12, 8, 6);
-      return 1.2 + 1.2 * ((t.y - 18) / Math.max(30, tableY - 18)) + 2.4 * falloff(t.x, t.y, g.w + 10, tableY - 6, 110, 0.7) + ((t.hash % 100) / 100 - 0.5) * 0.4;
+    lightMap(g, 0, y0, g.w, tableY - y0, TILE_LIGHT, (x, y) => {
+      const t = blockAt(x, y, y0, 12, 8, 6);
+      return 1.2 + 1.2 * ((t.y - y0) / Math.max(30, tableY - y0)) + 2.4 * falloff(t.x, t.y, g.w + 10, tableY - 6, 110, 0.7) + ((t.hash % 100) / 100 - 0.5) * 0.4;
     }, 0);
     // A rail of utensils under the card, if there is room.
-    const F = this.frame;
+    const F = this.board;
     const railY = F.landscape ? F.top + 3 : 21 + this.cardH() + 6;
     const px = F.play.x;
     if (tableY - railY > 26) {
@@ -805,7 +821,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     // Flour spilled where the dough was worked.
     for (let k = 0; k < 40; k++) {
       const hsh = hash2(k, 88);
-      const cx = k < 20 ? this.frame.play.x + 28 : g.w - 30;
+      const cx = k < 20 ? this.board.play.x + 28 : g.w - 30;
       const x = cx + ((hsh % 40) - 20);
       const y = y0 + 6 + ((hsh >>> 8) % Math.max(1, foot - y0 - 12));
       g.pixel(x, y, (hsh >>> 4) % 3 ? "f" : "6");
@@ -878,7 +894,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     // Slide the finished tray out (to the right) and the next one in (from the left).
     let off = 0;
     // Far enough to leave the screen: 200 px upright, the screen's width on its side.
-    const away = this.frame.landscape ? this.frame.w : 200;
+    const away = this.board.landscape ? this.board.w : 200;
     const leaving = !!p && p.t >= p.at + THANKS && p.t < p.at + THANKS + SLIDE_OUT;
     if (leaving) off = Math.round(easeInQuad(clamp01((p.t - p.at - THANKS) / SLIDE_OUT)) * away);
     else if (this.enterT < SLIDE_IN) off = -Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);

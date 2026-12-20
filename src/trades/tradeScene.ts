@@ -51,7 +51,8 @@ export abstract class TradeScene<S> implements Scene {
     this.frame = this.makeFrame();
     const F = this.frame;
     const need = F.side ? this.boardSize() : null;
-    this.zoom = need ? Math.max(1, Math.min(MAX_ZOOM, Math.floor(Math.min(F.play.w / need.w, F.play.h / need.h)))) : 1;
+    const room = this.zoomRoom();
+    this.zoom = need ? Math.max(1, Math.min(MAX_ZOOM, Math.floor(Math.min(room.w / need.w, room.h / need.h)))) : 1;
     this.board = zoomFrame(F, this.zoom);
     this.layout();
   }
@@ -59,9 +60,15 @@ export abstract class TradeScene<S> implements Scene {
   /**
    * The least room the trade's play area needs on its side, in its own
    * pixels, to zoom it as many whole times as fit; null: never zoomed.
+   * Usually MIN_PLAY: every landscape layout fits the smallest screen.
    */
   protected boardSize(): { w: number; h: number } | null {
     return null;
+  }
+
+  /** The room the zoom is measured against: the play area, or more for a trade that does without the side column. */
+  protected zoomRoom(): { w: number; h: number } {
+    return this.frame.play;
   }
 
   /** Draw the play area's part of the screen: zoomed if it is, on a Gfx the board's size. */

@@ -25,7 +25,7 @@ import { TradeScene } from "../tradeScene";
 import { loadTrade } from "../stage";
 import { TABLES, TABLE_INFO, newHouse, openTable, parseHouse, tideTable, type HouseState, type TableId } from "./house";
 import { Room, SIGN_H, SIGN_Y, WALL_TOP, sideSigns, wallSigns } from "./room";
-import { drawSide, payFrom, type Rect } from "../frame";
+import { MIN_PLAY, drawSide, payFrom, type Rect } from "../frame";
 import type { Card } from "./logic";
 import { CH, CW, cardSprite } from "./sprites";
 import { RESOURCES } from "../../core/resources";
@@ -145,12 +145,11 @@ export abstract class TableScene extends TradeScene<HouseState> {
   }
 
   /**
-   * The cloth's room, zoomed (see TradeScene.zoom): wide enough for the
-   * stock beside the widest layout, tall enough for the tallest and a strip
-   * of wall over it. The same for every table, so switching keeps the zoom.
+   * The room, zoomed (see TradeScene.zoom) as far as the smallest screen's
+   * play area fits: the same for every table, so switching keeps the zoom.
    */
   protected boardSize(): { w: number; h: number } {
-    return { w: 214, h: 156 };
+    return MIN_PLAY;
   }
 
   /** A panel `w` x `h` over the middle of `area` (in the play area's terms), on the screen. */
