@@ -101,7 +101,7 @@ function setup(h = 320) {
 describe("smoke", () => {
   for (const h of [320, 480]) {
     it(`plays from intro to a restored building (h=${h})`, () => {
-      const { game, scenes, frame, tap, drag, menuButtons, tapLabel, guideButtons, tapGuide, tapTown } = setup(h);
+      const { game, scenes, frame, tap, drag, menuButtons, tapLabel, tapTown } = setup(h);
       game.goTown();
       frame(3);
       expect(scenes.current).toBeInstanceOf(TownScene);
@@ -114,24 +114,25 @@ describe("smoke", () => {
       frame(5);
       expect(scenes.current).toBeInstanceOf(WorkshopScene);
 
-      // Old Hobb explains the workshop the first time: a tap on the box types the page out, the next turns it.
-      expect(game.guide.isOpen).toBe(true);
-      const pages = getTrade("workshop")!.intro!.length;
-      expect(guideButtons().map((b) => b.label)).toEqual(["X", "Next"]);
-      tap(90, h / 2); // on the text
-      tap(90, h / 2); // now on the second page
-      expect(guideButtons().map((b) => b.label)).toEqual(["X", "Back", "Next"]);
-      tapGuide("Back");
-      for (let p = 0; p < pages - 1; p++) tapGuide("Next");
-      expect(guideButtons().map((b) => b.label)).toEqual(["X", "Back", "Let's go"]);
-      tapGuide("Let's go");
-      expect(game.guide.isOpen).toBe(false);
+      // Old Hobb teaches the workshop the first time, on a practice bench; Skip ends it.
+      const lessons = game.guide.lessons;
+      expect(lessons.active).toBe(true);
+      expect(game.practice).toBe(true);
+      const skip = () => {
+        const b = (lessons as unknown as { ui: { buttons: { label: string; x: number; y: number }[] } }).ui.buttons.find((k) => k.label === "Skip")!;
+        tap(b.x + 4, b.y + 4);
+      };
+      skip();
+      expect(lessons.active).toBe(false);
       expect(game.state.seenGuides).toEqual(["workshop"]);
+      frame(5);
+      expect(scenes.current).toBeInstanceOf(WorkshopScene);
       // ... and again on request, from the "?" left of MENU.
       tap(180 - 46 + 6, 8); // ?
-      expect(game.guide.isOpen).toBe(true);
-      tapGuide("X");
-      expect(game.guide.isOpen).toBe(false);
+      expect(lessons.active).toBe(true);
+      skip();
+      expect(lessons.active).toBe(false);
+      frame(5);
       // The menu takes all input while open.
       tap(180 - 31 + 14, 8); // MENU
       tap(20, 8); // would be < TOWN, but the menu is in the way

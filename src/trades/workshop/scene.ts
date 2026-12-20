@@ -32,7 +32,7 @@ import {
 import "./sprites";
 import { loadTrade } from "../stage";
 import { LIVELY, drawFlyer, stepFlyers, type Flyer } from "../rewards";
-import { MIN_PLAY, drawSideColumn } from "../frame";
+import { MIN_PLAY, drawSideColumn, type Rect } from "../frame";
 import { TradeScene } from "../tradeScene";
 
 const CELL = 24;
@@ -224,6 +224,31 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       if (p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return i;
     }
     return null;
+  }
+
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** The side column is the workshop's own, as wide as the order cards. */
+  lessonSide(): Rect | null {
+    const sd = this.side;
+    if (!sd) return null;
+    return this.screenRect({ x: 4, y: this.board.top + 2, w: sd.colW - 6, h: this.board.h - this.board.top - 6 });
+  }
+
+  /** Cell `i` on the screen. */
+  lessonCell(i: number): Rect {
+    const p = this.cellPos(i);
+    return this.screenRect({ x: p.x, y: p.y, w: this.cell, h: this.cell });
+  }
+
+  /** Order card `slot` on the screen. */
+  lessonOrder(slot: number): Rect {
+    return this.screenRect(this.orderRect(slot));
+  }
+
+  /** The crate on the screen. */
+  lessonCrate(): Rect {
+    return this.screenRect({ ...this.crate });
   }
 
   /** Bare workbench: not the board, the crate, an order or the top bar. */

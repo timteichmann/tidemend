@@ -2,14 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** German for the Workshop. */
 export const WORKSHOP: Record<string, string> = {
-  "Ah, a fresh pair of hands! I'm Old Hobb. This bench has seen better days, but there's plenty of mending left in it, and in this town.":
-    "Ah, ein frisches Paar Hände! Ich bin Opa Hobb. Diese Bank hat bessere Tage gesehen, aber an ihr gibt es noch viel zu flicken, und in dieser Stadt auch.",
-  "Tap a pile or a basket and out comes an item. Drag two the same together and they merge into something finer.":
-    "Tippe auf einen Stapel oder Korb, und heraus kommt ein Ding. Zieh zwei gleiche zusammen, und sie werden zu etwas Feinerem.",
-  "The neighbours pin their wishes up top. Make what they ask for and tap Give. They pay in timber, ironwork and canvas, to mend the town with.":
-    "Oben hängen die Nachbarn ihre Wünsche auf. Mach, was sie möchten, und tippe auf Geben. Sie zahlen mit Holz, Eisenwaren und Segeltuch, damit flickst du die Stadt.",
-  "Board filling up? Drag odds and ends into the crate, they pay a little too. Dust sheets lift when you merge beside them. And there's never a rush.":
-    "Wird es voll? Zieh Kram in die Kiste, das bringt auch ein wenig. Staubtücher heben sich, wenn du daneben verbindest. Und es eilt nie.",
+  "Ah, a fresh pair of hands! I'm Old Hobb. This bench has seen better days, but there's plenty of mending left in it.":
+    "Ah, ein frisches Paar Hände! Ich bin Opa Hobb. Diese Bank hat bessere Tage gesehen, aber an ihr gibt es noch viel zu flicken.",
+  "Tap the woodpile and out comes a twig.": "Tippe auf den Holzstapel, und heraus kommt ein Zweig.",
+  "Two the same make something finer. Drag the new twig onto the other one.":
+    "Zwei gleiche ergeben etwas Feineres. Zieh den neuen Zweig auf den anderen.",
+  "See the dust sheet lift? Merge beside a sheet and it comes off, and the bench grows.":
+    "Siehst du, wie sich das Staubtuch hebt? Verbinde neben einem Tuch, dann fällt es, und die Bank wird größer.",
+  "Nell wished for driftwood, and now you've made some. Tap her card to give it.":
+    "Nell wünscht sich Treibholz, und jetzt hast du welches. Tippe auf ihre Karte, um es ihr zu geben.",
+  "Board filling up? Drag odds and ends into the crate. They pay a little too.":
+    "Wird es voll? Zieh Kram in die Kiste. Das bringt auch ein wenig.",
+  "Wishes pay in timber, ironwork and canvas, to mend the town with. And there's never a rush.":
+    "Wünsche zahlen mit Holz, Eisenwaren und Segeltuch, damit flickst du die Stadt. Und es eilt nie.",
 
   // Chains and their items
   "Wood": "Holz",

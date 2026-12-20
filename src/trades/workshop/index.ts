@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { msg } from "../../engine/i18n";
 import type { TradeDef } from "../types";
-import { INTRO } from "./intro";
+import { LESSON } from "./lesson";
 import { WorkshopScene } from "./scene";
 
 export const workshop: TradeDef = {
@@ -11,6 +11,6 @@ export const workshop: TradeDef = {
   kind: msg("Merge"),
   produces: ["timber", "iron", "cloth"],
   icon: "ws_wood_3",
-  intro: INTRO,
+  lesson: LESSON,
   createScene: (game) => new WorkshopScene(game),
 };
