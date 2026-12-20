@@ -35,7 +35,8 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
+import { drawInfo, drawSide, payFrom } from "../frame";
 import { ceilingShade, falloff, lightMap, type Wash } from "../backdrop";
 import { registerTownArt } from "../../town/layout";
 import { buildingSprite } from "../../town/buildingArt";
@@ -53,6 +54,13 @@ const CARD_Y = 22;
 const CARD_H = 32;
 /** Where the beach meets the water, up from the bottom: the status line and the buttons sit on the sand. */
 const SHORE = 37;
+/** On its side the beach is only a strip along the foot. */
+const SIDE_SHORE = 12;
+/** A bay cell's size: big for small bays, never so big the bay crowds the rest. */
+const MIN_CELL = 16;
+const MAX_CELL = 24;
+/** Room for the bay's stone rim, and a little water, around its cells (on its side). */
+const BAY_RIM = 8;
 
 /** What the bay shows: the live puzzle, or the solved one while it celebrates. */
 interface View {
@@ -96,7 +104,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Dolphins and fish in the night sea, when it is tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private downAt: Point | null = null;
   /** How far from the lamp the beam is shown, in cells. */
   private reveal = 0;
@@ -139,24 +147,79 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.reveal = -SLIDE_IN * BEAM_SPEED;
   }
 
-  protected layout(): void {
-    const { w, h } = this.game.display;
+  /**
+   * Zoomed where the bay fits with its cells at their smallest, so they come
+   * out bigger than they ever grow unzoomed.
+   */
+  protected boardSize(): { w: number; h: number } {
     const p = this.view().puzzle;
-    const top = CARD_Y + CARD_H + 10;
-    const bottom = h - 40;
-    // Big cells for small bays, never so big that the bay crowds the buttons.
-    this.cell = Math.max(16, Math.min(24, Math.floor((w - 20) / p.cols), Math.floor((bottom - top - 8) / p.rows)));
-    this.bx = Math.floor((w - p.cols * this.cell) / 2);
-    this.by = top + Math.max(4, Math.floor((bottom - top - p.rows * this.cell) / 2));
+    return { w: p.cols * MIN_CELL + 20, h: p.rows * MIN_CELL + 2 * BAY_RIM + SIDE_SHORE };
+  }
+
+  protected layout(): void {
+    const F = this.board;
+    const { w, h } = F;
+    const p = this.view().puzzle;
+    let top: number;
+    if (F.landscape) {
+      // Beside the side column, between the top bar and the strip of beach.
+      top = F.top + BAY_RIM;
+      const bottom = h - SIDE_SHORE - BAY_RIM;
+      this.cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor((F.play.w - 20) / p.cols), Math.floor((bottom - top) / p.rows)));
+      this.bx = F.play.x + Math.floor((F.play.w - p.cols * this.cell) / 2);
+      this.by = top + Math.max(0, Math.floor((bottom - top - p.rows * this.cell) / 2));
+    } else {
+      top = CARD_Y + CARD_H + 10;
+      const bottom = h - 40;
+      // Big cells for small bays, never so big that the bay crowds the buttons.
+      this.cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor((w - 20) / p.cols), Math.floor((bottom - top - 8) / p.rows)));
+      this.bx = Math.floor((w - p.cols * this.cell) / 2);
+      this.by = top + Math.max(4, Math.floor((bottom - top - p.rows * this.cell) / 2));
+    }
     this.resetButtons();
     this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
-    this.glints = Array.from({ length: Math.floor(h / 14) }, () => ({ x: rand(0, w), y: rand(top - 6, h - 24), ph: rand(0, 10) }));
-    this.placeScenery(top, p.rows * this.cell);
+    this.glints = Array.from({ length: Math.floor(h / 14) }, () => ({ x: rand(F.play.x, w), y: rand(this.seaTop(), h - this.shore() + 13), ph: rand(0, 10) }));
+    if (F.landscape) this.placeSceneryBeside(p.rows * this.cell);
+    else this.placeScenery(top, p.rows * this.cell);
+  }
+
+  /** Where the beach meets the water, up from the bottom. */
+  private shore(): number {
+    return this.frame.landscape ? SIDE_SHORE : SHORE;
+  }
+
+  /** Top of the open water: under the card upright, under the top bar on its side. */
+  private seaTop(): number {
+    return this.frame.landscape ? this.board.top : CARD_Y + CARD_H + 4;
+  }
+
+  /**
+   * On its side: the town's lighthouse on its islet in the water left of the
+   * bay, the buoy and a gull right of it, where there is room.
+   */
+  private placeSceneryBeside(bh: number): void {
+    const F = this.board;
+    const left = this.bx - F.play.x;
+    const right = F.w - (this.bx + this.view().puzzle.cols * this.cell);
+    this.gulls = [];
+    this.rocks = [];
+    this.jetty = null;
+    this.islet = null;
+    if (left >= 76) {
+      registerTownArt();
+      const name = buildingSprite("lighthouse", Math.max(1, stageOf(this.game.state, "lighthouse")));
+      const tall = hasSprite(name) ? getSprite(name).h : 0;
+      const base = Math.min(F.h - SIDE_SHORE - 8, this.by + bh - 4);
+      if (tall && base - 6 - tall >= F.top + 4) this.islet = { x: F.play.x + Math.floor(left / 2), base };
+    }
+    if (!this.islet && left >= 40) this.rocks.push({ x: F.play.x + Math.floor(left / 2) - 8, y: this.by + Math.floor(bh * 0.7), n: 2 });
+    this.buoy = right >= 30 ? { x: F.w - Math.floor(right / 2) - 4, y: this.by + Math.floor(bh * 0.6) } : null;
+    if (right >= 24) this.gulls.push({ x: F.w - Math.floor(right / 2) - 5, y: this.by + Math.floor(bh * 0.25), ph: rand(0, 10), flip: true });
   }
 
   /** Fill open water above and below the bay so tall screens don't feel empty. */
   private placeScenery(top: number, bh: number): void {
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     this.gulls = [];
     const above = this.by - 8 - top;
     const belowTop = this.by + bh + 10;
@@ -231,7 +294,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.downAt = null;
     if (this.ui.down(p)) return;
     this.downAt = p;
-    this.downCell = this.busy() ? null : this.cellAt(p);
+    this.downCell = this.busy() ? null : this.cellAt(this.toBoard(p));
   }
 
   pointerMove(p: Point): void {
@@ -242,17 +305,17 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     if (this.ui.up(p)) return;
     const i = this.downCell;
     this.downCell = null;
-    if (i === null && isTap(this.downAt, p)) return this.tapSea(p);
+    if (i === null && isTap(this.downAt, p)) return this.tapSea(this.toBoard(p));
     if (i === null || this.busy()) return;
-    if (this.cellAt(p) === i) this.tapCell(i);
+    if (this.cellAt(this.toBoard(p)) === i) this.tapCell(i);
   }
 
   /** Open water outside the bay: not the board, the jetty or the beach. */
   private tapSea(p: Point): void {
     const { cols, rows } = this.view().puzzle;
-    const top = CARD_Y + CARD_H + 6;
+    const top = this.seaTop() + 2;
     const m = 6;
-    if (p.y < top || p.y > this.game.display.h - SHORE) return;
+    if (p.x < this.board.play.x || p.y < top || p.y > this.board.h - this.shore()) return;
     if (p.x >= this.bx - m && p.x < this.bx + cols * this.cell + m && p.y >= this.by - m && p.y < this.by + rows * this.cell + m) return;
     const j = this.jetty;
     if (j && p.x >= j.x - 3 && p.x < j.x + 30 && p.y >= j.top - 3) return;
@@ -314,12 +377,14 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     const at = Math.max(0, far - this.reveal) / BEAM_SPEED + 0.45;
     this.party = { t: 0, at, view, vessel, reward, burst: false };
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, at + 0.35);
+    const from = payFrom(this.frame, CARD_Y + 14);
+    this.rewards.pay(reward, from.x, from.y, at + 0.35);
     if (buoy) {
       const c = this.cellPos(buoyAt, view.puzzle.cols);
-      const x = c.x + this.cell / 2;
-      this.rewards.pay(buoy, x, c.y + this.cell / 2, at + 0.6, false);
-      this.findLabel.say(t("The bell buoy rings!"), x, c.y - 6, at + 0.2);
+      const at1 = this.toScreen({ x: c.x + this.cell / 2, y: c.y + this.cell / 2 });
+      const at2 = this.toScreen({ x: c.x + this.cell / 2, y: c.y - 6 });
+      this.rewards.pay(buoy, at1.x, at1.y, at + 0.6, false);
+      this.findLabel.say(t("The bell buoy rings!"), at2.x, at2.y, at + 0.2);
     }
   }
 
@@ -379,13 +444,16 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const w = this.board.w;
+    // Over the card: across the top upright, in the side column on its side.
+    const card = this.board.card;
+    const side = this.frame.landscape;
     for (const b of this.boatReach(p.view).keys()) {
       const c = this.center(b);
       this.fx.burst(c.x, c.y - 4, 10, 45, { g: 40, life: 0.6, drag: 0.1 }, ["6", "g", "f", "5"]);
     }
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "5", "k", "6"]), size: 2 });
+      this.fx.add({ x: side ? rand(card.x + 16, card.x + card.w - 16) : rand(20, w - 20), y: (side ? card.y + 8 : 34) + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "5", "k", "6"]), size: 2 });
     }
     this.shake = 0.06;
   }
@@ -432,7 +500,8 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
         this.enterT = 0;
         this.cardT = 0;
         this.reveal = -SLIDE_IN * BEAM_SPEED;
-        this.layout();
+        // The next bay may be another size, and zoom differently.
+        this.relayout();
       }
       if (p.t >= p.at + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
@@ -460,8 +529,10 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   /** Horizontal slide of the bay: out to the left when solved, in from the right when new. */
   private boardOff(): number {
     const p = this.party;
-    if (p && p.t >= p.at + THANKS && p.t < p.at + THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - p.at - THANKS) / SLIDE_OUT)) * 200);
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 200);
+    // Far enough to leave the screen: 200 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.board.w : 200;
+    if (p && p.t >= p.at + THANKS && p.t < p.at + THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - p.at - THANKS) / SLIDE_OUT)) * away);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
@@ -471,23 +542,26 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.drawBackdrop(g);
-    this.critters.draw(g);
-    const off = this.boardOff();
-    if (off) {
-      g.ctx.save();
-      g.ctx.translate(off, 0);
-    }
-    this.drawBay(g);
-    if (off) g.ctx.restore();
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => this.drawBackdrop(bg));
+    drawSide(g, this.frame);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      const off = this.boardOff();
+      if (off) {
+        bg.ctx.save();
+        bg.ctx.translate(off, 0);
+      }
+      this.drawBay(bg);
+      if (off) bg.ctx.restore();
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawCard(g);
     this.drawTopBar(g);
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -497,8 +571,8 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
 
   /** Open water at dusk around the bay, with starlight glinting on the swell. */
   private drawBackdrop(g: Gfx): void {
-    this.seaLayer.draw(g, "", (lg) => this.paintSea(lg));
-    for (let y = CARD_Y + CARD_H + 4; y < g.h - 22; y += 9) {
+    this.seaLayer.draw(g, `${this.seaTop()},${this.shore()}`, (lg) => this.paintSea(lg));
+    for (let y = this.seaTop(); y < g.h - this.shore() + 15; y += 9) {
       // Long low swells, drifting with the wind. Every row is the same pattern (a swell every 23 px), shifted.
       const row = Math.floor(y / 9);
       const start = ((row * 37) % 23) - 23 + Math.round((this.time * 1.8 + row * 5) % 23);
@@ -511,7 +585,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     }
     // A path of moonlight across the open water, broken up by the swell.
     const mx = g.w - 34;
-    for (let y = CARD_Y + CARD_H + 8, k = 0; y < g.h - 30; y += 4, k++) {
+    for (let y = this.seaTop() + 4, k = 0; y < g.h - this.shore() + 7; y += 4, k++) {
       const len = 2 + ((k * 5) % 4) + Math.round(Math.sin(this.time * 0.8 + k) * 1.5);
       if (len <= 1) continue;
       const x = Math.round(mx + Math.sin(k * 1.9 + this.time * 0.5) * 4 - len / 2);
@@ -538,8 +612,8 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
    */
   private paintSea(g: Gfx): void {
     const { w, h } = g;
-    const top = CARD_Y + CARD_H + 4;
-    const bottom = h - SHORE;
+    const top = this.seaTop();
+    const bottom = h - this.shore();
     g.clear("1");
     lightMap(g, 0, top, w, bottom - top, SEA_LIGHT, (x, y) =>
       1 + 1.6 * falloff(x, y, w - 34, top + (bottom - top) * 0.35, (bottom - top) * 0.6, 2.4) + 0.8 * ((y - top) / (bottom - top)));
@@ -623,7 +697,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
 
   /** A plank jetty running out from the beach, with a dinghy tied up alongside. */
   private drawJetty(g: Gfx, x: number, top: number): void {
-    const bottom = g.h - SHORE + 4;
+    const bottom = g.h - this.shore() + 4;
     g.rectA(x + 2, top + 2, 12, bottom - top, "0", 0.3);
     const len = bottom - top;
     rockStamps.draw(g, `jetty${len}`, x - 2, top - 1, 16, len + 5, (g, l, t) => {
@@ -659,12 +733,12 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   }
 
   private beachEdge(x: number, h: number): number {
-    return h - SHORE + Math.round(Math.sin(x * 0.11 + 1) * 1.5 + Math.sin(x * 0.27) * 0.8);
+    return h - this.shore() + Math.round(Math.sin(x * 0.11 + 1) * 1.5 + Math.sin(x * 0.27) * 0.8);
   }
 
   /** The cove's beach under the buttons: wet sand, pebbles and foam that laps in and out. */
   private drawBeach(g: Gfx): void {
-    this.sandLayer.draw(g, "", (lg) => this.paintSand(lg));
+    this.sandLayer.draw(g, `${this.shore()}`, (lg) => this.paintSand(lg));
     // Foam rides up the sand and slides back.
     const lap = Math.round(Math.sin(this.time * 0.6) * 1.5);
     const step = Math.floor(this.time * 2);
@@ -723,10 +797,8 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < p.at + THANKS + SLIDE_OUT) {
@@ -743,15 +815,15 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     cardPanel(g, x, y, w, h, thanks);
     const boat = `lh_boat_${this.hullFor(puzzle.vessel.length)}`;
     if (thanks) {
-      cardThanks(g, x, y + 5, capitalize(t(p!.vessel)), t("Home safe, thank you!"));
+      cardThanks(g, x, y + 5, capitalize(t(p!.vessel)), t("Home safe, thank you!"), w, h);
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
     // The boat's call on the left, the payment on the right.
     const bob = Math.round(Math.sin(this.time * 1.3) * 0.6);
-    g.sprite(boat, x + 3, y + 9 + bob);
-    cardAsk(g, x, y, w, capitalize(t(puzzle.vessel)), t(puzzle.ask));
-    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
+    g.sprite(boat, x + 3, signY(y, h, 9) + bob);
+    cardAsk(g, x, y, w, capitalize(t(puzzle.vessel)), t(puzzle.ask), h);
+    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11), undefined, w);
   }
 
   /** Boats get a hull paint from where they sit, so neighbours differ; purely for looks. */
@@ -1029,7 +1101,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     else if (this.s.moves.length === 0 && /[sS]/.test(p.cells) && this.s.solved < 8) text = t("Glass splits the beam in two");
     else if (this.s.moves.length === 0 && boats > 1 && this.s.solved < 4) text = t("Light all {n} boats at once", { n: boats });
     else text = t("Night {n}   Lit {lit}/{all}", { n: this.s.solved + 1, lit, all: boats });
-    g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+    drawInfo(g, this.frame, text, y);
   }
 }
 
