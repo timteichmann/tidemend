@@ -39,7 +39,7 @@ const SCREENS: Record<string, [number, number, number]> = {
 };
 const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill", "moorings", "cargo"];
 /** The Tavern's other tables, each opened from the Tavern by its sign. */
-const TABLES = ["tavern-pyramid", "tavern-squares"];
+const TABLES = ["tavern-tideturn", "tavern-pyramid", "tavern-squares"];
 /** The town's overlays, each opened over the town: a building's sheet, the board's tabs, the decorating tray, a keepsake, a keeper's story, Auntie's letter. */
 const OVERLAYS: Record<string, string> = {
   "town-building": `{ kind: "building", id: "workshop" }`,
@@ -76,7 +76,7 @@ await withGame(async (browser, url) => {
     await page.goto(url);
     await page.waitFor(`window.__game && document.getElementById("game")?.width >= 180`);
     // Skip the intro letter and the trades' introductions.
-    await page.eval(`(() => { const g = window.__game; g.state.seenIntro = true; g.state.seenGuides = ${JSON.stringify([...TRADES, "pyramid", "squares"])}; g.goTown(); })()`);
+    await page.eval(`(() => { const g = window.__game; g.state.seenIntro = true; g.state.seenGuides = ${JSON.stringify([...TRADES, "tavern:tideturn", "tavern:pyramid", "tavern:squares"])}; g.goTown(); })()`);
     await page.wait(600);
     const size = await page.gameSize();
     console.log(`${name} (${w}x${h} @${dpr}): game ${size.w} x ${size.h}`);

@@ -400,7 +400,7 @@ export async function scenes(): Promise<SceneDef[]> {
 
   // The trades: stage 1 and 5, their introduction, the Tavern's tables, the tide puzzle, mastery.
   for (const trade of TRADES) {
-    const tables = trade.id === "tavern" ? ["tideturn", "pyramid", "squares"] : [null];
+    const tables = trade.id === "tavern" ? ["klondike", "tideturn", "pyramid", "squares"] : [null];
     for (const table of tables) {
       const label = table ? `${trade.id} ${table}` : trade.id;
       add(`trade ${label}`, (c) => {

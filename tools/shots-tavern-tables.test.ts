@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Screenshots of the Tavern's other tables, Pyramid and Poker Squares, and
- * the signs that switch between them, into shots/tavern_pyramid_*.png and
+ * Screenshots of the Tavern's other tables, Klondike, Pyramid and Poker
+ * Squares, and the signs that switch between them, into
+ * shots/tavern_klondike_*.png, shots/tavern_pyramid_*.png and
  * shots/tavern_squares_*.png. Run with
  * `SHOTS=1 npx vitest run tools/shots-tavern-tables.test.ts`.
  */
@@ -266,6 +267,52 @@ describe.runIf(process.env.SHOTS)("tavern tables screenshots", () => {
       s.step(1.5);
       s.render();
       save("tavern_squares_tide", s.canvas);
+    }
+
+    // ---- Klondike ----
+    {
+      const { KlondikeScene } = await import("../src/trades/tavern/klondikeScene");
+      const kl = await import("../src/trades/tavern/klondike");
+      type KState = import("../src/trades/tavern/klondike").KlondikeState;
+      const klondike = (ks: KState, h = H) => {
+        const s = kit.stage({ h, trades: { tavern: { table: "klondike", klondike: ks } } });
+        const scene = new KlondikeScene(s.game);
+        s.scenes.go(scene);
+        return { ...s, scene: scene as unknown as { ks: KState; doHint(): void; layout(): void } };
+      };
+      const s = klondike(kl.newKlondike(3, 1));
+      strip("tavern_klondike_enter", s, 8, 0.12);
+      s.step(1.5);
+      s.render();
+      save("tavern_klondike", s.canvas);
+      for (const h of [320, 640]) {
+        // Halfway along its solution, with a hint.
+        const ks = kl.newKlondike(7, 5);
+        ks.moves = ks.deal.solution.slice(0, 80);
+        const t = klondike(ks, h);
+        t.step(2);
+        t.scene.doHint();
+        t.step(0.1);
+        t.render();
+        save(`tavern_klondike_mid_${h}`, t.canvas);
+      }
+      // The last cards going home by themselves, and the thanks.
+      const ks = kl.newKlondike(11, 2);
+      const sol = ks.deal.solution;
+      const at = sol.findIndex((_, k) => kl.finishingMoves(kl.replay(ks.deal, sol.slice(0, k + 1))!) !== null);
+      ks.moves = sol.slice(0, at);
+      const t = klondike(ks);
+      t.step(2);
+      const m = sol[at]!;
+      t.scene.ks.moves.length = at;
+      (t.scene as unknown as { play(m: number, b: unknown): void }).play(m, kl.board(t.scene.ks));
+      strip("tavern_klondike_finish", t, 12, 0.2);
+      // On its side.
+      const w = kit.stage({ w: 320, h: 180, trades: { tavern: { table: "klondike", klondike: (() => { const k = kl.newKlondike(7, 5); k.moves = k.deal.solution.slice(0, 80); return k; })() } } });
+      w.scenes.go(new KlondikeScene(w.game));
+      w.step(2);
+      w.render();
+      save("tavern_klondike_side", w.canvas);
     }
   });
 });

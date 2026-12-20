@@ -29,6 +29,7 @@ import { newNets } from "../../src/trades/nets/logic";
 import { newOrchard } from "../../src/trades/orchard/logic";
 import { newSailloft } from "../../src/trades/sailloft/logic";
 import { newSmithy } from "../../src/trades/smithy/logic";
+import { newKlondike } from "../../src/trades/tavern/klondike";
 import { newTavern } from "../../src/trades/tavern/logic";
 import { newPyramid } from "../../src/trades/tavern/pyramid";
 import { newSquares } from "../../src/trades/tavern/squares";
@@ -51,7 +52,7 @@ export const MAKERS: Record<string, Maker[]> = {
   croft: [newCroft],
   harbor: [newHarbor],
   garden: [newGarden],
-  tavern: [newTavern, newPyramid, newSquares],
+  tavern: [newKlondike, newTavern, newPyramid, newSquares],
   lighthouse: [newLighthouse],
   smithy: [newSmithy],
   belltower: [newBellTower],
