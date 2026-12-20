@@ -15,7 +15,7 @@
  */
 import type { Season } from "../core/seasons";
 import type { Weather } from "../core/weather";
-import { chance, rand } from "../engine/fx";
+import { chance, rand, settled } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import { getMotion } from "../engine/motion";
 import type { PaletteKey } from "../engine/palette";
@@ -165,7 +165,10 @@ export class WeatherFx {
   }
 
   step(dt: number): void {
-    this.time += dt;
+    // Settled (engine/fx.ts), the clouds and the rain or snow hold still: they move every frame
+    // otherwise. The weather itself still comes and goes, and storms still strike.
+    const move = settled() ? 0 : dt;
+    this.time += move;
     const want = WANTS[this.weather];
     const k = Math.min(1, dt / EASE);
     this.overcast += (want.overcast - this.overcast) * k;
@@ -183,10 +186,10 @@ export class WeatherFx {
     const left = -this.f.ox;
     const right = this.f.w - this.f.ox;
     for (const c of this.clouds) {
-      c.x += c.speed * (0.5 + this.wind * 3) * dt;
+      c.x += c.speed * (0.5 + this.wind * 3) * move;
       if (c.x > right + 4) c.x = left - 30;
     }
-    this.fall(dt, left, right);
+    this.fall(move, left, right);
     this.lightning(dt, left, right);
   }
 

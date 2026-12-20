@@ -100,7 +100,8 @@ export function prune<T>(list: T[], keep: (item: T) => boolean): void {
  *
  * The player's motion setting (motion.ts) slows the calm clock down or stops
  * it, which calms or freezes the idle animation in the trades. The town's
- * clocks are `steady` and ignore it: the setting is for the games.
+ * clocks are `steady` and ignore it: the setting is for the games. A
+ * settled game (see `settled`) stops every clock, steady ones too.
  */
 const CALM_HZ = 15;
 
@@ -109,6 +110,23 @@ const CALM_HZ = 15;
  * whether any stepped, and how many seconds until the next one does.
  */
 export const calmFrame = { stepped: false, next: Infinity };
+
+/**
+ * Whether the game has settled: a while without input, every calm clock
+ * stands still (steady ones too), so an untouched game stops moving and the
+ * frame loop can sleep for long stretches (see loop.ts). The clocks don't
+ * catch up afterwards: motion carries on from where it stopped.
+ */
+let settledNow = false;
+
+export function settled(): boolean {
+  return settledNow;
+}
+
+/** Settle or wake every calm clock (the frame loop decides when). */
+export function setSettled(on: boolean): void {
+  settledNow = on;
+}
 
 /** Reset calmFrame before a frame's updates. */
 export function startCalmFrame(): void {
@@ -127,6 +145,7 @@ export class CalmClock {
 
   /** How fast this clock runs: 1, or what the motion setting allows. */
   get rate(): number {
+    if (settledNow) return 0;
     return this.steady ? 1 : calmRate();
   }
 
