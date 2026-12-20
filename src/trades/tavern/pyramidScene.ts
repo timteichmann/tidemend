@@ -31,7 +31,7 @@ import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { CH, CW, RANK_LABELS } from "./sprites";
 import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
-import { drawInfo, footLabels } from "../frame";
+import { drawInfo, footLabels, type Rect } from "../frame";
 
 /** Horizontal step per half card and vertical step per row (as at Tideturn). */
 const STEP_X = (CW + 1) / 2;
@@ -182,6 +182,25 @@ export class PyramidScene extends TableScene {
     const w = 150;
     const h = 68;
     return this.panelOver(this.tabArea(), w, h);
+  }
+
+  // ---- for the lesson (see pyramidLesson.ts) ----
+
+  /** The card at a place (a slot, or WASTE), on the screen. */
+  lessonPlace(at: number): Rect {
+    const q = this.placePos(at);
+    return this.screenRect({ x: q.x, y: q.y, w: CW, h: CH });
+  }
+
+  /** The stock, on the screen. */
+  lessonStock(): Rect {
+    const q = this.stockPos(0);
+    return this.screenRect({ x: q.x, y: q.y, w: CW, h: CH });
+  }
+
+  /** The card picked up, waiting for its partner. */
+  get lessonSelected(): number | null {
+    return this.selected;
   }
 
   private slotAt(p: Point): number | null {

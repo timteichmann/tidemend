@@ -23,6 +23,12 @@ export const TAVERN: Record<string, string> = {
     "Tippe auf den Stapel, um eine Karte aufzudecken. Die oberste aufgedeckte Karte passt auch zum Tisch, und die darunter kommen wieder, wenn du sie nutzt.",
   "Clear the pyramid to win the deal. Out of cards, what you cleared still pays a little. Undo, Restart and Hint are free.":
     "Räum die Pyramide ab, um die Runde zu gewinnen. Gehen die Karten aus, bringt das Abgeräumte trotzdem ein wenig. Zurück, Neustart und Tipp kosten nichts.",
+  "A King is 13 on his own: one tap.": "Ein König ist allein 13: einmal tippen.",
+  "Tap two uncovered cards that add up to 13 and both come off: this 6 and 7.":
+    "Tippe zwei freie Karten an, die zusammen 13 ergeben, und beide gehen weg: diese 6 und 7.",
+  "Tap the stock to turn a card.": "Tippe auf den Stapel, um eine Karte aufzudecken.",
+  "The top turned card pairs with the table too: the 8 with the 5.": "Die oberste aufgedeckte Karte passt auch zum Tisch: die 8 zur 5.",
+  "Jacks count 11, Queens 12. Pair off the rest!": "Buben (J) zählen 11, Damen (Q) 12. Räum den Rest paarweise ab!",
   "Poker Squares! The old pub game: twenty-five cards and a five by five grid.": "Poker-Quadrat! Das alte Kneipenspiel: fünfundzwanzig Karten und ein Raster von fünf mal fünf.",
   "Cards come one at a time. Tap an empty square to put the card there. It stays put, so think where it fits best.":
     "Die Karten kommen einzeln. Tippe ein leeres Feld an, um die Karte dorthin zu legen. Sie bleibt liegen, also überleg, wo sie am besten passt.",
