@@ -175,3 +175,28 @@ export function payFrom(f: TradeFrame, portraitY: number): Point {
   if (!f.landscape) return { x: f.w - 30, y: portraitY };
   return { x: f.card.x + Math.floor(f.card.w / 2), y: f.card.y + f.card.h - 8 };
 }
+
+/** The most a trade's play area is ever zoomed (see TradeScene.boardSize). */
+export const MAX_ZOOM = 3;
+
+/**
+ * The frame as seen from inside a play area zoomed `z` times: the screen's
+ * coordinates divided by `z`, the play area rounded inwards to whole pixels.
+ * Its side column is the room left of the play area there; the real side
+ * column, card and buttons stay in the screen's own frame.
+ */
+export function zoomFrame(f: TradeFrame, z: number): TradeFrame {
+  if (z === 1) return f;
+  const x = Math.ceil(f.play.x / z);
+  const y = Math.ceil(f.play.y / z);
+  const w = Math.floor(f.w / z);
+  const h = Math.floor(f.h / z);
+  const c = f.card;
+  return {
+    landscape: f.landscape, w, h,
+    card: { x: Math.floor(c.x / z), y: Math.floor(c.y / z), w: Math.floor(c.w / z), h: Math.floor(c.h / z) },
+    play: { x, y, w: w - x, h: h - y },
+    top: y, foot: h, cx: x + (w - x) / 2,
+    side: { x: 0, y, w: x, h: h - y },
+  };
+}

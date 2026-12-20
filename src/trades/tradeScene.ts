@@ -8,13 +8,14 @@
 import type { Game } from "../core/game";
 import type { Bundle, ResourceId } from "../core/resources";
 import { audio } from "../engine/audio";
-import type { Gfx } from "../engine/gfx";
+import { Gfx } from "../engine/gfx";
+import type { Point } from "../engine/display";
 import type { Scene } from "../engine/scene";
 import { t } from "../engine/i18n";
 import { Button, ButtonGroup, type ButtonOpts, undoIcon } from "../engine/ui";
 import { Rewards, type RewardStyle } from "./rewards";
 import { storeTrade } from "./stage";
-import { sideButtons, tradeFrame, type TradeFrame } from "./frame";
+import { MAX_ZOOM, sideButtons, tradeFrame, zoomFrame, type TradeFrame } from "./frame";
 import * as topBar from "./topbar";
 
 export abstract class TradeScene<S> implements Scene {
@@ -23,11 +24,21 @@ export abstract class TradeScene<S> implements Scene {
   private unsubscribe: (() => void) | null = null;
   /** Where the card, the puzzle and the hint go on this screen (see frame.ts); set before each layout. */
   protected frame: TradeFrame;
+  /**
+   * On its side, where the screen has room for the play area two or three
+   * times over (see boardSize), it is drawn that many times larger, whole
+   * pixels to a pixel. `board` is the frame as the play area sees it then:
+   * lay the puzzle out and draw it in that, inside `zoomed`, and take taps
+   * there through `toBoard`. Unzoomed, `board` is `frame` itself.
+   */
+  protected zoom = 1;
+  protected board: TradeFrame;
 
   /** `s`: the trade's state (see loadTrade); `shown`: the resources the top bar counts. */
   constructor(protected game: Game, protected readonly tradeId: string, protected s: S, shown: readonly ResourceId[], style?: RewardStyle) {
     this.rewards = new Rewards(game, tradeId, shown, style);
     this.frame = this.makeFrame();
+    this.board = this.frame;
   }
 
   enter(): void {
@@ -38,7 +49,43 @@ export abstract class TradeScene<S> implements Scene {
   /** The frame and then the trade's own layout, for the display's size now. */
   protected relayout(): void {
     this.frame = this.makeFrame();
+    const F = this.frame;
+    const need = F.side ? this.boardSize() : null;
+    this.zoom = need ? Math.max(1, Math.min(MAX_ZOOM, Math.floor(Math.min(F.play.w / need.w, F.play.h / need.h)))) : 1;
+    this.board = zoomFrame(F, this.zoom);
     this.layout();
+  }
+
+  /**
+   * The least room the trade's play area needs on its side, in its own
+   * pixels, to zoom it as many whole times as fit; null: never zoomed.
+   */
+  protected boardSize(): { w: number; h: number } | null {
+    return null;
+  }
+
+  /** Draw the play area's part of the screen: zoomed if it is, on a Gfx the board's size. */
+  protected zoomed(g: Gfx, fn: (g: Gfx) => void): void {
+    const z = this.zoom;
+    if (z === 1) return fn(g);
+    g.ctx.save();
+    g.ctx.scale(z, z);
+    try {
+      // Big enough to reach the screen's edges when they aren't a whole number of zoomed pixels away.
+      fn(new Gfx(g.ctx, Math.ceil(g.w / z), Math.ceil(g.h / z)));
+    } finally {
+      g.ctx.restore();
+    }
+  }
+
+  /** A point on the screen as the zoomed play area sees it. */
+  protected toBoard(p: Point): Point {
+    return this.zoom === 1 ? p : { x: p.x / this.zoom, y: p.y / this.zoom };
+  }
+
+  /** A point in the zoomed play area on the screen. */
+  protected toScreen(p: Point): Point {
+    return this.zoom === 1 ? p : { x: p.x * this.zoom, y: p.y * this.zoom };
   }
 
   private makeFrame(): TradeFrame {
