@@ -47,11 +47,14 @@ export const CROFT_HARBOR_GARDEN: Record<string, string> = {
   "Harbor": "Hafen",
   "Well done, love, the office is dry again. Now, the basin's a muddle. Boats moored every which way.":
     "Gut gemacht, Schatz, das Amt ist wieder trocken. Aber das Becken ist ein Durcheinander. Boote liegen kreuz und quer.",
-  "Drag a boat to slide it. Boats only move along their length, and the rocks never move at all.":
-    "Zieh ein Boot, um es zu verschieben. Boote fahren nur der Länge nach, und die Felsen bewegen sich nie.",
-  "Get the gold timber barge out through the harbor mouth at the top. The fewer moves, the finer the seamanship.":
-    "Bring den goldenen Holzkahn oben durch die Hafeneinfahrt hinaus. Je weniger Züge, desto feiner die Seemannskunst.",
-  "Undo, Restart and Hint are free. Every charter pays in timber.": "Zurück, Neustart und Tipp kosten nichts. Jede Fahrt zahlt mit Holz.",
+  "Get the gold timber barge out through the harbor mouth at the top. Boats only move along their length, and the rocks never move at all.":
+    "Bring den goldenen Holzkahn oben durch die Hafeneinfahrt hinaus. Boote fahren nur der Länge nach, und die Felsen bewegen sich nie.",
+  "The fishing boat's in the way, and the rock stops it going left. First drag the dinghy down, out of its road.":
+    "Das Fischerboot ist im Weg, und der Fels lässt es nicht nach links. Zieh erst das Beiboot nach unten, aus seinem Weg.",
+  "Now slide the fishing boat right, clear of the barge's way.": "Jetzt schieb das Fischerboot nach rechts, aus dem Weg des Kahns.",
+  "And off goes the barge! Drag it up through the mouth.": "Und los geht der Kahn! Zieh ihn hoch durch die Einfahrt.",
+  "The fewer moves, the finer the seamanship. Undo, Restart and Hint are free. Every charter pays in timber.":
+    "Je weniger Züge, desto feiner die Seemannskunst. Zurück, Neustart und Tipp kosten nichts. Jede Fahrt zahlt mit Holz.",
   "Later on, a log raft may lie in the basin. Have it against its slipway when the barge gets out and the logs are landed: that pays extra. It takes a few moves more than the best route.":
     "Später liegt manchmal ein Floß im Becken. Liegt es an seiner Helling, wenn der Kahn hinausfährt, kommen die Stämme an Land: Das zahlt extra. Es kostet ein paar Züge mehr als der beste Weg.",
   "the Oak Queen": "die Eichenkönigin",

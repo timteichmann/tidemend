@@ -201,6 +201,11 @@ export class HarborScene extends TradeScene<HarborState> {
     return b.v ? { x: this.bx + across, y: this.by + along } : { x: this.bx + along, y: this.by + across };
   }
 
+  /** Basin cell (`r`, `c`) on the screen, for the lesson (see lesson.ts). */
+  lessonCell(r: number, c: number): { x: number; y: number; w: number; h: number } {
+    return this.screenRect({ x: this.bx + c * CELL, y: this.by + r * CELL, w: CELL, h: CELL });
+  }
+
   private boatAt(p: Point): number | null {
     const v = this.view();
     if (v.old) return null;
