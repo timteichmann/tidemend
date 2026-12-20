@@ -35,7 +35,8 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { catchPay, getCatch, recordCatch, type Catch } from "./catches";
 import "./catchArt";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
+import { drawInfo, drawSide, payFrom } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["fish"];
 /** Mending frame thickness around the net. */
@@ -46,6 +47,8 @@ const BIG_CELL = 26;
 const BOARD_TOP = 60;
 /** Tarred timbers along the foot, under the status line and the buttons. */
 const FOOT = 36;
+/** In landscape the tarred timbers are only a thin strip along the foot. */
+const SIDE_FOOT = 6;
 
 export interface Geo {
   n: number;
@@ -98,7 +101,7 @@ export class NetsScene extends TradeScene<NetsState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Fish in the cove, crabs on the boardwalk, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
   private downAt: Point | null = null;
   private pops = new Map<number, number>();
   private party: Celebration | null = null;
@@ -162,6 +165,15 @@ export class NetsScene extends TradeScene<NetsState> {
 
   geo(n = this.viewNet().size): Geo {
     const { w, h } = this.game.display;
+    const F = this.frame;
+    if (F.landscape) {
+      // Beside the side column, as big as the height allows.
+      const top = F.top + 4;
+      const room = h - SIDE_FOOT - 4 - top - 2 * FRAME;
+      const cell = Math.min(MAX_CELL, Math.floor((F.play.w - 2 * FRAME - 12) / n), Math.floor(room / n));
+      const size = cell * n;
+      return { n, cell, x: F.play.x + Math.floor((F.play.w - size) / 2), y: top + FRAME + Math.floor((room - size) / 2) };
+    }
     const bottom = h - 38;
     const room = bottom - BOARD_TOP - 2 * FRAME - 4;
     const cell = Math.min(MAX_CELL, Math.floor((w - 2 * FRAME - 8) / n), Math.floor(room / n));
@@ -256,7 +268,7 @@ export class NetsScene extends TradeScene<NetsState> {
     const geo = this.geo();
     const size = geo.n * geo.cell;
     const m = FRAME + 3;
-    if (p.y < 62 || p.y > this.game.display.h - FOOT) return;
+    if (p.x < this.frame.play.x || p.y < (this.frame.landscape ? this.frame.top + 2 : 62) || p.y > this.footY()) return;
     if (p.x >= geo.x - m && p.x < geo.x + size + m && p.y >= geo.y - m && p.y < geo.y + size + m) return;
     const edge = geo.y - FRAME - 14;
     if (edge >= 76 && p.y < edge - 2) return this.critters.play("fish", p.x, p.y);
@@ -296,7 +308,8 @@ export class NetsScene extends TradeScene<NetsState> {
     const { reward, caught } = this.collect();
     this.party = { t: 0, net, paths, reward, burst: false };
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, 40, SHINE + 0.35);
+    const from = payFrom(this.frame, 40);
+    this.rewards.pay(reward, from.x, from.y, SHINE + 0.35);
     if (caught) {
       // Something comes up in the mended net: it leaps out, and goes in the catch log.
       this.leap = { id: caught.c.id, x: mid.x, y: mid.y, t: -(SHINE + 0.2) };
@@ -378,7 +391,7 @@ export class NetsScene extends TradeScene<NetsState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const card = this.frame.card;
     const geo = this.geo(p.net.size);
     p.net.ends.forEach((e, i) => {
       const l = LOOKS[i]!;
@@ -388,7 +401,7 @@ export class NetsScene extends TradeScene<NetsState> {
       }
     });
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+      this.fx.add({ x: rand(card.x + 16, card.x + card.w - 16), y: card.y + 8 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
     this.shake = 0.06;
   }
@@ -455,6 +468,7 @@ export class NetsScene extends TradeScene<NetsState> {
       g.ctx.translate(sh, 0);
     }
     this.drawBackdrop(g);
+    drawSide(g, this.frame);
     this.drawCard(g);
     this.drawBoard(g);
     this.critters.draw(g);
@@ -465,7 +479,7 @@ export class NetsScene extends TradeScene<NetsState> {
     this.drawInfo(g);
     this.drawLeap(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -476,7 +490,7 @@ export class NetsScene extends TradeScene<NetsState> {
 
   private drawBackdrop(g: Gfx): void {
     const geo = this.geo(this.viewNet().size);
-    this.backLayer.draw(g, `${geo.y},${geo.n * geo.cell}`, (lg) => this.paintPlanks(lg, geo));
+    this.backLayer.draw(g, `${geo.x},${geo.y},${geo.n * geo.cell}`, (lg) => this.paintPlanks(lg, geo));
     this.drawProps(g);
   }
 
@@ -488,7 +502,8 @@ export class NetsScene extends TradeScene<NetsState> {
   private paintPlanks(g: Gfx, geo: Geo): void {
     g.clear("c");
     const PL = 9;
-    const foot = g.h - FOOT;
+    const foot = this.footY();
+    const px = this.frame.play.x;
     for (let y = 18, row = 0; y < foot; y += PL, row++) {
       const tone = Math.floor(hash(row, 51) * 4);
       if (tone === 0) g.rectA(0, y, g.w, PL, "b", 0.35);
@@ -525,11 +540,11 @@ export class NetsScene extends TradeScene<NetsState> {
     const bottom = geo.y + geo.n * geo.cell + FRAME + 2;
     const free = foot - 4 - bottom;
     if (free >= 30) {
-      lobsterPots(g, 36, foot - 6);
+      lobsterPots(g, px + 36, foot - 6);
       fishBoxes(g, g.w - 62, foot - 5);
     }
     if (free >= 110) {
-      netRack(g, 14, bottom + Math.round(free * 0.55));
+      netRack(g, px + 14, bottom + Math.round(free * 0.55));
       floatPost(g, g.w - 30, bottom + Math.round(free * 0.6));
     }
     // Sun on the boards: the net loft off to the left throws its long
@@ -565,11 +580,12 @@ export class NetsScene extends TradeScene<NetsState> {
   private drawProps(g: Gfx): void {
     const geo = this.geo(this.viewNet().size);
     const bottom = geo.y + geo.n * geo.cell + FRAME + 2;
-    const free = g.h - FOOT - 4 - bottom;
+    const free = this.footY() - 4 - bottom;
+    const px = this.frame.play.x;
     if (free >= 16) {
       const y = bottom + Math.min(Math.floor((free - 11) / 2) + 2, Math.floor(free * 0.25));
-      g.ellipse(22, y + 10, 9, 2, "0", 0.25);
-      g.sprite("nt_rope", 14, y);
+      g.ellipse(px + 22, y + 10, 9, 2, "0", 0.25);
+      g.sprite("nt_rope", px + 14, y);
       g.ellipse(g.w - 22, y + 10, 9, 2, "0", 0.25);
       g.sprite("nt_basket", g.w - 31, y);
       // A gull keeps an eye on the basket, hopping round now and then.
@@ -630,16 +646,19 @@ export class NetsScene extends TradeScene<NetsState> {
     g.sprite("nt_bollard", post.x, post.y);
   }
 
+  /** Top of the tarred timbers along the foot. */
+  private footY(): number {
+    return this.game.display.h - (this.frame.landscape ? SIDE_FOOT : FOOT);
+  }
+
   private drawTopBar(g: Gfx): void {
     this.rewards.drawTopBar(g, msg("Net Mender"), "g");
   }
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = 32;
-    let y = 22;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let net = this.s.net;
     let thanks = false;
     if (p && this.showingParty()) {
@@ -655,23 +674,25 @@ export class NetsScene extends TradeScene<NetsState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, t(net.fisher), t("Good as new, thank you!"));
+      cardThanks(g, x, y + 5, t(net.fisher), t("Good as new, thank you!"), w, h);
       cardHeart(g, x + w - 12, y + 13, this.time);
       return;
     }
     // The fisher's request on the left, the payment on the right.
-    g.sprite("nt_sign", x + 3, y + 8);
-    cardAsk(g, x, y, w, t(net.fisher), t("needs {job} mended", { job: t(net.job) }));
-    cardPay(g, x + w, y, h, net.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11));
+    g.sprite("nt_sign", x + 3, signY(y, h, 8));
+    cardAsk(g, x, y, w, t(net.fisher), t("needs {job} mended", { job: t(net.job) }), h);
+    cardPay(g, x + w, y, h, net.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11), undefined, w);
   }
 
   /** Horizontal slide of the board: out to the left after mending, in from the right for a new net. */
   private boardOffset(): number {
     const p = this.party;
+    // Far enough to leave the screen: 200 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.frame.w : 200;
     if (p && p.t >= SHINE + THANKS) {
-      if (p.t < SHINE + THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - SHINE - THANKS) / SLIDE_OUT)) * 200);
+      if (p.t < SHINE + THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - SHINE - THANKS) / SLIDE_OUT)) * away);
     }
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 200);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
@@ -917,7 +938,7 @@ export class NetsScene extends TradeScene<NetsState> {
     else if (this.s.mended < 2 && !this.stroke && this.s.paths.every((p) => p.length === 0)) text = t("Drag a float to its twin");
     else if (allJoined && !this.stroke) text = t("Fill every hole in the net");
     else text = t("Net {n}   Mended {pct}%", { n: this.s.mended + 1, pct });
-    g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+    drawInfo(g, this.frame, text, y);
   }
 }
 
