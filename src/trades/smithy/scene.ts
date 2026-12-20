@@ -36,7 +36,8 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
+import { drawInfo, drawSide, payFrom } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["iron"];
 const SLIDE_OUT = 0.35;
@@ -48,6 +49,13 @@ const CARD_Y = 22;
 const CARD_H = 32;
 /** Flagstones along the foot, under the status line and the buttons. */
 const FOOT = 38;
+/** On its side the flagstones are only a strip along the foot. */
+const SIDE_FOOT = 12;
+/** A plate cell's size: big for small plates, never so big the plate crowds the rest. */
+const MIN_CELL = 15;
+const MAX_CELL = 24;
+/** On its side: the room the hearth and its bucket take beside the plate. */
+const HEARTH_ROOM = 84;
 /** How far a drag from a rivet must go before it counts as a drag. */
 const DRAG = 7;
 /** How long a fresh chain glows. */
@@ -87,7 +95,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Mice on the floor and spiders down the wall, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private heat = new Map<number, number>();
   private shakes = new Map<number, number>();
   private hops = new Map<number, number>();
@@ -104,8 +112,8 @@ export class SmithyScene extends TradeScene<SmithyState> {
   private wallLayer = new Layer();
   /** The hearth's brickwork and other opaque, unchanging pieces, painted once. */
   private stamps = new Stamps();
-  /** The hearth below the plate, when tall screens leave room. */
-  private hearth: { y: number; h: number } | null = null;
+  /** The hearth below the plate (or beside it, on its side), when the screen leaves room; `x` is its middle. */
+  private hearth: { x: number; y: number; h: number } | null = null;
   /** The peg rail above the plate and what hangs on it, when there is room. */
   private rail: number | null = null;
   private tools: { x: number; sprite: string }[] = [];
@@ -132,25 +140,46 @@ export class SmithyScene extends TradeScene<SmithyState> {
     this.spans = spansOf(this.s.puzzle);
   }
 
-  protected layout(): void {
-    const { w, h } = this.game.display;
+  /**
+   * Zoomed where the plate fits with its cells at their smallest, so they
+   * come out bigger than they ever grow unzoomed.
+   */
+  protected boardSize(): { w: number; h: number } {
     const p = this.view().puzzle;
+    return { w: p.cols * MIN_CELL + 24, h: p.rows * MIN_CELL + 16 + SIDE_FOOT };
+  }
+
+  /** Top of the stone wall: under the top bar. */
+  private wallTop(): number {
+    return this.frame.landscape ? this.board.top : 18;
+  }
+
+  /** Top of the flagstones. */
+  private floorY(): number {
+    return this.board.h - (this.frame.landscape ? SIDE_FOOT : FOOT);
+  }
+
+  protected layout(): void {
+    const F = this.board;
+    const { w, h } = F;
+    const p = this.view().puzzle;
+    this.resetButtons();
+    this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
+    if (F.landscape) return this.layoutSide();
     const top = CARD_Y + CARD_H + 12;
     const bottom = h - 42;
     // Big cells for small plates, never so big that the plate crowds the buttons.
-    this.cell = Math.max(15, Math.min(24, Math.floor((w - 24) / p.cols), Math.floor((bottom - top - 12) / p.rows)));
+    this.cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor((w - 24) / p.cols), Math.floor((bottom - top - 12) / p.rows)));
     const bh = p.rows * this.cell;
     this.bx = Math.floor((w - p.cols * this.cell) / 2);
     // On tall screens the plate sits a little high, leaving room for the hearth.
     const room = bottom - top - bh;
     this.by = top + Math.max(6, Math.floor(room * (room > 70 ? 0.3 : 0.5)));
-    this.resetButtons();
-    this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
     // Scenery in the gaps: tools hung above the plate, the hearth below it.
     const plateBottom = this.by + bh + 8;
     const below = h - 36 - plateBottom;
     // The hearth stands on the floor.
-    this.hearth = below >= 44 ? { y: h - FOOT - 36, h: 36 } : null;
+    this.hearth = below >= 44 ? { x: Math.floor(w / 2), y: h - FOOT - 36, h: 36 } : null;
     const above = this.by - 8 - top;
     this.rail = above >= 18 ? top - 4 + Math.floor((above - 14) / 2) : null;
     const mid = Math.floor(w / 2);
@@ -158,6 +187,29 @@ export class SmithyScene extends TradeScene<SmithyState> {
       { x: 16, sprite: "sm_tongs" }, { x: 30, sprite: "sm_hammer" }, { x: mid - 4, sprite: "sm_hammer" },
       { x: w - 40, sprite: "sm_tongs" }, { x: w - 26, sprite: "sm_hammer" },
     ];
+  }
+
+  /**
+   * On its side: the plate beside the side column, as big as the height
+   * allows, and the hearth with its chimney beside the plate where there is room.
+   */
+  private layoutSide(): void {
+    const F = this.board;
+    const p = this.view().puzzle;
+    const top = F.top + 8;
+    const bottom = F.h - SIDE_FOOT - 8;
+    this.cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor((F.play.w - 24) / p.cols), Math.floor((bottom - top) / p.rows)));
+    const pw = p.cols * this.cell;
+    const bh = p.rows * this.cell;
+    const spare = F.play.w - pw;
+    const fire = spare >= 24 + HEARTH_ROOM && bottom - top >= 50;
+    this.bx = F.play.x + Math.floor((spare - (fire ? HEARTH_ROOM : 0)) / 2);
+    this.by = top + Math.max(0, Math.floor((bottom - top - bh) / 2));
+    // The hearth's bricks reach 26 left of its middle, its bucket 40 right.
+    const right = this.bx + pw;
+    this.hearth = fire ? { x: right + Math.floor((F.w - right) / 2) - 7, y: this.floorY() - 36, h: 36 } : null;
+    this.rail = null;
+    this.tools = [];
   }
 
   // ---- geometry ----
@@ -241,17 +293,20 @@ export class SmithyScene extends TradeScene<SmithyState> {
     this.downRivet = null;
     this.dragAt = null;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     if (!this.busy()) this.downRivet = this.rivetAt(p);
   }
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     if (this.downRivet !== null && this.downAt && Math.hypot(p.x - this.downAt.x, p.y - this.downAt.y) >= DRAG) this.dragAt = p;
   }
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const from = this.downRivet;
     const at = this.downAt;
     this.downRivet = null;
@@ -316,10 +371,11 @@ export class SmithyScene extends TradeScene<SmithyState> {
 
   /** Bare stone wall gets a spider; the floor by the buttons a mouse. */
   private tapScenery(p: Point): void {
-    const { h } = this.game.display;
-    if (p.y < CARD_Y + CARD_H + 4 || p.y > h - 22) return;
-    if (this.hearth && p.y >= this.hearth.y - 4 && p.y < this.hearth.y + this.hearth.h + 4 && Math.abs(p.x - this.game.display.w / 2) < 44) return;
-    if (p.y > h - FOOT) this.critters.play("mouse", p.x, h - 23);
+    const { h } = this.board;
+    const side = this.frame.landscape;
+    if (p.x < this.board.play.x || p.y < (side ? this.wallTop() + 2 : CARD_Y + CARD_H + 4) || (!side && p.y > h - 22)) return;
+    if (this.hearth && p.y >= this.hearth.y - 4 && p.y < this.hearth.y + this.hearth.h + 4 && Math.abs(p.x - this.hearth.x) < 44) return;
+    if (p.y > this.floorY()) this.critters.play("mouse", p.x, side ? h - 3 : h - 23);
     else this.critters.play("spider", p.x, p.y);
   }
 
@@ -382,9 +438,10 @@ export class SmithyScene extends TradeScene<SmithyState> {
     this.party = { t: 0, view, who, burst: false };
     this.picked = null;
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, COOL + 0.35);
+    const from = payFrom(this.frame, CARD_Y + 14);
+    this.rewards.pay(reward, from.x, from.y, COOL + 0.35);
     if (brass && at !== undefined) {
-      const c = this.rivetPos(at, view);
+      const c = this.toScreen(this.rivetPos(at, view));
       this.rewards.pay(brass, c.x, c.y, COOL + 0.6, false);
       this.findLabel.say(t("Sealed in brass!"), c.x, c.y - 12, COOL);
       audio.sfx("clang", 3);
@@ -469,13 +526,16 @@ export class SmithyScene extends TradeScene<SmithyState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const w = this.board.w;
+    // Over the card: across the top upright, in the side column on its side.
+    const card = this.board.card;
+    const side = this.frame.landscape;
     p.view.puzzle.rivets.forEach((_, i) => {
       const c = this.rivetPos(i, p.view);
       this.fx.burst(c.x, c.y, 6, 40, { g: 60, life: 0.5, drag: 0.1 }, ["g", "f", "6", "h"]);
     });
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "h", "v", "6"]), size: 2 });
+      this.fx.add({ x: side ? rand(card.x + 16, card.x + card.w - 16) : rand(20, w - 20), y: (side ? card.y + 8 : 34) + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "h", "v", "6"]), size: 2 });
     }
     this.shake = 0.06;
   }
@@ -510,7 +570,8 @@ export class SmithyScene extends TradeScene<SmithyState> {
         this.markCooled(true);
         this.enterT = 0;
         this.cardT = 0;
-        this.layout();
+        // The next plate may be another size, and zoom differently.
+        this.relayout();
       }
       if (p.t >= COOL + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
@@ -521,8 +582,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     this.critters.update(dt);
     // Embers drift up from the hearth now and then.
     if (this.hearth && chance(dt * 3)) {
-      const w = this.game.display.w;
-      this.fx.add({ x: w / 2 + rand(-12, 12), y: this.hearth.y + 12, vx: rand(-4, 4), vy: rand(-18, -8), g: -2, drag: 0.4, life: rand(0.8, 1.6), color: pickOne(["g", "h"]), twinkle: true, calm: true });
+      this.fx.add({ x: this.hearth.x + rand(-12, 12), y: this.hearth.y + 12, vx: rand(-4, 4), vy: rand(-18, -8), g: -2, drag: 0.4, life: rand(0.8, 1.6), color: pickOne(["g", "h"]), twinkle: true, calm: true });
     }
   }
 
@@ -531,8 +591,10 @@ export class SmithyScene extends TradeScene<SmithyState> {
   /** Horizontal slide of the plate: out to the left when done, in from the right when new. */
   private boardOff(): number {
     const p = this.party;
-    if (p && p.t >= COOL + THANKS && p.t < COOL + THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - COOL - THANKS) / SLIDE_OUT)) * 220);
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 220);
+    // Far enough to leave the screen: 220 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.board.w : 220;
+    if (p && p.t >= COOL + THANKS && p.t < COOL + THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - COOL - THANKS) / SLIDE_OUT)) * away);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
@@ -542,24 +604,29 @@ export class SmithyScene extends TradeScene<SmithyState> {
       g.ctx.save();
       g.ctx.translate(sh, 0);
     }
-    this.wallLayer.draw(g, `${this.hearth?.y ?? -1}:${this.rail ?? -1}:${this.bx},${this.by},${this.cell * this.view().puzzle.rows}`, (lg) => this.paintWall(lg));
-    this.drawHearth(g);
-    this.critters.draw(g);
-    const off = this.boardOff();
-    if (off) {
-      g.ctx.save();
-      g.ctx.translate(off, 0);
-    }
-    this.drawPlate(g);
-    if (off) g.ctx.restore();
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.wallLayer.draw(bg, `${this.hearth?.x ?? -1},${this.hearth?.y ?? -1}:${this.rail ?? -1}:${this.bx},${this.by},${this.cell * this.view().puzzle.rows}:${this.wallTop()},${this.floorY()}`, (lg) => this.paintWall(lg));
+      this.drawHearth(bg);
+    });
+    drawSide(g, this.frame);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      const off = this.boardOff();
+      if (off) {
+        bg.ctx.save();
+        bg.ctx.translate(off, 0);
+      }
+      this.drawPlate(bg);
+      if (off) bg.ctx.restore();
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawCard(g);
     this.rewards.drawTopBar(g, msg("Smithy"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -570,8 +637,13 @@ export class SmithyScene extends TradeScene<SmithyState> {
   private paintWall(g: Gfx): void {
     const { w, h } = g;
     g.clear("0");
-    const floor = h - FOOT;
-    for (let row = 0, y = 18; y < floor; row++, y += 8) {
+    const floor = this.floorY();
+    const side = this.frame.landscape;
+    const px = this.board.play.x;
+    const top = this.wallTop();
+    // The rows of blocks start at 18 as upright, two rows at a time higher where the wall reaches higher.
+    const y0 = 18 - 16 * Math.ceil(Math.max(0, 18 - top) / 16);
+    for (let row = 0, y = y0; y < floor; row++, y += 8) {
       const shift = row % 2 ? 0 : 9;
       for (let x = -shift, k = 0; x < w; x += 18, k++) {
         // Now and then a block a shade lighter or darker, so the wall isn't a grid.
@@ -590,17 +662,22 @@ export class SmithyScene extends TradeScene<SmithyState> {
       }
     }
     // Horseshoes nailed up for luck beside the plate, where it leaves room.
-    const side = this.bx - 7;
-    if (side >= 14 && this.rail !== null) {
+    const gapL = this.bx - 7;
+    if (gapL >= 14 && this.rail !== null) {
       for (let k = 0, y = this.rail + 16; y < floor - 60 && k < 3; k++, y += 22) {
-        horseshoe(g, Math.round(side / 2) - 4, y);
-        horseshoe(g, w - Math.round(side / 2) - 5, y + 9);
+        horseshoe(g, Math.round(gapL / 2) - 4, y);
+        horseshoe(g, w - Math.round(gapL / 2) - 5, y + 9);
       }
     }
     // On the floor: an anvil on its stump, and iron bar stock leaning in the corner.
     const below = floor - (this.by + this.cell * this.view().puzzle.rows + 12);
-    if (below >= 26) {
-      anvil(g, this.hearth ? Math.floor(w / 2) - 62 : 10, floor);
+    if (side) {
+      // On its side: the anvil left of the plate, the bar stock in the far corner past the hearth.
+      const left = this.bx - px;
+      if (left >= 44) anvil(g, px + Math.floor((left - 28) / 2), floor);
+      if (!this.hearth || this.hearth.x + 40 < w - 20) barStock(g, w - 14, floor);
+    } else if (below >= 26) {
+      anvil(g, this.hearth ? this.hearth.x - 62 : 10, floor);
       barStock(g, w - 14, floor);
     }
     // Flagstones, worn and sooty, the forge light catching their front edges.
@@ -622,7 +699,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     // iron tyre waiting for its cartwheel on the other side.
     const plateBottom = this.by + this.cell * this.view().puzzle.rows + 12;
     const gap = (this.hearth?.y ?? floor) - plateBottom;
-    if (gap >= 70) {
+    if (gap >= 70 && !side) {
       const my = plateBottom + Math.round(gap * 0.35);
       const cx = Math.floor(w / 2);
       bellows(g, cx - 18 - 40, my);
@@ -631,14 +708,14 @@ export class SmithyScene extends TradeScene<SmithyState> {
     // The light: the forge glowing low in the middle (or just below the
     // screen when there is no room for the hearth), soot up under the roof.
     // It falls brick by brick, so its steps follow the mortar.
-    const forge = this.hearth ? { x: Math.floor(w / 2), y: this.hearth.y + 22 } : { x: Math.floor(w / 2), y: floor + 30 };
-    const reach = Math.max(120, (floor - 18) * 0.8);
-    lightMap(g, 0, 18, w, floor - 18, FORGE_LIGHT, (x, y) => {
-      const b = blockAt(x, y, 18, 18, 8, 9);
+    const forge = this.hearth ? { x: this.hearth.x, y: this.hearth.y + 22 } : { x: Math.floor(w / 2), y: floor + 30 };
+    const reach = Math.max(120, (floor - top) * 0.8);
+    lightMap(g, 0, top, w, floor - top, FORGE_LIGHT, (x, y) => {
+      const b = blockAt(x, y, y0, 18, 8, 9);
       return 0.4 + 4.2 * falloff(b.x, b.y, forge.x, forge.y, reach, 0.9) + ((b.hash % 100) / 100 - 0.5) * 0.6;
     }, 0);
-    ceilingShade(g, 18, 8, 0, w, [0.4, 0.28, 0.16, 0.08]);
-    edgeShade(g, 18, floor - 18);
+    ceilingShade(g, top, 8, 0, w, [0.4, 0.28, 0.16, 0.08]);
+    edgeShade(g, top, floor - top);
     // The peg rail above the plate, tools hanging from it with their shadows on the stone.
     if (this.rail !== null) {
       const y = this.rail;
@@ -656,34 +733,35 @@ export class SmithyScene extends TradeScene<SmithyState> {
   }
 
   /** The chimney breast running up the wall from the hearth's hood: sooty brick, behind the plate and the rail. */
-  private paintChimney(g: Gfx, hr: { y: number; h: number }): void {
-    const x = Math.floor(g.w / 2) - 26;
+  private paintChimney(g: Gfx, hr: { x: number; y: number; h: number }): void {
+    const x = hr.x - 26;
+    const c = this.wallTop();
     const y = hr.y;
     const cx0 = x + 8;
     const cw = 36;
-    g.rectA(cx0 + cw, 18, 4, y - 18, "0", 0.4);
-    g.rect(cx0 - 1, 18, cw + 2, y - 18, "0");
-    for (let r = 0, by = y - 4; by > 14; r++, by -= 4) {
+    g.rectA(cx0 + cw, c, 4, y - c, "0", 0.4);
+    g.rect(cx0 - 1, c, cw + 2, y - c, "0");
+    for (let r = 0, by = y - 4; by > c - 4; r++, by -= 4) {
       const off = r % 2 ? 0 : 3;
       for (let k = -off; k < cw; k += 7) {
         const bx = Math.max(0, k);
         const bw = Math.min(6, cw - bx, k + 6 - bx);
         if (bw <= 0) continue;
-        const top = Math.max(18, by);
+        const top = Math.max(c, by);
         if (by + 3 <= top) continue;
         g.rect(cx0 + bx, top, bw, by + 3 - top, (r + k) % 3 ? "i" : "j");
-        if (by >= 18) g.rect(cx0 + bx, by, bw, 1, (r + k) % 3 ? "k" : "i");
+        if (by >= c) g.rect(cx0 + bx, by, bw, 1, (r + k) % 3 ? "k" : "i");
       }
     }
     // Soot thickens towards the top.
-    for (let yy = 18; yy < y; yy += 2) g.rectA(cx0, yy, cw, 2, "0", 0.25 + 0.35 * (1 - (yy - 18) / Math.max(1, y - 18)));
+    for (let yy = c; yy < y; yy += 2) g.rectA(cx0, yy, cw, 2, "0", 0.25 + 0.35 * (1 - (yy - c) / Math.max(1, y - c)));
   }
 
   /** A brick hearth with glowing coals and a bucket beside it, below the plate on tall screens. */
   private drawHearth(g: Gfx): void {
     const hr = this.hearth;
     if (!hr) return;
-    const cx = Math.floor(g.w / 2);
+    const cx = hr.x;
     const x = cx - 26;
     const y = hr.y;
     // The hood and chimney breast, standing out from the wall with its shadow to the right.
@@ -732,10 +810,8 @@ export class SmithyScene extends TradeScene<SmithyState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < COOL + THANKS + SLIDE_OUT) {
@@ -751,14 +827,14 @@ export class SmithyScene extends TradeScene<SmithyState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, t(p!.who), t("Just the thing, thank you!"));
+      cardThanks(g, x, y + 5, t(p!.who), t("Just the thing, thank you!"), w, h);
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
     // The order on the left, the payment on the right.
-    g.sprite("sm_sign", x + 3, y + 8);
-    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask));
-    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
+    g.sprite("sm_sign", x + 3, signY(y, h, 8));
+    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask), h);
+    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11), undefined, w);
   }
 
   private drawPlate(g: Gfx): void {
@@ -936,7 +1012,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
     else if (done === v.puzzle.rivets.length) text = t("Join it all into one piece");
     else if (s.moves.length === 0 && s.solved < 5) text = t("Two links at most, none cross");
     else text = t("Order {n}   Rivets {done}/{all}", { n: s.solved + 1, done, all: v.puzzle.rivets.length });
-    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
+    if (text) drawInfo(g, this.frame, text, y, 3, undefined, color);
   }
 }
 
