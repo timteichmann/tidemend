@@ -778,11 +778,11 @@ export class OrchardScene extends TradeScene<OrchardState> {
     this.critters.update(dt);
     this.ambient(dt);
     this.findLabel.update(dt);
-    // The golden apple twinkles now and then where it hangs.
+    // The golden apple twinkles now and then where it hangs (on the calm clock, like the other sparkles).
     const gi = this.view.findIndex((v) => v?.tile.golden && v.t >= v.dur);
     if (gi >= 0 && chance(dt * 2.5)) {
       const { x, y } = this.cellCenter(gi);
-      this.fx.add({ x: x + rand(-7, 7), y: y + rand(-8, 5), vy: -4, life: 0.5, color: pickOne<PaletteKey>(["6", "f"]), twinkle: true });
+      this.fx.add({ x: x + rand(-7, 7), y: y + rand(-8, 5), vy: -4, life: 0.5, color: pickOne<PaletteKey>(["6", "f"]), twinkle: true, calm: true });
     }
   }
 

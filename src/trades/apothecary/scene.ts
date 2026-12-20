@@ -678,10 +678,10 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
       if (p.t >= p.at + THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
 
-    // The sleeping drop twinkles now and then.
+    // The sleeping drop twinkles now and then (on the calm clock: it is ambient, not an answer to a tap).
     if (!this.party && moonWaiting(this.s) && !(this.pourAnim?.moving && this.pourAnim.src === this.s.brew.moon) && chance(dt * 2)) {
       const h = this.home(this.s.brew.moon!);
-      this.fx.add({ x: h.x + BW / 2 + rand(-3, 3), y: h.y + LIQUID_BOTTOM - 4 + rand(-3, 2), vy: -5, life: 0.5, color: "6", twinkle: true });
+      this.fx.add({ x: h.x + BW / 2 + rand(-3, 3), y: h.y + LIQUID_BOTTOM - 4 + rand(-3, 2), vy: -5, life: 0.5, color: "6", twinkle: true, calm: true });
     }
     const m = this.moonRise;
     if (m) {

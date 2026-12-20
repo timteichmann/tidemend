@@ -18,7 +18,7 @@ import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
 import { contentX, type Point } from "../../engine/display";
 import { LINE_H, textWidth, upTo, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
-import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
+import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, pickOne, rand, settled, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Layer } from "../../engine/layer";
@@ -594,7 +594,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     // Background animation steps on the calm clock (see engine/fx.ts).
     this.calm.tick(dt);
     this.time = this.calm.t;
-    this.idle += dt;
+    // Settled (engine/fx.ts), the hint waits: it nudges again from where it was after the next touch.
+    if (!settled()) this.idle += dt;
     this.comboT = Math.max(0, this.comboT - dt);
     this.shake = Math.max(0, this.shake - dt);
     if (this.crateT > 0) this.crateT = this.crateT > 0.5 ? 0 : this.crateT + dt;
@@ -648,7 +649,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       const p = this.cellPos(i);
       this.fx.add({ x: p.x + rand(2, this.cell - 2), y: p.y + rand(2, this.cell - 6), vx: rand(-3, 3), vy: rand(-8, -4), life: rand(1, 1.8), color: "7", twinkle: true, calm: true });
     });
-    if (this.idle > HINT_AFTER && !this.dragging) {
+    // Not while settled: a stopped idle clock inside the nudge's moment would nudge again and again.
+    if (!settled() && this.idle > HINT_AFTER && !this.dragging) {
       const pair = findMergePair(this.s);
       if (pair && Math.floor(this.idle * 10) % 60 === 0 && !this.anims.has(pair[0])) {
         for (const i of pair) this.squash(i, 0.8, 0.08);
