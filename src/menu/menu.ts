@@ -13,7 +13,7 @@ import { perMinute, type TradeTotals } from "../core/playstats";
 import { exportSave, importSave } from "../core/saves";
 import { newGameState } from "../core/state";
 import { VOLUME_STEPS, audio, nextVolume } from "../engine/audio";
-import type { Point } from "../engine/display";
+import { isLandscape, type Point } from "../engine/display";
 import { LINE_H, textWidth, wrapText } from "../engine/font";
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreenOnClick } from "../engine/fullscreen";
 import type { Gfx } from "../engine/gfx";
@@ -83,8 +83,20 @@ export class Menu implements PointerHandler {
     this.ui.clear();
     if (this.page === "menu" || this.page === "settings") {
       const r = this.listRect();
+      const items = this.listItems();
+      if (this.wide()) {
+        // Two columns, top to bottom then across, the last (Back, Close) centred across the foot.
+        const rows = this.listRows(items.length);
+        items.forEach((it, i) => {
+          const last = i === items.length - 1;
+          const x = last ? r.x + r.w / 2 - 45 : r.x + 10 + Math.floor(i / rows) * (90 + LIST_GAP);
+          const y = r.y + 14 + (last ? rows : i % rows) * 17;
+          this.ui.add(new Button(x, y, 90, 13, it.label, it.fn, { style: it.style ?? "plain" }));
+        });
+        return;
+      }
       const x = w / 2 - 45;
-      this.listItems().forEach((it, i) =>
+      items.forEach((it, i) =>
         this.ui.add(new Button(x, r.y + 14 + i * 17, 90, 13, it.label, it.fn, { style: it.style ?? "plain" })));
     } else if (this.page === "confirmReset") {
       const by = this.resetBox().y + this.resetBox().h - 20;
@@ -97,6 +109,14 @@ export class Menu implements PointerHandler {
       this.ui.add(new Button(r.x + r.w - 60, by, 50, 13, t("Back"), () => this.show("menu"), { style: "primary" }));
     } else if (this.page === "stats") {
       const r = this.statsRect();
+      if (this.wide()) {
+        // In the title's row, right of it: the page is as short as it can be.
+        const by = r.y + 4;
+        this.ui.add(new Button(r.x + r.w - 152, by, 52, 13, t("Export CSV"), () => this.exportStats()));
+        this.ui.add(new Button(r.x + r.w - 96, by, 44, 13, this.clearArmed ? t("Sure?") : t("Clear"), () => void this.clearStats(), { style: "danger" }));
+        this.ui.add(new Button(r.x + r.w - 48, by, 40, 13, t("Back"), () => this.show("menu"), { style: "primary" }));
+        return;
+      }
       const by = r.y + r.h - 19;
       this.ui.add(new Button(r.x + 8, by, 52, 13, t("Export CSV"), () => this.exportStats()));
       this.ui.add(new Button(r.x + 64, by, 44, 13, this.clearArmed ? t("Sure?") : t("Clear"), () => void this.clearStats(), { style: "danger" }));
@@ -158,9 +178,31 @@ export class Menu implements PointerHandler {
     return items;
   }
 
+  /**
+   * On a screen on its side there is no height for the pages as they stand
+   * upright: the lists go into two columns, the about text wider, the
+   * stats' trades side by side.
+   */
+  private wide(): boolean {
+    const { w, h } = this.game.display;
+    return isLandscape(w, h);
+  }
+
+  /** Rows of each of the two columns, on its side; the last item has a row of its own below. */
+  private listRows(n: number): number {
+    return Math.ceil((n - 1) / 2);
+  }
+
   private listRect() {
-    const h = this.listItems().length * 17 + 19;
-    return { x: this.game.display.w / 2 - 55, y: Math.floor(this.game.display.h / 2 - 58 - (h - 104) / 2), w: 110, h };
+    const { w: sw, h: sh } = this.game.display;
+    const n = this.listItems().length;
+    if (this.wide()) {
+      const w = 2 * 90 + LIST_GAP + 20;
+      const h = (this.listRows(n) + 1) * 17 + 19;
+      return { x: Math.floor(sw / 2 - w / 2), y: Math.floor(sh / 2 - h / 2), w, h };
+    }
+    const h = n * 17 + 19;
+    return { x: sw / 2 - 55, y: Math.floor(sh / 2 - 58 - (h - 104) / 2), w: 110, h };
   }
 
   /** The warning before starting over, broken into lines. */
@@ -175,13 +217,19 @@ export class Menu implements PointerHandler {
     return { y: h / 2 - 30 - Math.floor(extra / 2), h: 60 + extra };
   }
 
+  /** The about page's width: wider on its side, where the height is short. */
+  private aboutW(): number {
+    return this.wide() ? Math.min(this.game.display.w - 8, 300) : 160;
+  }
+
   private aboutLines(): string[] {
-    return wrapText(aboutText(), 144);
+    return wrapText(aboutText(), this.aboutW() - 16);
   }
 
   private aboutRect() {
+    const w = this.aboutW();
     const h = this.aboutLines().length * LINE_H + 60;
-    return { x: Math.floor(this.game.display.w / 2) - 80, y: Math.floor(this.game.display.h / 2 - h / 2), w: 160, h };
+    return { x: Math.floor(this.game.display.w / 2) - w / 2, y: Math.floor(this.game.display.h / 2 - h / 2), w, h };
   }
 
   /** Trades with recorded play, most played first. */
@@ -193,8 +241,23 @@ export class Menu implements PointerHandler {
       .sort((a, b) => b.tot.ms - a.tot.ms);
   }
 
+  /** On its side: the width of each of the stats' two columns, and the note's lines, which stand in the right one. */
+  private statsCol(): number {
+    return Math.floor((this.statsRect().w - 16 - STATS_GAP) / 2);
+  }
+
+  private statsNote(width: number): string[] {
+    return wrapText(t("/min: resources earned per minute of active play."), width);
+  }
+
   private statsRect() {
     const rows = Math.max(1, this.statsRows().length);
+    if (this.wide()) {
+      const w = Math.min(this.game.display.w - 4, 316);
+      const col = Math.floor((w - 16 - STATS_GAP) / 2);
+      const h = STATS_TOP + Math.ceil(rows / 2) * LINE_H + 4 + Math.max(1, this.statsNote(col).length) * LINE_H + 3;
+      return { x: Math.floor(this.game.display.w / 2 - w / 2), y: Math.floor(this.game.display.h / 2 - h / 2), w, h };
+    }
     const h = rows * LINE_H + 98;
     return { x: Math.floor(this.game.display.w / 2) - 80, y: Math.floor(this.game.display.h / 2 - h / 2), w: 160, h };
   }
@@ -303,6 +366,7 @@ export class Menu implements PointerHandler {
   }
 
   private drawStats(g: Gfx): void {
+    if (this.wide()) return this.drawStatsWide(g);
     const r = this.statsRect();
     drawPaper(g, r.x, r.y, r.w, r.h);
     g.text(t("Play stats"), g.w / 2, r.y + 6, "b", { align: "center" });
@@ -336,7 +400,46 @@ export class Menu implements PointerHandler {
     wrapText(t("/min: resources earned per minute of active play."), r.w - 16).forEach((l, i) =>
       g.text(l, left, y + 12 + i * LINE_H, "8"));
   }
+
+  /** The stats on a screen on its side: the title and buttons in a row, the trades in two columns, the note beside the total. */
+  private drawStatsWide(g: Gfx): void {
+    const r = this.statsRect();
+    drawPaper(g, r.x, r.y, r.w, r.h);
+    const left = r.x + 8;
+    const title = t("Play stats");
+    g.text(title, left, r.y + 6, "b");
+    const since = new Date(this.game.stats.data.since).toISOString().slice(0, 10);
+    g.text(t("Since {date}", { date: since }), left + textWidth(title) + 6, r.y + 6, "8");
+    const col = this.statsCol();
+    const rows = this.statsRows();
+    const per = Math.max(1, Math.ceil(rows.length / 2));
+    // A trade's line in the column `c`, `y` down.
+    const line = (c: number, y: number, name: string, time: string, rateText: string, color: "a" | "8" = "a") => {
+      const x = left + c * (col + STATS_GAP);
+      g.text(name, x, y, color);
+      g.text(time, x + col - 32, y, color, { align: "right" });
+      g.text(rateText, x + col, y, color === "a" ? "b" : color, { align: "right" });
+    };
+    for (let c = 0; c < (rows.length > per ? 2 : 1); c++) line(c, r.y + 22, t("Trade"), t("Active"), "/min", "8");
+    if (rows.length === 0) g.text(t("Nothing played yet"), left, r.y + STATS_TOP, "a");
+    const all: TradeTotals = { ms: 0, openMs: 0, payouts: 0, base: {}, got: {} };
+    rows.forEach(({ name, tot }, i) => {
+      line(Math.floor(i / per), r.y + STATS_TOP + (i % per) * LINE_H, t(name), playTime(tot.ms), rate(perMinute(tot)));
+      all.ms += tot.ms;
+      addBundle(all.got, tot.got);
+    });
+    const y = r.y + STATS_TOP + per * LINE_H + 1;
+    g.rect(left, y, r.w - 16, 1, "8");
+    line(0, y + 3, t("All"), playTime(all.ms), rate(perMinute(all)));
+    this.statsNote(col).forEach((l, i) => g.text(l, left + col + STATS_GAP, y + 3 + i * LINE_H, "8"));
+  }
 }
+
+/** The gap between the two columns of the menu's list, and of the stats, on a screen on its side. */
+const LIST_GAP = 6;
+const STATS_GAP = 12;
+/** On its side, where the stats' first trade stands below the page's top. */
+const STATS_TOP = 33;
 
 /** Active time for the stats page: <1m, 12m, 3h05. */
 function playTime(ms: number): string {
