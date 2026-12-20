@@ -29,7 +29,8 @@
  * a crate is in the tray it deals one triple at a time, so a solution never
  * needs more than five slots.
  *
- * Helpers are limited per order (UNDOS and SHUFFLES); a new order and "try
+ * Helpers are limited per order (UNDOS and SHUFFLES; at the final building
+ * stage only FINAL_UNDOS and no shuffle, see helpers); a new order and "try
  * again" refill them:
  *  - UNDO puts the last tile placed since the latest clear back on the heap.
  *  - SHUFFLE re-deals the kinds of the tiles still on the heap and keeps the
@@ -52,6 +53,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
+import { STAGES, clampStage } from "../../core/stages";
 import { isInt, savedState } from "../saved";
 import { scalePay } from "../pay";
 
@@ -63,6 +65,20 @@ export const TRAY_SLOTS = 5;
 /** Undos and shuffles per order. */
 export const UNDOS = 3;
 export const SHUFFLES = 1;
+/** Undos per order at the final building stage, which has no shuffle: its heaps are as big as they get, so it takes away the help instead. */
+export const FINAL_UNDOS = 1;
+
+/** Undos and shuffles per order at the market's stage. */
+export function helpers(stage: number | undefined): { undos: number; shuffles: number } {
+  return clampStage(stage) === STAGES ? { undos: FINAL_UNDOS, shuffles: 0 } : { undos: UNDOS, shuffles: SHUFFLES };
+}
+
+/** Give the order its full helpers. */
+function refill(s: MarketState): void {
+  const h = helpers(s.stage);
+  s.undosLeft = h.undos;
+  s.shufflesLeft = h.shuffles;
+}
 export const MIN_TILES = 24;
 export const MAX_TILES = 60;
 export const MAX_CRATES = 9;
@@ -565,8 +581,7 @@ export function startRound(s: MarketState): number[] {
   s.tray = [];
   s.undo = [];
   s.lost = false;
-  s.undosLeft = UNDOS;
-  s.shufflesLeft = SHUFFLES;
+  refill(s);
   delete s.messy;
   if (tidy) s.tidy = true;
   else delete s.tidy;
@@ -694,8 +709,7 @@ export function restart(s: MarketState): void {
   s.tray = [];
   s.undo = [];
   s.lost = false;
-  s.undosLeft = UNDOS;
-  s.shufflesLeft = SHUFFLES;
+  refill(s);
   delete s.messy;
 }
 
@@ -824,8 +838,8 @@ export function parseMarket(raw: unknown, stage = 1): MarketState | null {
     tray: [],
     undo: [],
     lost: false,
-    undosLeft: isInt(r.undosLeft, 0, UNDOS) ? r.undosLeft : UNDOS,
-    shufflesLeft: isInt(r.shufflesLeft, 0, SHUFFLES) ? r.shufflesLeft : SHUFFLES,
+    undosLeft: isInt(r.undosLeft, 0, helpers(stage).undos) ? r.undosLeft : helpers(stage).undos,
+    shufflesLeft: isInt(r.shufflesLeft, 0, helpers(stage).shuffles) ? r.shufflesLeft : helpers(stage).shuffles,
   };
   const tiles = Array.isArray(r.tiles) ? r.tiles.map(parseTile) : [];
   // Saves from before crates have none; that heap simply plays without.

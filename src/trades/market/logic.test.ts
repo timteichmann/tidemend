@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { getSprite } from "../../engine/sprites";
 import {
-  GH, GOODS, GW, TIDY, TIDY_STAGE, tidyPay, tidyPossible, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, freeCrates, freeTiles, heapCount, insertIndex, isFree, makeLayout,
+  FINAL_UNDOS, GH, GOODS, GW, TIDY, TIDY_STAGE, tidyPay, tidyPossible, MAX_TILES, MIN_TILES, SHUFFLES, TRAY_SLOTS, UNDOS, freeCrates, freeTiles, heapCount, insertIndex, isFree, makeLayout,
   newMarket, overlaps, parseMarket, restart, shuffle, startRound, take, trayCount, undo, type MarketState, type Tile,
 } from "./logic";
 import { goodSprite } from "./sprites";
@@ -162,6 +162,20 @@ describe("market", () => {
     startRound(s);
     expect(s.undosLeft).toBe(UNDOS);
     expect(s.shufflesLeft).toBe(SHUFFLES);
+  });
+
+  it("gives the final stage one undo and no shuffle, on every order and try again, and in saves", () => {
+    for (let stage = 1; stage < 5; stage++) expect(newMarket(3, stage)).toMatchObject({ undosLeft: UNDOS, shufflesLeft: SHUFFLES });
+    const s = newMarket(3, 5);
+    expect(s).toMatchObject({ undosLeft: FINAL_UNDOS, shufflesLeft: 0 });
+    expect(shuffle(s)).toBeNull();
+    restart(s);
+    expect(s).toMatchObject({ undosLeft: FINAL_UNDOS, shufflesLeft: 0 });
+    startRound(s);
+    expect(s).toMatchObject({ undosLeft: FINAL_UNDOS, shufflesLeft: 0 });
+    // An order saved with the earlier stages' helpers gets the final stage's.
+    expect(parseMarket({ ...clone(s), undosLeft: UNDOS, shufflesLeft: SHUFFLES }, 5)).toMatchObject({ undosLeft: FINAL_UNDOS, shufflesLeft: 0 });
+    expect(parseMarket({ ...clone(s), undosLeft: 0 }, 5)).toMatchObject({ undosLeft: 0 });
   });
 
   it("layouts fit the grid, never overlap within a layer and rest on the layer below", () => {
