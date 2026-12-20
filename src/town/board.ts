@@ -116,10 +116,10 @@ export class BoardSheet {
     if (this.tab === "logbook") this.logbook.wheel(dy, this.logRect(), this.relayout);
   }
 
-  /** The logbook's area: below the board's tabs, as wide as the old menu page. */
+  /** The logbook's area: below the board's tabs, as wide as the old menu page, down to the sheet's foot (upright the screen's). */
   private logRect(): Rect {
     const y = this.top() + 3;
-    return { x: this.ox() + 4, y, w: LOGICAL_W - 8, h: this.game.display.h - y };
+    return { x: this.ox() + 4, y, w: LOGICAL_W - 8, h: this.top() + BOARD_SHEET_H - y };
   }
 
   /** The sheet spans the screen; its contents are laid out 180 px wide, centred from here (right of the tabs' column on its side). */

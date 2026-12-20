@@ -318,8 +318,10 @@ export class TownScene implements Scene {
     this.ui.clear();
     const m = this.modal;
     // The resource row fills the header's width, so the button is a little shorter than in the trades.
-    // Not over the board where it fills a screen on its side (its Close button is in its column).
-    if (!(m.kind === "board" && isLandscape(w, h))) this.ui.add(menuButton(this.game, 1, 11));
+    // Not over the board where it fills a screen on its side (its Close button is in its column),
+    // nor under a building's panel over the header on the right (it has its own X).
+    const covered = isLandscape(w, h) && (m.kind === "board" || (m.kind === "building" && this.sheetY() === 0 && this.sheetBox().x > 0));
+    if (!covered) this.ui.add(menuButton(this.game, 1, 11));
     if (m.kind === "none" && decorOpen(this.game.state)) {
       const label = t("Decorate");
       const bw = textWidth(label) + 8;
@@ -380,8 +382,8 @@ export class TownScene implements Scene {
 
   private sheetY(): number {
     const { w, h } = this.game.display;
-    // On its side: a panel down from the header (over it only where the sheet needs the room).
-    if (isLandscape(w, h)) return Math.max(0, Math.min(HEADER_H, h - this.sheetH()));
+    // On its side: a panel down from the header, or where it needs the room from the top, over the header.
+    if (isLandscape(w, h)) return h - this.sheetH() >= HEADER_H ? HEADER_H : 0;
     return h - this.sheetH();
   }
 
