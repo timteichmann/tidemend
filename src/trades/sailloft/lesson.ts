@@ -27,7 +27,7 @@ export const LESSON = lesson<SailloftScene>({
     game.state.trades.sailloft = board();
   },
   steps: [
-    { say: msg("Ahoy! Merryn, sailmaker. Every sailor wants an emblem on their sail, and I've more orders than needles.") },
+    { say: msg("Ahoy! Merryn, sailmaker. Every sailor wants an emblem on their sail!") },
     {
       say: msg("The numbers by each row and column are the runs of stitches in that line, in order. 3 1 means three stitched, a gap, then one more."),
       cue: (sc) => ({ look: sc.lessonClues() }),

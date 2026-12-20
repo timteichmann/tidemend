@@ -42,8 +42,8 @@ export const BAKERY_SAILLOFT: Record<string, string> = {
   "Batch {n}   Left {left}": "Blech {n}   Übrig {left}",
 
   // Sail Loft
-  "Ahoy! Merryn, sailmaker. Every sailor wants an emblem on their sail, and I've more orders than needles.":
-    "Ahoi! Merryn, Segelmacherin. Jeder Seemann will ein Wappen auf seinem Segel, und ich habe mehr Aufträge als Nadeln.",
+  "Ahoy! Merryn, sailmaker. Every sailor wants an emblem on their sail!":
+    "Ahoi! Merryn, Segelmacherin. Jeder Seemann will ein Wappen auf seinem Segel!",
   "The numbers by each row and column are the runs of stitches in that line, in order. 3 1 means three stitched, a gap, then one more.":
     "Die Zahlen an jeder Zeile und Spalte sind die Stichfolgen darin, der Reihe nach. 3 1 heißt: drei gestickt, eine Lücke, dann noch einer.",
   "This row says 5, and it is five squares wide: every square is stitched. Drag across it.":

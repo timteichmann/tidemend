@@ -69,11 +69,13 @@ interface Practised extends Scene {
   readonly lessonState: unknown;
   /** On its side, where the box goes (see TradeScene.lessonSide). */
   lessonSide?(): Rect | null;
+  /** Its buttons on the screen (see TradeScene.lessonButtons), for the box on its side to stop above. */
+  lessonButtons?(): Rect[];
 }
 
 interface Running {
   trade: string;
-  /** The key the lesson counts as seen under (see Guide.story). */
+  /** The key the lesson counts as seen under: the trade, or "trade:topic" (see Guide.open). */
   key: string;
   lesson: Lesson<Practised>;
   host: Character;
@@ -278,12 +280,29 @@ export class Lessons implements PointerHandler {
     const lines = this.lines(bw).length;
     const textH = TEXT_Y + lines * LINE_H;
     // On its side, the box hides the order card under it altogether (SIDE_CARD_H, and its shadow).
-    const bh = Math.max(F ? 66 : 0, PORTRAIT_H + 2 * PAD + (this.acts ? 0 : BTN_H - 4), textH + (this.acts ? 0 : BTN_H + 3) + PAD - 2);
+    // On its side Skip is in the foot row (the keeper's name takes the top), with Next if there is one.
+    const footRow = F || !this.acts ? BTN_H + 3 : 0;
+    const bh = Math.max(F ? 66 : 0, PORTRAIT_H + 2 * PAD + (this.acts ? 0 : BTN_H - 4), textH + footRow + PAD - 2);
     const top = F ? F.y : 19;
     const foot = F ? F.y + F.h - bh : h - bh - 2;
     const box = { x, y: top, w: bw, h: bh };
     const cue = this.cueRects();
     if (cue.some((c) => overlaps(c, box))) return { ...box, y: foot };
+    if (F) {
+      // Down to the next of the scene's buttons that it can stop above whole, with
+      // whatever it reaches into (the hint line, the Tavern's signs) hidden whole rather than cut through.
+      const column = (this.run?.scene.lessonButtons?.() ?? []).filter((r) => r.x < x + bw && r.x + r.w > x);
+      let bottom = top + bh;
+      let stop = F.y + F.h;
+      for (let k = 0; k < column.length; k++) {
+        stop = Math.min(F.y + F.h, ...column.filter((r) => r.y - 1 >= bottom).map((r) => r.y - 1));
+        const cut = column.filter((r) => r.y < stop && r.y + r.h > bottom);
+        if (!cut.length) break;
+        bottom = Math.max(...cut.map((r) => r.y + r.h + 1));
+      }
+      const tall = { ...box, h: Math.max(bh, stop - top) };
+      if (!cue.some((c) => overlaps(c, tall))) return tall;
+    }
     return box;
   }
 
@@ -312,7 +331,10 @@ export class Lessons implements PointerHandler {
     const b = this.box();
     this.laidOut = JSON.stringify(b);
     const sw = textWidth(t("Skip")) + 8;
-    this.ui.add(new Button(b.x + b.w - PAD - sw, b.y + 3, sw, 11, t("Skip"), () => this.end(), { style: "quiet" }));
+    const footSkip = !!this.frame();
+    const sx = footSkip ? b.x + PAD : b.x + b.w - PAD - sw;
+    const sy = footSkip ? b.y + b.h - PAD - BTN_H : b.y + 2;
+    this.ui.add(new Button(sx, sy, sw, BTN_H, t("Skip"), () => this.end(), { style: "quiet" }));
     if (!this.acts) {
       const last = this.run.step + 1 >= this.run.lesson.steps.length;
       const label = last ? t("Let's go") : t("Next");
