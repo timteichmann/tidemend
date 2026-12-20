@@ -6,7 +6,7 @@
  * frame both straight onto one canvas and through the recorder (which skips
  * repeated frames) onto another, and requires them to match after every frame.
  */
-import { beforeAll, describe, expect, it } from "vitest";
+import { vi, beforeAll, describe, expect, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
 
 beforeAll(() => {
@@ -35,6 +35,8 @@ describe("frame recorder", async () => {
     ...TRADES.map((t) => ({ name: t.id, open: t.id, restored: false })),
   ];
 
+  // A fixed day and hour: the town's weather and light follow the clock, and some hours keep every frame moving.
+  vi.setSystemTime(new Date("2026-12-10T00:00:00"));
   for (const sc of scenes) {
     it(`shows exactly the right picture in ${sc.name}, skipping repeated frames`, () => {
       const h = 370;
