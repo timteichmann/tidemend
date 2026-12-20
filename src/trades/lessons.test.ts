@@ -99,7 +99,7 @@ function playThrough(s: ReturnType<typeof setup>): number {
     else throw new Error(`step ${k}: no cue and no Next`);
     // The move plays out.
     for (let f = 0; f < 200 && L.active && L.stepIndex === k; f++) s.frame();
-    if (L.active && L.stepIndex === k) throw new Error(`step ${k} was not done by its cue (${JSON.stringify(c)})`);
+    if (L.active && L.stepIndex === k) throw new Error(`step ${k} was not done by its cue (${JSON.stringify(c)}); state ${JSON.stringify((s.game.scenes.current as unknown as { lessonState: unknown }).lessonState).slice(0, 300)}`);
     steps++;
   }
   return steps;

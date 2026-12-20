@@ -88,6 +88,8 @@ interface Running {
   settle: number;
   /** Said "not quite" over this step. */
   oops: boolean;
+  /** Seconds the puzzle has been changed without the step being done. */
+  changed: number;
 }
 
 export class Lessons implements PointerHandler {
@@ -132,7 +134,7 @@ export class Lessons implements PointerHandler {
     const lesson = l as unknown as Lesson<Practised>;
     lesson.setup(game);
     const scene = trade.createScene(game) as Practised;
-    this.run = { trade: tradeId, key, lesson, host, real, tide, scene, step: 0, start: "", settle: -1, oops: false };
+    this.run = { trade: tradeId, key, lesson, host, real, tide, scene, step: 0, start: "", settle: -1, oops: false, changed: 0 };
     game.scenes.go(scene);
     this.unsubscribe = game.display.onResize(() => this.layout());
     this.turnTo(0);
@@ -182,6 +184,7 @@ export class Lessons implements PointerHandler {
     r.step = k;
     r.settle = -1;
     r.oops = false;
+    r.changed = 0;
     r.start = JSON.stringify(r.scene.lessonState);
     this.stepT = 0;
     this.typed = getMotion() === "off" ? Infinity : 0;
@@ -406,7 +409,7 @@ export class Lessons implements PointerHandler {
       this.ui.clear();
       return;
     }
-    if (this.pressed !== "scene" && moved) this.retry();
+    if (this.pressed !== "scene" && moved && (r.changed += dt) > (s.patience ?? 0)) this.retry();
   }
 
   // ---- drawing ----

@@ -34,6 +34,11 @@ export interface LessonStep<Sc> {
   done?: (sc: Sc) => boolean;
   /** Done once the cued move has changed the puzzle at all (where what follows is chance: cascades, say). */
   moves?: true;
+  /**
+   * Seconds a changed puzzle may take to become `done` (a move that plays
+   * out over time) before it counts as the wrong move; none by default.
+   */
+  patience?: number;
   /** Seconds to let what was done play out before the next step. */
   settle?: number;
 }
