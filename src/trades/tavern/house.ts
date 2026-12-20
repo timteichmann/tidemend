@@ -27,7 +27,7 @@ interface TableInfo {
 }
 
 export const TABLE_INFO: Record<TableId, TableInfo> = {
-  klondike: { name: msg("Klondike"), chalk: [msg("Klondike"), msg("Down, warm on cool"), msg("Each suit A to K")] },
+  klondike: { name: msg("Klondike"), chalk: [msg("Klondike"), msg("Warm on cool"), msg("Home from Ace")] },
   tideturn: { name: msg("Tideturn"), chalk: [msg("Tideturn"), msg("One up or down"), msg("K and A meet")] },
   pyramid: { name: msg("Pyramid"), chalk: [msg("Pyramid"), msg("Pairs make 13"), msg("K goes alone")] },
   squares: { name: msg("Squares"), chalk: [msg("Poker Squares"), msg("Every row and"), msg("column scores")] },
