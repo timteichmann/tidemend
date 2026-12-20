@@ -20,7 +20,7 @@ import { Critters, isTap } from "../../art/critters";
 import { audio } from "../../engine/audio";
 import { bake, type Baked } from "../../engine/bake";
 import { contentX, type Point } from "../../engine/display";
-import { capitalize, textWidth } from "../../engine/font";
+import { capitalize, textWidth, upTo, wrapText } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
@@ -42,13 +42,16 @@ import { FindLabel } from "../rewards";
 import { takeHeirloom } from "../heirlooms";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { limewash, stonePatch, timber } from "../props";
-import { askLines, cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { askLines, cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
+import { drawInfo, drawSide, payFrom, sideButtons } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 const CARD_Y = 22;
 const CARD_H = 32;
 /** Space kept free at the bottom for the status line and buttons. */
 const BOTTOM = 38;
+/** In landscape the floorboards are only a strip along the foot. */
+const SIDE_FLOOR = 12;
 /** Wooden frame around the picture. */
 const FRAME = 4;
 const MIN_CELL = 4;
@@ -274,7 +277,7 @@ export class CroftScene extends TradeScene<CroftState> {
 
   // ---- visual-only ----
   private fx = new Particles();
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
   private downAt: Point | null = null;
   private enterT = 10;
   private cardT = 10;
@@ -323,21 +326,31 @@ export class CroftScene extends TradeScene<CroftState> {
     const ox = contentX(w);
     const by = h - 19;
     const p = this.party;
+    const F = this.frame;
+    // In landscape the buttons go in the side column, and the notice centres on the room right of it.
+    const cx = Math.round(F.cx);
     if (p) {
       if (p.t >= 0.8 && p.leaving === null) {
-        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, t("Next picture"), () => this.next(), { style: "primary" }));
+        const b = F.landscape ? sideButtons(F, 1)[0]! : { x: Math.round(w / 2 - 40), y: by, w: 80, h: 14 };
+        this.ui.add(new Button(b.x, b.y, b.w, b.h, t("Next picture"), () => this.next(), { style: "primary" }));
       }
     } else {
-      this.undoBtn = this.ui.add(new Button(ox + 3, by, 62, 14, "", () => this.doUndo(), { icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a") }));
-      this.ui.add(new Button(ox + 109, by, 68, 14, t("Start again"), () => this.doRestart()));
+      const [u, r] = F.landscape ? sideButtons(F, 2, this.buttonLabels()) : [{ x: ox + 3, y: by, w: 62, h: 14 }, { x: ox + 109, y: by, w: 68, h: 14 }];
+      this.undoBtn = this.ui.add(new Button(u!.x, u!.y, u!.w, u!.h, "", () => this.doUndo(), { icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a") }));
+      this.ui.add(new Button(r!.x, r!.y, r!.w, r!.h, t("Start again"), () => this.doRestart()));
       // The stuck notice offers the same two ways out, right where the eye is.
       const geo = this.geo();
       this.stuckY = geo.fy + Math.round(geo.fh / 2) - 23;
-      this.stuckUndoBtn = this.stuckUi.add(new Button(Math.round(w / 2 - 62), this.stuckY + 27, 58, 14, "", () => this.doUndo()));
-      this.stuckUi.add(new Button(Math.round(w / 2 + 4), this.stuckY + 27, 58, 14, t("Start again"), () => this.doRestart(), { style: "primary" }));
+      this.stuckUndoBtn = this.stuckUi.add(new Button(cx - 62, this.stuckY + 27, 58, 14, "", () => this.doUndo()));
+      this.stuckUi.add(new Button(cx + 4, this.stuckY + 27, 58, 14, t("Start again"), () => this.doRestart(), { style: "primary" }));
     }
     this.syncUndoLabel();
     this.sheep = Array.from({ length: 3 }, (_, k) => ({ x: rand(0, 1), ph: rand(0, 10), dir: k % 2 ? 1 : -1 }));
+  }
+
+  /** The side buttons' labels as wide as they get, for laying them out in landscape. */
+  private buttonLabels(): string[] {
+    return [t("Undo {n}", { n: 3 }), t("Start again")];
   }
 
   private syncUndoLabel(): void {
@@ -357,6 +370,7 @@ export class CroftScene extends TradeScene<CroftState> {
     const { w, h } = this.game.display;
     const key = `${pz.rows.length}|${pz.columns.length}|${pz.slots}|${w}x${h}`;
     if (this.geoCache?.key === key) return this.geoCache.geo;
+    if (this.frame.landscape) return this.cacheGeo(key, this.geoSide(pz));
     const ox = contentX(w);
     const n = pz.rows.length;
     // Bottom up: buttons, the basket, the winder; the picture takes the rest.
@@ -380,8 +394,45 @@ export class CroftScene extends TradeScene<CroftState> {
     const cw = cols * COL_W + (cols - 1) * COL_GAP;
     const colX = Array.from({ length: cols }, (_, k) => ox + Math.round((180 - cw) / 2) + k * (COL_W + COL_GAP));
     const geo: Geo = { n, cell, px: fx + FRAME, py: fy + FRAME, size, fx, fy, fw, fh, slotX, slotY, colX, colY };
+    return this.cacheGeo(key, geo);
+  }
+
+  private cacheGeo(key: string, geo: Geo): Geo {
     this.geoCache = { key, geo };
     return geo;
+  }
+
+  /**
+   * Landscape: the picture on the left of the room beside the side column,
+   * as big as the height allows; the winder and the basket under it on the
+   * right, standing on the floor.
+   */
+  private geoSide(pz: Puzzle): Geo {
+    const F = this.frame;
+    const n = pz.rows.length;
+    const slots = pz.slots;
+    const sw = slots * SLOT_W + (slots - 1) * SLOT_GAP;
+    const cols = pz.columns.length;
+    const cw = cols * COL_W + (cols - 1) * COL_GAP;
+    const rw = Math.max(sw, cw);
+    const colY = F.h - SIDE_FLOOR - BASKET_H + 2;
+    const slotY = colY - 8 - SLOT_H;
+    const top = F.top + 4;
+    const availH = F.h - SIDE_FLOOR - 4 - top - FRAME * 2;
+    const availW = F.play.w - rw - 28 - FRAME * 2;
+    const cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor(availW / n), Math.floor(availH / n)));
+    const size = n * cell;
+    const fw = size + FRAME * 2;
+    const fh = fw;
+    // The picture and the winder's block centred together, a gap between.
+    const gap = Math.max(14, Math.min(32, Math.floor((F.play.w - fw - rw) / 3)));
+    const x0 = F.play.x + Math.max(6, Math.floor((F.play.w - fw - gap - rw) / 2));
+    const fx = x0;
+    const fy = top + Math.floor((availH + FRAME * 2 - fh) / 2);
+    const rx = x0 + fw + gap;
+    const slotX = Array.from({ length: slots }, (_, k) => rx + Math.round((rw - sw) / 2) + k * (SLOT_W + SLOT_GAP));
+    const colX = Array.from({ length: cols }, (_, k) => rx + Math.round((rw - cw) / 2) + k * (COL_W + COL_GAP));
+    return { n, cell, px: fx + FRAME, py: fy + FRAME, size, fx, fy, fw, fh, slotX, slotY, colX, colY };
   }
 
   /** Centre of stitch `i`. */
@@ -461,10 +512,12 @@ export class CroftScene extends TradeScene<CroftState> {
   private tapBackdrop(p: Point): void {
     const geo = this.geo();
     const { h } = this.game.display;
-    if (p.y < CARD_Y + CARD_H + 8 || p.y > h - 22) return;
+    const F = this.frame;
+    if (p.x < F.play.x || p.y < (F.landscape ? F.top + 2 : CARD_Y + CARD_H + 8) || p.y > (F.landscape ? h - SIDE_FLOOR : h - 22)) return;
     if (p.x >= geo.fx - 3 && p.x < geo.fx + geo.fw + 3 && p.y >= geo.fy - 3 && p.y < geo.fy + geo.fh + 3) return;
     if (p.y >= geo.slotY - 4) return;
-    this.critters.play("spider", p.x, p.y, { top: Math.max(CARD_Y + CARD_H + 8, p.y - 30) });
+    if (F.landscape && p.x >= geo.colX[0]! - 6 && p.y >= geo.slotY - 4) return;
+    this.critters.play("spider", p.x, p.y, { top: Math.max(F.landscape ? F.top + 2 : CARD_Y + CARD_H + 8, p.y - 30) });
   }
 
   private tapColumn(col: number): void {
@@ -550,7 +603,8 @@ export class CroftScene extends TradeScene<CroftState> {
     this.undoBtn = null;
     this.layout();
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 12, wait + 0.4);
+    const from = payFrom(this.frame, CARD_Y + 12);
+    this.rewards.pay(reward, from.x, from.y, wait + 0.4);
     if (heirloom) this.heirloom(heirloom, wait + 0.4);
   }
 
@@ -567,7 +621,7 @@ export class CroftScene extends TradeScene<CroftState> {
   /** A finished heirloom shows: its label, and its extra cloth flies in once the picture has. */
   private heirloom(h: { first: boolean; pay: Bundle }, delay: number): void {
     const first = h.first;
-    const x = this.game.display.w / 2;
+    const x = this.frame.cx;
     const y = Math.round(this.game.display.h * 0.45);
     this.rewards.pay(h.pay, x, y, delay + 0.3, false);
     this.findLabel.say(first ? t("A new heirloom for the logbook!") : t("An heirloom of the cove!"), x, y - 12, delay);
@@ -767,15 +821,17 @@ export class CroftScene extends TradeScene<CroftState> {
     this.drawInfo(g);
     if (this.stuckShown()) this.drawStuck(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
   /** Horizontal offset of the board for sliding in and out. */
   private boardOffset(): number {
     const p = this.party;
-    if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * 200);
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 200);
+    // Far enough to leave the screen: 200 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.frame.w : 200;
+    if (p && p.leaving !== null) return -Math.round(easeInQuad(clamp01((p.t - p.leaving) / SLIDE_OUT)) * away);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
@@ -787,7 +843,8 @@ export class CroftScene extends TradeScene<CroftState> {
     const win = this.windowRect(g);
     this.backLayer.draw(g, `${geo.colX.join()}|${geo.slotY}|${win ? `${win.y},${win.h}` : ""}`, (lg) => this.paintCroft(lg, geo, win));
     if (win) this.drawWindow(g, win);
-    this.drawProps(g);
+    if (!this.frame.landscape) this.drawProps(g);
+    drawSide(g, this.frame);
   }
 
   /** Where the croft window goes, if tall screens leave room for it above the picture. */
@@ -795,7 +852,7 @@ export class CroftScene extends TradeScene<CroftState> {
     const geo = this.geo();
     const top = CARD_Y + CARD_H + 14;
     const room = geo.fy - 10 - top;
-    if (room < 40) return null;
+    if (room < 40 || this.frame.landscape) return null;
     const h = Math.min(70, room);
     const w = Math.min(110, Math.round(h * 1.5));
     return { x: Math.round((g.w - w) / 2), y: top + Math.round((room - h) / 2), w, h };
@@ -810,7 +867,7 @@ export class CroftScene extends TradeScene<CroftState> {
    */
   private paintCroft(g: Gfx, geo: Geo, win: { x: number; y: number; w: number; h: number } | null): void {
     const { w, h } = g;
-    const fy = h - BOTTOM - 4;
+    const fy = this.frame.landscape ? h - SIDE_FLOOR : h - BOTTOM - 4;
     const top = 22;
     g.clear("s");
     limewash(g, top, fy, 3, stonePatch);
@@ -821,7 +878,8 @@ export class CroftScene extends TradeScene<CroftState> {
     }
     const left = geo.colX[0]! - 6;
     const right = w - (geo.colX[geo.colX.length - 1]! + COL_W + 6);
-    const hearth = left >= 30 ? Math.min(left - 2, 40) : 0;
+    // (In landscape the left corner is behind the side column.)
+    const hearth = left >= 30 && !this.frame.landscape ? Math.min(left - 2, 40) : 0;
     const wheel = right >= 32;
     // Pegs beside the basket with hanks of yarn hung to dry, over the wheel.
     if (right >= 22) {
@@ -996,10 +1054,8 @@ export class CroftScene extends TradeScene<CroftState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     const pz = this.view.puzzle;
     const thanks = !!p && p.t >= 0;
     if (p && thanks) {
@@ -1010,7 +1066,16 @@ export class CroftScene extends TradeScene<CroftState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 4, pz.patron, t("Good as new yarn, thank you!"));
+      cardThanks(g, x, y + 4, pz.patron, t("Good as new yarn, thank you!"), w, h);
+      return;
+    }
+    if (isTallCard(h)) {
+      // Landscape: whose it is beside the sign, the garment and its pattern under it, the payment along the foot.
+      g.sprite("cr_sign", x + 3, y + 4);
+      g.text(t("{name}'s old", { name: pz.patron }), x + 22, y + 8, "a");
+      upTo(wrapText(`${t(pz.garment)} ${t("with {pattern}", { pattern: t(pz.name) })}`, w - 10), 3)
+        .forEach((l, k) => g.text(l, x + 5, y + 22 + k * 9, "c"));
+      cardPay(g, x + w, y, h, pz.reward, () => 0, undefined, w);
       return;
     }
     g.sprite("cr_sign", x + 3, y + 7);
@@ -1242,7 +1307,7 @@ export class CroftScene extends TradeScene<CroftState> {
     if (k < 0.25) return;
     const w = 136;
     const h = 46;
-    const x = Math.round((g.w - w) / 2);
+    const x = Math.round(this.frame.cx - w / 2);
     const y = this.stuckY;
     g.rectA(0, 0, g.w, g.h, "0", 0.25 * clamp01((k - 0.25) / 0.3));
     drawPaper(g, x, y, w, h);
@@ -1260,7 +1325,7 @@ export class CroftScene extends TradeScene<CroftState> {
     else if (this.s.solved < 2 && this.play.slots.some((s) => s && s.got < s.n) && this.settled()) text = t("Spools wait till their colour is free");
     else if (this.s.solved < 3 && this.s.moves.length < 3) text = t("Yarn comes off from the edge in");
     else text = t("Picture {n}", { n: this.s.solved + 1 });
-    g.text(text, g.w / 2, y, "f", { align: "center", shadow: "0" });
+    drawInfo(g, this.frame, text, y, p ? 1 : this.buttonLabels());
   }
 }
 

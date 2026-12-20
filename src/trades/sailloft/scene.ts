@@ -201,7 +201,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
           this.ui.add(new Button(b.x, b.y, b.w, b.h, t("Next sail"), () => this.next(), { style: "primary" }));
         }
       } else {
-        const [u, m, c, hi] = sideButtons(F, 4);
+        const [u, m, c, hi] = sideButtons(F, 4, this.buttonLabels());
         this.ui.add(new Button(u!.x, u!.y, u!.w, u!.h, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
         const tb = this.ui.add(new Button(m!.x, m!.y, m!.w, m!.h, "", () => this.toggleMode()));
         tb.icon = (g) => this.drawToggle(g, tb);
@@ -222,6 +222,11 @@ export class SailloftScene extends TradeScene<SailloftState> {
     }
     this.flags = Array.from({ length: Math.ceil(w / 12) }, (_, k) => ({ ph: rand(0, 10), c: k % 4 }));
     this.dust = Array.from({ length: 9 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));
+  }
+
+  /** The side buttons' labels (the switch needs about as much as "Clear"), for laying them out in landscape. */
+  private buttonLabels(): string[] {
+    return [t("Undo"), t("Clear"), t("Clear"), t("Hint")];
   }
 
   /** The stitch / mark switch: two halves, the active one pressed in and lit. */
@@ -1190,7 +1195,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
     else if (this.s.solved < 2 && this.s.history.length === 0) text = t("Drag to stitch to the numbers");
     else if (this.mode === CROSS) text = t("Mark squares that stay plain");
     else text = t("Sail {n}", { n: this.s.solved + 1 });
-    drawInfo(g, this.frame, text, y, this.party ? 1 : 4);
+    drawInfo(g, this.frame, text, y, this.party ? 1 : this.buttonLabels());
   }
 }
 

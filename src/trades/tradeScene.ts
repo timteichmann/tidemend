@@ -70,7 +70,7 @@ export abstract class TradeScene<S> implements Scene {
   /** Equal buttons spread evenly along the foot of the screen; in landscape stacked down the side column's foot. */
   protected addFootButtons(buttons: readonly [label: string, act: () => void, opts?: ButtonOpts][]): void {
     if (this.frame.side) {
-      const boxes = sideButtons(this.frame, buttons.length);
+      const boxes = sideButtons(this.frame, buttons.length, buttons.map(([label]) => label));
       buttons.forEach(([label, act, opts], k) => {
         const b = boxes[k]!;
         this.ui.add(new Button(b.x, b.y, b.w, b.h, label, act, opts));

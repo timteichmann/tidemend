@@ -14,7 +14,7 @@
  * values are exactly the numbers the trades always used.
  */
 import { isLandscape, type Point } from "../engine/display";
-import { LINE_H, upTo, wrapText } from "../engine/font";
+import { LINE_H, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 
 export interface Rect {
@@ -85,13 +85,15 @@ export function sideWidth(w: number): number {
 
 /**
  * Boxes for `n` buttons at the foot of the side column, top to bottom: two
- * or four two to a row, others stacked.
+ * or four two to a row if their `labels` fit, others stacked.
  */
-export function sideButtons(f: TradeFrame, n: number): Rect[] {
+export function sideButtons(f: TradeFrame, n: number, labels: readonly string[] = []): Rect[] {
   const s = f.side!;
-  if (n === 2 || n === 4) {
+  const bw = Math.floor((s.w - 20) / 2);
+  // Labels too long for half the column (an icon's worth spare) stack the buttons instead.
+  const fit = labels.every((l) => textWidth(l) + 12 <= bw);
+  if ((n === 2 || n === 4) && fit) {
     // Two to a row.
-    const bw = Math.floor((s.w - 20) / 2);
     const rows = n / 2;
     return Array.from({ length: n }, (_, k) => {
       const y = f.h - 5 - SIDE_BTN_H - (rows - 1 - Math.floor(k / 2)) * SIDE_BTN_STEP;
@@ -103,9 +105,10 @@ export function sideButtons(f: TradeFrame, n: number): Rect[] {
 }
 
 /** The room in the side column between the card and the buttons, for the hint line. */
-function sideInfo(f: TradeFrame, buttons: number): { top: number; bottom: number } {
+function sideInfo(f: TradeFrame, buttons: number | readonly string[]): { top: number; bottom: number } {
   const top = f.card.y + f.card.h + 4;
-  const bottom = buttons ? sideButtons(f, buttons)[0]!.y - 4 : f.h - 4;
+  const n = typeof buttons === "number" ? buttons : buttons.length;
+  const bottom = n ? sideButtons(f, n, typeof buttons === "number" ? [] : buttons)[0]!.y - 4 : f.h - 4;
   return { top, bottom };
 }
 
@@ -126,9 +129,9 @@ export function drawSide(g: Gfx, f: TradeFrame): void {
 /**
  * The hint line: in portrait centred at (`cx`, `y`) as the trade always had
  * it; in landscape wrapped into the side column, centred in the room
- * between the card (or `below`) and `buttons` stacked buttons.
+ * between the card (or `below`) and the buttons (their count, or their labels: see sideButtons).
  */
-export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons = 3, below?: number): void {
+export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons: number | readonly string[] = 3, below?: number): void {
   if (!text) return;
   if (!f.side) {
     g.text(text, f.cx, y, "f", { align: "center", shadow: "0" });

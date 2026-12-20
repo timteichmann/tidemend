@@ -289,7 +289,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.areaBottom = F.h - 4;
     this.fitHeap();
     this.resetButtons();
-    const [u, sh] = sideButtons(F, 2) as [Rect, Rect];
+    const [u, sh] = sideButtons(F, 2, this.buttonLabels()) as [Rect, Rect];
     this.undoBtn = this.ui.add(new Button(u.x, u.y, u.w, u.h, t("Undo"), () => this.doUndo(), {
       icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a"),
     }));
@@ -298,6 +298,11 @@ export class MarketScene extends TradeScene<MarketState> {
     }));
     this.lostUi.clear();
     this.lostUi.add(new Button(Math.round(F.cx) - 34, 0, 68, 15, t("Try again"), () => this.tryAgain(), { style: "primary" }));
+  }
+
+  /** Undo's and Shuffle's labels as wide as they get, for laying them out in landscape. */
+  private buttonLabels(): string[] {
+    return [t("Undo {n}", { n: 3 }), t("Shuffle {n}", { n: 3 })];
   }
 
   /** Centre the current heap in the space between the card and the tray. */
@@ -1207,7 +1212,7 @@ export class MarketScene extends TradeScene<MarketState> {
       : tidyPossible(this.s) ? t("Tidy: three in the tray at most")
       : t("Three alike in the tray sell");
     // A row up, so the descenders' shadow stays off the buttons under it.
-    drawInfo(g, this.frame, text, g.h - FOOT + 8, 2, this.trayY + 38);
+    drawInfo(g, this.frame, text, g.h - FOOT + 8, this.buttonLabels(), this.trayY + 38);
   }
 
   private drawLost(g: Gfx): void {
