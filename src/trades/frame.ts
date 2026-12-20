@@ -16,6 +16,8 @@
 import { isLandscape, type Point } from "../engine/display";
 import { LINE_H, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
+import { t } from "../engine/i18n";
+import type { PaletteKey } from "../engine/palette";
 
 export interface Rect {
   x: number;
@@ -83,15 +85,30 @@ export function sideWidth(w: number): number {
   return Math.max(SIDE_MIN, Math.min(SIDE_MAX, Math.round(w * 0.3)));
 }
 
+/** The labels of the foot buttons most trades have (see TradeScene.addFootButtons). */
+export function footLabels(): string[] {
+  return [t("Undo"), t("Restart"), t("Hint")];
+}
+
 /**
  * Boxes for `n` buttons at the foot of the side column, top to bottom: two
- * or four two to a row if their `labels` fit, others stacked.
+ * or four two to a row if their `labels` fit, three as two in a row over
+ * one across (all three labels given), others stacked.
  */
 export function sideButtons(f: TradeFrame, n: number, labels: readonly string[] = []): Rect[] {
   const s = f.side!;
   const bw = Math.floor((s.w - 20) / 2);
   // Labels too long for half the column (an icon's worth spare) stack the buttons instead.
-  const fit = labels.every((l) => textWidth(l) + 12 <= bw);
+  const fits = (l: string) => textWidth(l) + 12 <= bw;
+  const fit = labels.every(fits);
+  if (n === 3 && labels.length === 3 && labels.slice(0, 2).every(fits)) {
+    const y = f.h - 5 - SIDE_BTN_H - SIDE_BTN_STEP;
+    return [
+      { x: s.x + 6, y, w: bw, h: SIDE_BTN_H },
+      { x: s.x + s.w - 8 - bw, y, w: bw, h: SIDE_BTN_H },
+      { x: s.x + 6, y: f.h - 5 - SIDE_BTN_H, w: s.w - 14, h: SIDE_BTN_H },
+    ];
+  }
   if ((n === 2 || n === 4) && fit) {
     // Two to a row.
     const rows = n / 2;
@@ -104,16 +121,16 @@ export function sideButtons(f: TradeFrame, n: number, labels: readonly string[] 
   return Array.from({ length: n }, (_, k) => ({ x: s.x + 8, y: y0 + k * SIDE_BTN_STEP, w: s.w - 16, h: SIDE_BTN_H }));
 }
 
-/** The top of `buttons` buttons stacked in the side column (see sideButtons). */
+/** The top of `buttons` buttons in the side column (see sideButtons); three are the usual foot buttons. */
 export function sideTop(f: TradeFrame, buttons = 3): number {
-  return sideButtons(f, buttons)[0]!.y;
+  return sideButtons(f, buttons, buttons === 3 ? footLabels() : [])[0]!.y;
 }
 
 /** The room in the side column between the card and the buttons, for the hint line. */
 function sideInfo(f: TradeFrame, buttons: number | readonly string[]): { top: number; bottom: number } {
   const top = f.card.y + f.card.h + 4;
   const n = typeof buttons === "number" ? buttons : buttons.length;
-  const bottom = n ? sideButtons(f, n, typeof buttons === "number" ? [] : buttons)[0]!.y - 4 : f.h - 4;
+  const bottom = n ? sideButtons(f, n, typeof buttons !== "number" ? buttons : n === 3 ? footLabels() : [])[0]!.y - 4 : f.h - 4;
   return { top, bottom };
 }
 
@@ -136,10 +153,10 @@ export function drawSide(g: Gfx, f: TradeFrame): void {
  * it; in landscape wrapped into the side column, centred in the room
  * between the card (or `below`) and the buttons (their count, or their labels: see sideButtons).
  */
-export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons: number | readonly string[] = 3, below?: number): void {
+export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons: number | readonly string[] = 3, below?: number, color: PaletteKey = "f"): void {
   if (!text) return;
   if (!f.side) {
-    g.text(text, f.cx, y, "f", { align: "center", shadow: "0" });
+    g.text(text, f.cx, y, color, { align: "center", shadow: "0" });
     return;
   }
   const room = sideInfo(f, buttons);
@@ -150,7 +167,7 @@ export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons
   const lines = upTo(wrapText(text, f.side.w - 10), max);
   const y0 = Math.round(top + (bottom - top - lines.length * LINE_H) / 2);
   const cx = f.side.x + Math.floor(f.side.w / 2);
-  lines.forEach((l, i) => g.text(l, cx, y0 + i * LINE_H, "f", { align: "center", shadow: "0" }));
+  lines.forEach((l, i) => g.text(l, cx, y0 + i * LINE_H, color, { align: "center", shadow: "0" }));
 }
 
 /** Where a payment flies from: the card's payment, `portraitY` down in portrait as the trade has it. */
