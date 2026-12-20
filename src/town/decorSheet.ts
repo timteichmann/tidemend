@@ -29,8 +29,8 @@ import type { TownFrame } from "./layout";
 const HINT_H = 30;
 /** Height of the tray of decorations. */
 const TRAY_H = 140;
-/** The header's height: a tray docked at the top goes under it. */
-const HEADER_H = 26;
+/** The town's header (its name and the resource row, drawn by scene.ts): a tray docked at the top goes under it. */
+export const HEADER_H = 26;
 const COLS = 8;
 const CELL_W = 20;
 const CELL_H = 19;
@@ -72,7 +72,8 @@ export class DecorSheet {
     const h = this.game.display.h;
     if (!this.spot) return { y: h - HINT_H, h: HINT_H };
     const spot = getSpot(this.spot)!;
-    const bottom = spotFoot(f, spot) + 4;
+    // On the screen: the map scrolled by the camera.
+    const bottom = spotFoot(f, spot) + 4 - f.camY;
     return bottom > h - TRAY_H ? { y: HEADER_H, h: TRAY_H } : { y: h - TRAY_H, h: TRAY_H };
   }
 

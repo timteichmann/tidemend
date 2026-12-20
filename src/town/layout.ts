@@ -10,6 +10,19 @@ const MIDDLE_ROW = 110;
 /** And from here down to the bottom row, the beach and the bay (just below the lower lane). */
 const BOTTOM_ROW = 175;
 
+/** The town's height: the base frame's. A screen shorter than this scrolls it (see TownFrame.camY). */
+export const TOWN_H = 320;
+
+/** The frame for a w x h screen: the map as tall as the screen, or as the town where the screen is shorter. */
+export function townFrame(w: number, h: number): TownFrame {
+  return new TownFrame(w, Math.max(h, TOWN_H), h);
+}
+
+/** How far the camera may scroll: none when the whole map shows. */
+export function maxCam(f: TownFrame): number {
+  return Math.max(0, f.h - f.screenH);
+}
+
 /**
  * Fits the 180x320 base frame to the screen. The design area is centred
  * horizontally (`ox`). Extra height goes into the sky and the gaps between
@@ -22,8 +35,14 @@ export class TownFrame {
   readonly sky: number;
   readonly upperGap: number;
   readonly lowerGap: number;
+  /**
+   * The camera: map rows scrolled off the screen's top. The map is never
+   * shorter than the town (TOWN_H); on a shorter screen (`screenH`, a phone
+   * on its side) it scrolls, and screen row y shows map row y + camY.
+   */
+  camY = 0;
 
-  constructor(readonly w: number, readonly h: number) {
+  constructor(readonly w: number, readonly h: number, readonly screenH = h) {
     const extra = Math.max(0, h - 320);
     this.ox = contentX(w);
     this.sky = Math.min(40, Math.round(extra * 0.3));

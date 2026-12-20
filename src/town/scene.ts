@@ -36,7 +36,7 @@ import { audio } from "../engine/audio";
 import type { Point } from "../engine/display";
 import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import { CalmClock, chance, pickOne, rand } from "../engine/fx";
-import type { Gfx } from "../engine/gfx";
+import { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
 import { Layer } from "../engine/layer";
@@ -44,11 +44,11 @@ import { Button, ButtonGroup, drawPaper, drawSunk } from "../engine/ui";
 import { type DialogBox, dialogBox, dialogFoot, dialogLines, drawDialog, idleFace } from "../menu/dialog";
 import { menuButton, drawBar, drawWell } from "../trades/topbar";
 import { getTrade } from "../trades/registry";
-import { PLACEMENTS, TOWN_NAME, TownFrame, footprint, registerTownArt, type Placement } from "./layout";
+import { PLACEMENTS, TOWN_NAME, TownFrame, footprint, maxCam, registerTownArt, townFrame, type Placement } from "./layout";
 import { BoardSheet } from "./board";
 import type { Ground } from "./animal";
 import { decorBlock, decorBox, drawDecor, drawDecorLight, drawDecorShadow, getSpot, spotAt, spotFoot, standing, type Standing } from "./decor";
-import { DecorSheet } from "./decorSheet";
+import { DecorSheet, HEADER_H } from "./decorSheet";
 import { cardButton, drawFinds, drawKeepsakeCard, findAt, findBox, giftText } from "./beachFinds";
 import { buildingSprite, glowsOf } from "./buildingArt";
 import { depthOf } from "./depth";
@@ -109,6 +109,9 @@ export class TownScene implements Scene {
   private downOn: string | null = null;
   /** Where the current press started, to tell a tap from a drag. */
   private downAt: Point | null = null;
+  /** On a screen shorter than the town: the camera where the press started, and whether the press is scrolling it. */
+  private camFrom = 0;
+  private scrolling = false;
   /** How long the current press on a building has been held, for a long press. */
   private held = 0;
   /** The press opened a sheet by being held: its release must not close it again. */
@@ -149,7 +152,8 @@ export class TownScene implements Scene {
   constructor(private game: Game) {
     registerTownArt();
     const { w, h } = game.display;
-    this.f = new TownFrame(w, h);
+    this.f = townFrame(w, h);
+    this.centreCam();
     this.scenery = new Scenery(this.f);
     this.weather = new WeatherFx(this.f, (near) => audio.thunder(near));
     this.harbour = new Harbour(this.f);
@@ -293,8 +297,9 @@ export class TownScene implements Scene {
 
   private layout(): void {
     const { w, h } = this.game.display;
-    if (w !== this.f.w || h !== this.f.h) {
-      this.f = new TownFrame(w, h);
+    if (w !== this.f.w || h !== this.f.screenH) {
+      this.f = townFrame(w, h);
+      this.centreCam();
       this.scenery.resize(this.f);
       this.weather.resize(this.f);
       this.harbour.resize(this.f);
@@ -590,7 +595,26 @@ export class TownScene implements Scene {
 
   /** A screen point in map coordinates. */
   private onMap(p: Point): Point {
-    return { x: p.x - this.f.ox, y: p.y };
+    return { x: p.x - this.f.ox, y: p.y + this.f.camY };
+  }
+
+  /**
+   * On a screen shorter than the town: the camera on the town's middle, the
+   * middle row of buildings halfway down what the header leaves.
+   */
+  private centreCam(): void {
+    const f = this.f;
+    f.camY = this.clampCam(Math.round(f.y(140) - (HEADER_H + f.screenH) / 2));
+  }
+
+  private clampCam(y: number): number {
+    return Math.max(0, Math.min(maxCam(this.f), y));
+  }
+
+  /** Can a drag or the wheel scroll the town now: it doesn't fit, and nothing but the decorating tray is open. */
+  private canScroll(p: Point): boolean {
+    const m = this.modal.kind;
+    return maxCam(this.f) > 0 && (m === "none" || (m === "decor" && !this.decor.covers(this.f, p)));
   }
 
   pointerDown(p: Point): void {
@@ -599,6 +623,8 @@ export class TownScene implements Scene {
     if (this.modal.kind === "board") this.board.pointerDown(p);
     if (this.ui.down(p)) return;
     this.downAt = p;
+    this.camFrom = this.f.camY;
+    this.scrolling = false;
     this.held = 0;
     this.longPressed = false;
     const m = this.onMap(p);
@@ -620,14 +646,21 @@ export class TownScene implements Scene {
     // A drag is no long press.
     const d = this.downAt;
     if (d && (Math.abs(p.x - d.x) > 6 || Math.abs(p.y - d.y) > 6)) this.held = -Infinity;
+    // Dragging up or down scrolls a town taller than the screen.
+    if (d && (this.scrolling || Math.abs(p.y - d.y) > 6) && this.canScroll(d)) {
+      if (!this.scrolling) this.ui.cancel();
+      this.scrolling = true;
+      this.f.camY = this.clampCam(Math.round(this.camFrom - (p.y - d.y)));
+    }
   }
 
   pointerUp(p: Point): void {
     // The press ends here: a building left in downOn would go on counting towards a long press.
     const downOn = this.downOn;
     this.downOn = null;
-    if (this.longPressed) {
+    if (this.longPressed || this.scrolling) {
       this.longPressed = false;
+      this.scrolling = false;
       this.ui.cancel();
       return;
     }
@@ -681,12 +714,14 @@ export class TownScene implements Scene {
 
   wheel(p: Point, dy: number): void {
     if (this.modal.kind === "board" && p.y >= this.board.top()) this.board.wheel(dy);
+    else if (this.canScroll(p)) this.f.camY = this.clampCam(Math.round(this.f.camY + dy));
   }
 
   pointerCancel(): void {
     this.board.pointerUp();
     this.ui.cancel();
     this.longPressed = false;
+    this.scrolling = false;
     this.downOn = null;
     this.downAt = null;
   }
@@ -694,7 +729,7 @@ export class TownScene implements Scene {
   /** A tap on open scenery (map point `m`): something lives there, once it has come (core/animals.ts). */
   private tapScenery(m: Point): void {
     const d = this.downAt;
-    if (!d || Math.abs(d.x - this.f.ox - m.x) > 6 || Math.abs(d.y - m.y) > 6) return;
+    if (!d || Math.abs(d.x - this.f.ox - m.x) > 6 || Math.abs(d.y + this.f.camY - m.y) > 6) return;
     const f = this.f;
     const shore = f.y(SHORE_Y);
     const c = this.critters;
@@ -797,10 +832,16 @@ export class TownScene implements Scene {
     }
   }
 
-  draw(g: Gfx): void {
+  draw(screen: Gfx): void {
     const stage = this.stage();
     const f = this.f;
     const w = this.game.state.works;
+    // The town draws on its map, which on a short screen is taller than it and scrolled by the camera.
+    const g = f.h === screen.h ? screen : new Gfx(screen.ctx, screen.w, f.h);
+    if (g !== screen) {
+      screen.ctx.save();
+      screen.ctx.translate(0, -f.camY);
+    }
     g.content(f.ox, () => {
       this.scenery.drawBack(g, stage, (id) => this.isRestored(id), this.light.sky, this.heavens);
       this.worksLayer.draw(g, `${f.key}:${w.done}`, (lg) => this.works.paintStatic(lg, f, w));
@@ -821,6 +862,12 @@ export class TownScene implements Scene {
     });
     this.drawNight(g);
     if (this.modal.kind === "decor") g.content(f.ox, () => this.decor.drawSpots(g, f, this.time));
+    if (g !== screen) screen.ctx.restore();
+    this.drawOnScreen(screen);
+  }
+
+  /** What stays put on the screen over the town: the weather's flash, the vignette, the header and any sheet. */
+  private drawOnScreen(g: Gfx): void {
     this.weather.drawFlash(g);
     this.scenery.drawVignette(g);
     if (this.flash > 0) g.rectA(0, 0, g.w, g.h, "6", this.flash);
@@ -1021,7 +1068,7 @@ export class TownScene implements Scene {
   }
 
   private drawHeader(g: Gfx): void {
-    drawBar(g, 26);
+    drawBar(g, HEADER_H);
     drawWell(g, 1, 13, g.w - 2, 11);
     g.text(TOWN_NAME, 4, 3, "g");
     // Spread over the whole width: 22 px apart on the 180 px design. A long
