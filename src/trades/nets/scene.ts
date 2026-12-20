@@ -193,6 +193,12 @@ export class NetsScene extends TradeScene<NetsState> {
     return { x: geo.x + (c % geo.n) * geo.cell + half, y: geo.y + Math.floor(c / geo.n) * geo.cell + half };
   }
 
+  /** Cell `c` on the screen, for the lesson (see lesson.ts). */
+  lessonCell(c: number): { x: number; y: number; w: number; h: number } {
+    const geo = this.geo();
+    return this.screenRect({ x: geo.x + (c % geo.n) * geo.cell, y: geo.y + Math.floor(c / geo.n) * geo.cell, w: geo.cell, h: geo.cell });
+  }
+
   /** The cell under `p`, or (when `clamp` is set) the nearest one. Null off the net. */
   private cellAt(p: Point, clamp = false): number | null {
     const geo = this.geo();

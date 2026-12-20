@@ -144,13 +144,16 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   "Net Mender": "Netzflicker",
   "Lowen. I mend the nets. Every storm leaves holes, and the fish slip right through them.":
     "Lowen. Ich flicke die Netze. Jeder Sturm hinterlässt Löcher, und die Fische schlüpfen einfach hindurch.",
-  "Drag from a float to its twin to run twine between them. Lines go up, down and sideways, never through each other.":
-    "Zieh von einem Schwimmer zu seinem Zwilling, um Garn dazwischen zu spannen. Fäden gehen hoch, runter und seitwärts, aber nie durcheinander.",
-  "A net is mended when every pair is joined and every hole holds twine. Draw across a line and it gets cut back.":
-    "Ein Netz ist geflickt, wenn jedes Paar verbunden ist und in jedem Loch Garn liegt. Ziehst du über einen Faden, wird er gekürzt.",
-  "Undo, restart and hints cost nothing. Mended nets bring fish.": "Zurück, Neustart und Tipps kosten nichts. Geflickte Netze bringen Fisch.",
-  "Later on, a mended net now and then brings up something to keep: a mackerel, a plaice, once in a while a sea horse. They all go in the catch log, on the notice board.":
-    "Später bringt ein geflicktes Netz ab und zu etwas zum Behalten mit: eine Makrele, eine Scholle, hin und wieder ein Seepferdchen. Alles kommt ins Fangbuch am Schwarzen Brett.",
+  "Drag from a float to its twin to run twine between them.": "Zieh von einem Schwimmer zu seinem Zwilling, um Garn dazwischen zu spannen.",
+  "Lines go up, down and sideways, never through each other. This one winds all through the bottom of the net.":
+    "Fäden gehen hoch, runter und seitwärts, aber nie durcheinander. Dieser hier windet sich durch den ganzen unteren Teil des Netzes.",
+  "A net is mended when every pair is joined and every hole holds twine. Join the last pair.":
+    "Ein Netz ist geflickt, wenn jedes Paar verbunden ist und in jedem Loch Garn liegt. Verbinde das letzte Paar.",
+  "Draw across a line and it gets cut back. Undo, restart and hints cost nothing. Mended nets bring fish.":
+    "Ziehst du über einen Faden, wird er gekürzt. Zurück, Neustart und Tipps kosten nichts. Geflickte Netze bringen Fisch.",
+  "Later on, a mended net now and then brings up something to keep: a mackerel, a plaice, once in a while a sea horse.":
+    "Später bringt ein geflicktes Netz ab und zu etwas zum Behalten mit: eine Makrele, eine Scholle, hin und wieder ein Seepferdchen.",
+  "They all go in the catch log, on the notice board.": "Alles kommt ins Fangbuch am Schwarzen Brett.",
   "Old Tam": "Opa Tam",
   "Morwenna": "Morwenna",
   "Elowen": "Elowen",

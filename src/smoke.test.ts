@@ -392,6 +392,8 @@ describe("smoke", () => {
       const { game, frame, scenes } = setup();
       const st = game.state;
       st.seenIntro = true;
+      // The lesson seen already: not this test's business.
+      st.seenGuides.push("nets");
       st.restored.push("netloft");
       st.stages.netloft = 1;
       game.goTown();

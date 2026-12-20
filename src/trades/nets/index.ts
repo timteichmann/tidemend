@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { msg } from "../../engine/i18n";
 import type { TradeDef } from "../types";
-import { INTRO } from "./intro";
+import { LESSON } from "./lesson";
 import { NetsScene } from "./scene";
 import "./sprites";
 
@@ -12,6 +12,6 @@ export const nets: TradeDef = {
   kind: msg("Connect"),
   produces: ["fish"],
   icon: "nt_sign",
-  intro: INTRO,
+  lesson: LESSON,
   createScene: (game) => new NetsScene(game),
 };
