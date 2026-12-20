@@ -429,15 +429,54 @@ export class CroftScene extends TradeScene<CroftState> {
     const size = n * cell;
     const fw = size + FRAME * 2;
     const fh = fw;
+    // Too narrow for the picture beside the winder's block (the smallest
+    // screens on their side): the winder across the top of the room, the
+    // picture under it beside the basket.
+    // Squeezed, the gaps close up to 4 px; where that is needed and the
+    // stacked room shows the picture bigger, that instead.
+    const tight = fw + 14 + rw > F.play.w - 12;
+    if (tight) {
+      const stacked = this.geoStacked(pz, colY);
+      if (stacked.cell > cell) return stacked;
+    }
     // The picture and the winder's block centred together, a gap between.
-    const gap = Math.max(14, Math.min(32, Math.floor((F.play.w - fw - rw) / 3)));
-    const x0 = F.play.x + Math.max(6, Math.floor((F.play.w - fw - gap - rw) / 2));
+    const gap = Math.max(tight ? 4 : 14, Math.min(32, Math.floor((F.play.w - fw - rw) / 3)));
+    const x0 = F.play.x + Math.max(tight ? 2 : 6, Math.floor((F.play.w - fw - gap - rw) / 2));
     const fx = x0;
     const fy = top + Math.floor((availH + FRAME * 2 - fh) / 2);
     const rx = x0 + fw + gap;
     const slotX = Array.from({ length: slots }, (_, k) => rx + Math.round((rw - sw) / 2) + k * (SLOT_W + SLOT_GAP));
     const colX = Array.from({ length: cols }, (_, k) => rx + Math.round((rw - cw) / 2) + k * (COL_W + COL_GAP));
     return { n, cell, px: fx + FRAME, py: fy + FRAME, size, fx, fy, fw, fh, slotX, slotY, colX, colY };
+  }
+
+  /**
+   * Landscape where the room is narrow: the winder's slots in a row under
+   * the beam, centred; below them the picture on the left, as big as the
+   * room allows, and the basket on the right, standing on the floor.
+   */
+  private geoStacked(pz: Puzzle, colY: number): Geo {
+    const F = this.board;
+    const n = pz.rows.length;
+    const slots = pz.slots;
+    const sw = slots * SLOT_W + (slots - 1) * SLOT_GAP;
+    const cols = pz.columns.length;
+    const cw = cols * COL_W + (cols - 1) * COL_GAP;
+    const slotY = F.top + 8;
+    const top = slotY + SLOT_H + 8;
+    const gap = 14;
+    const availH = F.h - SIDE_FLOOR - 4 - top - FRAME * 2;
+    const availW = F.play.w - 12 - gap - cw - FRAME * 2;
+    // Smaller than the smallest stitch where it doesn't fit: then the caller keeps the picture beside the winder.
+    const cell = Math.min(MAX_CELL, Math.floor(availW / n), Math.floor(availH / n));
+    const size = n * cell;
+    const fw = size + FRAME * 2;
+    const x0 = F.play.x + Math.max(6, Math.floor((F.play.w - fw - gap - cw) / 2));
+    const fy = top + Math.floor((availH + FRAME * 2 - fw) / 2);
+    const sx0 = F.play.x + Math.floor((F.play.w - sw) / 2);
+    const slotX = Array.from({ length: slots }, (_, k) => sx0 + k * (SLOT_W + SLOT_GAP));
+    const colX = Array.from({ length: cols }, (_, k) => x0 + fw + gap + k * (COL_W + COL_GAP));
+    return { n, cell, px: x0 + FRAME, py: fy + FRAME, size, fx: x0, fy, fw, fh: fw, slotX, slotY, colX, colY };
   }
 
   /** Centre of stitch `i`. */
@@ -521,8 +560,9 @@ export class CroftScene extends TradeScene<CroftState> {
     const F = this.board;
     if (p.x < F.play.x || p.y < (F.landscape ? F.top + 2 : CARD_Y + CARD_H + 8) || p.y > (F.landscape ? h - SIDE_FLOOR : h - 22)) return;
     if (p.x >= geo.fx - 3 && p.x < geo.fx + geo.fw + 3 && p.y >= geo.fy - 3 && p.y < geo.fy + geo.fh + 3) return;
-    if (p.y >= geo.slotY - 4) return;
-    if (F.landscape && p.x >= geo.colX[0]! - 6 && p.y >= geo.slotY - 4) return;
+    // The winder (on its side maybe across the top) and the basket.
+    if (p.y >= geo.slotY - 4 && (geo.slotY > geo.fy || p.y < geo.slotY + SLOT_H + 4)) return;
+    if (F.landscape && p.x >= geo.colX[0]! - 6 && p.y >= geo.colY - 4) return;
     this.critters.play("spider", p.x, p.y, { top: Math.max(F.landscape ? F.top + 2 : CARD_Y + CARD_H + 8, p.y - 30) });
   }
 
@@ -1265,8 +1305,9 @@ export class CroftScene extends TradeScene<CroftState> {
       }
       // More hidden at the back.
       const hidden = left - VISIBLE;
-      // Just under the winder's foot, not on it.
-      if (hidden > 0) g.text(`+${hidden}`, cx + COL_W / 2, geo.colY + PITCH * VISIBLE + 4, "f", { align: "center", shadow: "0" });
+      // Just under the winder's foot, not on it: on its side on the floorboards.
+      const hy = this.board.landscape ? this.board.h - SIDE_FLOOR + 3 : geo.colY + PITCH * VISIBLE + 4;
+      if (hidden > 0) g.text(`+${hidden}`, cx + COL_W / 2, hy, "f", { align: "center", shadow: "0" });
     });
   }
 
