@@ -32,7 +32,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard, signY } from "../card";
-import { drawInfo, drawSide, payFrom } from "../frame";
+import { drawInfo, drawSide, payFrom, type Rect } from "../frame";
 import { recordFind } from "../finds";
 import { fishBasket, ropeCoil } from "../props";
 import { FindLabel } from "../rewards";
@@ -213,6 +213,22 @@ export class MooringsScene extends TradeScene<MooringsState> {
     const x = play.x + Math.floor((play.w - fw) / 2) + BAND;
     const y = top + Math.floor((bottom - top - fh) / 2) + BAND;
     return { S, x, y };
+  }
+
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** Square `i` on the screen. */
+  lessonCell(i: number): Rect {
+    const v = this.view();
+    const g = this.geo(v);
+    const { cols } = v.puzzle;
+    return this.screenRect({ x: g.x + (i % cols) * g.S, y: g.y + Math.floor(i / cols) * g.S, w: g.S, h: g.S });
+  }
+
+  /** The number of row or column `k` on the pontoon, on the screen. */
+  lessonCount(kind: "row" | "col", k: number): Rect {
+    const g = this.geo();
+    return this.screenRect(kind === "row" ? { x: g.x - BAND, y: g.y + k * g.S, w: BAND, h: g.S } : { x: g.x + k * g.S, y: g.y - BAND, w: g.S, h: BAND });
   }
 
   private targetAt(p: Point): Target | null {

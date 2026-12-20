@@ -7,12 +7,19 @@ export const BAY: Readonly<Record<string, string>> = {
     "Hallo! Ich bin Rowan. Jeden Tag kommen die Obstboote die Küste herauf, und jedes braucht einen Liegeplatz.",
   "Every buoy gets one boat, moored right beside it: above, below, left or right. Boats never touch, not even at the corners.":
     "Jede Boje bekommt ein Boot, direkt daneben: darüber, darunter, links oder rechts. Boote berühren sich nie, nicht mal an den Ecken.",
-  "The numbers on the pontoon say how many boats lie in each row and column. Tap water to moor a boat. Tap again to mark it as open water.":
-    "Die Zahlen am Ponton sagen, wie viele Boote in jeder Reihe und Spalte liegen. Tippe aufs Wasser, um ein Boot festzumachen. Noch mal tippen markiert freies Wasser.",
-  "Drag across the field to mark water. Tap a number whose boats are all in to mark the rest of its line. Undo and restart are free.":
-    "Zieh übers Feld, um Wasser zu markieren. Tippe auf eine Zahl, deren Boote alle da sind, um den Rest der Reihe zu markieren. Zurück und Neustart kosten nichts.",
-  "You never need to guess: Hint moors a boat the numbers prove. Fruit boats pay in fruit. A pennant on a buoy? That's the barge: moor it first for a bonus.":
-    "Raten musst du nie: Tipp macht ein Boot fest, das die Zahlen beweisen. Obstboote zahlen mit Obst. Ein Wimpel an einer Boje? Das ist der Kahn: mach ihn zuerst fest, für einen Bonus.",
+  "The numbers on the pontoon say how many boats lie in each row and column.":
+    "Die Zahlen am Ponton sagen, wie viele Boote in jeder Reihe und Spalte liegen.",
+  "No boats in the middle row. Tap a number whose boats are all in to mark the rest of its line as open water.":
+    "In der mittleren Reihe liegen keine Boote. Tippe auf eine Zahl, deren Boote alle da sind, um den Rest der Reihe als freies Wasser zu markieren.",
+  "So the top buoy's boat goes right of it. Tap water to moor a boat.":
+    "Also liegt das Boot der oberen Boje rechts von ihr. Tippe aufs Wasser, um ein Boot festzumachen.",
+  "And the bottom one's left of its buoy.": "Und das untere liegt links von seiner Boje.",
+  "Tap a boat again to mark open water. Drag across the field to mark water. Undo and restart are free.":
+    "Tippst du ein Boot noch mal an, markiert das freies Wasser. Zieh übers Feld, um Wasser zu markieren. Zurück und Neustart kosten nichts.",
+  "You never need to guess: Hint moors a boat the numbers prove. Fruit boats pay in fruit.":
+    "Raten musst du nie: Tipp macht ein Boot fest, das die Zahlen beweisen. Obstboote zahlen mit Obst.",
+  "A pennant on a buoy? That's the barge: moor it first for a bonus.":
+    "Ein Wimpel an einer Boje? Das ist der Kahn: Mach ihn zuerst fest, für einen Bonus.",
   "wants the fruit boats in for market": "möchte die Obstboote zum Markt herein",
   "asks for room for the plum barge": "bittet um Platz für den Pflaumenkahn",
   "wants a berth for the cherry boat": "möchte einen Liegeplatz fürs Kirschboot",
