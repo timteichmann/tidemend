@@ -53,7 +53,15 @@ const OVERLAYS: Record<string, string> = {
   "town-story": `{ kind: "story", keeper: "hobb", hearts: 2, text: "Every plank in this town has a story. Most of them are about me dropping it." }`,
   "town-letter": `{ kind: "letter" }`,
 };
-const SCENES = ["town", ...TRADES, ...TABLES, "guide"];
+/** The menu's pages, opened over the town; the stats with every trade played, its longest list. */
+const MENUS: Record<string, string> = {
+  "menu": `"menu"`,
+  "menu-settings": `"settings"`,
+  "menu-about": `"about"`,
+  "menu-reset": `"confirmReset"`,
+  "menu-stats": `(${JSON.stringify(TRADES)}.forEach((id, i) => g.stats.data.trades[id] = { ms: 60000 * (90 - i * 4), openMs: 0, payouts: 3, base: {}, got: { wood: 40 + i } }), "stats")`,
+};
+const SCENES = ["town", ...TRADES, ...TABLES, "guide", ...Object.keys(OVERLAYS), ...Object.keys(MENUS)];
 
 const screens = list("screens") ?? Object.keys(SCREENS);
 const scenes = list("only") ?? SCENES;
@@ -80,6 +88,11 @@ await withGame(async (browser, url) => {
         await page.wait(700);
         await page.eval(`(() => { const s = window.__game.scenes.current; s.setModal(${OVERLAYS[scene]}); })()`);
         await page.wait(900);
+      } else if (MENUS[scene]) {
+        await page.eval(`window.__game.goTown()`);
+        await page.wait(700);
+        await page.eval(`(() => { const g = window.__game; g.menu.open(); g.menu.show(${MENUS[scene]}); })()`);
+        await page.wait(300);
       } else if (TABLES.includes(scene)) {
         await page.eval(`window.__game.openTrade("tavern")`);
         await page.wait(300);
