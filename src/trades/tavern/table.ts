@@ -183,7 +183,10 @@ export abstract class TableScene extends TradeScene<HouseState> {
   /** Called once the scene is on screen and laid out: deal the cards in. */
   protected abstract entered(): void;
 
-  /** Height of the tallest thing the table puts on the cloth, above the deck row. */
+  /**
+   * Height of the tallest thing the table puts on the cloth, above the deck row: what it
+   * would like. On a short screen the cloth may be lower; the table fits its cards into it.
+   */
   protected abstract tableHeight(): number;
 
   protected say(text: string): void {
@@ -214,9 +217,11 @@ export abstract class TableScene extends TradeScene<HouseState> {
       this.room.wallTop = WALL_TOP;
       this.room.foot = 25;
       this.room.ceiling = 18;
-      this.deckY = h - 54;
-      // On tall screens the table grows upward rather than leaving a bare wall.
-      this.room.feltTop = Math.min(this.deckY - 16 - this.tableHeight() - 8, WALL_TOP + 140);
+      this.deckY = h - 30 - CH;
+      // On tall screens the table grows upward rather than leaving a bare wall; on short ones
+      // it stops under the signs, and the table packs its cards closer (see `tableHeight`).
+      const lowest = WALL_TOP + (this.signs ? SIGN_H + 3 : 4) + 14;
+      this.room.feltTop = Math.max(lowest, Math.min(this.deckY - 16 - this.tableHeight() - 8, WALL_TOP + 140));
     }
     this.resetButtons();
     if (this.signs) {
@@ -316,6 +321,11 @@ export abstract class TableScene extends TradeScene<HouseState> {
       g.pixel(x + 3, y - 3, "6");
       g.pixel(x + 4, y - 4, "f");
     }
+  }
+
+  /** The lucky coin on the card whose top left is (x, y): over the suit's pip in its top strip, which shows on a covered card too. */
+  protected drawCardCoin(g: Gfx, x: number, y: number, state: "open" | "lost" | "won"): void {
+    this.drawCoin(g, x + CW - 4, y + 6, state);
   }
 
   /** Count a won coin and pay it out of the spot (x, y), with its label; does nothing for no coin. */

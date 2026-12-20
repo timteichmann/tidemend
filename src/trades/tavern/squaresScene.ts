@@ -34,20 +34,26 @@ import { drawInfo } from "../frame";
 const GAP_X = 3;
 const GAP_Y = 2;
 const GRID_W = SIZE * CW + (SIZE - 1) * GAP_X;
+/** The grid's height with its rows apart; on a short cloth they overlap, down to MIN_ROW apart. */
 const GRID_H = SIZE * CH + (SIZE - 1) * GAP_Y;
+const MIN_ROW = 20;
 /** Room for the row scores right of the grid, and the column scores under it. */
 const LABEL_W = 16;
 const LABEL_H = 10;
 const STOCK_X = 8;
-const HAND_X = 32;
-const NEXT_X = 58;
-/** Each coming card shows this much of the one before it. */
-const NEXT_STEP = 11;
-const INFO_X = 100;
-/** On its side: the deck's column at the cloth's left (stock and hand, the coming cards, three lines of figures). */
+const HAND_X = 34;
+const NEXT_X = 62;
+/** Each coming card shows this much of the one before it: its rank, "10" too. */
+const NEXT_STEP = 13;
+const INFO_X = 102;
+/**
+ * On its side: the deck's column at the cloth's left (stock and hand, the coming
+ * cards under them), and the figures in a line under the grid.
+ */
 const DECK_X = 2;
-const DECK_W = 60;
-const DECK_H = 2 * CH + 14 + 30;
+const DECK_W = HAND_X - STOCK_X + CW;
+const DECK_H = 2 * CH + 8;
+const STATS_H = 12;
 
 type Dest = { kind: "cell"; i: number } | { kind: "hand" };
 
@@ -104,7 +110,14 @@ export class SquaresScene extends TableScene {
   }
 
   protected tableHeight(): number {
-    return GRID_H + LABEL_H;
+    return GRID_H + LABEL_H + (this.frame.side ? STATS_H : 0);
+  }
+
+  /** How far apart the grid's rows are: apart if the cloth has room, else overlapping. */
+  private rowStep = CH + GAP_Y;
+
+  private gridH(): number {
+    return (SIZE - 1) * this.rowStep + CH;
   }
 
   protected layout(): void {
@@ -115,6 +128,8 @@ export class SquaresScene extends TableScene {
       const f = this.felt();
       this.deckY = f.y + Math.floor((f.h - DECK_H) / 2);
     }
+    const room = this.frame.side ? this.felt().h - STATS_H : this.deckY - 16 - (this.room.feltTop + 8);
+    this.rowStep = Math.max(MIN_ROW, Math.min(CH + GAP_Y, Math.floor((room - LABEL_H - CH) / (SIZE - 1))));
     this.addFootButtons([
       [this.handsShown ? t("Close") : t("Hands"), () => this.toggleHands()],
       [t("Hint"), () => this.doHint(), { style: "primary", enabled: !this.outShown && !this.handsShown }],
@@ -149,27 +164,27 @@ export class SquaresScene extends TableScene {
       const x0 = f.x + DECK_X + DECK_W + 6;
       return {
         x: x0 + Math.round((f.x + f.w - x0 - (GRID_W + LABEL_W)) / 2) + 2,
-        y: f.y + Math.floor((f.h - (GRID_H + LABEL_H)) / 2),
+        y: f.y + Math.floor((f.h - STATS_H - (this.gridH() + LABEL_H)) / 2),
       };
     }
     const y0 = this.room.feltTop + 8;
     const h = this.deckY - 16 - y0;
     return {
       x: Math.round((this.game.display.w - (GRID_W + LABEL_W)) / 2) + 2,
-      y: y0 + Math.floor((h - (GRID_H + LABEL_H)) / 2),
+      y: y0 + Math.floor((h - (this.gridH() + LABEL_H)) / 2),
     };
   }
 
   private cellPos(i: number): Point {
     const b = this.gridBox();
-    return { x: b.x + (i % SIZE) * (CW + GAP_X), y: b.y + Math.floor(i / SIZE) * (CH + GAP_Y) };
+    return { x: b.x + (i % SIZE) * (CW + GAP_X), y: b.y + Math.floor(i / SIZE) * this.rowStep };
   }
 
   /** Where line `k`'s score is written: right of a row, under a column. */
   private labelPos(k: number): Point {
     const b = this.gridBox();
-    if (k < SIZE) return { x: b.x + GRID_W + 3 + LABEL_W / 2, y: b.y + k * (CH + GAP_Y) + CH / 2 - 3 };
-    return { x: b.x + (k - SIZE) * (CW + GAP_X) + CW / 2, y: b.y + GRID_H + 3 };
+    if (k < SIZE) return { x: b.x + GRID_W + 3 + LABEL_W / 2, y: b.y + k * this.rowStep + Math.floor(Math.min(CH, this.rowStep) / 2) - 3 };
+    return { x: b.x + (k - SIZE) * (CW + GAP_X) + CW / 2, y: b.y + this.gridH() + 3 };
   }
 
   /** On its side: the left edge of the deck's column. */
@@ -194,17 +209,18 @@ export class SquaresScene extends TableScene {
   private outPanel() {
     const w = 150;
     const h = 68;
-    return this.panelOver({ y: this.gridBox().y, h: GRID_H }, w, h);
+    return this.panelOver({ y: this.gridBox().y, h: this.gridH() }, w, h);
   }
 
   private handsPanel() {
     const w = 150;
     const h = 18 + HAND_LIST.length * 10;
-    return this.panelOver({ y: this.gridBox().y, h: GRID_H + LABEL_H }, w, h);
+    return this.panelOver({ y: this.gridBox().y, h: this.gridH() + LABEL_H }, w, h);
   }
 
   private cellAt(p: Point): number | null {
-    for (let i = 0; i < CELLS; i++) {
+    // From the bottom row up: overlapping rows, the lower one lies on top.
+    for (let i = CELLS - 1; i >= 0; i--) {
       const c = this.cellPos(i);
       if (p.x >= c.x - 1 && p.x < c.x + CW + 2 && p.y >= c.y - 1 && p.y < c.y + CH + 1) return i;
     }
@@ -395,7 +411,7 @@ export class SquaresScene extends TableScene {
   private celebrate(): void {
     audio.sfx("win");
     const b = this.gridBox();
-    this.fx.burst(b.x + GRID_W / 2, b.y + GRID_H / 2, 16, 60, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
+    this.fx.burst(b.x + GRID_W / 2, b.y + this.gridH() / 2, 16, 60, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
     this.confetti();
     this.shake = 0.06;
   }
@@ -486,7 +502,7 @@ export class SquaresScene extends TableScene {
     if (at === null || (p && p.t >= AT + 0.55) || this.flights.some((f) => f.dest.kind === "cell" && f.dest.i === at)) return;
     const st = p ? (p.won ? "won" : "lost") : !isFull(this.sq) ? "open" : coinScores(this.sq) ? "won" : "lost";
     const c = this.cellPos(at);
-    this.drawCoin(g, c.x + CW - 2, c.y + CH - 3, st);
+    this.drawCardCoin(g, c.x, c.y, st);
   }
 
   private drawGrid(g: Gfx): void {
@@ -495,8 +511,9 @@ export class SquaresScene extends TableScene {
       const c = this.cellPos(i);
       const card = cards[i]!;
       if (card < 0) {
-        // An empty square: a chalk outline on the baize.
-        g.frame(c.x + 1, c.y + 1, CW - 2, CH - 2, "o");
+        // An empty square: a chalk outline on the baize, cut short where the next row overlaps it.
+        const h = i < CELLS - SIZE ? Math.min(CH, this.rowStep - 1) : CH;
+        g.frame(c.x + 1, c.y + 1, CW - 2, h - 2, "o");
         continue;
       }
       const land = this.landT.get(i);
@@ -540,7 +557,7 @@ export class SquaresScene extends TableScene {
       const [sx, sy] = land !== undefined ? wobble(land / 0.4, 0.15) : [1, 1];
       g.rectA(h.x + 1, h.y + CH, CW - 2, 1, "0", 0.35);
       this.drawCard(g, hand, h.x, h.y, { sx, sy });
-      if (s.deal.coin === s.moves.length) this.drawCoin(g, h.x + CW - 2, h.y + CH - 3, "open");
+      if (s.deal.coin === s.moves.length) this.drawCardCoin(g, h.x, h.y, "open");
     }
     // The coming cards, in the shade, each over the edge of the one before.
     const next = party ? [] : coming(s);
@@ -549,7 +566,7 @@ export class SquaresScene extends TableScene {
       g.rectA(x + 2, y + 2, CW, CH, "0", 0.3);
       this.drawCard(g, c, x, y);
       g.rectA(x, y, CW, CH, "0", 0.18);
-      if (s.deal.coin === s.moves.length + 1 + k) this.drawCoin(g, x + CW - 2, y + CH - 3, "open");
+      if (s.deal.coin === s.moves.length + 1 + k) this.drawCardCoin(g, x, y, "open");
     });
   }
 
@@ -571,18 +588,21 @@ export class SquaresScene extends TableScene {
     this.drawFigures(g);
   }
 
-  /** The score, the target and how far through the deal: beside the hand, or on its side under the coming cards. */
+  /** The score, the target and how far through the deal: beside the hand, or on its side in a line under the grid. */
   private drawFigures(g: Gfx): void {
     const { deal, grid: cards } = this.view();
     const pts = totalScore(cards);
-    const side = this.frame.side;
-    const ix = side ? this.deckX() : INFO_X;
-    const iy = side ? this.deckY + 2 * CH + 14 : this.deckY;
-    const reached = pts >= deal.target;
-    g.text(t("Score {n}", { n: pts }), ix, iy, reached ? "g" : "f", { shadow: "0" });
-    g.text(t("Target {n}", { n: deal.target }), ix, iy + 10, "e", { shadow: "0" });
     const placed = this.party ? CELLS : this.sq.moves.length;
-    g.text(t("Card {n} of {all}", { n: Math.min(CELLS, placed + 1), all: CELLS }), ix, iy + 20, "p", { shadow: "0" });
+    const items: [string, PaletteKey][] = [
+      [t("Score {n}", { n: pts }), pts >= deal.target ? "g" : "f"],
+      [t("Target {n}", { n: deal.target }), "e"],
+      [t("Card {n} of {all}", { n: Math.min(CELLS, placed + 1), all: CELLS }), "p"],
+    ];
+    if (this.frame.side) {
+      const f = this.felt();
+      return this.drawStats(g, items, f.x + f.w / 2, this.gridBox().y + this.gridH() + LABEL_H + 2);
+    }
+    items.forEach(([s, c], k) => g.text(s, INFO_X, this.deckY + k * 10, c, { shadow: "0" }));
   }
 
   /** The scoring card: every hand and what it scores. */

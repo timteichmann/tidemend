@@ -37,13 +37,13 @@ import { drawInfo, footLabels } from "../frame";
 // ---- table geometry ----
 
 /** Horizontal step per half card and vertical step per row. */
-const STEP_X = 9;
-const STEP_Y = 12;
+const STEP_X = (CW + 1) / 2;
+const STEP_Y = 13;
 /** Height of the tallest layout (seven rows). */
 const MAX_TAB_H = 6 * STEP_Y + CH;
 /** Where the back wall starts, under the order card. */
-const STOCK_X = 26;
-const PILE_X = 66;
+const STOCK_X = 20;
+const PILE_X = 60;
 /** On its side: the stock over the pile at the cloth's left, and the line of figures under the cards. */
 const DECK_X = 6;
 const DECK_GAP = 10;
@@ -524,7 +524,7 @@ export class TavernScene extends TableScene {
     if (deal.coin !== undefined) {
       const st = this.party ? (this.party.won ? "won" : null) : coinState(deal, this.tv.moves);
       const h = this.home(deal.coin, deal);
-      if (st && (!b.removed[deal.coin] || st === "won") && !(this.party && this.party.t >= AT + 0.55)) this.drawCoin(g, h.x + CW - 2, h.y + 3, st);
+      if (st && (!b.removed[deal.coin] || st === "won") && !(this.party && this.party.t >= AT + 0.55)) this.drawCardCoin(g, h.x, h.y, st);
     }
   }
 
