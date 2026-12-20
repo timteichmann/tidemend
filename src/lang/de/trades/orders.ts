@@ -196,14 +196,18 @@ export const ORDER_TRADES: Record<string, string> = {
   // Cider Press
   "Well met! I'm Jory. Every crate of apples in this cellar wants to go on a bed of the press.":
     "Schön, dich zu sehen! Ich bin Jory. Jede Apfelkiste in diesem Keller will auf ein Bett der Presse.",
-  "Thistle, my hedgehog, does the pushing. Tap the floor and she trots there. Tap a crate beside her, or swipe, to push it one square.":
-    "Distel, mein Igel, schiebt. Tippe auf den Boden, und sie trippelt hin. Tippe eine Kiste neben ihr an oder wische, um sie ein Feld zu schieben.",
+  "Thistle, my hedgehog, does the pushing. Tap the floor and she trots there.":
+    "Distel, mein Igel, schiebt. Tippe auf den Boden, und sie trippelt hin.",
+  "Tap a crate beside her to push it one square.": "Tippe eine Kiste neben ihr an, um sie ein Feld zu schieben.",
+  "Or swipe the way she should push. Onto the bed with it!": "Oder wische in die Richtung, in die sie schieben soll. Rauf aufs Bett damit!",
   "Crates only ever go forward: you can't pull them back out of a corner. Undo takes back a move, as often as you like.":
     "Kisten gehen nur vorwärts: Aus einer Ecke kannst du sie nicht zurückziehen. Zurück nimmt einen Zug zurück, so oft du willst.",
   "Restart puts everything back. Hint shows the next push of a shortest way. Pressed apples pay in fruit.":
     "Neustart stellt alles zurück. Tipp zeigt den nächsten Schub eines kürzesten Wegs. Gepresste Äpfel zahlen mit Obst.",
-  "Later on, there may be a crate of russets with a tag on it. They have no bed: push them down the hatch for extra fruit, before the last crate goes onto its bed. Or leave them be.":
-    "Später steht manchmal eine Kiste Renetten mit Anhänger da. Sie hat kein Bett: Schieb sie durch die Luke, das gibt extra Obst, aber bevor die letzte Kiste auf ihr Bett kommt. Oder lass sie stehen.",
+  "Later on, there may be a crate of russets with a tag on it. They have no bed: push them down the hatch for extra fruit.":
+    "Später steht manchmal eine Kiste Renetten mit Anhänger da. Sie hat kein Bett: Schieb sie durch die Luke, das gibt extra Obst.",
+  "Only before the last crate goes onto its bed, mind. Or leave them be.":
+    "Aber nur, bevor die letzte Kiste auf ihr Bett kommt. Oder lass sie stehen.",
   "wants a cask for the harvest supper": "möchte ein Fass fürs Erntemahl",
   "asks for sweet cider for the fair": "bittet um süßen Most für den Jahrmarkt",
   "wants a jug for the wedding": "möchte einen Krug für die Hochzeit",

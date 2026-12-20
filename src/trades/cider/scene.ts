@@ -217,6 +217,14 @@ export class CiderScene extends TradeScene<CiderState> {
     return { x: x - S, y: y - S };
   }
 
+  /** The squares from `a` to `b` (on one row or column, or the same) on the screen, for the lesson (see lesson.ts). */
+  lessonCells(a: number, b: number): Rect {
+    const S = this.cell();
+    const p = this.cellXY(Math.min(a, b));
+    const q = this.cellXY(Math.max(a, b));
+    return this.screenRect({ x: p.x, y: p.y, w: q.x - p.x + S, h: q.y - p.y + S });
+  }
+
   private cellAt(p: Point): number | null {
     const v = this.view();
     const o = this.origin(v);
