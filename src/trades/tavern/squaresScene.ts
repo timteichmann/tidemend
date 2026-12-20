@@ -194,15 +194,13 @@ export class SquaresScene extends TableScene {
   private outPanel() {
     const w = 150;
     const h = 68;
-    const b = this.gridBox();
-    return { x: Math.round(this.frame.cx - w / 2), y: b.y + Math.floor((GRID_H - h) / 2), w, h };
+    return this.panelOver({ y: this.gridBox().y, h: GRID_H }, w, h);
   }
 
   private handsPanel() {
     const w = 150;
     const h = 18 + HAND_LIST.length * 10;
-    const b = this.gridBox();
-    return { x: Math.round(this.frame.cx - w / 2), y: b.y + Math.floor((GRID_H + LABEL_H - h) / 2), w, h };
+    return this.panelOver({ y: this.gridBox().y, h: GRID_H + LABEL_H }, w, h);
   }
 
   private cellAt(p: Point): number | null {
@@ -222,6 +220,7 @@ export class SquaresScene extends TableScene {
   pointerDown(p: Point): void {
     this.downAt = null;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     if (this.handsShown) {
       this.down = null;
@@ -237,6 +236,7 @@ export class SquaresScene extends TableScene {
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
     if (this.handsShown) return this.toggleHands();
+    p = this.toBoard(p);
     const d = this.down;
     this.down = null;
     if (d === null && !this.outShown && this.isBackdropTap(p) && this.cellAt(p) === null) return this.tapBackdrop(p);
@@ -447,15 +447,18 @@ export class SquaresScene extends TableScene {
       g.ctx.translate(sh, 0);
     }
     this.drawRoom(g);
-    this.critters.draw(g);
-    this.drawGrid(g);
-    this.drawDeck(g);
-    for (const f of this.flights) this.drawFlight(g, f);
-    if (this.hintCell !== null && this.flights.length === 0 && !this.handsShown) {
-      const c = this.cellPos(this.hintCell);
-      drawHintArrow(g, c.x + CW / 2, c.y - 6 + Math.round(Math.sin(this.room.time * 3)), "g");
-    }
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      this.drawGrid(bg);
+      this.drawDeck(bg);
+      for (const f of this.flights) this.drawFlight(bg, f);
+      if (this.hintCell !== null && this.flights.length === 0 && !this.handsShown) {
+        const c = this.cellPos(this.hintCell);
+        drawHintArrow(bg, c.x + CW / 2, c.y - 6 + Math.round(Math.sin(this.room.time * 3)), "g");
+      }
+      this.fx.draw(bg);
+      if (this.frame.side) this.drawFigures(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     const p = this.party;
@@ -551,8 +554,6 @@ export class SquaresScene extends TableScene {
   }
 
   private drawInfo(g: Gfx): void {
-    const { deal, grid: cards } = this.view();
-    const pts = totalScore(cards);
     let text: string;
     let c: PaletteKey = "f";
     if (this.party) text = this.party.t >= AT ? t("Target reached!") : "";
@@ -564,10 +565,17 @@ export class SquaresScene extends TableScene {
     else if (this.sq.tries > 0 && this.sq.moves.length === 0) text = t("The same cards again");
     else if (this.sq.deal.coin === this.sq.moves.length) text = t("Lucky coin! Score it in row and column");
     else text = tn(CELLS - this.sq.moves.length, "{n} card to go", "{n} cards to go");
+    // On its side the line goes in the side column under the signs, the figures under the coming cards (drawFigures).
+    if (this.frame.side) return drawInfo(g, this.frame, text, 0, [t("Hands"), t("Hint")], this.signsBottom(), c);
+    if (text) g.text(text, g.w / 2, this.deckY - 11, c, { align: "center", shadow: "0" });
+    this.drawFigures(g);
+  }
+
+  /** The score, the target and how far through the deal: beside the hand, or on its side under the coming cards. */
+  private drawFigures(g: Gfx): void {
+    const { deal, grid: cards } = this.view();
+    const pts = totalScore(cards);
     const side = this.frame.side;
-    // On its side the line goes in the side column under the signs, the figures under the coming cards.
-    if (side) drawInfo(g, this.frame, text, 0, [t("Hands"), t("Hint")], this.signsBottom(), c);
-    else if (text) g.text(text, g.w / 2, this.deckY - 11, c, { align: "center", shadow: "0" });
     const ix = side ? this.deckX() : INFO_X;
     const iy = side ? this.deckY + 2 * CH + 14 : this.deckY;
     const reached = pts >= deal.target;

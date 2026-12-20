@@ -66,7 +66,7 @@ export abstract class TableScene extends TradeScene<HouseState> {
   protected room = new Room();
   protected fx = new Particles();
   /** A spider on the wall, a coin flipped on the baize, when tapped (art/critters.ts). */
-  protected critters = new Critters(() => ({ left: this.frame.play.x, right: this.game.display.w }));
+  protected critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   protected downAt: Point | null = null;
   /** Top of the cards along the bottom of the table (stock, pile, hand). */
   protected deckY = 0;
@@ -130,12 +130,34 @@ export abstract class TableScene extends TradeScene<HouseState> {
    */
   protected drawRoom(g: Gfx): void {
     const F = this.frame;
-    this.room.drawWall(g, this.chalk, this.signs && !F.side);
-    if (!F.side) this.drawSigns(g);
-    this.room.drawTable(g);
-    if (!F.side) return;
+    if (!F.side) {
+      this.room.drawWall(g, this.chalk, this.signs);
+      this.drawSigns(g);
+      this.room.drawTable(g);
+      return;
+    }
+    this.zoomed(g, (bg) => {
+      this.room.drawWall(bg, this.chalk, false);
+      this.room.drawTable(bg);
+    });
     drawSide(g, F);
     this.drawSigns(g);
+  }
+
+  /**
+   * The cloth's room, zoomed (see TradeScene.zoom): wide enough for the
+   * stock beside the widest layout, tall enough for the tallest and a strip
+   * of wall over it. The same for every table, so switching keeps the zoom.
+   */
+  protected boardSize(): { w: number; h: number } {
+    return { w: 214, h: 156 };
+  }
+
+  /** A panel `w` x `h` over the middle of `area` (in the play area's terms), on the screen. */
+  protected panelOver(area: { y: number; h: number }, w: number, h: number): Rect {
+    const z = this.zoom;
+    const y = z === 1 ? area.y + Math.floor((area.h - h) / 2) : Math.round(z * (area.y + area.h / 2) - h / 2);
+    return { x: Math.round(this.frame.cx - w / 2), y, w, h };
   }
 
   /** Draw the signs over the table, on the wall. */
@@ -177,20 +199,22 @@ export abstract class TableScene extends TradeScene<HouseState> {
   /** The room's part of the layout: the cloth's top, the top bar's buttons. Call first from `layout`. */
   protected layoutRoom(): void {
     const { h } = this.game.display;
-    const F = this.frame;
+    const F = this.board;
     if (F.side) {
       // On its side the room is right of the side column, the wall from under the top bar,
       // and the table runs nearly to the bottom edge with its cards side by side (see `felt`).
       this.room.left = F.play.x;
       this.room.wallTop = F.top + 6;
+      this.room.ceiling = F.top;
       this.room.foot = SIDE_FOOT;
-      const bottom = h - SIDE_FOOT - 6;
+      const bottom = F.h - SIDE_FOOT - 6;
       this.room.feltTop = Math.max(F.top + 6, Math.min(bottom - this.tableHeight() - 8, this.room.wallTop + 140));
       this.deckY = 0;
     } else {
       this.room.left = 0;
       this.room.wallTop = WALL_TOP;
       this.room.foot = 25;
+      this.room.ceiling = 18;
       this.deckY = h - 54;
       // On tall screens the table grows upward rather than leaving a bare wall.
       this.room.feltTop = Math.min(this.deckY - 16 - this.tableHeight() - 8, WALL_TOP + 140);
@@ -205,14 +229,14 @@ export abstract class TableScene extends TradeScene<HouseState> {
 
   /** On its side: the cloth inside the table's rim, where the cards are laid out. */
   protected felt(): Rect {
-    const F = this.frame;
+    const F = this.board;
     const y = this.room.feltTop + 8;
     return { x: F.play.x + 8, y, w: F.w - F.play.x - 16, h: F.h - SIDE_FOOT - 6 - y };
   }
 
   /** The bare wall or the baize away from the cards. */
   protected tapBackdrop(p: Point): void {
-    const F = this.frame;
+    const F = this.board;
     if (F.side) {
       if (p.x < F.play.x + 6 || p.x > F.w - 6) return;
       if (p.y > this.room.wallTop && p.y < this.room.feltTop - 12) return this.critters.play("spider", p.x, p.y, { top: Math.max(this.room.wallTop, p.y - 34) });
@@ -237,9 +261,9 @@ export abstract class TableScene extends TradeScene<HouseState> {
 
   /** Confetti from the top for a finished deal. */
   protected confetti(): void {
-    const w = this.game.display.w;
+    const w = this.board.w;
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(this.frame.play.x + 20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
+      this.fx.add({ x: rand(this.board.play.x + 20, w - 20), y: 30 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "k", "5", "p", "6"]), size: 2 });
     }
   }
 
@@ -298,6 +322,8 @@ export abstract class TableScene extends TradeScene<HouseState> {
   /** Count a won coin and pay it out of the spot (x, y), with its label; does nothing for no coin. */
   protected payCoin(coin: Bundle | null, x: number, y: number, delay: number): void {
     if (!coin) return;
+    // From the play area, zoomed or not, to the screen's top bar.
+    ({ x, y } = this.toScreen({ x, y }));
     recordFind(this.game, "coin");
     this.rewards.pay(coin, x, y, delay, false);
     this.findLabel.say(t("The lucky coin is yours!"), x, y - 10, Math.max(0, delay - 0.3));

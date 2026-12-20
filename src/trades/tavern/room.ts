@@ -71,6 +71,8 @@ export class Room {
   left = 0;
   wallTop = WALL_TOP;
   foot = 25;
+  /** Where the panelling starts: under the top bar. */
+  ceiling = 18;
   private calm = new CalmClock();
   private flame = 0;
   /** The wall with the lanterns' light on it, one for each flicker of the light (see drawWall). */
@@ -102,7 +104,7 @@ export class Room {
     const lanterns = lit ? [this.left + 14, g.w - 15] : [];
     const ly = this.wallTop - 4;
     const flick = this.flame % 2;
-    this.wallLayers[flick]!.draw(g, `${this.feltTop}|${top}|${this.left}|${this.wallTop}`, (lg) => {
+    this.wallLayers[flick]!.draw(g, `${this.feltTop}|${top}|${this.left}|${this.wallTop}|${this.ceiling}`, (lg) => {
       this.paintWall(lg, top, room);
       lanterns.forEach((x, k) => this.drawGlow(lg, x, ly, (flick + k) % 2));
     });
@@ -144,14 +146,15 @@ export class Room {
    */
   private paintWall(g: Gfx, top: number, room: number): void {
     g.clear("b");
+    const c = this.ceiling;
     const bottom = this.feltTop;
     for (let k = 0, x = 0; x < g.w; k++, x += 15) {
       const hsh = hash2(k, 37);
-      if (hsh % 3 === 0) g.rectA(x, 18, 15, bottom - 18, "a", 0.3);
-      else if (hsh % 3 === 1) g.rectA(x, 18, 15, bottom - 18, "c", 0.15);
+      if (hsh % 3 === 0) g.rectA(x, c, 15, bottom - c, "a", 0.3);
+      else if (hsh % 3 === 1) g.rectA(x, c, 15, bottom - c, "c", 0.15);
       for (let s = 0; s < 2; s++) {
         const gx = x + 3 + ((hsh >>> (4 + s * 3)) % 10);
-        for (let y = 20 + ((hsh >>> (6 + s)) % 40); y < bottom; ) {
+        for (let y = c + 2 + ((hsh >>> (6 + s)) % 40); y < bottom; ) {
           const len = 14 + (hash2(k * 5 + s, y) % 30);
           for (let j = 0; j < len && y + j < bottom; j++) g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s ? "c" : "a");
           y += len + 8 + (hash2(y, s) % 20);
@@ -159,17 +162,17 @@ export class Room {
       }
       if (hsh % 4 === 0) {
         const kx = x + 4 + ((hsh >>> 9) % 7);
-        const ky = 40 + ((hsh >>> 12) % Math.max(1, bottom - 60));
+        const ky = c + 22 + ((hsh >>> 12) % Math.max(1, bottom - c - 42));
         g.ellipse(kx, ky, 2, 3, "c");
         g.ellipse(kx, ky, 1, 2, "a");
         g.pixel(kx, ky, "0");
       }
-      g.rect(x, 18, 1, bottom - 18, "a");
-      g.rect(x + 1, 18, 1, bottom - 18, "c");
-      g.pixel(x + 4, 24, "0");
-      g.pixel(x + 4, 23, "8");
-      g.pixel(x + 11, 24, "0");
-      g.pixel(x + 11, 23, "8");
+      g.rect(x, c, 1, bottom - c, "a");
+      g.rect(x + 1, c, 1, bottom - c, "c");
+      g.pixel(x + 4, c + 6, "0");
+      g.pixel(x + 4, c + 5, "8");
+      g.pixel(x + 11, c + 6, "0");
+      g.pixel(x + 11, c + 5, "8");
     }
     // Either side of the chalkboard, where there is room: a dartboard and
     // a ship's wheel from a wreck.
@@ -180,14 +183,14 @@ export class Room {
     // The lanterns' warmth either side, the middle of the wall and the
     // corners by the table in shade.
     const lamps = [{ x: this.left + 14, y: this.wallTop + 10 }, { x: g.w - 15, y: this.wallTop + 10 }];
-    lightMap(g, 0, 18, g.w, bottom - 18, TAVERN_LIGHT, (x, y) => {
+    lightMap(g, 0, c, g.w, bottom - c, TAVERN_LIGHT, (x, y) => {
       let l = 0.9;
       for (const lp of lamps) l += 2.6 * falloff(x, y, lp.x, lp.y, 70, 0.9);
       return l + 0.6 * falloff(x, y, (this.left + g.w) / 2, bottom, 90, 0.5);
     });
     // Smoke-darkened up under the beams.
-    for (let y = 18; y < 60; y += 2) g.rectA(0, y, g.w, 2, "0", 0.3 * (1 - (y - 18) / 42));
-    edgeShade(g, 18, bottom - 18);
+    for (let y = c; y < c + 42; y += 2) g.rectA(0, y, g.w, 2, "0", 0.3 * (1 - (y - c) / 42));
+    edgeShade(g, c, bottom - c);
   }
 
   /** A night view of the cove: moon, stars, the lighthouse blinking across moving water. */

@@ -181,8 +181,7 @@ export class PyramidScene extends TableScene {
   private outPanel() {
     const w = 150;
     const h = 68;
-    const area = this.tabArea();
-    return { x: Math.round(this.frame.cx - w / 2), y: area.y + Math.floor((area.h - h) / 2), w, h };
+    return this.panelOver(this.tabArea(), w, h);
   }
 
   private slotAt(p: Point): number | null {
@@ -218,6 +217,7 @@ export class PyramidScene extends TableScene {
   pointerDown(p: Point): void {
     this.downAt = null;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     if (this.busy() || this.outShown) {
       this.down = null;
@@ -232,6 +232,7 @@ export class PyramidScene extends TableScene {
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const d = this.down;
     this.down = null;
     if (d === null && !this.outShown && this.isBackdropTap(p) && this.slotAt(p) === null && !this.onStock(p) && !this.onWaste(p)) {
@@ -465,7 +466,7 @@ export class PyramidScene extends TableScene {
   private celebrate(): void {
     audio.sfx("win");
     const b = this.tabBox(this.party?.deal);
-    this.fx.burst(this.frame.cx, b.y + 8, 14, 50, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
+    this.fx.burst(this.board.cx, b.y + 8, 14, 50, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
     this.confetti();
     this.shake = 0.06;
   }
@@ -517,12 +518,15 @@ export class PyramidScene extends TableScene {
       g.ctx.translate(sh, 0);
     }
     this.drawRoom(g);
-    this.critters.draw(g);
-    this.drawCards(g);
-    this.drawDeck(g);
-    for (const f of this.flights) this.drawFlight(g, f, f.dest.kind === "gone" ? 1.08 - clamp01(f.t) * 0.5 : 1.08); // taken cards shrink into their puff
-    if (this.hintMove !== null && this.flights.length === 0) this.drawHint(g, this.hintMove);
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      this.drawCards(bg);
+      this.drawDeck(bg);
+      for (const f of this.flights) this.drawFlight(bg, f, f.dest.kind === "gone" ? 1.08 - clamp01(f.t) * 0.5 : 1.08); // taken cards shrink into their puff
+      if (this.hintMove !== null && this.flights.length === 0) this.drawHint(bg, this.hintMove);
+      this.fx.draw(bg);
+      if (this.frame.side) this.drawFigures(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     const p = this.party;
@@ -657,17 +661,19 @@ export class PyramidScene extends TableScene {
     else if (this.ps.moves.length < 2 && coinState(deal, this.ps.moves) === "open") text = t("Lucky coin! Pair its card with the stock");
     else if (takes(deal, b).length === 0 && b.drawn < deal.stock.length) text = t("Nothing pairs - turn the stock");
     else text = tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
-    if (this.frame.side) {
-      // In the side column under the signs; the figures under the cards.
-      drawInfo(g, this.frame, text, y, footLabels(), this.signsBottom(), c);
-      const a = this.tabArea();
-      this.drawStats(g, [[t(LAYOUTS[deal.layout]!.name), "e"], [t("Deal {n}", { n: this.ps.rounds + (this.party ? 0 : 1) }), "p"]], a.x + a.w / 2, a.y + a.h + 4);
-      return;
-    }
+    // On its side in the side column under the signs (the figures go under the cards: drawFigures).
+    if (this.frame.side) return drawInfo(g, this.frame, text, y, footLabels(), this.signsBottom(), c);
     if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });
     const ix = WASTE_X + CW + 12;
     g.text(t(LAYOUTS[deal.layout]!.name), ix, this.deckY + 1, "e", { shadow: "0" });
     g.text(t("Deal {n}", { n: this.ps.rounds + (this.party ? 0 : 1) }), ix, this.deckY + 11, "p", { shadow: "0" });
+  }
+
+  /** On its side: the layout's name and the deal in a line under the cards. */
+  private drawFigures(g: Gfx): void {
+    const { deal } = this.view();
+    const a = this.tabArea();
+    this.drawStats(g, [[t(LAYOUTS[deal.layout]!.name), "e"], [t("Deal {n}", { n: this.ps.rounds + (this.party ? 0 : 1) }), "p"]], a.x + a.w / 2, a.y + a.h + 4);
   }
 
   private drawOut(g: Gfx): void {

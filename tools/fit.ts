@@ -34,6 +34,7 @@ const SCREENS: Record<string, [number, number, number]> = {
   pixelland: [915, 412, 2.625],
   ipadland: [1180, 820, 2],
   laptop: [1280, 720, 1.5],
+  hd: [1920, 1080, 1],
 };
 const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill", "moorings", "cargo"];
 /** The Tavern's other tables, each opened from the Tavern by its sign. */

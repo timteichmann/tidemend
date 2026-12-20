@@ -182,8 +182,7 @@ export class TavernScene extends TableScene {
   private outPanel() {
     const w = 150;
     const h = 68;
-    const area = this.tabArea();
-    return { x: Math.round(this.frame.cx - w / 2), y: area.y + Math.floor((area.h - h) / 2), w, h };
+    return this.panelOver(this.tabArea(), w, h);
   }
 
   private slotAt(p: Point): number | null {
@@ -214,6 +213,7 @@ export class TavernScene extends TableScene {
   pointerDown(p: Point): void {
     this.downAt = null;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     if (this.busy() || this.outShown) {
       this.down = null;
@@ -228,6 +228,7 @@ export class TavernScene extends TableScene {
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const d = this.down;
     this.down = null;
     if (d === null && !this.outShown && this.isBackdropTap(p) && this.slotAt(p) === null && !this.onStock(p)) return this.tapBackdrop(p);
@@ -478,12 +479,15 @@ export class TavernScene extends TableScene {
       g.ctx.translate(sh, 0);
     }
     this.drawRoom(g);
-    this.critters.draw(g);
-    this.drawCards(g);
-    this.drawDeck(g);
-    for (const f of this.flights) this.drawFlight(g, f);
-    if (this.hintMove !== null && this.flights.length === 0) this.drawHint(g, this.hintMove);
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      this.drawCards(bg);
+      this.drawDeck(bg);
+      for (const f of this.flights) this.drawFlight(bg, f);
+      if (this.hintMove !== null && this.flights.length === 0) this.drawHint(bg, this.hintMove);
+      this.fx.draw(bg);
+      if (this.frame.side) this.drawFigures(bg);
+    });
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
     this.drawOrder(g);
@@ -599,21 +603,24 @@ export class TavernScene extends TableScene {
     else if (playable(this.tv).length === 0 && b.drawn < deal.stock.length) text = t("Nothing fits - turn the stock");
     else text = tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
     const run = this.party ? 0 : this.chain();
-    if (this.frame.side) {
-      // In the side column under the signs; the figures under the cards.
-      drawInfo(g, this.frame, text, y, footLabels(), this.signsBottom(), c);
-      const a = this.tabArea();
-      const stats: [string, PaletteKey][] = [[t(LAYOUTS[deal.layout]!.name), "e"], [t("Deal {n}", { n: this.tv.rounds + (this.party ? 0 : 1) }), "p"]];
-      if (run >= 2) stats.push([t("Run {n}", { n: run }), run >= 6 ? "g" : "f"]);
-      this.drawStats(g, stats, a.x + a.w / 2, a.y + a.h + 4);
-      return;
-    }
+    // On its side in the side column under the signs (the figures go under the cards: drawFigures).
+    if (this.frame.side) return drawInfo(g, this.frame, text, y, footLabels(), this.signsBottom(), c);
     if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });
     // Numbers beside the pile.
     const ix = PILE_X + CW + 12;
     g.text(t(LAYOUTS[deal.layout]!.name), ix, this.deckY + 1, "e", { shadow: "0" });
     g.text(t("Deal {n}", { n: this.tv.rounds + (this.party ? 0 : 1) }), ix, this.deckY + 11, "p", { shadow: "0" });
     if (run >= 2) g.text(t("Run {n}", { n: run }), ix, this.deckY + 21, run >= 6 ? "g" : "f", { shadow: "0" });
+  }
+
+  /** On its side: the layout's name, the deal and the run in a line under the cards. */
+  private drawFigures(g: Gfx): void {
+    const { deal } = this.view();
+    const run = this.party ? 0 : this.chain();
+    const a = this.tabArea();
+    const stats: [string, PaletteKey][] = [[t(LAYOUTS[deal.layout]!.name), "e"], [t("Deal {n}", { n: this.tv.rounds + (this.party ? 0 : 1) }), "p"]];
+    if (run >= 2) stats.push([t("Run {n}", { n: run }), run >= 6 ? "g" : "f"]);
+    this.drawStats(g, stats, a.x + a.w / 2, a.y + a.h + 4);
   }
 
   private drawOut(g: Gfx): void {
