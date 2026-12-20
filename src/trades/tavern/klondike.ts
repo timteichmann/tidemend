@@ -475,14 +475,24 @@ export function solveFrom(d: KlondikeDeal, b: KlondikeBoard, limit = 60_000, sta
   return won ? path : null;
 }
 
+/** The last plan a hint searched for, per table: the moves it was found after, and the way on from there. */
+const plans = new WeakMap<KlondikeState, { deal: KlondikeDeal; moves: number[] }>();
+
 /**
  * The next move toward a win: the stored solution while the player follows
- * it, otherwise a fresh search. Null if the solver finds no win from here.
+ * it, else the plan the last hint found while they follow that, else a
+ * fresh search (kept as the new plan, so hint after hint leads one way to
+ * a win). Null if the solver finds no win from here.
  */
 export function hint(s: KlondikeState): number | null {
-  const sol = s.deal.solution;
-  if (s.moves.length < sol.length && s.moves.every((m, i) => m === sol[i])) return sol[s.moves.length]!;
-  return solveFrom(s.deal, board(s))?.[0] ?? null;
+  const follows = (way: readonly number[]) => s.moves.length < way.length && s.moves.every((m, i) => m === way[i]);
+  if (follows(s.deal.solution)) return s.deal.solution[s.moves.length]!;
+  const plan = plans.get(s);
+  if (plan && plan.deal === s.deal && follows(plan.moves)) return plan.moves[s.moves.length]!;
+  const way = solveFrom(s.deal, board(s));
+  if (!way) return null;
+  plans.set(s, { deal: s.deal, moves: [...s.moves, ...way] });
+  return way[0] ?? null;
 }
 
 // ---- generation ----
