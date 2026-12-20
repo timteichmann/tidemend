@@ -88,6 +88,10 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private bx = 0;
   private by = 0;
   private crate = { x: 0, y: 0, w: 30, h: 28 };
+  /** A board square's size: smaller only where a landscape screen is too short for 24. */
+  private cell = CELL;
+  /** Landscape: the order cards' left edge and top (they sit in a row above the crate, left of the board). */
+  private side: { ordersX: number; ordersY: number; textW: number } | null = null;
   /** Top of the dark foot. */
   private footTop = 0;
 
@@ -139,11 +143,16 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   protected layout(): void {
     const { w, h } = this.game.display;
     const extra = h - 320;
-    this.bx = Math.floor((w - COLS * CELL) / 2);
-    this.footTop = h - FOOT_H;
-    this.by = Math.min(BOARD_Y + Math.floor(extra / 2), this.footTop - 2 - ROWS * CELL);
-    this.crate.x = this.bx;
-    this.crate.y = this.footTop + 6;
+    if (this.frame.landscape) this.layoutSide(w, h);
+    else {
+      this.cell = CELL;
+      this.side = null;
+      this.bx = Math.floor((w - COLS * this.cell) / 2);
+      this.footTop = h - FOOT_H;
+      this.by = Math.min(BOARD_Y + Math.floor(extra / 2), this.footTop - 2 - ROWS * this.cell);
+      this.crate.x = this.bx;
+      this.crate.y = this.footTop + 6;
+    }
     this.resetButtons();
     // Grain streaks for the workbench backdrop, seeded so the bench looks the same every visit.
     this.grain = Array.from({ length: Math.floor(h / 4) }, (_, k) => {
@@ -153,25 +162,48 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     this.backLayer.invalidate();
   }
 
+  /**
+   * Landscape: on the left the order cards in a row with the crate and the
+   * info text under them, as upright, and the board on the right, as big as
+   * the height and width allow; the two centred together. No dark foot.
+   */
+  private layoutSide(w: number, h: number): void {
+    const top = 19;
+    const leftW = ORDER_SLOTS * 58 - 2;
+    this.cell = Math.max(16, Math.min(CELL, Math.floor((h - top - 10) / ROWS), Math.floor((w - 8 - leftW - 16 - 8) / COLS)));
+    const bw = COLS * this.cell;
+    const gap = Math.min(28, Math.max(12, Math.floor((w - leftW - bw - 8) / 4)));
+    const x0 = Math.max(4, Math.floor((w - leftW - gap - bw - 4) / 2));
+    this.bx = x0 + leftW + gap + 4;
+    this.by = top + 4 + Math.floor((h - top - 4 - ROWS * this.cell) / 2);
+    this.footTop = h;
+    const ordersY = Math.max(top, this.by - 4);
+    this.side = { ordersX: x0, ordersY, textW: leftW - 36 };
+    this.crate.x = x0;
+    this.crate.y = ordersY + ORDER_H + 10;
+  }
+
   // ---- geometry ----
 
   private cellAt(p: Point): number | null {
-    const x = Math.floor((p.x - this.bx) / CELL);
-    const y = Math.floor((p.y - this.by) / CELL);
+    const x = Math.floor((p.x - this.bx) / this.cell);
+    const y = Math.floor((p.y - this.by) / this.cell);
     if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return null;
     return y * COLS + x;
   }
 
   private cellPos(i: number): Point {
-    return { x: this.bx + (i % COLS) * CELL, y: this.by + Math.floor(i / COLS) * CELL };
+    return { x: this.bx + (i % COLS) * this.cell, y: this.by + Math.floor(i / COLS) * this.cell };
   }
 
   private cellCenter(i: number): Point {
     const p = this.cellPos(i);
-    return { x: p.x + CELL / 2, y: p.y + CELL / 2 };
+    return { x: p.x + this.cell / 2, y: p.y + this.cell / 2 };
   }
 
   private orderRect(slot: number) {
+    const sd = this.side;
+    if (sd) return { x: sd.ordersX + slot * 58, y: sd.ordersY, w: 56, h: ORDER_H };
     return { x: contentX(this.game.display.w) + 4 + slot * 58, y: 19, w: 56, h: ORDER_H };
   }
 
@@ -186,7 +218,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   /** Bare workbench: not the board, the crate, an order or the top bar. */
   private onBench(p: Point): boolean {
     const m = 5;
-    const onBoard = p.x >= this.bx - m && p.x < this.bx + COLS * CELL + m && p.y >= this.by - m && p.y < this.by + ROWS * CELL + m;
+    const onBoard = p.x >= this.bx - m && p.x < this.bx + COLS * this.cell + m && p.y >= this.by - m && p.y < this.by + ROWS * this.cell + m;
     return p.y > 22 && this.orderAt(p) === null && !onBoard && !this.inCrate(p);
   }
 
@@ -379,7 +411,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     audio.sfx("slide");
     const p = this.cellPos(i);
     for (let k = 0; k < 7; k++) {
-      this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(4, CELL - 4), vx: rand(-12, 12), vy: rand(-20, -6), drag: 0.1, life: rand(0.5, 0.9), color: pickOne<PaletteKey>(["7", "8", "s"]), size: 2 });
+      this.fx.add({ x: p.x + rand(3, this.cell - 3), y: p.y + rand(4, this.cell - 4), vx: rand(-12, 12), vy: rand(-20, -6), drag: 0.1, life: rand(0.5, 0.9), color: pickOne<PaletteKey>(["7", "8", "s"]), size: 2 });
     }
     if (this.s.cells[i]) {
       this.anims.set(i, { t: -0.2, dur: 0.4, amount: 0.12, flash: 0.06 });
@@ -436,7 +468,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private washInFx(at: number): void {
     const p = this.cellCenter(at);
     const fromLeft = at % COLS < COLS / 2;
-    const from = { x: fromLeft ? this.bx - 20 : this.bx + COLS * CELL + 20, y: p.y - 6 };
+    const from = { x: fromLeft ? this.bx - 20 : this.bx + COLS * this.cell + 20, y: p.y - 6 };
     this.flyInto(at, from, 0.5, 18, () => {
       audio.sfx("splash");
       this.squash(at, 0.45, 0.18);
@@ -591,14 +623,14 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       const rate = c.level === maxLevel(c.chain) ? 0.5 : c.chain === RARE || c.chain === SALVAGE ? 0.35 : 0;
       if (rate && chance(dt * rate)) {
         const p = this.cellPos(i);
-        this.fx.add({ x: p.x + rand(3, CELL - 3), y: p.y + rand(3, CELL - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(c.chain === RARE ? RARE_GLINT : c.chain === SALVAGE ? SALVAGE_GLINT : ["6", "g"]), calm: true });
+        this.fx.add({ x: p.x + rand(3, this.cell - 3), y: p.y + rand(3, this.cell - 6), vy: -6, life: 0.6, twinkle: true, color: pickOne(c.chain === RARE ? RARE_GLINT : c.chain === SALVAGE ? SALVAGE_GLINT : ["6", "g"]), calm: true });
       }
     });
     // Dust motes drift up from the sheets now and then.
     this.s.dust.forEach((d, i) => {
       if (!d || !chance(dt * 0.06)) return;
       const p = this.cellPos(i);
-      this.fx.add({ x: p.x + rand(2, CELL - 2), y: p.y + rand(2, CELL - 6), vx: rand(-3, 3), vy: rand(-8, -4), life: rand(1, 1.8), color: "7", twinkle: true, calm: true });
+      this.fx.add({ x: p.x + rand(2, this.cell - 2), y: p.y + rand(2, this.cell - 6), vx: rand(-3, 3), vy: rand(-8, -4), life: rand(1, 1.8), color: "7", twinkle: true, calm: true });
     });
     if (this.idle > HINT_AFTER && !this.dragging) {
       const pair = findMergePair(this.s);
@@ -671,15 +703,15 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     // try square and chisels above it, a saw, a pot of nails and a mallet
     // below the crate.
     const top = 19 + ORDER_H + 4;
-    const above = this.by - 10 - top;
+    const above = this.side ? 0 : this.by - 10 - top;
     if (above >= 26) {
       const y = top + Math.round(above / 2);
       handPlane(g, 14, y - 4);
       trySquare(g, g.w / 2 - 14, y - 9);
       chisels(g, g.w - 46, y - 8);
     }
-    const low = this.by + ROWS * CELL + 8;
-    const below = this.footTop - 4 - low;
+    const low = this.by + ROWS * this.cell + 8;
+    const below = this.side ? 0 : this.footTop - 4 - low;
     if (below >= 26) {
       const y = low + Math.round(below / 2);
       handSaw(g, 10, y - 6);
@@ -690,7 +722,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     // Plank by plank, so the steps follow the boards.
     lightMap(g, 0, 18, g.w, g.h - 18, BENCH_LIGHT, (x, py) => {
       const y = Math.floor(py / 12) * 12 + 6;
-      return 0.7 + 2.6 * falloff(x, y, g.w / 2, this.by + (ROWS * CELL) / 2, Math.max(150, g.h * 0.55), 0.75);
+      return 0.7 + 2.6 * falloff(x, y, g.w / 2, this.by + (ROWS * this.cell) / 2, Math.max(150, g.h * 0.55), 0.75);
     }, 0.15);
     edgeShade(g);
     // Curls of shavings and sawdust about the bench.
@@ -803,8 +835,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   }
 
   private drawBoard(g: Gfx): void {
-    const bw = COLS * CELL;
-    const bh = ROWS * CELL;
+    const bw = COLS * this.cell;
+    const bh = ROWS * this.cell;
     // Frame with a soft drop shadow (drawn live: translucent pixels stay exact that way).
     g.rectA(this.bx - 1, this.by - 1, bw + 8, bh + 8, "0", 0.35);
     // Frame, tiles and resting dust sheets are one cached layer; a sheet that wobbles is drawn live.
@@ -814,7 +846,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     };
     let dust = "";
     for (let i = 0; i < COLS * ROWS; i++) dust += this.s.dust[i] ? (wobbles(i) ? "w" : "d") : ".";
-    this.boardLayer.draw(g, `${this.bx},${this.by},${dust}`, (lg) => {
+    this.boardLayer.draw(g, `${this.bx},${this.by},${this.cell},${dust}`, (lg) => {
       // A tray of oak: grain along its sides, lit on its top and left edges, in shade on the others.
       const fx = this.bx - 4;
       const fy = this.by - 4;
@@ -839,11 +871,11 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
         const p = this.cellPos(i);
         const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
         // Each square a shallow compartment: shade under its top and left lip, lit at its foot.
-        lg.rect(p.x, p.y, CELL, CELL, light ? "f" : "e");
-        lg.rect(p.x, p.y, CELL, 1, light ? "e" : "d");
-        lg.rect(p.x, p.y, 1, CELL, light ? "e" : "d");
-        lg.rect(p.x + 1, p.y + CELL - 1, CELL - 1, 1, light ? "6" : "f");
-        lg.rect(p.x + CELL - 1, p.y + 1, 1, CELL - 1, light ? "6" : "f");
+        lg.rect(p.x, p.y, this.cell, this.cell, light ? "f" : "e");
+        lg.rect(p.x, p.y, this.cell, 1, light ? "e" : "d");
+        lg.rect(p.x, p.y, 1, this.cell, light ? "e" : "d");
+        lg.rect(p.x + 1, p.y + this.cell - 1, this.cell - 1, 1, light ? "6" : "f");
+        lg.rect(p.x + this.cell - 1, p.y + 1, 1, this.cell - 1, light ? "6" : "f");
         if (dust[i] === "d") this.drawSheet(lg, p.x, p.y, i, 0);
       }
     });
@@ -862,10 +894,10 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       if (off !== undefined) this.drawSheet(g, p.x, p.y, i, Math.max(0, off) / 0.5);
       if (dragged !== null && i !== dragged && canMerge(draggedCell, c ?? null)) {
         const pulse = Math.sin(this.time * 10) > 0;
-        g.rectA(p.x, p.y, CELL, CELL, "g", pulse ? 0.55 : 0.3);
-        g.frame(p.x, p.y, CELL, CELL, i === hover ? "6" : "h");
+        g.rectA(p.x, p.y, this.cell, this.cell, "g", pulse ? 0.55 : 0.3);
+        g.frame(p.x, p.y, this.cell, this.cell, i === hover ? "6" : "h");
       } else if (i === hover && i !== dragged) {
-        g.frame(p.x + 1, p.y + 1, CELL - 2, CELL - 2, "c");
+        g.frame(p.x + 1, p.y + 1, this.cell - 2, this.cell - 2, "c");
       }
       if (i === this.selected && !this.dragging) this.drawSelection(g, p.x, p.y);
     }
@@ -875,7 +907,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       const c = this.s.cells[i];
       if (!c || i === dragged || this.hidden.has(i)) continue;
       const p = this.cellPos(i);
-      const cx = p.x + CELL / 2;
+      const cx = p.x + this.cell / 2;
       const a = this.anims.get(i);
       let [sx, sy] = a && a.t >= 0 ? wobble(a.t / a.dur, a.amount) : [1, 1];
       if (a && a.t < 0) continue;
@@ -884,20 +916,20 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
         if (Math.sin(this.time * 0.9 + this.phases[i]!) > 0.94) sy = 1.06;
       }
       const shadowW = c.kind === "gen" ? 8 : 6;
-      g.ellipse(cx + 1, p.y + CELL - 4, shadowW * sx, 2, "0", 0.25);
+      g.ellipse(cx + 1, p.y + this.cell - 4, shadowW * sx, 2, "0", 0.25);
       const flash = a?.flash !== undefined && a.t < a.flash;
       if (c.kind === "gen") {
         // Generators hop now and then to invite a tap.
         const hop = Math.sin(this.time * 1.1 + i) > 0.99 ? -1 : 0;
-        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1 + hop, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+        g.sprite(spriteFor(c), cx, p.y + this.cell / 2 - 1 + hop, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       } else if (c.kind === "flotsam") {
-        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+        g.sprite(spriteFor(c), cx, p.y + this.cell / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       } else {
-        if (c.level === maxLevel(c.chain)) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "g", 0.25 + Math.sin(this.time * 1.8 + i) * 0.1);
-        else if (c.chain === RARE) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "5", 0.2 + Math.sin(this.time * 1.8 + i) * 0.08);
-        else if (c.chain === SALVAGE) g.rectA(p.x + 2, p.y + 2, CELL - 4, CELL - 4, "4", 0.18 + Math.sin(this.time * 1.8 + i) * 0.07);
-        g.sprite(spriteFor(c), cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
-        if (c.stuck) g.sprite("ws_barnacles", cx, p.y + CELL / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+        if (c.level === maxLevel(c.chain)) g.rectA(p.x + 2, p.y + 2, this.cell - 4, this.cell - 4, "g", 0.25 + Math.sin(this.time * 1.8 + i) * 0.1);
+        else if (c.chain === RARE) g.rectA(p.x + 2, p.y + 2, this.cell - 4, this.cell - 4, "5", 0.2 + Math.sin(this.time * 1.8 + i) * 0.08);
+        else if (c.chain === SALVAGE) g.rectA(p.x + 2, p.y + 2, this.cell - 4, this.cell - 4, "4", 0.18 + Math.sin(this.time * 1.8 + i) * 0.07);
+        g.sprite(spriteFor(c), cx, p.y + this.cell / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
+        if (c.stuck) g.sprite("ws_barnacles", cx, p.y + this.cell / 2 - 1, { center: true, sx, sy, variant: flash ? "white" : "normal" });
       }
     }
   }
@@ -914,8 +946,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     ctx.globalAlpha = alpha;
     const x0 = x + 1 + inset + wob;
     const y0 = y + 1 + dy + inset;
-    const w = CELL - 2 - inset * 2;
-    const h = CELL - 2 - inset * 2;
+    const w = this.cell - 2 - inset * 2;
+    const h = this.cell - 2 - inset * 2;
     // Draped linen: light from the top left, a shaded hem, diagonal folds.
     g.rect(x0, y0, w, h, "r");
     g.rect(x0, y0, w - 1, h - 2, "s");
@@ -943,7 +975,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     // Corner brackets that breathe in and out.
     const o = Math.sin(this.time * 3.5) > 0 ? 0 : 1;
     const k: PaletteKey = "3";
-    for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + CELL - 1, y, -1, 1], [x, y + CELL - 1, 1, -1], [x + CELL - 1, y + CELL - 1, -1, -1]] as const) {
+    for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + this.cell - 1, y, -1, 1], [x, y + this.cell - 1, 1, -1], [x + this.cell - 1, y + this.cell - 1, -1, -1]] as const) {
       const px = cx + dx * o;
       const py = cy + dy * o;
       g.rect(dx > 0 ? px : px - 3, py, 4, 1, k);
@@ -966,7 +998,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     g.text(t("Crate"), c.x + c.w / 2, c.y + c.h + 3, "f", { align: "center", shadow: "0" });
 
     const tx = c.x + c.w + 6;
-    const tw = this.bx + COLS * CELL - tx;
+    const tw = this.side ? this.side.textW : this.bx + COLS * this.cell - tx;
     const sel = this.selected !== null ? this.s.cells[this.selected] : null;
     let lines: string[];
     if (sel?.kind === "item") {
@@ -984,10 +1016,11 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     } else {
       lines = wrapText(t("Tap a pile or basket for items. Drag twin items together to merge."), tw);
     }
-    upTo(lines, 5).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
+    const most = this.side ? Math.max(1, Math.min(5, Math.floor((g.h - 2 - c.y) / LINE_H))) : 5;
+    upTo(lines, most).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
     if (sel?.kind === "item") {
       // Level pips, below the crate's foot or below the text if that runs longer.
-      const py = c.y + Math.max(c.h + 3, Math.min(lines.length, 5) * LINE_H + 1);
+      const py = c.y + Math.max(c.h + 3, Math.min(lines.length, most) * LINE_H + 1);
       for (let l = 1; l <= maxLevel(sel.chain); l++) g.rect(tx + (l - 1) * 5, py, 4, 3, l <= sel.level ? (sel.chain === RARE ? "5" : sel.chain === SALVAGE ? "4" : "g") : "a");
     }
   }
