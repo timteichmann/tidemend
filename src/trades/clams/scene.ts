@@ -36,7 +36,8 @@ import {
 import { NUMBER_INK, STAKE_H, STAKE_POLE, STAKE_S_H } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, askLines } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, askLines, cardAsk, isTallCard } from "../card";
+import { drawInfo, drawSide, payFrom, sideButtons } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
@@ -58,6 +59,12 @@ const RIPPLE = 0.035;
 const FOOT = 38;
 /** Room round the flat for the rope and its posts. */
 const ROPE = 5;
+/** On its side: the strip of sea along the top, and of dark wet sand along the foot. */
+const SIDE_SEA = 12;
+const SIDE_FOOT = 8;
+/** A cell's size: as big as fits, within these. */
+const MIN_CELL = 10;
+const MAX_CELL = 30;
 
 type Tool = "dig" | "mark";
 
@@ -104,7 +111,7 @@ export class ClamsScene extends TradeScene<ClamState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Crabs on the sand and fish in the sea, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   /** Holes still to open on screen, with the time until they do (negative = waiting). */
   private reveals = new Map<number, number>();
   /** Marks just set or taken off, and clams just got away, with time since. */
@@ -140,13 +147,45 @@ export class ClamsScene extends TradeScene<ClamState> {
     if (this.s.marks.length === 0) this.pearlNote();
   }
 
+  /**
+   * Zoomed where the flat fits with its cells half their biggest, so they
+   * come out at least as big as they ever grow unzoomed.
+   */
+  protected boardSize(): { w: number; h: number } {
+    const { cols, rows } = this.view().puzzle;
+    const cs = Math.ceil(MAX_CELL / 2);
+    return { w: cols * cs + 6 + 2 * ROPE, h: rows * cs + SIDE_SEA + 6 + 2 * ROPE + 4 + SIDE_FOOT };
+  }
+
+  /**
+   * The side column's buttons, for its layout (see sideButtons): the dig /
+   * mark switch by the width its halves need to show their words (see drawToggle).
+   */
+  private buttonLabels(): (string | number)[] {
+    return [2 * (Math.max(textWidth(t("Dig")), textWidth(t("Mark"))) + 15) + 2, t("Hint")];
+  }
+
+  /** Where the sea meets the sand. */
+  private seaEdge(): number {
+    return this.frame.landscape ? this.board.top + SIDE_SEA : CARD_Y + CARD_H + 2;
+  }
+
+  /** The dark wet sand along the foot: its height. */
+  private footH(): number {
+    return this.frame.landscape ? SIDE_FOOT : FOOT;
+  }
+
   protected layout(): void {
     const { w, h } = this.game.display;
     this.resetButtons();
+    const F = this.frame;
     const by = h - 19;
-    const tb = this.ui.add(new Button(Math.round(w / 2) - 66, by, 72, 14, "", () => this.toggleTool()));
+    const [tr, hr] = F.side
+      ? sideButtons(F, 2, this.buttonLabels())
+      : [{ x: Math.round(w / 2) - 66, y: by, w: 72, h: 14 }, { x: Math.round(w / 2) + 10, y: by, w: 54, h: 14 }];
+    const tb = this.ui.add(new Button(tr!.x, tr!.y, tr!.w, tr!.h, "", () => this.toggleTool()));
     tb.icon = (g) => this.drawToggle(g, tb);
-    this.ui.add(new Button(Math.round(w / 2) + 10, by, 54, 14, t("Hint"), () => this.doHint(), { style: "primary" }));
+    this.ui.add(new Button(hr!.x, hr!.y, hr!.w, hr!.h, t("Hint"), () => this.doHint(), { style: "primary" }));
   }
 
   // ---- geometry ----
@@ -158,12 +197,12 @@ export class ClamsScene extends TradeScene<ClamState> {
   }
 
   private geo(v = this.view()): Geo {
-    const { w, h } = this.game.display;
+    const { h, play } = this.board;
     const { cols, rows } = v.puzzle;
-    const top = CARD_Y + CARD_H + 8 + ROPE;
-    const bottom = h - FOOT - 4 - ROPE;
-    const cs = Math.max(10, Math.min(30, Math.floor((w - 6 - 2 * ROPE) / cols), Math.floor((bottom - top) / rows)));
-    const x0 = Math.floor((w - cs * cols) / 2);
+    const top = this.seaEdge() + 6 + ROPE;
+    const bottom = h - this.footH() - 4 - ROPE;
+    const cs = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor((play.w - 6 - 2 * ROPE) / cols), Math.floor((bottom - top) / rows)));
+    const x0 = play.x + Math.floor((play.w - cs * cols) / 2);
     const y0 = top + Math.max(0, Math.floor((bottom - top - cs * rows) / 2));
     return { x0, y0, cs, cols, rows };
   }
@@ -191,6 +230,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     this.downCell = null;
     this.held = false;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     this.downCell = this.cellAt(p);
     this.heldT = 0;
@@ -198,11 +238,13 @@ export class ClamsScene extends TradeScene<ClamState> {
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     if (this.downAt && !isTap(this.downAt, p)) this.downCell = null;
   }
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const at = this.downAt;
     const cell = this.downCell;
     this.downAt = null;
@@ -303,10 +345,11 @@ export class ClamsScene extends TradeScene<ClamState> {
 
   /** Bare sand gets a crab, the sea a fish. */
   private tapScenery(p: Point): void {
-    const { w, h } = this.game.display;
-    if (p.y < CARD_Y || p.y > h - FOOT) return;
-    if (p.y < CARD_Y + CARD_H + 4) {
-      if (p.x < 6 || p.x > w - 6) this.critters.play("fish", p.x, p.y);
+    const { w, h, play } = this.board;
+    if (p.x < play.x || p.y < (this.frame.landscape ? this.board.top : CARD_Y) || p.y > h - this.footH()) return;
+    if (p.y < this.seaEdge() + 2) {
+      // Upright the card covers the sea but for its edges; on its side the sea is open.
+      if (this.frame.landscape || p.x < 6 || p.x > w - 6) this.critters.play("fish", p.x, p.y);
       return;
     }
     this.critters.play("crab", p.x, p.y);
@@ -355,7 +398,8 @@ export class ClamsScene extends TradeScene<ClamState> {
     this.shownHint = null;
     // Pay now; the counters wait for the icons.
     const wait = Math.max(0, ...[...this.reveals.values()].map((t) => -t)) + 0.5;
-    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, wait);
+    const from = payFrom(this.frame, CARD_Y + 14);
+    this.rewards.pay(reward, from.x, from.y, wait);
   }
 
   // ---- frame ----
@@ -412,8 +456,10 @@ export class ClamsScene extends TradeScene<ClamState> {
         const { x, y } = this.cellCentre(p.pearl.cell, this.geo(p.view));
         audio.sfx("ping", 5);
         this.fx.burst(x, y - 6, 12, 35, { life: 0.7, twinkle: true, drag: 0.06 }, ["6", "v", "k"]);
-        this.findLabel.say(t("A pearl!"), x, y - 18, 0.1);
-        this.rewards.fly(p.pearl.got, x, y - 8, 0.3);
+        const label = this.toScreen({ x, y: y - 18 });
+        const from = this.toScreen({ x, y: y - 8 });
+        this.findLabel.say(t("A pearl!"), label.x, label.y, 0.1);
+        this.rewards.fly(p.pearl.got, from.x, from.y, 0.3);
         audio.sfx("reward");
       }
       if (!p.turned && p.t >= THANKS + TIDE_IN) {
@@ -423,7 +469,8 @@ export class ClamsScene extends TradeScene<ClamState> {
         this.cardT = 0;
         this.reveals.clear();
         this.pops.clear();
-        this.layout();
+        // The next flat may be another size, and zoom differently.
+        this.relayout();
         this.pearlNote();
       }
       if (p.t >= THANKS + TIDE_IN + 0.05) this.party = null;
@@ -437,9 +484,12 @@ export class ClamsScene extends TradeScene<ClamState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const w = this.board.w;
+    // Over the card: across the top upright, in the side column on its side.
+    const card = this.board.card;
+    const side = this.frame.landscape;
     for (let k = 0; k < 20; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "5", "6", "k"]), size: 2 });
+      this.fx.add({ x: side ? rand(card.x + 16, card.x + card.w - 16) : rand(20, w - 20), y: (side ? card.y + 8 : 34) + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "5", "6", "k"]), size: 2 });
     }
     const g = this.geo(p.view);
     p.view.puzzle.clams.forEach((c, k) => {
@@ -454,17 +504,22 @@ export class ClamsScene extends TradeScene<ClamState> {
 
   draw(g: Gfx): void {
     const fg = this.geo();
-    this.sandLayer.draw(g, `${fg.x0},${fg.y0},${fg.cs * fg.cols},${fg.cs * fg.rows}`, (lg) => this.paintFlats(lg, fg));
-    this.drawSea(g);
-    this.critters.draw(g);
-    this.drawFlat(g);
-    this.drawTide(g);
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.sandLayer.draw(bg, `${fg.x0},${fg.y0},${fg.cs * fg.cols},${fg.cs * fg.rows}:${this.seaEdge()},${this.footH()}`, (lg) => this.paintFlats(lg, fg));
+      this.drawSea(bg);
+    });
+    drawSide(g, this.frame);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      this.drawFlat(bg);
+      this.drawTide(bg);
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     this.drawCard(g);
     this.rewards.drawTopBar(g, msg("Clam Flats"), "g");
     this.drawInfo(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.rewards.drawFloaters(g);
     this.ui.draw(g);
   }
@@ -472,7 +527,12 @@ export class ClamsScene extends TradeScene<ClamState> {
   /** Wet sand in ripples down the screen, shells, weed and tide pools, dry sand along the foot. Painted once. */
   private paintFlats(g: Gfx, geo: Geo): void {
     const { w, h } = g;
-    const foot = h - FOOT;
+    const footH = this.footH();
+    const foot = h - footH;
+    // The play area's left edge (the side column covers what is left of it, on its side).
+    const px = this.board.play.x;
+    // A little below where the sea washes up.
+    const seaEdge = this.seaEdge() + 4;
     const fx = geo.x0 - ROPE;
     const fy = geo.y0 - ROPE;
     const fw = geo.cs * geo.cols + 2 * ROPE;
@@ -492,8 +552,8 @@ export class ClamsScene extends TradeScene<ClamState> {
     // Tide pools: a rim of wet dark sand, water lit along the far edge.
     for (let k = 0; k < 3; k++) {
       const hsh = hash2(k, 91);
-      const cx = k % 2 ? w - 10 - (hsh % 16) : 10 + (hsh % 16);
-      const cy = 70 + k * Math.max(40, Math.floor((foot - 90) / 3)) + ((hsh >>> 6) % 20);
+      const cx = k % 2 ? w - 10 - (hsh % 16) : px + 10 + (hsh % 16);
+      const cy = seaEdge + 10 + k * Math.max(40, Math.floor((foot - seaEdge - 30) / 3)) + ((hsh >>> 6) % 20);
       const rx = 7 + (hsh >>> 11) % 5;
       g.ellipse(cx, cy, rx + 1, 4, "c");
       g.ellipse(cx, cy, rx, 3, "3");
@@ -504,8 +564,8 @@ export class ClamsScene extends TradeScene<ClamState> {
     // Strands of weed, cockles and whelks the tide left.
     for (let k = 0; k < 14; k++) {
       const hsh = hash2(k, 77);
-      const x = 4 + (hsh % Math.max(1, w - 8));
-      const y = 62 + ((hsh >>> 8) % Math.max(1, foot - 74));
+      const x = px + 4 + (hsh % Math.max(1, w - px - 8));
+      const y = seaEdge + 2 + ((hsh >>> 8) % Math.max(1, foot - seaEdge - 14));
       const kind = (hsh >>> 4) % 4;
       if (kind === 0) g.sprite("cf_cockle", x, y);
       else if (kind === 1) g.sprite("cf_whelk", x, y);
@@ -520,7 +580,7 @@ export class ClamsScene extends TradeScene<ClamState> {
       }
     }
     // A gull's tracks across the sand.
-    for (let k = 0, x = 8, y = foot - 18; k < 9; k++, x += 9, y -= 2 + (k % 2)) {
+    for (let k = 0, x = px + 8, y = foot - 18; k < 9; k++, x += 9, y -= 2 + (k % 2)) {
       const sx = x + (k % 2) * 3;
       g.pixel(sx, y, "c");
       g.pixel(sx - 1, y - 1, "c");
@@ -530,19 +590,18 @@ export class ClamsScene extends TradeScene<ClamState> {
     // Between the sea and the flat, and below it, where they leave room: a
     // beached dinghy, rocks with weed, a basket of clams and a rake, a log
     // of driftwood and boot prints coming up from the foot.
-    const seaEdge = CARD_Y + CARD_H + 6;
     const above = fy - 4 - seaEdge;
     const below = foot - 4 - (fy + fh);
     if (above >= 44) dinghy(g, w - 70, seaEdge + Math.round(above * 0.55));
-    if (above >= 22) shoreRocks(g, 14, seaEdge + Math.round(above * 0.6));
+    if (above >= 22) shoreRocks(g, px + 14, seaEdge + Math.round(above * 0.6));
     if (below >= 20) {
-      clamBasket(g, 14, foot - 6);
-      clamRake(g, 34, foot - 4);
+      clamBasket(g, px + 14, foot - 6);
+      clamRake(g, px + 34, foot - 4);
       driftwood(g, w - 52, fy + fh + Math.round(below * 0.5) + 4);
     }
     if (below >= 34) {
       for (let k = 0, y = foot - 6; y > fy + fh + 6; k++, y -= 7) {
-        const x = Math.round(w / 2) + 10 + (k % 2 ? 4 : -2) + Math.round(Math.sin(k * 0.7) * 3);
+        const x = Math.round((px + w) / 2) + 10 + (k % 2 ? 4 : -2) + Math.round(Math.sin(k * 0.7) * 3);
         g.rect(x, y, 2, 3, "c");
         g.pixel(x, y - 1, "c");
         g.pixel(x + 1, y + 3, "e");
@@ -570,15 +629,16 @@ export class ClamsScene extends TradeScene<ClamState> {
     }
     for (let k = 0; k < 40; k++) {
       const hsh = hash2(k, 55);
-      g.pixel(hsh % w, foot + 4 + ((hsh >>> 8) % (FOOT - 5)), (hsh >>> 4) % 3 ? "b" : "d");
+      g.pixel(hsh % w, foot + 4 + ((hsh >>> 8) % (footH - 5)), (hsh >>> 4) % 3 ? "b" : "d");
     }
   }
 
   /** The edge of the sea along the top, washing in and out a little. */
   private drawSea(g: Gfx): void {
     const t = this.time;
-    const edge = CARD_Y + CARD_H + 2;
-    g.rect(0, 16, g.w, edge - 16, "3");
+    const edge = this.seaEdge();
+    const top = this.frame.landscape ? this.board.top - 2 : 16;
+    g.rect(0, top, g.w, edge - top, "3");
     g.rect(0, edge - 10, g.w, 10, "4");
     for (let x = 0; x < g.w; x++) {
       const y = edge + Math.round(Math.sin(x / 8 + t * 0.9) * 1.2 + Math.sin(t * 0.6) * 1.5);
@@ -776,11 +836,13 @@ export class ClamsScene extends TradeScene<ClamState> {
     if (p && !p.turned && p.t > THANKS) cover = easeInQuad(clamp01((p.t - THANKS) / TIDE_IN));
     else if (this.ebbT < TIDE_OUT) cover = 1 - easeInOut(clamp01(this.ebbT / TIDE_OUT));
     if (cover <= 0) return;
-    const top = CARD_Y + CARD_H;
-    const bottom = g.h - FOOT;
+    const top = this.seaEdge() - 2;
+    const bottom = g.h - this.footH();
     const edge = Math.round(top + (bottom - top) * cover);
-    g.rectA(0, top, g.w, edge - top, "4", 0.85);
-    for (let x = 0; x < g.w; x++) {
+    // Over the play area only: on its side the side column stays dry.
+    const x0 = this.board.play.x;
+    g.rectA(x0, top, g.w - x0, edge - top, "4", 0.85);
+    for (let x = x0; x < g.w; x++) {
       const y = edge + Math.round(Math.sin(x / 7 + this.time * 2) * 1.5);
       g.rect(x, Math.max(top, y - 2), 1, 2, "5");
       g.pixel(x, y, "6");
@@ -809,10 +871,8 @@ export class ClamsScene extends TradeScene<ClamState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party ?? this.pendingParty;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let puzzle = this.s.puzzle;
     let escaped = this.s.escaped.length;
     let thanks = false;
@@ -829,8 +889,21 @@ export class ClamsScene extends TradeScene<ClamState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, t(p!.who), t("A fine haul! Thank you!"));
+      cardThanks(g, x, y + 5, t(p!.who), t("A fine haul! Thank you!"), w, h);
       cardHeart(g, x + w - 14, y + 15, this.time);
+      return;
+    }
+    const pay = payFor(puzzle, escaped);
+    const payColor = (id: string): PaletteKey => (id === "fish" && escaped > 0 ? "i" : "a");
+    if (isTallCard(h)) {
+      // In the side column: the sign and name, the ask under them, the pearl in the corner, the pay along the foot.
+      g.sprite("cf_sign", x + 3, y + 4);
+      cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask), h);
+      if (puzzle.pearl !== undefined && escaped === 0) {
+        g.rectA(x + w - 15, y + 3, 11, 11, "6", 0.2 + Math.sin(this.time * 3) * 0.08);
+        g.sprite("cf_pearl", x + w - 10, y + 8, { center: true });
+      }
+      cardPay(g, x + w, y, h, pay, () => 0, payColor, w);
       return;
     }
     g.sprite("cf_sign", x + 3, y + 8);
@@ -843,7 +916,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     }
     const lines = askLines(t(puzzle.ask), w - 22 - 34);
     upTo(lines, 2).forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
-    cardPay(g, x + w, y, h, payFor(puzzle, escaped), (n, k) => (n === 1 ? 13 : 8 + k * 11), (id) => (id === "fish" && escaped > 0 ? "i" : "a"));
+    cardPay(g, x + w, y, h, pay, (n, k) => (n === 1 ? 13 : 8 + k * 11), payColor);
   }
 
   private drawInfo(g: Gfx): void {
@@ -862,7 +935,7 @@ export class ClamsScene extends TradeScene<ClamState> {
       if (s.escaped.length) text += `   ${t("Got away {n}", { n: s.escaped.length })}`;
     }
     // Pale on the wet sand, with an ink shadow, like the other trades' status lines.
-    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
+    if (text) drawInfo(g, this.frame, text, y, this.buttonLabels(), undefined, color);
   }
 }
 

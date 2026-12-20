@@ -93,13 +93,14 @@ export function footLabels(): string[] {
 /**
  * Boxes for `n` buttons at the foot of the side column, top to bottom: two
  * or four two to a row if their `labels` fit, three as two in a row over
- * one across (all three labels given), others stacked.
+ * one across (all three labels given), others stacked. A number in place
+ * of a label is the width that button needs.
  */
-export function sideButtons(f: TradeFrame, n: number, labels: readonly string[] = []): Rect[] {
+export function sideButtons(f: TradeFrame, n: number, labels: readonly (string | number)[] = []): Rect[] {
   const s = f.side!;
   const bw = Math.floor((s.w - 20) / 2);
   // Labels too long for half the column (an icon's worth spare) stack the buttons instead.
-  const fits = (l: string) => textWidth(l) + 12 <= bw;
+  const fits = (l: string | number) => (typeof l === "number" ? l : textWidth(l) + 12) <= bw;
   const fit = labels.every(fits);
   if (n === 3 && labels.length === 3 && labels.slice(0, 2).every(fits)) {
     const y = f.h - 5 - SIDE_BTN_H - SIDE_BTN_STEP;
@@ -127,7 +128,7 @@ export function sideTop(f: TradeFrame, buttons = 3): number {
 }
 
 /** The room in the side column between the card and the buttons, for the hint line. */
-function sideInfo(f: TradeFrame, buttons: number | readonly string[]): { top: number; bottom: number } {
+function sideInfo(f: TradeFrame, buttons: number | readonly (string | number)[]): { top: number; bottom: number } {
   const top = f.card.y + f.card.h + 4;
   const n = typeof buttons === "number" ? buttons : buttons.length;
   const bottom = n ? sideButtons(f, n, typeof buttons !== "number" ? buttons : n === 3 ? footLabels() : [])[0]!.y - 4 : f.h - 4;
@@ -153,7 +154,7 @@ export function drawSide(g: Gfx, f: TradeFrame): void {
  * it; in landscape wrapped into the side column, centred in the room
  * between the card (or `below`) and the buttons (their count, or their labels: see sideButtons).
  */
-export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons: number | readonly string[] = 3, below?: number, color: PaletteKey = "f"): void {
+export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons: number | readonly (string | number)[] = 3, below?: number, color: PaletteKey = "f"): void {
   if (!text) return;
   if (!f.side) {
     g.text(text, f.cx, y, color, { align: "center", shadow: "0" });
