@@ -164,8 +164,11 @@ function sideInfo(f: TradeFrame, buttons: number | readonly (string | number)[])
  * an ink edge and a soft shadow falling on the room to its right.
  */
 export function drawSide(g: Gfx, f: TradeFrame): void {
-  const s = f.side;
-  if (!s) return;
+  if (f.side) drawSideColumn(g, f.side);
+}
+
+/** A side column in `s`: for the trades that draw it in their own (zoomed) room, with their cards on it. */
+export function drawSideColumn(g: Gfx, s: Rect): void {
   const r = s.x + s.w;
   g.rect(s.x, s.y, s.w - 1, s.h, "1");
   g.rect(r - 2, s.y, 1, s.h, "2");

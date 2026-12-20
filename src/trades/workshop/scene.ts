@@ -32,7 +32,7 @@ import {
 import "./sprites";
 import { loadTrade } from "../stage";
 import { LIVELY, drawFlyer, stepFlyers, type Flyer } from "../rewards";
-import { MIN_PLAY } from "../frame";
+import { MIN_PLAY, drawSideColumn } from "../frame";
 import { TradeScene } from "../tradeScene";
 
 const CELL = 24;
@@ -91,8 +91,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private crate = { x: 0, y: 0, w: 30, h: 28 };
   /** A board square's size: smaller only where a landscape screen is too short for 24. */
   private cell = CELL;
-  /** Landscape: the order cards' left edge and top (they sit in a row above the crate, left of the board). */
-  private side: { ordersX: number; ordersY: number; textW: number } | null = null;
+  /** Landscape: the side column's width, and the order cards' left edge and top in it (a row over the crate). */
+  private side: { colW: number; ordersX: number; ordersY: number; textW: number } | null = null;
   /** Top of the dark foot. */
   private footTop = 0;
 
@@ -107,7 +107,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Mice that scurry off when the bench is tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.board.w }));
+  private critters = new Critters(() => ({ left: this.side?.colW ?? 0, right: this.board.w }));
   private flyers: Flyer[] = [];
   private anims = new Map<number, CellAnim>();
   /** Cells whose item is still on its way there. */
@@ -146,7 +146,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     return { w: 320, h: MIN_PLAY.h };
   }
 
-  /** The workshop does without the side column: the whole bench under the top bar. */
+  /** The workshop zooms its side column with the bench (the orders and the crate in it take drops): the whole screen under the top bar. */
   protected zoomRoom(): { w: number; h: number } {
     return { w: this.frame.w, h: this.frame.play.h };
   }
@@ -174,23 +174,23 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   }
 
   /**
-   * Landscape: on the left the order cards in a row with the crate and the
-   * info text under them, as upright, and the board on the right, as big as
-   * the height and width allow; the two centred together. No dark foot.
+   * Landscape, as every trade: a side column down the left with the order
+   * cards in a row at its top (as upright) and the crate and the info text
+   * under them, and the board on the bench right of it, as big as the
+   * height and width allow. No dark foot.
    */
   private layoutSide(w: number, h: number): void {
-    const top = this.board.top + 1;
+    const top = this.board.top;
     const leftW = ORDER_SLOTS * 58 - 2;
-    this.cell = Math.max(16, Math.min(CELL, Math.floor((h - top - 10) / ROWS), Math.floor((w - 8 - leftW - 16 - 8) / COLS)));
+    const colW = leftW + 12;
+    this.cell = Math.max(16, Math.min(CELL, Math.floor((h - top - 10) / ROWS), Math.floor((w - colW - 12) / COLS)));
     const bw = COLS * this.cell;
-    const gap = Math.min(28, Math.max(12, Math.floor((w - leftW - bw - 8) / 4)));
-    const x0 = Math.max(4, Math.floor((w - leftW - gap - bw - 4) / 2));
-    this.bx = x0 + leftW + gap + 4;
+    this.bx = colW + Math.floor((w - colW - bw) / 2);
     this.by = top + 4 + Math.floor((h - top - 4 - ROWS * this.cell) / 2);
     this.footTop = h;
-    const ordersY = Math.max(top, this.by - 4);
-    this.side = { ordersX: x0, ordersY, textW: leftW - 36 };
-    this.crate.x = x0;
+    const ordersY = top + 3;
+    this.side = { colW, ordersX: 6, ordersY, textW: leftW - 36 };
+    this.crate.x = 6;
     this.crate.y = ordersY + ORDER_H + 10;
   }
 
@@ -230,7 +230,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private onBench(p: Point): boolean {
     const m = 5;
     const onBoard = p.x >= this.bx - m && p.x < this.bx + COLS * this.cell + m && p.y >= this.by - m && p.y < this.by + ROWS * this.cell + m;
-    return p.y > 22 && this.orderAt(p) === null && !onBoard && !this.inCrate(p);
+    return p.y > 22 && p.x >= (this.side?.colW ?? 0) && this.orderAt(p) === null && !onBoard && !this.inCrate(p);
   }
 
   private inCrate(p: Point): boolean {
@@ -740,7 +740,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     // Plank by plank, so the steps follow the boards.
     lightMap(g, 0, 18, g.w, g.h - 18, BENCH_LIGHT, (x, py) => {
       const y = Math.floor(py / 12) * 12 + 6;
-      return 0.7 + 2.6 * falloff(x, y, g.w / 2, this.by + (ROWS * this.cell) / 2, Math.max(150, g.h * 0.55), 0.75);
+      return 0.7 + 2.6 * falloff(x, y, this.side ? this.bx + (COLS * this.cell) / 2 : g.w / 2, this.by + (ROWS * this.cell) / 2, Math.max(150, g.h * 0.55), 0.75);
     }, 0.15);
     edgeShade(g);
     // Curls of shavings and sawdust about the bench.
@@ -754,6 +754,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
         g.pixel(x - 1, y + 1, "d");
       } else g.pixel(x, y, (hsh >>> 4) % 2 ? "d" : "e");
     }
+    // Landscape: the side column the orders and the crate sit in.
+    if (this.side) drawSideColumn(g, { x: 0, y: this.board.top, w: this.side.colW, h: g.h - this.board.top });
     // The dark foot: the floor in the bench's shadow, under the crate and the info text.
     const f = this.footTop;
     g.rectA(0, f, g.w, g.h - f, "0", 0.4);
