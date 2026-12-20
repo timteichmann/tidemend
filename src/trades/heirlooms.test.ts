@@ -3,10 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { isPaletteKey } from "../engine/palette";
 import { newGameState, parseState } from "../core/state";
-import { HEIRLOOMS, HEIRLOOM_STAGE, heirloomPay, isHeirloom, maybeHeirloom, takeHeirloom } from "./heirlooms";
+import { FOUND_HEIRLOOM_SHARE, HEIRLOOMS, HEIRLOOM_CHANCE, HEIRLOOM_STAGE, foundHeirlooms, heirloomPay, isHeirloom, maybeHeirloom, takeHeirloom } from "./heirlooms";
 import { cluesOf, isLineSolvable, newSailloft, makePuzzle as makeSail } from "./sailloft/logic";
 import { MOTIFS } from "./sailloft/motifs";
-import { newCroft } from "./croft/logic";
+import { finishPuzzle as finishKnit, newCroft, nextInput } from "./croft/logic";
 import type { Game } from "../core/game";
 
 describe("heirlooms", () => {
@@ -41,6 +41,54 @@ describe("heirlooms", () => {
       }
     }
     expect(seen).toBeGreaterThan(0);
+  });
+
+  it("come up unfound first, found ones rarely, and none shown lately", () => {
+    const tens = HEIRLOOMS.filter((h) => h.rows.length === 10).map((h) => h.id);
+    const draw = (found: string[], recent: string[]) => {
+      const rng = { rngState: 4 };
+      const count: Record<string, number> = {};
+      const N = 20000;
+      for (let k = 0; k < N; k++) {
+        const h = maybeHeirloom(rng, 5, 10, found, recent);
+        if (h) count[h.id] = (count[h.id] ?? 0) + 1;
+      }
+      return { count, share: Object.values(count).reduce((a, b) => a + b, 0) / N };
+    };
+    // None found: the usual chance, over both.
+    expect(draw([], []).share).toBeCloseTo(HEIRLOOM_CHANCE, 1);
+    // One found: only the other comes, as often as both did.
+    const one = draw([tens[0]!], []);
+    expect(Object.keys(one.count)).toEqual([tens[1]]);
+    expect(one.share).toBeCloseTo(HEIRLOOM_CHANCE, 1);
+    // All found: they still come, but rarely.
+    const all = draw(tens, []);
+    expect(Object.keys(all.count).sort()).toEqual([...tens].sort());
+    expect(all.share).toBeCloseTo(HEIRLOOM_CHANCE * FOUND_HEIRLOOM_SHARE, 2);
+    // One shown lately is left out, found or not.
+    expect(Object.keys(draw([], [tens[0]!]).count)).toEqual([tens[1]]);
+    expect(draw([], tens).share).toBe(0);
+  });
+
+  it("are listed found once in the logbook", () => {
+    const game = { state: newGameState() } as unknown as Game;
+    expect(foundHeirlooms(game)).toEqual([]);
+    takeHeirloom(game, "sailloft", HEIRLOOMS[1]!.id, 3);
+    expect(foundHeirlooms(game)).toEqual([HEIRLOOMS[1]!.id]);
+  });
+
+  it("let the Wool Croft make its next picture ahead, the logbook read before or after the heirloom is noted", () => {
+    let seed = 1;
+    while (!isHeirloom(newCroft(seed, 3).puzzle.motif)) seed++;
+    const s = newCroft(seed, 3);
+    const game = { state: newGameState() } as unknown as Game;
+    const before = nextInput(s, foundHeirlooms(game));
+    takeHeirloom(game, "croft", s.puzzle.motif, 3);
+    expect(nextInput(s, foundHeirlooms(game))).toEqual(before);
+    expect(before.found).toEqual([s.puzzle.motif]);
+    s.moves = [...s.puzzle.solution];
+    finishKnit(s, null, foundHeirlooms(game));
+    expect(s.puzzle.motif === before.found[0]).toBe(false);
   });
 
   it("come up in the Sail Loft and the Wool Croft", () => {

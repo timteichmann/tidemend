@@ -116,22 +116,35 @@ export const HEIRLOOMS: readonly Motif[] = [
 
 /** Building stage from which heirlooms turn up. */
 export const HEIRLOOM_STAGE = 2;
-/** Chance that a picture is an heirloom, when one of its size exists. */
+/** Chance that a picture is an heirloom, when one of its size is still to be found. */
 export const HEIRLOOM_CHANCE = 0.15;
+/**
+ * Of those, the share that may still be one when every heirloom of the size is
+ * already in the logbook: found ones come back now and then, about as often as
+ * any one picture, not every few sails.
+ */
+export const FOUND_HEIRLOOM_SHARE = 0.2;
 
 export const isHeirloom = (id: string): boolean => HEIRLOOMS.some((h) => h.id === id);
 
 /**
  * Now and then, from the second stage on, an heirloom `size` squares across
- * instead of the usual motif; null otherwise. Draws from `rng` only past the
- * first stage, so first-stage pictures stay as they were.
+ * instead of the usual motif; null otherwise. One not yet in the logbook
+ * (`found`, ids) comes first; none shown lately (`recent`) comes again.
+ * Draws from `rng` only past the first stage, so first-stage pictures stay
+ * as they were.
  */
-export function maybeHeirloom(rng: RngState, stage: number | undefined, size: number): Motif | null {
+export function maybeHeirloom(rng: RngState, stage: number | undefined, size: number, found: readonly string[] = [], recent: readonly string[] = []): Motif | null {
   if ((stage ?? 1) < HEIRLOOM_STAGE) return null;
-  const sized = HEIRLOOMS.filter((h) => h.rows.length === size);
+  const sized = HEIRLOOMS.filter((h) => h.rows.length === size && !recent.includes(h.id));
   if (!sized.length || nextRandom(rng) >= HEIRLOOM_CHANCE) return null;
-  return pick(rng, sized);
+  const fresh = sized.filter((h) => !found.includes(h.id));
+  if (fresh.length) return pick(rng, fresh);
+  return nextRandom(rng) < FOUND_HEIRLOOM_SHARE ? pick(rng, sized) : null;
 }
+
+/** The heirlooms in the logbook, as `maybeHeirloom` takes them. */
+export const foundHeirlooms = (game: Pick<Game, "state">): string[] => Object.keys(game.state.heirlooms).filter((id) => game.state.heirlooms[id]! > 0);
 
 /** What finishing an heirloom in `trade` pays: more at later stages. */
 export function heirloomPay(trade: string, stage: number | undefined): Bundle {

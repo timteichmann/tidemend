@@ -36,7 +36,7 @@ import { loadTrade } from "../stage";
 import { CALM } from "../rewards";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
-import { takeHeirloom } from "../heirlooms";
+import { foundHeirlooms, takeHeirloom } from "../heirlooms";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
 import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, sideButtons, type Rect } from "../frame";
 
@@ -172,7 +172,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   private dust: { x: number; y: number; ph: number }[] = [];
 
   constructor(game: Game) {
-    super(game, "sailloft", loadTrade(game, "sailloft", parseSailloft, newSailloft), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
+    super(game, "sailloft", loadTrade(game, "sailloft", (raw, stage) => parseSailloft(raw, stage, foundHeirlooms(game)), (seed, stage) => newSailloft(seed, stage, foundHeirlooms(game))), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     // A sail saved in its finished state is handed in right away.
     if (isSolved(this.s)) {
       // Finished but not handed in (saved just then): pay it, and an heirloom, without the show.
@@ -512,7 +512,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
    */
   private collect(): { reward: Bundle; heirloom: { first: boolean; pay: Bundle } | null } {
     const heirloom = takeHeirloom(this.game, "sailloft", this.s.puzzle.motif, this.s.stage);
-    return { reward: finishPuzzle(this.s)!, heirloom };
+    return { reward: finishPuzzle(this.s, foundHeirlooms(this.game))!, heirloom };
   }
 
   /** A finished heirloom shows: its label, and its extra cloth flies in once the picture has. */

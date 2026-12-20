@@ -42,7 +42,7 @@ import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
 import { MOTIFS, type Motif } from "../sailloft/motifs";
-import { maybeHeirloom } from "../heirlooms";
+import { isHeirloom, maybeHeirloom } from "../heirlooms";
 import { countOf, savedState } from "../saved";
 import { payOf } from "../pay";
 import { orderReward, pickOther } from "../orders";
@@ -541,9 +541,9 @@ const nextToMotif = (m: readonly string[], r: number, c: number): boolean =>
     return ch !== undefined && ch !== ".";
   });
 
-function pickMotif(s: CroftState, size: number): Motif {
+function pickMotif(s: CroftState, size: number, found: readonly string[]): Motif {
   // From the second stage on, now and then an heirloom of the cove's guilds.
-  const heirloom = maybeHeirloom(s, s.stage, size);
+  const heirloom = maybeHeirloom(s, s.stage, size, found, s.recent);
   if (heirloom) return heirloom;
   const all = MOTIFS.filter((m) => m.rows.length === size);
   const fresh = all.filter((m) => !s.recent.includes(m.id));
@@ -554,9 +554,9 @@ function pickMotif(s: CroftState, size: number): Motif {
 export const enlarge = (rows: readonly string[], k: number): string[] =>
   rows.flatMap((row) => Array<string>(k).fill([...row].map((ch) => ch.repeat(k)).join("")));
 
-/** A picture for this stage: rows plus which motif it shows. */
-export function makePicture(s: CroftState, st: Stage): { rows: string[]; motif: Motif } {
-  const motif = pickMotif(s, st.motif);
+/** A picture for this stage: rows plus which motif it shows. `found` lists the heirlooms in the logbook. */
+export function makePicture(s: CroftState, st: Stage, found: readonly string[] = []): { rows: string[]; motif: Motif } {
+  const motif = pickMotif(s, st.motif, found);
   const flipped = motif.mirror !== false && nextRandom(s) < 0.5 ? flipRows(motif.rows) : [...motif.rows];
   const drawn = enlarge(flipped, st.scale);
   const used = new Set<string>();
@@ -810,11 +810,12 @@ export function makeBasket(rng: RngState, rows: readonly string[], st: Stage, ti
   return best && { columns: best.columns, solution: best.solution };
 }
 
-export function makePuzzle(s: CroftState): void {
+/** Set out the next picture. `found` lists the heirlooms already in the logbook (see maybeHeirloom). */
+export function makePuzzle(s: CroftState, found: readonly string[] = []): void {
   const t = rampFor(s);
   const st = stageFor(t);
   for (let attempt = 0; ; attempt++) {
-    const { rows, motif } = makePicture(s, st);
+    const { rows, motif } = makePicture(s, st, found);
     const basket = makeBasket(s, rows, st, nextRandom(s) < st.tight);
     // A picture no deal could be shown solvable for (very rare) is swapped for another.
     if (!basket) {
@@ -841,9 +842,9 @@ export function makePuzzle(s: CroftState): void {
   }
 }
 
-export function newCroft(seed: number, stage = 1): CroftState {
+export function newCroft(seed: number, stage = 1, found: readonly string[] = []): CroftState {
   const s = { rngState: seed, stage, solved: 0, moves: [], undosLeft: UNDOS, recent: [] } as unknown as CroftState;
-  makePuzzle(s);
+  makePuzzle(s, found);
   return s;
 }
 
@@ -854,6 +855,8 @@ export interface NextInput {
   solved: number;
   recent: string[];
   patron: string | undefined;
+  /** The heirlooms in the logbook once the current picture is in, sorted. */
+  found: string[];
 }
 
 /** The next picture, made ahead of time (in a worker) from `input`. */
@@ -864,20 +867,28 @@ export interface Prepared {
   recent: string[];
 }
 
-/** What the next picture will be made from once the current one is handed in. */
-export function nextInput(s: CroftState): NextInput {
-  return { rngState: s.rngState, stage: s.stage, solved: s.solved + 1, recent: [...s.recent], patron: s.puzzle?.patron };
+/**
+ * What the next picture will be made from once the current one is handed in.
+ * `found` is the logbook's heirlooms, before or after the current picture is
+ * noted in it: if it is an heirloom, it is counted found either way.
+ */
+export function nextInput(s: CroftState, found: readonly string[] = []): NextInput {
+  const motif = s.puzzle?.motif;
+  const after = motif && isHeirloom(motif) && !found.includes(motif) ? [...found, motif] : [...found];
+  return { rngState: s.rngState, stage: s.stage, solved: s.solved + 1, recent: [...s.recent], patron: s.puzzle?.patron, found: after.sort() };
 }
+
+const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, k) => id === b[k]);
 
 export const sameInput = (a: NextInput, b: NextInput): boolean =>
   a.rngState === b.rngState && a.stage === b.stage && a.solved === b.solved && a.patron === b.patron &&
-  a.recent.length === b.recent.length && a.recent.every((id, k) => id === b.recent[k]);
+  sameList(a.recent, b.recent) && sameList(a.found, b.found);
 
 /** Make the picture `finishPuzzle` would set out next, without touching the real state. */
 export function prepareNext(input: NextInput): Prepared {
   const s = { rngState: input.rngState, stage: input.stage, solved: input.solved, recent: [...input.recent], moves: [], undosLeft: UNDOS } as unknown as CroftState;
   if (input.patron !== undefined) s.puzzle = { patron: input.patron } as Puzzle;
-  makePuzzle(s);
+  makePuzzle(s, input.found);
   return { input, rngState: s.rngState, puzzle: s.puzzle, recent: s.recent };
 }
 
@@ -886,10 +897,11 @@ export function prepareNext(input: NextInput): Prepared {
  * or null if not finished yet. The next one is taken from `ready` if that was
  * made from this very state, which comes out the same as making it now.
  */
-export function finishPuzzle(s: CroftState, ready?: Prepared | null): Bundle | null {
+export function finishPuzzle(s: CroftState, ready?: Prepared | null, found: readonly string[] = []): Bundle | null {
   if (!isDone(currentPlay(s))) return null;
   const reward = s.puzzle.reward;
-  if (ready && sameInput(ready.input, nextInput(s))) {
+  const input = nextInput(s, found);
+  if (ready && sameInput(ready.input, input)) {
     s.solved++;
     s.rngState = ready.rngState;
     s.puzzle = ready.puzzle;
@@ -899,7 +911,7 @@ export function finishPuzzle(s: CroftState, ready?: Prepared | null): Bundle | n
     return reward;
   }
   s.solved++;
-  makePuzzle(s);
+  makePuzzle(s, input.found);
   return reward;
 }
 
@@ -947,7 +959,7 @@ const intList = (v: unknown, max: number): number[] =>
  * moves are kept up to the first one that cannot be made. Progress in
  * `solved` is kept either way.
  */
-export function parseCroft(raw: unknown, stage = 1): CroftState | null {
+export function parseCroft(raw: unknown, stage = 1, found: readonly string[] = []): CroftState | null {
   const r = savedState(raw);
   if (!r) return null;
   const solved = countOf(r, "solved");
@@ -958,7 +970,7 @@ export function parseCroft(raw: unknown, stage = 1): CroftState | null {
   const columns = rows && parseColumns(p.columns, rows);
   const slots = p.slots;
   if (!rows || !columns || !Number.isInteger(slots) || (slots as number) < MIN_SLOTS || (slots as number) > MAX_SLOTS) {
-    makePuzzle(s);
+    makePuzzle(s, found);
     return s;
   }
   const puzzle: Puzzle = {
@@ -974,7 +986,7 @@ export function parseCroft(raw: unknown, stage = 1): CroftState | null {
   };
   const check = replay(puzzle, puzzle.solution);
   if (check.valid !== puzzle.solution.length || !isDone(check.play)) {
-    makePuzzle(s);
+    makePuzzle(s, found);
     return s;
   }
   if (!puzzle.reward.cloth) puzzle.reward.cloth = payOf("croft", clothFor(rows.length, puzzle.slots));

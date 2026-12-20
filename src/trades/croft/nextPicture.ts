@@ -35,9 +35,9 @@ function getWorker(): Worker | null {
   return worker;
 }
 
-/** Start making the picture that will follow the current one of `s`, unless that is already under way. */
-export function prepare(s: CroftState): void {
-  const input = nextInput(s);
+/** Start making the picture that will follow the current one of `s`, unless that is already under way. `found`: the logbook's heirlooms. */
+export function prepare(s: CroftState, found: readonly string[]): void {
+  const input = nextInput(s, found);
   if (asked && sameInput(asked, input)) return;
   const w = getWorker();
   if (!w) return;
@@ -47,6 +47,6 @@ export function prepare(s: CroftState): void {
 }
 
 /** The picture made for `s`, if it is done and still fits. */
-export function preparedFor(s: CroftState): Prepared | null {
-  return ready && sameInput(ready.input, nextInput(s)) ? ready : null;
+export function preparedFor(s: CroftState, found: readonly string[]): Prepared | null {
+  return ready && sameInput(ready.input, nextInput(s, found)) ? ready : null;
 }

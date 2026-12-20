@@ -39,7 +39,7 @@ import * as topBar from "../topbar";
 import { CALM } from "../rewards";
 import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
-import { takeHeirloom } from "../heirlooms";
+import { foundHeirlooms, takeHeirloom } from "../heirlooms";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { limewash, stonePatch, timber } from "../props";
 import { askLines, cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
@@ -288,7 +288,7 @@ export class CroftScene extends TradeScene<CroftState> {
   private sheep: { x: number; ph: number; dir: 1 | -1 }[] = [];
 
   constructor(game: Game) {
-    super(game, "croft", loadTrade(game, "croft", parseCroft, newCroft), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
+    super(game, "croft", loadTrade(game, "croft", (raw, stage) => parseCroft(raw, stage, foundHeirlooms(game)), (seed, stage) => newCroft(seed, stage, foundHeirlooms(game))), TOP_RESOURCES, { ...CALM, label: (x, y, k) => ({ x: x - 8, y: y + 22 + k * 9 }) });
     // A picture saved in its finished state is handed in right away.
     if (isDone(currentPlay(this.s))) {
       // Finished but not handed in (saved just then): pay it, and an heirloom, without the show.
@@ -311,7 +311,7 @@ export class CroftScene extends TradeScene<CroftState> {
   }
 
   enter(): void {
-    prepare(this.s);
+    prepare(this.s, foundHeirlooms(this.game));
     super.enter();
     this.enterT = 0;
     this.cardT = 0;
@@ -659,8 +659,8 @@ export class CroftScene extends TradeScene<CroftState> {
 
   private finish(wait: number): void {
     const puzzle = this.s.puzzle;
-    const { reward, heirloom } = this.collect(preparedFor(this.s));
-    prepare(this.s);
+    const { reward, heirloom } = this.collect(preparedFor(this.s, foundHeirlooms(this.game)));
+    prepare(this.s, foundHeirlooms(this.game));
     this.party = { puzzle, reward, wait, t: -wait, burst: false, leaving: null };
     this.play = currentPlay(this.s);
     this.undoBtn = null;
@@ -678,7 +678,7 @@ export class CroftScene extends TradeScene<CroftState> {
    */
   private collect(ready?: Prepared | null): { reward: Bundle; heirloom: { first: boolean; pay: Bundle } | null } {
     const heirloom = takeHeirloom(this.game, "croft", this.s.puzzle.motif, this.s.stage);
-    return { reward: finishPuzzle(this.s, ready)!, heirloom };
+    return { reward: finishPuzzle(this.s, ready, foundHeirlooms(this.game))!, heirloom };
   }
 
   /** A finished heirloom shows: its label, and its extra cloth flies in once the picture has. */

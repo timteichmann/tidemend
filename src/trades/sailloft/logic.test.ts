@@ -265,6 +265,19 @@ describe("sail loft orders", () => {
     expect(new Set(seen).size).toBe(seen.length);
   });
 
+  it("does not keep setting out an heirloom already in the logbook", () => {
+    const s = newSailloft(11, 5);
+    const found = ["heirloom_crest", "heirloom_lighthouse", "heirloom_knot", "heirloom_fish"];
+    let heirlooms = 0;
+    const N = 600;
+    for (let k = 0; k < N; k++) {
+      solveIt(s);
+      finishPuzzle(s, found);
+      if (isHeirloom(s.puzzle.motif)) heirlooms++;
+    }
+    expect(heirlooms / N).toBeLessThan(0.06);
+  });
+
   it("hands in only a finished sail", () => {
     const s = newSailloft(2);
     expect(finishPuzzle(s)).toBeNull();

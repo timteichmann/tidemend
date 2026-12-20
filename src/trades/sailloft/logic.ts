@@ -471,13 +471,14 @@ function pickMotif(s: SailloftState, size: number): Motif {
   return pick(s, fresh.length > 0 ? fresh : all);
 }
 
-export function makePuzzle(s: SailloftState): void {
+/** Set out the next sail. `found` lists the heirlooms already in the logbook (see maybeHeirloom). */
+export function makePuzzle(s: SailloftState, found: readonly string[] = []): void {
   const size = sizeFor(s);
   let motif = "";
   let name = "";
   let rows: string[] | null = null;
   // From the second stage on, now and then an heirloom of the cove's guilds.
-  const heirloom = maybeHeirloom(s, s.stage, size);
+  const heirloom = maybeHeirloom(s, s.stage, size, found, s.recent);
   if (heirloom) {
     rows = [...heirloom.rows];
     motif = heirloom.id;
@@ -505,18 +506,18 @@ export function makePuzzle(s: SailloftState): void {
   s.recent = [...s.recent.filter((id) => id !== motif), motif].slice(-RECENT);
 }
 
-export function newSailloft(seed: number, stage = 1): SailloftState {
+export function newSailloft(seed: number, stage = 1, found: readonly string[] = []): SailloftState {
   const s = { rngState: seed, stage, solved: 0, cells: [], history: [], recent: [] } as unknown as SailloftState;
-  makePuzzle(s);
+  makePuzzle(s, found);
   return s;
 }
 
 /** Hand in a finished sail: returns its reward and sets out the next one, or null if not finished yet. */
-export function finishPuzzle(s: SailloftState): Bundle | null {
+export function finishPuzzle(s: SailloftState, found: readonly string[] = []): Bundle | null {
   if (!isSolved(s)) return null;
   const reward = s.puzzle.reward;
   s.solved++;
-  makePuzzle(s);
+  makePuzzle(s, found);
   return reward;
 }
 
@@ -555,7 +556,7 @@ function parseHistory(v: unknown, cells: number): number[][] {
  * picture is replaced by a fresh order and a damaged grid is cleared,
  * keeping the player's progress in `solved`.
  */
-export function parseSailloft(raw: unknown, stage = 1): SailloftState | null {
+export function parseSailloft(raw: unknown, stage = 1, found: readonly string[] = []): SailloftState | null {
   const r = savedState(raw);
   if (!r) return null;
   const solved = countOf(r, "solved");
@@ -564,7 +565,7 @@ export function parseSailloft(raw: unknown, stage = 1): SailloftState | null {
   const p = (typeof r.puzzle === "object" && r.puzzle !== null ? r.puzzle : {}) as Record<string, unknown>;
   const rows = parseRows(p.rows);
   if (!rows) {
-    makePuzzle(s);
+    makePuzzle(s, found);
     return s;
   }
   const size = rows.length;
