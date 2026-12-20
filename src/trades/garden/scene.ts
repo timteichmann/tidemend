@@ -17,7 +17,7 @@ import type { Game } from "../../core/game";
 import { type Bundle, type ResourceId } from "../../core/resources";
 import { Critters, isTap } from "../../art/critters";
 import { audio } from "../../engine/audio";
-import { contentX, type Point } from "../../engine/display";
+import type { Point } from "../../engine/display";
 import { CAP_H, textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -39,7 +39,7 @@ import { CALM, FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { TradeScene } from "../tradeScene";
 import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard, signY } from "../card";
-import { drawInfo, drawSide, payFrom, sideButtons } from "../frame";
+import { drawInfo, drawSide, footButtons, payFrom, sideButtons } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["herbs"];
 /** Card at the top: position and height. */
@@ -197,11 +197,8 @@ export class GardenScene extends TradeScene<GardenState> {
         this.ui.add(new Button(r.x, r.y, r.w, r.h, t("Next plot"), () => this.next(), { style: "primary" }));
       }
     } else {
-      const ox = contentX(w);
       // Upright: a row along the foot. On its side: two to a row in the side column.
-      const [ub, mb, cb, hb] = F.landscape
-        ? sideButtons(F, 4, this.buttonLabels())
-        : [{ x: ox + 3, y: by, w: 38, h: 14 }, { x: ox + 44, y: by, w: 54, h: 14 }, { x: ox + 101, y: by, w: 38, h: 14 }, { x: ox + 142, y: by, w: 35, h: 14 }];
+      const [ub, mb, cb, hb] = footButtons(F, 4, this.buttonLabels());
       this.ui.add(new Button(ub!.x, ub!.y, ub!.w, ub!.h, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
       const tb = this.ui.add(new Button(mb!.x, mb!.y, mb!.w, mb!.h, "", () => this.toggleMarking()));
       tb.icon = (g) => this.drawToggle(g, tb);

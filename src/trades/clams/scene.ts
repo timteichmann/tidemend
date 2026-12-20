@@ -37,7 +37,7 @@ import { NUMBER_INK, STAKE_H, STAKE_POLE, STAKE_S_H } from "./sprites";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, askLines, cardAsk, isTallCard } from "../card";
-import { drawInfo, drawSide, payFrom, sideButtons } from "../frame";
+import { drawInfo, drawSide, footButtons, payFrom } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
@@ -176,13 +176,9 @@ export class ClamsScene extends TradeScene<ClamState> {
   }
 
   protected layout(): void {
-    const { w, h } = this.game.display;
     this.resetButtons();
     const F = this.frame;
-    const by = h - 19;
-    const [tr, hr] = F.side
-      ? sideButtons(F, 2, this.buttonLabels())
-      : [{ x: Math.round(w / 2) - 66, y: by, w: 72, h: 14 }, { x: Math.round(w / 2) + 10, y: by, w: 54, h: 14 }];
+    const [tr, hr] = footButtons(F, 2, this.buttonLabels());
     const tb = this.ui.add(new Button(tr!.x, tr!.y, tr!.w, tr!.h, "", () => this.toggleTool()));
     tb.icon = (g) => this.drawToggle(g, tb);
     this.ui.add(new Button(hr!.x, hr!.y, hr!.w, hr!.h, t("Hint"), () => this.doHint(), { style: "primary" }));

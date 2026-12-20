@@ -43,7 +43,7 @@ import { takeHeirloom } from "../heirlooms";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { limewash, stonePatch, timber } from "../props";
 import { askLines, cardAway, cardDrop, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
-import { MIN_PLAY, drawInfo, drawSide, payFrom, sideButtons } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, sideButtons } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 const CARD_Y = 22;
@@ -328,7 +328,6 @@ export class CroftScene extends TradeScene<CroftState> {
     this.ui.clear();
     this.stuckUi.clear();
     topBar.addButtons(this.ui, this.game, "croft");
-    const ox = contentX(w);
     const by = h - 19;
     const p = this.party;
     const F = this.frame;
@@ -340,7 +339,7 @@ export class CroftScene extends TradeScene<CroftState> {
         this.ui.add(new Button(b.x, b.y, b.w, b.h, t("Next picture"), () => this.next(), { style: "primary" }));
       }
     } else {
-      const [u, r] = F.landscape ? sideButtons(F, 2, this.buttonLabels()) : [{ x: ox + 3, y: by, w: 62, h: 14 }, { x: ox + 109, y: by, w: 68, h: 14 }];
+      const [u, r] = footButtons(F, 2, this.buttonLabels());
       this.undoBtn = this.ui.add(new Button(u!.x, u!.y, u!.w, u!.h, "", () => this.doUndo(), { icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a") }));
       this.ui.add(new Button(r!.x, r!.y, r!.w, r!.h, t("Start again"), () => this.doRestart()));
       // The stuck notice offers the same two ways out, right where the eye is.

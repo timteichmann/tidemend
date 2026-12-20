@@ -43,7 +43,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardHeart, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
-import { MIN_PLAY, drawInfo, drawSide, payFrom, sideButtons, type Rect } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, type Rect } from "../frame";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
 const FW = 21;
@@ -54,8 +54,6 @@ const STEP_Y = 22;
 const THICK = 3;
 const LAYER = 3;
 const SLOT = 22;
-/** Width of the UNDO / SHUFFLE row. */
-const BUTTON_ROW = 153;
 /** The dark floor along the bottom, under the status line and the buttons. */
 const FOOT = 36;
 const TOP_RESOURCES: ResourceId[] = ["goods"];
@@ -266,7 +264,6 @@ export class MarketScene extends TradeScene<MarketState> {
     const { w, h } = this.game.display;
     if (this.frame.landscape) return this.layoutSide();
     const extra = h - 320;
-    const btnY = h - 19;
     // The tray stands on the counter, just above the dark foot.
     this.trayY = h - FOOT - 40;
     this.trayX = Math.floor((w - (TRAY_SLOTS * SLOT - 1)) / 2);
@@ -275,13 +272,11 @@ export class MarketScene extends TradeScene<MarketState> {
     this.areaBottom = this.trayY - 6;
     this.fitHeap();
     this.resetButtons();
-    // The buttons keep a wider row than the short tray so they don't crowd each other.
-    const row = Math.max(TRAY_SLOTS * SLOT - 1, BUTTON_ROW);
-    const rowX = Math.floor((w - row) / 2);
-    this.undoBtn = this.ui.add(new Button(rowX, btnY, 54, 14, t("Undo"), () => this.doUndo(), {
+    const [u, sh] = footButtons(this.frame, 2) as [Rect, Rect];
+    this.undoBtn = this.ui.add(new Button(u.x, u.y, u.w, u.h, t("Undo"), () => this.doUndo(), {
       icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a"),
     }));
-    this.shuffleBtn = this.ui.add(new Button(rowX + row - 64, btnY, 64, 14, t("Shuffle"), () => this.doShuffle(), {
+    this.shuffleBtn = this.ui.add(new Button(sh.x, sh.y, sh.w, sh.h, t("Shuffle"), () => this.doShuffle(), {
       icon: (g, x, y) => g.sprite("mk_icon_shuffle", x, y),
     }));
     this.lostUi.clear();
@@ -303,7 +298,7 @@ export class MarketScene extends TradeScene<MarketState> {
     this.areaBottom = this.board.h - 4;
     this.fitHeap();
     this.resetButtons();
-    const [u, sh] = sideButtons(F, 2, this.buttonLabels()) as [Rect, Rect];
+    const [u, sh] = footButtons(F, 2, this.buttonLabels()) as [Rect, Rect];
     this.undoBtn = this.ui.add(new Button(u.x, u.y, u.w, u.h, t("Undo"), () => this.doUndo(), {
       icon: (g, x, y) => undoIcon(g, x, y, this.undoBtn?.enabled === false ? "8" : "a"),
     }));

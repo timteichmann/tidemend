@@ -16,7 +16,7 @@ import { msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
-import { contentX, type Point } from "../../engine/display";
+import type { Point } from "../../engine/display";
 import { capitalize, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, shakeOffset } from "../../engine/fx";
@@ -38,7 +38,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { takeHeirloom } from "../heirlooms";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
-import { MIN_PLAY, drawInfo, drawSide, payFrom, sideButtons } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, sideButtons } from "../frame";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 /** Card at the top: position and height. */
@@ -201,7 +201,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
           this.ui.add(new Button(b.x, b.y, b.w, b.h, t("Next sail"), () => this.next(), { style: "primary" }));
         }
       } else {
-        const [u, m, c, hi] = sideButtons(F, 4, this.buttonLabels());
+        const [u, m, c, hi] = footButtons(F, 4, this.buttonLabels());
         this.ui.add(new Button(u!.x, u!.y, u!.w, u!.h, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
         const tb = this.ui.add(new Button(m!.x, m!.y, m!.w, m!.h, "", () => this.toggleMode()));
         tb.icon = (g) => this.drawToggle(g, tb);
@@ -213,12 +213,12 @@ export class SailloftScene extends TradeScene<SailloftState> {
         this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, t("Next sail"), () => this.next(), { style: "primary" }));
       }
     } else {
-      const ox = contentX(w);
-      this.ui.add(new Button(ox + 3, by, 38, 14, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
-      const tb = this.ui.add(new Button(ox + 44, by, 54, 14, "", () => this.toggleMode()));
+      const [u, m, c, hi] = footButtons(F, 4);
+      this.ui.add(new Button(u!.x, u!.y, u!.w, u!.h, t("Undo"), () => this.doUndo(), { icon: undoIcon }));
+      const tb = this.ui.add(new Button(m!.x, m!.y, m!.w, m!.h, "", () => this.toggleMode()));
       tb.icon = (g) => this.drawToggle(g, tb);
-      this.ui.add(new Button(ox + 101, by, 38, 14, t("Clear"), () => this.doClear()));
-      this.ui.add(new Button(ox + 142, by, 35, 14, t("Hint"), () => this.doHint(), { style: "primary" }));
+      this.ui.add(new Button(c!.x, c!.y, c!.w, c!.h, t("Clear"), () => this.doClear()));
+      this.ui.add(new Button(hi!.x, hi!.y, hi!.w, hi!.h, t("Hint"), () => this.doHint(), { style: "primary" }));
     }
     this.flags = Array.from({ length: Math.ceil(w / 12) }, (_, k) => ({ ph: rand(0, 10), c: k % 4 }));
     this.dust = Array.from({ length: 9 }, () => ({ x: rand(0, w), y: rand(60, h - 40), ph: rand(0, 10) }));

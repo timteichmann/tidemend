@@ -189,7 +189,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
   }
 
   protected frameSpec(): [number, number, number] {
-    return [21, this.cardH(), FOOT];
+    return [22, this.cardH(), FOOT];
   }
 
   /** The least room the play area needs on its side (see TradeScene.zoom). */

@@ -13,7 +13,7 @@
  * area and the hint's place from here instead of fixed numbers. Portrait
  * values are exactly the numbers the trades always used.
  */
-import { isLandscape, type Point } from "../engine/display";
+import { contentX, isLandscape, type Point } from "../engine/display";
 import { LINE_H, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { t } from "../engine/i18n";
@@ -91,10 +91,33 @@ export function footLabels(): string[] {
 }
 
 /**
- * Boxes for `n` buttons at the foot of the side column, top to bottom: two
- * or four two to a row if their `labels` fit, three as two in a row over
- * one across (all three labels given), others stacked. A number in place
- * of a label is the width that button needs.
+ * Boxes for a trade's `n` foot buttons, the same in every trade: upright in
+ * a row along the foot, on its side at the side column's foot (see
+ * sideButtons). The last is the main one (Hint, mostly): at the right
+ * upright, across the bottom on its side.
+ *
+ * Upright three are 52 px each, spread along the foot; two share the row
+ * in halves across the same span; four are the sail loft's and the
+ * garden's row, a switch second.
+ */
+export function footButtons(f: TradeFrame, n: number, labels: readonly (string | number)[] = []): Rect[] {
+  if (f.side) return sideButtons(f, n, labels);
+  const y = f.h - 19;
+  if (n === 4) {
+    const ox = contentX(f.w);
+    return [[3, 38], [44, 54], [101, 38], [142, 35]].map(([x, w]) => ({ x: ox + x!, y, w: w!, h: 14 }));
+  }
+  const bw = n === 3 ? 52 : Math.floor((168 - 6 * (n - 1)) / n);
+  const gap = Math.floor((f.w - n * bw) / (n + 1));
+  return Array.from({ length: n }, (_, k) => ({ x: gap * (k + 1) + bw * k, y, w: bw, h: 14 }));
+}
+
+/**
+ * Boxes for `n` buttons at the foot of the side column, top to bottom:
+ * three as two in a row over one across (the first two `labels` fitting
+ * half the column), four two to a row if their `labels` fit, others
+ * stacked across, two in the same rows as three. A number in place of a
+ * label is the width that button needs.
  */
 export function sideButtons(f: TradeFrame, n: number, labels: readonly (string | number)[] = []): Rect[] {
   const s = f.side!;
@@ -110,7 +133,7 @@ export function sideButtons(f: TradeFrame, n: number, labels: readonly (string |
       { x: s.x + 6, y: f.h - 5 - SIDE_BTN_H, w: s.w - 14, h: SIDE_BTN_H },
     ];
   }
-  if ((n === 2 || n === 4) && fit) {
+  if (n === 4 && fit) {
     // Two to a row.
     const rows = n / 2;
     return Array.from({ length: n }, (_, k) => {
@@ -118,8 +141,9 @@ export function sideButtons(f: TradeFrame, n: number, labels: readonly (string |
       return { x: k % 2 ? s.x + s.w - 8 - bw : s.x + 6, y, w: bw, h: SIDE_BTN_H };
     });
   }
+  // Across the column, as wide as the bottom one of three.
   const y0 = f.h - 5 - (n - 1) * SIDE_BTN_STEP - SIDE_BTN_H;
-  return Array.from({ length: n }, (_, k) => ({ x: s.x + 8, y: y0 + k * SIDE_BTN_STEP, w: s.w - 16, h: SIDE_BTN_H }));
+  return Array.from({ length: n }, (_, k) => ({ x: s.x + 6, y: y0 + k * SIDE_BTN_STEP, w: s.w - 14, h: SIDE_BTN_H }));
 }
 
 /** The top of `buttons` buttons in the side column (see sideButtons); three are the usual foot buttons. */

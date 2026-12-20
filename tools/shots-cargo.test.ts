@@ -20,7 +20,7 @@ describe.runIf(process.env.SHOTS)("cargo dock screenshots", () => {
       const { game, scenes, canvas, step, render } = kit.stage({ h, trades: { cargo: qs } });
       const scene = new CargoScene(game);
       scenes.go(scene);
-      type Geo = { S: number; x: number; y: number; cartY: number; slots: number[] };
+      type Geo = { S: number; x: number; y: number };
       const sc = scene as unknown as { geo(): Geo; s: State; slotTopLeft(k: number, st: unknown): Point };
       /** Drag the crate in cart slot `slot` so its top left lands on bay `at`; `hold` stops before letting go. */
       const drag = (slot: number, at: number, hold = false) => {

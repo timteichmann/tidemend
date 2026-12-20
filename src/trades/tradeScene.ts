@@ -16,7 +16,7 @@ import { t } from "../engine/i18n";
 import { Button, ButtonGroup, type ButtonOpts, undoIcon } from "../engine/ui";
 import { Rewards, type RewardStyle } from "./rewards";
 import { storeTrade } from "./stage";
-import { MAX_ZOOM, sideButtons, tradeFrame, zoomFrame, type TradeFrame } from "./frame";
+import { MAX_ZOOM, footButtons, tradeFrame, zoomFrame, type TradeFrame } from "./frame";
 import * as topBar from "./topbar";
 
 export abstract class TradeScene<S> implements Scene {
@@ -128,20 +128,13 @@ export abstract class TradeScene<S> implements Scene {
     topBar.addButtons(this.ui, this.game, this.tradeId);
   }
 
-  /** Equal buttons spread evenly along the foot of the screen; in landscape stacked down the side column's foot. */
+  /** The foot buttons, where every trade has them (see footButtons). */
   protected addFootButtons(buttons: readonly [label: string, act: () => void, opts?: ButtonOpts][]): void {
-    if (this.frame.side) {
-      const boxes = sideButtons(this.frame, buttons.length, buttons.map(([label]) => label));
-      buttons.forEach(([label, act, opts], k) => {
-        const b = boxes[k]!;
-        this.ui.add(new Button(b.x, b.y, b.w, b.h, label, act, opts));
-      });
-      return;
-    }
-    const { w, h } = this.game.display;
-    const bw = 52;
-    const gap = Math.floor((w - buttons.length * bw) / (buttons.length + 1));
-    buttons.forEach(([label, act, opts], k) => this.ui.add(new Button(gap * (k + 1) + bw * k, h - 19, bw, 14, label, act, opts)));
+    const boxes = footButtons(this.frame, buttons.length, buttons.map(([label]) => label));
+    buttons.forEach(([label, act, opts], k) => {
+      const b = boxes[k]!;
+      this.ui.add(new Button(b.x, b.y, b.w, b.h, label, act, opts));
+    });
   }
 
   /** Undo, Restart and Hint along the foot of the screen, as most puzzles have them. */
