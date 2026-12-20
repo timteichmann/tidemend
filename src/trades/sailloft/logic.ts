@@ -223,6 +223,43 @@ export function isLineSolvable(rows: readonly string[]): boolean {
   return grid.every((v, i) => v === (rows[Math.floor(i / w)]![i % w] !== "." ? 1 : 0));
 }
 
+/**
+ * How many passes of line logic the picture takes: each pass reads every row
+ * and column against only what earlier passes found. A picture whose first
+ * passes give little away, so that each step builds on the last, takes more;
+ * this is how hard a sail is. 0 if line logic alone does not solve it.
+ */
+export function passesOf(rows: readonly string[]): number {
+  const clues = cluesOf(rows);
+  const h = clues.rows.length;
+  const w = clues.cols.length;
+  let grid = new Array<Known>(w * h).fill(-1);
+  let passes = 0;
+  for (;;) {
+    const next = [...grid];
+    let found = false;
+    for (let k = 0; k < h + w; k++) {
+      const isRow = k < h;
+      const idx = isRow ? k : k - h;
+      const len = isRow ? w : h;
+      const at = (i: number) => (isRow ? idx * w + i : i * w + idx);
+      const line = Array.from({ length: len }, (_, i) => grid[at(i)]!);
+      const out = solveLine(isRow ? clues.rows[idx]! : clues.cols[idx]!, line);
+      if (!out) return 0;
+      for (let i = 0; i < len; i++) {
+        if (line[i] === -1 && out[i] !== -1) {
+          next[at(i)] = out[i]!;
+          found = true;
+        }
+      }
+    }
+    if (!found) break;
+    grid = next;
+    passes++;
+  }
+  return grid.every((v, i) => v === (rows[Math.floor(i / w)]![i % w] !== "." ? 1 : 0)) ? passes : 0;
+}
+
 // ---- input ----
 
 /** What a stroke starting on a cell in this state does in the given mode: toggles it, and paints the same onto like cells. */
@@ -362,27 +399,44 @@ export function clothFor(size: number): number {
 
 export const flipRows = (rows: readonly string[]): string[] => rows.map((r) => [...r].reverse().join(""));
 
+/**
+ * The largest sails (9x9 at stage 4, 10x10 at stage 5; their smaller
+ * breathers excepted) are the tricky ones: pictures there must take at least
+ * this many passes of line logic (see passesOf). Heirlooms are exempt, so
+ * every one can still be found.
+ */
+export const TRICKY_PASSES: Readonly<Record<number, number>> = { 9: 5, 10: 5 };
+/** Passes a generated emblem on the largest sails takes at least: they can be made much trickier than the pictures. */
+export const TRICKY_EMBLEM_PASSES: Readonly<Record<number, number>> = { 9: 6, 10: 8 };
+/** Chance of a generated emblem instead of a picture, by size: more of them on the 10x10 sails, as few pictures there are tricky. */
+const EMBLEM_CHANCE = (size: number) => (size >= MAX_SIZE ? 0.4 : 0.2);
+
 /** Two-tone looks for generated emblems: [outer, inner]. */
 const EMBLEM_TONES: readonly [string, string][] = [["3", "4"], ["i", "k"], ["n", "o"], ["m", "l"], ["h", "g"], ["2", "5"]];
 
 /**
  * A generated emblem: a random pattern mirrored both ways, like the knot
  * and star patches sailmakers stitch, kept only if it is line-solvable and
- * not mostly empty or mostly full. Returns null if no try works out.
+ * not mostly empty or mostly full. On the largest sails it is mirrored only
+ * left to right, which gives far trickier clues, and kept only if it takes
+ * TRICKY_EMBLEM_PASSES. Returns null if no try works out.
  */
-export function generateEmblem(rng: RngState, size: number, tries = 60): string[] | null {
+export function generateEmblem(rng: RngState, size: number, tries?: number): string[] | null {
   const half = Math.ceil(size / 2);
+  const tricky = TRICKY_EMBLEM_PASSES[size] ?? 0;
+  // About 1 in 25 tries makes a tricky 10x10 emblem; a try is a fraction of a millisecond.
+  tries ??= tricky ? 600 : 60;
   const [outer, inner] = pick(rng, EMBLEM_TONES);
   for (let t = 0; t < tries; t++) {
-    const density = 0.45 + nextRandom(rng) * 0.2;
+    const density = tricky ? 0.45 + nextRandom(rng) * 0.15 : 0.45 + nextRandom(rng) * 0.2;
     const q: boolean[][] = [];
-    for (let r = 0; r < half; r++) q.push(Array.from({ length: half }, () => nextRandom(rng) < density));
+    for (let r = 0; r < (tricky ? size : half); r++) q.push(Array.from({ length: half }, () => nextRandom(rng) < density));
     const rows: string[] = [];
     let count = 0;
     for (let r = 0; r < size; r++) {
       let row = "";
       for (let c = 0; c < size; c++) {
-        const qr = r < half ? r : size - 1 - r;
+        const qr = tricky || r < half ? r : size - 1 - r;
         const qc = c < half ? c : size - 1 - c;
         const on = q[qr]![qc]!;
         // Rings of colour around the middle.
@@ -397,14 +451,22 @@ export function generateEmblem(rng: RngState, size: number, tries = 60): string[
     // Every row and column has something: empty lines make dull, giveaway clues.
     const cl = cluesOf(rows);
     if (cl.rows.some((c) => c.length === 0) || cl.cols.some((c) => c.length === 0)) continue;
-    if (isLineSolvable(rows)) return rows;
+    if (tricky ? passesOf(rows) >= tricky : isLineSolvable(rows)) return rows;
   }
   return null;
 }
 
+/** The motifs each size draws from (only tricky ones on the largest sails), worked out once. */
+const motifPool = new Map<number, Motif[]>();
+
 /** Pick a motif of the given size that was not used lately (or any, if all were). */
 function pickMotif(s: SailloftState, size: number): Motif {
-  const all = MOTIFS.filter((m) => m.rows.length === size);
+  const tricky = TRICKY_PASSES[size] ?? 0;
+  let all = motifPool.get(size);
+  if (!all) {
+    all = MOTIFS.filter((m) => m.rows.length === size && (!tricky || passesOf(m.rows) >= tricky));
+    motifPool.set(size, all);
+  }
   const fresh = all.filter((m) => !s.recent.includes(m.id));
   return pick(s, fresh.length > 0 ? fresh : all);
 }
@@ -422,7 +484,7 @@ export function makePuzzle(s: SailloftState): void {
     name = heirloom.name;
   }
   // Once the player knows the craft, now and then a generated emblem instead of a picture.
-  if (!rows && s.solved >= 6 && nextRandom(s) < 0.2) {
+  if (!rows && s.solved >= 6 && nextRandom(s) < EMBLEM_CHANCE(size)) {
     rows = generateEmblem(s, size);
     motif = "emblem";
     name = msg("a sailmaker's knot");

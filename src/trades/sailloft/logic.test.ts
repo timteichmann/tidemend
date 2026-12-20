@@ -6,9 +6,10 @@ import { warnIfSlow } from "../../slow";
 import { isPaletteKey } from "../../engine/palette";
 import {
   BLANK, CROSS, FILL, MAX_SIZE, MIN_SIZE, clearAll, clothFor, cluesOf, colDone, finishPuzzle, flipRows, generateEmblem, hint, isLineSolvable, isSolved, newSailloft, paint,
-  parseSailloft, rowDone, runsOf, solveGrid, solveLine, strokeCells, strokeTarget, undo, type SailloftState,
+  TRICKY_EMBLEM_PASSES, TRICKY_PASSES, parseSailloft, passesOf, rowDone, runsOf, solveGrid, solveLine, strokeCells, strokeTarget, undo, type SailloftState,
 } from "./logic";
 import { MOTIFS } from "./motifs";
+import { isHeirloom } from "../heirlooms";
 
 /** A state with a hand-made picture. */
 function withPicture(rows: string[]): SailloftState {
@@ -218,6 +219,36 @@ describe("sail loft orders", () => {
         expect(rows).not.toBeNull();
         expect(rows!).toHaveLength(n);
         expect(isLineSolvable(rows!)).toBe(true);
+      }
+    }
+  });
+
+  it("counts the passes of line logic a picture takes", () => {
+    // A full sail is read off in one pass; a diagonal has more than one answer, so line logic stalls.
+    expect(passesOf(["iii", "iii", "iii"])).toBe(1);
+    expect(passesOf(["i....", ".i...", "..i..", "...i.", "....i"])).toBe(0);
+    for (const m of MOTIFS) expect(passesOf(m.rows), m.id).toBeGreaterThan(0);
+  });
+
+  it("makes generated emblems on the largest sails tricky", () => {
+    for (const n of [9, 10]) {
+      for (let seed = 1; seed <= 30; seed++) {
+        const rows = generateEmblem({ rngState: seed * 31 + n }, n)!;
+        expect(passesOf(rows)).toBeGreaterThanOrEqual(TRICKY_EMBLEM_PASSES[n]!);
+      }
+    }
+  });
+
+  it("sets out only tricky pictures on the largest sails, with enough of them to go round", () => {
+    for (const n of [9, 10]) expect(MOTIFS.filter((m) => m.rows.length === n && passesOf(m.rows) >= TRICKY_PASSES[n]!).length).toBeGreaterThanOrEqual(15);
+    for (const stage of [4, 5]) {
+      const s = newSailloft(stage * 101, stage);
+      s.solved = 30;
+      for (let k = 0; k < 40; k++) {
+        const n = s.puzzle.rows.length;
+        if (TRICKY_PASSES[n] && !isHeirloom(s.puzzle.motif)) expect(passesOf(s.puzzle.rows), s.puzzle.motif).toBeGreaterThanOrEqual(TRICKY_PASSES[n]!);
+        solveIt(s);
+        finishPuzzle(s);
       }
     }
   });
