@@ -33,7 +33,7 @@ import { CH, CW } from "./sprites";
 import type { HouseState } from "./house";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
-import { drawInfo, footLabels } from "../frame";
+import { drawInfo, footLabels, type Rect } from "../frame";
 
 // ---- geometry ----
 
@@ -229,6 +229,22 @@ export class KlondikeScene extends TableScene {
     const p = this.party;
     if (p && p.t < AT + THANKS + SLIDE_OUT) return { deal: p.deal, board: p.board };
     return { deal: this.ks.deal, board: board(this.ks) };
+  }
+
+  // ---- for the lesson (see klondikeLesson.ts) ----
+
+  /** The top card of column `c` (where it would lie, if the column is empty), on the screen. */
+  lessonColumn(c: number): Rect {
+    const b = this.view().board;
+    const n = b.cols[c]!.length;
+    const q = n ? this.colSpot(b, c, n - 1) : { x: this.colX(c), y: this.tabY };
+    return this.screenRect({ x: q.x, y: q.y, w: CW, h: CH });
+  }
+
+  /** The stock, on the screen. */
+  lessonStock(): Rect {
+    const q = this.stockSpot();
+    return this.screenRect({ x: q.x, y: q.y, w: CW, h: CH });
   }
 
   /** The place and number of cards under point `p` that could be picked up, or null. */

@@ -122,6 +122,18 @@ export const TAVERN: Record<string, string> = {
     "Bring jede Farbe heim, vom Ass bis zum König, um die Runde zu gewinnen. Kommst du nicht weiter? Tippe auf den Stapel, um eine Karte aufzudecken. Eine Glücksmünze auf einer Karte? Bring sie heim, bevor der Stapel umgedreht wird.",
   "Three more tables, Tideturn, Pyramid and Poker Squares: tap their signs under the order to sit down. Every table keeps its own deal.":
     "Es gibt drei weitere Tische, Flutwende, Pyramide und Poker-Quadrat: Tippe auf ihre Schilder unter der Bestellung, um dich zu setzen. Jeder Tisch behält seine eigene Runde.",
+  "Bring every suit home, Ace to King, to win the deal. Tap a card to send it where it fits: this Ace goes home.":
+    "Bring jede Farbe heim, vom Ass bis zum König, um die Runde zu gewinnen. Tippe eine Karte an, damit sie dorthin geht, wo sie passt: Dieses Ass geht heim.",
+  "So this warm 2 goes on the cool 3. Tap it, or drag it.": "Also kommt diese warme 2 auf die kühle 3. Tippe sie an oder zieh sie.",
+  "A run moves with the card it starts on, and only a King goes in an empty column.":
+    "Eine Reihe wandert mit der Karte, an der sie beginnt, und in eine leere Spalte kommt nur ein König.",
+  "Stuck? Tap the stock to turn a card.": "Kommst du nicht weiter? Tippe auf den Stapel, um eine Karte aufzudecken.",
+  "Undo, Restart and Hint are free. A lucky coin on a card? Get it home before the stock turns over.":
+    "Zurück, Neustart und Tipp kosten nichts. Eine Glücksmünze auf einer Karte? Bring sie heim, bevor der Stapel umgedreht wird.",
+  "Three more tables, Tideturn, Pyramid and Poker Squares: tap their signs under the order to sit down.":
+    "Es gibt drei weitere Tische, Flutwende, Pyramide und Poker-Quadrat: Tippe auf ihre Schilder unter der Bestellung, um dich zu setzen.",
+  "Every table keeps its own deal, and I'll show you each one the first time you sit down.":
+    "Jeder Tisch behält seine eigene Runde, und ich zeige dir jeden, wenn du dich zum ersten Mal hinsetzt.",
   "Tideturn, is it? The house's own game, nice and easy.": "Flutwende also? Das Spiel des Hauses, schön einfach.",
   "Klondike": "Klondike",
   "Warm on cool": "Warm auf kühl",

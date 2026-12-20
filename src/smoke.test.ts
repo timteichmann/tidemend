@@ -269,9 +269,18 @@ describe("smoke", () => {
 
   it("switches the Tavern's tables, keeping each deal, with each table's own introduction", () => {
     const { game, scenes, frame, tap, tapGuide } = setup(320);
+    // A table's introduction, a lesson or told: shown, and put away.
+    const teaching = () => game.guide.isOpen || game.guide.lessons.active;
+    const dismiss = () => {
+      const skip = (game.guide.lessons as unknown as { ui: { buttons: { label: string; x: number; y: number; w: number; h: number }[] } }).ui.buttons.find((b) => b.label === "Skip");
+      if (game.guide.lessons.active && skip) tap(skip.x + skip.w / 2, skip.y + skip.h / 2);
+      else tapGuide("X");
+      frame(5);
+    };
     game.openTrade("tavern");
     frame(15);
-    tapGuide("X");
+    expect(teaching()).toBe(true);
+    dismiss();
     // The signs: Klondike, Tideturn, Pyramid, Squares.
     const tapSign = (k: number) => {
       const b = (scenes.current as unknown as { signBoxes(): { x: number; y: number; w: number; h: number }[] }).signBoxes()[k]!;
@@ -284,21 +293,21 @@ describe("smoke", () => {
     frame(5);
     expect(scenes.current).toBeInstanceOf(PyramidScene);
     expect(house().table).toBe("pyramid");
-    expect(game.guide.isOpen).toBe(true);
-    tapGuide("X");
+    expect(teaching()).toBe(true);
+    dismiss();
     expect(game.state.seenGuides).toEqual(["tavern", "tavern:pyramid"]);
     tapSign(1);
     frame(5);
     expect(scenes.current).toBeInstanceOf(TavernScene);
-    tapGuide("X");
+    dismiss();
     expect(game.state.seenGuides).toEqual(["tavern", "tavern:pyramid", "tavern:tideturn"]);
     tapSign(3);
     frame(5);
     expect(scenes.current).toBeInstanceOf(SquaresScene);
-    tapGuide("X");
+    dismiss();
     tapSign(0);
     frame(5);
-    expect(game.guide.isOpen).toBe(false);
+    expect(teaching()).toBe(false);
     expect(house().klondike!.deal).toEqual(klondikeDeal);
     // Back in town and in again: the Tavern opens on the table left last.
     tapSign(2);
@@ -308,7 +317,7 @@ describe("smoke", () => {
     game.openTrade("tavern");
     frame(5);
     expect(scenes.current).toBeInstanceOf(PyramidScene);
-    expect(game.guide.isOpen).toBe(false);
+    expect(teaching()).toBe(false);
   });
 
   for (const trade of TRADES) {

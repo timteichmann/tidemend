@@ -6,6 +6,7 @@ import type { Scene } from "../../engine/scene";
 import type { TradeDef } from "../types";
 import type { HouseState } from "./house";
 import { INTRO, TOPICS } from "./intro";
+import { LESSON as KLONDIKE } from "./klondikeLesson";
 import { KlondikeScene } from "./klondikeScene";
 import { PyramidScene } from "./pyramidScene";
 import { TavernScene } from "./scene";
@@ -29,6 +30,7 @@ export const tavern: TradeDef = {
   produces: ["tincture"],
   icon: "tv_sign",
   intro: INTRO,
+  lesson: KLONDIKE,
   topics: TOPICS,
   createScene: (game) => tableScene(game, loadHouse(game)),
 };

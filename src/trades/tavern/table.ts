@@ -112,6 +112,15 @@ export abstract class TableScene extends TradeScene<HouseState> {
     this.game.guide.openFirstTime("tavern");
   }
 
+  /** The signs to switch tables, on the screen, if they show: for the lessons. */
+  lessonSigns(): Rect | null {
+    if (!this.signs) return null;
+    const b = this.signBoxes();
+    const x = Math.min(...b.map((r) => r.x));
+    const y = Math.min(...b.map((r) => r.y));
+    return { x, y, w: Math.max(...b.map((r) => r.x + r.w)) - x, h: Math.max(...b.map((r) => r.y + r.h)) - y };
+  }
+
   /** Where the signs hang: on the wall under the order card, or on its side in the side column under it. */
   protected signBoxes(): Rect[] {
     const F = this.frame;
