@@ -243,6 +243,14 @@ export class TideMillScene extends TradeScene<TideMillState> {
     return { S, x: play.x + Math.floor((play.w - cols * S) / 2), y, pondY: y - FRAME - pond };
   }
 
+  /** Square `i` of the mill floor on the screen, for the lesson (see lesson.ts). */
+  lessonCell(i: number): { x: number; y: number; w: number; h: number } {
+    const v = this.view();
+    const g = this.geo(v);
+    const at = this.cellXY(i, g, v.puzzle.cols);
+    return this.screenRect({ x: at.x, y: at.y, w: g.S, h: g.S });
+  }
+
   private cellAt(p: Point): number | null {
     const v = this.view();
     const g = this.geo(v);

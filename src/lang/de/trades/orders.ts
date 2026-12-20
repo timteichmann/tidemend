@@ -97,8 +97,9 @@ export const ORDER_TRADES: Record<string, string> = {
     "Eine Glücksmünze auf einer Karte? Lass diese Karte zweimal punkten, in ihrer Reihe und in ihrer Spalte, und die Münze gehört dir.",
   "Later on, a bee skep may stand by one bed. Finish that bed before any row, column or other bed and the bees bring honey: that pays extra. Undo takes it back.":
     "Später steht manchmal ein Bienenkorb an einem Beet. Mach dieses Beet vor jeder Reihe, Spalte und jedem anderen Beet fertig, dann bringen die Bienen Honig: Das zahlt extra. Zurück nimmt es zurück.",
-  "Later on, one wheel may carry a grindstone. Get the water to that wheel before any other and the saws are sharpened: that pays extra. Undo or Restart to try again. The mill runs without it too.":
-    "Später trägt manchmal ein Rad einen Schleifstein. Bring das Wasser zu diesem Rad vor allen anderen, dann werden die Sägen geschärft: Das zahlt extra. Mit Zurück oder Neustart noch einmal versuchen. Die Mühle läuft auch ohne.",
+  "Later on, one wheel may carry a grindstone. Get the water to that wheel before any other and the saws are sharpened: that pays extra.":
+    "Später trägt manchmal ein Rad einen Schleifstein. Bring das Wasser zu diesem Rad vor allen anderen, dann werden die Sägen geschärft: Das zahlt extra.",
+  "Undo or Restart to try again. The mill runs without it too.": "Mit Zurück oder Neustart noch einmal versuchen. Die Mühle läuft auch ohne.",
   "Later on, a plate may have a brass rivet on a square washer. Make the very last link you lay one on it, and the chain is sealed in brass.":
     "Später hat eine Platte manchmal eine Messingniete auf einer eckigen Scheibe. Leg das allerletzte Glied an sie, dann ist die Kette mit Messing versiegelt.",
   "That pays extra. The plate is done without it too.": "Das zahlt extra. Die Platte gelingt auch ohne sie.",
@@ -233,12 +234,15 @@ export const ORDER_TRADES: Record<string, string> = {
   // Tide Mill
   "Mind the step, it's slippery. I'm Ansel. The flood tide fills my pond, and at the ebb it turns the wheels that drive the saws.":
     "Vorsicht, die Stufe ist glatt. Ich bin Ansel. Die Flut füllt meinen Teich, und bei Ebbe dreht sie die Räder, die die Sägen treiben.",
-  "Tap a flume to turn it a quarter round. The water runs from the sluice along every flume whose ends meet.":
-    "Tippe eine Rinne an, um sie eine Vierteldrehung zu drehen. Das Wasser läuft vom Siel durch jede Rinne, deren Enden sich treffen.",
+  "The water runs from the sluice along every flume whose ends meet. This one's nailed with iron: it's already right.":
+    "Das Wasser läuft vom Siel durch jede Rinne, deren Enden sich treffen. Diese hier ist mit Eisen genagelt: Sie stimmt schon.",
+  "Tap a flume to turn it a quarter round.": "Tippe eine Rinne an, um sie eine Vierteldrehung zu drehen.",
+  "And the other bend, to send the water right.": "Und die andere Biegung, damit das Wasser nach rechts läuft.",
+  "That wheel faces away. Turn it to catch the water.": "Dieses Rad schaut weg. Dreh es, damit es das Wasser auffängt.",
   "Get it to every flume and every wheel, with no end left open to spill. Hold a flume to pin it so it can't turn.":
     "Bring es zu jeder Rinne und jedem Rad, ohne offenes Ende, aus dem es läuft. Halte eine Rinne gedrückt, um sie festzustecken.",
-  "Iron-nailed flumes are already right. Undo and Restart are free, and Hint sets one flume right. Sawn boards pay in timber.":
-    "Mit Eisen genagelte Rinnen stimmen schon. Zurück und Neustart kosten nichts, und Tipp richtet eine Rinne aus. Gesägte Bretter zahlen mit Holz.",
+  "Undo and Restart are free, and Hint sets one flume right. Sawn boards pay in timber.":
+    "Zurück und Neustart kosten nichts, und Tipp richtet eine Rinne aus. Gesägte Bretter zahlen mit Holz.",
   "wants planks for a jetty": "möchte Planken für einen Anleger",
   "asks for boards for a roof": "bittet um Bretter für ein Dach",
   "wants a keel for a dinghy": "möchte einen Kiel für ein Beiboot",
