@@ -15,6 +15,7 @@
  *
  *   npm run redraws
  *   npm run redraws -- --trades=town,nets --secs 6
+ *   npm run redraws -- --whole        # repaint whole frames, to compare
  *
  * The game settles after a few seconds here instead of 20, to keep the run
  * short (--settle-ms). Needs the dev-only window.__loop and __recorder hooks
@@ -28,6 +29,7 @@ const arg = (name: string, def: number) => {
 };
 const SECS = arg("secs", 4);
 const SETTLE_MS = arg("settle-ms", 7000);
+const WHOLE = process.argv.includes("--whole");
 const only = process.argv.find((a) => a.startsWith("--trades="))?.slice("--trades=".length).split(",");
 
 /** Counts animation frames and the canvas calls that reach the game's canvas. */
@@ -70,7 +72,7 @@ await withGame(async (browser, url) => {
   await page.wait(1500);
   const all = ["town", ...(await page.eval<string[]>(`import("/src/trades/registry.ts").then(m => m.TRADES.map(t => t.id))`))];
   const scenes = only ?? all;
-  await page.eval(`window.__game.state.seenGuides.push(...${JSON.stringify(scenes)}); window.__loop.settleAfterMs = ${SETTLE_MS}`);
+  await page.eval(`window.__game.state.seenGuides.push(...${JSON.stringify(scenes)}); window.__loop.settleAfterMs = ${SETTLE_MS}; window.__recorder.partial = ${!WHOLE}`);
 
   console.log(`${"".padEnd(12)}  ${"idle".padEnd(28)}  settled`);
   console.log(`${"scene".padEnd(12)}  ${"wake/s redraw/s calls  area".padEnd(28)}  wake/s redraw/s calls  area`);

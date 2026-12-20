@@ -4,7 +4,8 @@
  * The frame recorder (engine/recorder.ts) must never show a wrong picture:
  * plays every scene for a while, with taps and drags mixed in, drawing each
  * frame both straight onto one canvas and through the recorder (which skips
- * repeated frames) onto another, and requires them to match after every frame.
+ * repeated frames, and repaints only the changed part of others) onto another,
+ * and requires them to match after every frame.
  */
 import { vi, beforeAll, describe, expect, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
@@ -37,6 +38,8 @@ describe("frame recorder", async () => {
 
   // A fixed day and hour: the town's weather and light follow the clock, and some hours keep every frame moving.
   vi.setSystemTime(new Date("2026-12-10T00:00:00"));
+  // Screens' worth spared by repainting only what changed, over all scenes: the partial path ran.
+  let partial = 0;
   for (const sc of scenes) {
     it(`shows exactly the right picture in ${sc.name}, skipping repeated frames`, () => {
       const h = 370;
@@ -85,14 +88,19 @@ describe("frame recorder", async () => {
         const g2 = new Gfx(rec as never, 180, h);
         manager.draw(g2);
         toasts.draw(g2);
-        rec.end(shown.getContext() as never);
+        rec.end(shown.getContext() as never, false, 180, h);
         let diff = 0;
         for (let i = 0; i < direct.data.length; i++) if (direct.data[i] !== shown.data[i]) diff++;
         expect(diff, `${sc.name}, frame ${f}`).toBe(0);
       }
       expect(rec.skipped, `${sc.name} skipped no frames`).toBeGreaterThan(0);
+      partial += rec.drawn - rec.area;
     });
   }
+
+  it("repainted only the changed part of some frames", () => {
+    expect(partial).toBeGreaterThan(1);
+  });
 
   it("draws the next frame for sure after invalidate()", () => {
     const rec = new FrameRecorder();

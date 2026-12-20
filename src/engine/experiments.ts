@@ -8,6 +8,7 @@
  * - `nobitmap`: cached images stay canvases instead of becoming ImageBitmaps
  *   (see bake.ts), the way it was before.
  * - `noskip`: draw every frame, even when it looks like the last one.
+ * - `nopartial`: repaint whole frames, not just the part that changed (see recorder.ts).
  * - `noaudio`: never start Web Audio at all (the menu's switches only mute it).
  * - `nosleep`: the frame loop never sleeps, it runs every refresh (see loop.ts).
  */
@@ -16,6 +17,7 @@ const params = typeof location === "undefined" ? new URLSearchParams() : new URL
 export const experiments = {
   nobitmap: params.has("nobitmap"),
   noskip: params.has("noskip"),
+  nopartial: params.has("nopartial"),
   noaudio: params.has("noaudio"),
   nosleep: params.has("nosleep"),
 };

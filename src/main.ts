@@ -62,6 +62,7 @@ async function boot(): Promise<void> {
   // Frames that would look exactly like the last one aren't drawn at all (see engine/recorder.ts).
   // Anything that may have cleared the canvas makes the next frame draw for sure.
   const recorder = new FrameRecorder();
+  recorder.partial = !experiments.nopartial;
   display.onResize(() => recorder.invalidate());
   document.addEventListener("visibilitychange", () => recorder.invalidate());
   canvas.addEventListener("contextrestored", () => recorder.invalidate());
@@ -91,7 +92,7 @@ async function boot(): Promise<void> {
       game.menu.draw(g);
       toasts.draw(g);
       if (!present) return recorder.changed() || experiments.noskip;
-      const drew = recorder.end(display.ctx, experiments.noskip);
+      const drew = recorder.end(display.ctx, experiments.noskip, display.w, display.h);
       hud?.frameEnd(drew, workStart);
       // For tools/firstload.ts: when the first frame reached the screen.
       if (drew && !firstFrame) {
