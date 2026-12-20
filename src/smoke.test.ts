@@ -324,7 +324,8 @@ describe("smoke", () => {
     for (const h of [320, 640]) {
       it(`opens, plays and leaves the ${trade.id} trade (h=${h})`, () => {
         const { game, scenes, frame, tap, drag } = setup(h);
-        game.state.seenGuides.push(trade.id);
+        // Every part's lesson seen (a stray tap on a Tavern sign would start its own).
+        game.state.seenGuides.push(trade.id, ...Object.keys({ ...trade.topics, ...trade.lessons }).map((k) => `${trade.id}:${k}`));
         game.openTrade(trade.id);
         frame(15);
         expect(game.guide.isOpen).toBe(false);

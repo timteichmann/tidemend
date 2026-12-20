@@ -8,6 +8,14 @@ export const TAVERN: Record<string, string> = {
     "Nur Karten, auf denen nichts liegt, lassen sich nehmen. Nichts passt? Tippe auf den Stapel, um eine neue Karte aufzudecken.",
   "Clear the table to win the deal. Out of stock, what you cleared still pays a little. A lucky coin on a card? Play it before the stock, once it's free.":
     "Räum den Tisch ab, um die Runde zu gewinnen. Ist der Stapel leer, bringt das Abgeräumte ein wenig. Eine Glücksmünze auf einer Karte? Spiel sie, sobald sie frei ist, vor dem Stapel.",
+  "Tap a card one higher or one lower than the top of the pile below. The 6 goes on the 5, then the 7, then the 8.":
+    "Tippe eine Karte, die eins höher oder eins niedriger ist als die oberste auf dem Stapel unten. Die 6 kommt auf die 5, dann die 7, dann die 8.",
+  "Jack, Queen, King, and on to the Ace: King and Ace count as neighbours too.":
+    "Bube, Dame, König und weiter zum Ass: König und Ass gelten auch als Nachbarn.",
+  "And on to the end of the table.": "Und weiter bis der Tisch leer ist.",
+  "Clear the table to win the deal. Out of stock, what you cleared still pays a little. Undo, Restart and Hint are free.":
+    "Räum den Tisch ab, um die Runde zu gewinnen. Ist der Stapel leer, bringt das Abgeräumte ein wenig. Zurück, Neustart und Tipp kosten nichts.",
+  "A lucky coin on a card? Play it before the stock, once it's free.": "Eine Glücksmünze auf einer Karte? Spiel sie, sobald sie frei ist, vor dem Stapel.",
   "Pyramid, is it? Same deck, but here the cards go in pairs.": "Pyramide also? Gleiches Blatt, aber hier gehen die Karten paarweise.",
   "Tap two uncovered cards that add up to 13 and both come off. Jacks count 11, Queens 12. A King is 13 on his own: one tap.":
     "Tippe zwei freie Karten an, die zusammen 13 ergeben, und beide gehen weg. Buben (J) zählen 11, Damen (Q) 12. Ein König ist allein 13: einmal tippen.",

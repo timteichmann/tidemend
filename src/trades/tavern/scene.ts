@@ -32,7 +32,7 @@ import type { HouseState } from "./house";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
-import { drawInfo, footLabels } from "../frame";
+import { drawInfo, footLabels, type Rect } from "../frame";
 
 // ---- table geometry ----
 
@@ -183,6 +183,20 @@ export class TavernScene extends TableScene {
     const w = 150;
     const h = 68;
     return this.panelOver(this.tabArea(), w, h);
+  }
+
+  // ---- for the lesson (see tideturnLesson.ts) ----
+
+  /** The card in table slot `i`, on the screen. */
+  lessonSlot(i: number): Rect {
+    const h = this.home(i);
+    return this.screenRect({ x: h.x, y: h.y, w: CW, h: CH });
+  }
+
+  /** The stock, on the screen. */
+  lessonStock(): Rect {
+    const s = this.stockPos(0);
+    return this.screenRect({ x: s.x, y: s.y, w: CW, h: CH });
   }
 
   private slotAt(p: Point): number | null {
