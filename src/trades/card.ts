@@ -83,8 +83,12 @@ export function askLines(ask: string, room: number): readonly string[] {
  */
 export function cardAsk(g: Gfx, x: number, y: number, w: number, who: string, ask: string, h = 32, payW = 34): void {
   if (isTallCard(h)) {
-    // The name beside the sign, the ask under both across the card.
-    g.text(who, x + 22, y + 8, "a");
+    // The name beside the sign, the ask under both across the card. A
+    // name too long for one line there takes two, a line apart as on the
+    // short card, clear of the ask.
+    const names = textWidth(who) <= w - 26 ? [who] : upTo(wrapText(who, w - 26), 2);
+    if (names.length === 1) g.text(who, x + 22, y + 8, "a");
+    else names.forEach((l, k) => g.text(l, x + 22, y + 3 + k * 9, "a"));
     upTo(wrapText(ask, w - 10), 3).forEach((l, k) => g.text(l, x + 5, y + 22 + k * 9, "c"));
     return;
   }
