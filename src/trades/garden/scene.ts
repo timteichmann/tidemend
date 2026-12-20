@@ -400,6 +400,30 @@ export class GardenScene extends TradeScene<GardenState> {
     return { x: r.x + Math.floor((r.w + 1) / 2), y: r.y + Math.floor(TRAY_H / 2) };
   }
 
+  // ---- for the lesson (see lesson.ts) ----
+
+  /** Patch `i` on the screen. */
+  lessonPatch(i: number): { x: number; y: number; w: number; h: number } {
+    const g = this.geo();
+    return this.screenRect({ x: g.xs[i % g.n]!, y: g.ys[Math.floor(i / g.n)]!, w: g.cell, h: g.cell });
+  }
+
+  /** The whole plot on the screen. */
+  lessonPlot(): { x: number; y: number; w: number; h: number } {
+    const g = this.geo();
+    return this.screenRect({ x: g.px, y: g.py, w: g.pw, h: g.ph });
+  }
+
+  /** The seed packet of herb `v` on the screen. */
+  lessonPacket(v: number): { x: number; y: number; w: number; h: number } {
+    return this.screenRect(packetRect(this.geo(), v));
+  }
+
+  /** The patch picked to plant in, if any. */
+  get lessonSelected(): number | null {
+    return this.selected;
+  }
+
   /** Cell under `p`, or null. Taps on a furrow or plank count for the nearest patch. */
   private cellAt(p: Point): number | null {
     const g = this.geo();

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { msg } from "../../engine/i18n";
 import type { TradeDef } from "../types";
-import { INTRO } from "./intro";
+import { LESSON } from "./lesson";
 import { GardenScene } from "./scene";
 import "./sprites";
 
@@ -12,6 +12,6 @@ export const garden: TradeDef = {
   kind: msg("Sudoku"),
   produces: ["herbs"],
   icon: "gd_sign",
-  intro: INTRO,
+  lesson: LESSON,
   createScene: (game) => new GardenScene(game),
 };

@@ -79,10 +79,17 @@ export const CROFT_HARBOR_GARDEN: Record<string, string> = {
     "Hallo! Petra. Die Beete sind umgegraben, jetzt wird gepflanzt. In meinem Garten gilt eine Regel: kein Kraut zweimal in einer Reihe.",
   "Every row, every column and every bed, the patches inside the thick edges, holds each herb exactly once.":
     "Jede Zeile, jede Spalte und jedes Beet, also die Felder innerhalb der dicken Ränder, enthält jedes Kraut genau einmal.",
-  "Tap a patch, then a seed packet to plant it. In marking mode, seeds leave little markers, notes of what could grow there.":
-    "Tippe ein Feld an, dann eine Samentüte, um zu pflanzen. Im Markiermodus hinterlassen Samen kleine Schilder, Notizen, was dort wachsen könnte.",
-  "Plots start small and grow. You never need to guess, and Hint points at a patch you can work out. Plots pay in herbs.":
-    "Die Gärten fangen klein an und wachsen. Raten musst du nie, und Tipp zeigt ein Feld, das du herausfinden kannst. Gärten zahlen mit Kräutern.",
+  "The top row has three herbs already, so only one can go in its bare patch. Tap it.":
+    "In der obersten Reihe wachsen schon drei Kräuter, also passt nur eines in ihr leeres Feld. Tippe es an.",
+  "Now tap the seed packet of the herb that's missing from the row.": "Jetzt tippe das Samentüte des Krauts an, das der Reihe fehlt.",
+  "This bed lacks just one herb too. Tap its bare patch.": "Auch diesem Beet fehlt nur ein Kraut. Tippe sein leeres Feld an.",
+  "Plant the herb the bed is missing.": "Pflanz das Kraut, das dem Beet fehlt.",
+  "And the last patch, by its column.": "Und das letzte Feld, nach seiner Spalte.",
+  "Plant it, and the plot is done!": "Pflanz es, und der Garten ist fertig!",
+  "In marking mode, seeds leave little markers, notes of what could grow there. Plots start small and grow.":
+    "Im Markiermodus hinterlassen Samen kleine Schilder, Notizen, was dort wachsen könnte. Die Gärten fangen klein an und wachsen.",
+  "You never need to guess, and Hint points at a patch you can work out. Plots pay in herbs.":
+    "Raten musst du nie, und Tipp zeigt auf ein Feld, das du herausfinden kannst. Gärten zahlen mit Kräutern.",
   "Old Jem": "Opa Jem",
   "the fish stew": "den Fischeintopf",
   "a herb loaf": "ein Kräuterbrot",
