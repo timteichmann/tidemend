@@ -30,6 +30,10 @@ const SCREENS: Record<string, [number, number, number]> = {
   pixel: [412, 915, 2.625],
   ipad: [820, 1180, 2],
   desktop: [1440, 860, 1],
+  phoneland: [844, 390, 3],
+  pixelland: [915, 412, 2.625],
+  ipadland: [1180, 820, 2],
+  laptop: [1280, 720, 1.5],
 };
 const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill", "moorings", "cargo"];
 const SCENES = ["town", ...TRADES, "guide"];
