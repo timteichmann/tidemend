@@ -37,7 +37,8 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { ceilingShade, edgeShade, falloff, floorShade, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { timber } from "../props";
-import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk } from "../card";
+import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
+import { drawInfo, drawSide, payFrom } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
@@ -59,6 +60,12 @@ const MAX_ROWS = 16;
 const BOARD_PAD = 30;
 /** Floorboards along the foot, under the status line and the buttons. */
 const FOOT = 38;
+/** On its side the floorboards are only a strip along the foot. */
+const SIDE_FOOT = 10;
+/** Tries the board should show at least before the tower is zoomed. */
+const ZOOM_ROWS = 8;
+/** Line step of the board's key when its halves are stacked. */
+const KEY_LINE = 9;
 
 /** What the board shows: the live order, or the finished one while it celebrates. */
 interface View {
@@ -97,6 +104,11 @@ export class BellTowerScene extends TradeScene<BellState> {
   private boardBottom = 200;
   private draftY = 220;
   private beamY = 250;
+  /** Where the sockets and bells go across (the whole width upright), and the board's sides. */
+  private zoneX = 0;
+  private zoneW = 180;
+  private boardX0 = 8;
+  private boardX1 = 172;
 
   // ---- input ----
   private downAt: Point | null = null;
@@ -104,7 +116,7 @@ export class BellTowerScene extends TradeScene<BellState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Spiders down the tower wall and mice on the floor, when tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private swings = new Map<number, number>();
   private pops = new Map<number, number>();
   private ringing: Ringing | null = null;
@@ -134,19 +146,95 @@ export class BellTowerScene extends TradeScene<BellState> {
     this.enterT = 0;
   }
 
+  /**
+   * Zoomed where the sockets and bells fit beside the board with at least
+   * ZOOM_ROWS tries on it.
+   */
+  protected boardSize(): { w: number; h: number } {
+    const { left, board } = this.sideWidths();
+    return { w: left + board + 16, h: BOARD_PAD + ZOOM_ROWS * ROW_H + 12 + SIDE_FOOT };
+  }
+
+  /** The labels of the buttons, for the side column's layout (see sideButtons). */
+  private buttonLabels(): string[] {
+    return [t("Clear"), t("Hint"), t("Ring")];
+  }
+
+  /** Top of the stone wall: under the top bar. */
+  private wallTop(): number {
+    return this.frame.landscape ? this.board.top : 18;
+  }
+
+  /** Top of the floorboards. */
+  private floorY(): number {
+    return this.board.h - (this.frame.landscape ? SIDE_FOOT : FOOT);
+  }
+
+  /** On its side: the room the sockets and bells need across, and the board (its key and a row). */
+  private sideWidths(): { left: number; board: number } {
+    const p = this.view().puzzle;
+    const n = p.slots;
+    const left = Math.max(n * (SOCKET + 4), p.bells * 22) + 8;
+    const rowW = 14 + n * (DOT + 2) + 4 + Math.ceil(n / 2) * 4;
+    // The key may go on two lines (see drawBoard).
+    const key = 6 + Math.max(textWidth(t("Right place")), textWidth(t("Wrong place"))) + 1;
+    return { left, board: Math.max(rowW, key) + 24 };
+  }
+
   protected layout(): void {
-    const { h } = this.game.display;
-    this.beamY = h - 72;
-    this.draftY = this.beamY - 34;
-    this.boardBottom = this.draftY - 8;
-    // The board holds MAX_ROWS tries; taller screens get the louvred window above it.
-    this.boardTop = Math.max(CARD_Y + CARD_H + 6, this.boardBottom - (BOARD_PAD + MAX_ROWS * ROW_H));
+    const F = this.board;
+    const { w, h } = F;
     this.resetButtons();
     this.addFootButtons([
       [t("Clear"), () => this.doClear()],
       [t("Hint"), () => this.doHint()],
       [t("Ring"), () => this.doRing(), { style: "primary" }],
     ]);
+    if (F.landscape) return this.layoutSide();
+    this.zoneX = 0;
+    this.zoneW = w;
+    this.boardX0 = 8;
+    this.boardX1 = w - 8;
+    this.beamY = h - 72;
+    this.draftY = this.beamY - 34;
+    this.boardBottom = this.draftY - 8;
+    // The board holds MAX_ROWS tries; taller screens get the louvred window above it.
+    this.boardTop = Math.max(CARD_Y + CARD_H + 6, this.boardBottom - (BOARD_PAD + MAX_ROWS * ROW_H));
+  }
+
+  /**
+   * On its side: where the width allows, the sockets over the bells on the
+   * left and the board the full height on the right; otherwise stacked as
+   * upright, beside the side column.
+   */
+  private layoutSide(): void {
+    const F = this.board;
+    const { w } = F;
+    const floor = this.floorY();
+    const top = F.top + 4;
+    const { left, board } = this.sideWidths();
+    if (F.play.w >= left + board + 16) {
+      // Spare width mostly to the bells' side: the board needs no more than its key.
+      const bw = board + Math.floor((F.play.w - left - board - 16) / 4);
+      this.boardX1 = w - 8;
+      this.boardX0 = this.boardX1 - bw;
+      this.zoneX = F.play.x;
+      this.zoneW = this.boardX0 - 4 - F.play.x;
+      this.boardTop = top + 2;
+      this.boardBottom = floor - 6;
+      const mid = Math.round((top + floor) / 2);
+      this.draftY = mid - 30;
+      this.beamY = mid + 12;
+      return;
+    }
+    this.zoneX = F.play.x;
+    this.zoneW = F.play.w;
+    this.boardX0 = F.play.x + 8;
+    this.boardX1 = w - 8;
+    this.beamY = floor - 30;
+    this.draftY = this.beamY - 34;
+    this.boardBottom = this.draftY - 8;
+    this.boardTop = Math.max(top, this.boardBottom - (BOARD_PAD + MAX_ROWS * ROW_H));
   }
 
   // ---- geometry ----
@@ -159,19 +247,19 @@ export class BellTowerScene extends TradeScene<BellState> {
 
   /** Left edge of each bell on the beam, and the spacing. */
   private bellXs(v = this.view()): { xs: number[]; step: number } {
-    const w = this.game.display.w;
+    const { zoneX, zoneW } = this;
     const n = v.puzzle.bells;
-    const step = Math.min(24, Math.floor((w - 12) / n));
-    const x0 = Math.floor((w - step * (n - 1) - BELL_W) / 2);
+    const step = Math.min(24, Math.floor((zoneW - 12) / n));
+    const x0 = zoneX + Math.floor((zoneW - step * (n - 1) - BELL_W) / 2);
     return { xs: Array.from({ length: n }, (_, i) => x0 + i * step), step };
   }
 
   /** Left edge of each place in the row being set up. */
   private socketXs(v = this.view()): number[] {
-    const w = this.game.display.w;
+    const { zoneX, zoneW } = this;
     const n = v.puzzle.slots;
     const step = SOCKET + 4;
-    const x0 = Math.floor((w - step * n + 4) / 2);
+    const x0 = zoneX + Math.floor((zoneW - step * n + 4) / 2);
     return Array.from({ length: n }, (_, i) => x0 + i * step);
   }
 
@@ -198,7 +286,7 @@ export class BellTowerScene extends TradeScene<BellState> {
   pointerDown(p: Point): void {
     this.downAt = null;
     if (this.ui.down(p)) return;
-    this.downAt = p;
+    this.downAt = this.toBoard(p);
   }
 
   pointerMove(p: Point): void {
@@ -207,6 +295,7 @@ export class BellTowerScene extends TradeScene<BellState> {
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const at = this.downAt;
     this.downAt = null;
     if (!at || !isTap(at, p)) return;
@@ -247,10 +336,11 @@ export class BellTowerScene extends TradeScene<BellState> {
 
   /** Bare wall gets a spider; the floor by the buttons a mouse. */
   private tapScenery(p: Point): void {
-    const { h } = this.game.display;
-    if (p.y < CARD_Y + CARD_H + 2 || p.y > h - 22) return;
-    if (p.y > h - FOOT) return this.critters.play("mouse", p.x, h - 23);
-    if (p.x > 8 && p.x < this.game.display.w - 8 && p.y > this.boardTop - 4 && p.y < this.boardBottom + 4) return;
+    const { h } = this.board;
+    const side = this.frame.landscape;
+    if (p.x < this.board.play.x || p.y < (side ? this.wallTop() + 2 : CARD_Y + CARD_H + 2) || (!side && p.y > h - 22)) return;
+    if (p.y > this.floorY()) return this.critters.play("mouse", p.x, side ? h - 3 : h - 23);
+    if (p.x > this.boardX0 && p.x < this.boardX1 && p.y > this.boardTop - 4 && p.y < this.boardBottom + 4) return;
     this.critters.play("spider", p.x, p.y);
   }
 
@@ -312,12 +402,12 @@ export class BellTowerScene extends TradeScene<BellState> {
       this.pendingParty = { t: 0, view, who, burst: false };
       // Pay now; the counters wait for the icons.
       const end = this.ringLength(this.ringing);
-      this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, end + 0.35);
+      const from = payFrom(this.frame, CARD_Y + 14);
+      this.rewards.pay(reward, from.x, from.y, end + 0.35);
       if (clean) {
-        const x = this.game.display.w / 2;
-        const y = this.boardBottom - 10;
-        this.rewards.pay(clean, x, y, end + 0.7, false);
-        this.findLabel.say(t("A clean peal!"), x, y - 10, end + 0.5);
+        const at = this.toScreen({ x: (this.boardX0 + this.boardX1) / 2, y: this.boardBottom - 10 });
+        this.rewards.pay(clean, at.x, at.y, end + 0.7, false);
+        this.findLabel.say(t("A clean peal!"), at.x, at.y - 10, end + 0.5);
       }
     }
     this.persist();
@@ -353,10 +443,13 @@ export class BellTowerScene extends TradeScene<BellState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const w = this.board.w;
+    // Over the card: across the top upright, in the side column on its side.
+    const card = this.board.card;
+    const side = this.frame.landscape;
     p.view.puzzle.peal.forEach((b, k) => this.swings.set(b, -k * 0.08));
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "k", "p", "6"]), size: 2 });
+      this.fx.add({ x: side ? rand(card.x + 16, card.x + card.w - 16) : rand(20, w - 20), y: (side ? card.y + 8 : 34) + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "k", "p", "6"]), size: 2 });
     }
   }
 
@@ -409,7 +502,8 @@ export class BellTowerScene extends TradeScene<BellState> {
         // The next board slides in.
         this.enterT = 0;
         this.cardT = 0;
-        this.layout();
+        // The next peal may have more places or bells, and zoom differently.
+        this.relayout();
       }
       if (p.t >= THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
@@ -425,30 +519,35 @@ export class BellTowerScene extends TradeScene<BellState> {
   /** Horizontal slide of the board and places: out to the left when done, in from the right when new. */
   private boardOff(): number {
     const p = this.party;
-    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * 220);
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 220);
+    // Far enough to leave the screen: 220 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.board.w : 220;
+    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * away);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
   draw(g: Gfx): void {
-    this.wallLayer.draw(g, `${this.beamY},${this.boardTop},${this.view().puzzle.slots}`, (lg) => this.paintWall(lg));
-    this.critters.draw(g);
-    const off = this.boardOff();
-    if (off) {
-      g.ctx.save();
-      g.ctx.translate(off, 0);
-    }
-    this.drawBoard(g);
-    this.drawDraft(g);
-    if (off) g.ctx.restore();
-    this.drawBells(g);
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => this.wallLayer.draw(bg, `${this.beamY},${this.boardTop},${this.view().puzzle.slots}:${this.zoneX},${this.zoneW},${this.wallTop()},${this.floorY()}`, (lg) => this.paintWall(lg)));
+    drawSide(g, this.frame);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      const off = this.boardOff();
+      if (off) {
+        bg.ctx.save();
+        bg.ctx.translate(off, 0);
+      }
+      this.drawBoard(bg);
+      this.drawDraft(bg);
+      if (off) bg.ctx.restore();
+      this.drawBells(bg);
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     this.drawCard(g);
     this.rewards.drawTopBar(g, msg("Bell Tower"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -461,10 +560,14 @@ export class BellTowerScene extends TradeScene<BellState> {
   private paintWall(g: Gfx): void {
     const { w, h } = g;
     g.clear("1");
-    const floor = h - FOOT;
-    const top = 18;
+    const floor = this.floorY();
+    const top = this.wallTop();
+    const side = this.frame.landscape;
+    const px = this.board.play.x;
     // Each stone bevelled: lit along its top and left, in shade along its foot and right, a chip or two.
-    for (let row = 0, y = top; y < floor; row++, y += 9) {
+    // The courses start at 18 as upright, two at a time higher where the wall reaches higher.
+    const y0 = 18 - 18 * Math.ceil(Math.max(0, 18 - top) / 18);
+    for (let row = 0, y = y0; y < floor; row++, y += 9) {
       const shift = row % 2 ? 0 : 11;
       for (let x = -shift, k = 0; x < w; x += 22, k++) {
         const hsh = hash2(k + row * 17, 5);
@@ -484,16 +587,17 @@ export class BellTowerScene extends TradeScene<BellState> {
     }
     // A lancet window with louvres, on tall screens, and the ledge under it.
     const above = this.boardTop - (CARD_Y + CARD_H + 6);
-    const win = above >= 70 ? this.windowRect(w, above) : null;
+    const win = above >= 70 && !side ? this.windowRect(w, above) : null;
     if (win) this.paintLancet(g, win);
     // Beside the sockets, where they leave room: a lantern on a bracket and
     // a peal board recording a famous ringing.
     const xs = this.socketXs();
-    const leftRoom = xs[0]! - 2;
-    const rightRoom = w - (xs[xs.length - 1]! + SOCKET + 2);
-    const lamp = leftRoom >= 18 ? { x: Math.round(leftRoom / 2) - 3, y: this.draftY + 2 } : null;
+    const zr = this.zoneX + this.zoneW;
+    const leftRoom = xs[0]! - 2 - this.zoneX;
+    const rightRoom = zr - (xs[xs.length - 1]! + SOCKET + 2);
+    const lamp = leftRoom >= 18 ? { x: this.zoneX + Math.round(leftRoom / 2) - 3, y: this.draftY + 2 } : null;
     if (lamp) wallLantern(g, lamp.x, lamp.y);
-    if (rightRoom >= 30) pealBoard(g, w - rightRoom + 5, this.draftY - 1, rightRoom - 10);
+    if (rightRoom >= 30) pealBoard(g, zr - rightRoom + 5, this.draftY - 1, rightRoom - 10);
     // The light: daylight through the louvres (or from high up off the top
     // left), fading into the dark at the foot of the tower.
     const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h / 2 } : { x: w * 0.25, y: top - 20 };
@@ -510,7 +614,9 @@ export class BellTowerScene extends TradeScene<BellState> {
     floorShade(g, floor, 8);
     edgeShade(g, top, floor - top);
     // Bell ropes down both sides, each with a striped woollen sally.
-    for (const [rx, sally] of [[3, floor - 92], [w - 5, floor - 104]] as const) bellRope(g, rx, top, sally);
+    // On its side the floor is lower down the screen, so the sallies hang that much lower too.
+    const lift = side ? FOOT - SIDE_FOOT : 0;
+    for (const [rx, sally] of [[px + 3, floor - 92 + lift], [w - 5, floor - 104 + lift]] as const) bellRope(g, rx, top, sally);
     // The beam the bells hang from: grain along it, iron straps, and its shadow on the stone.
     const by = this.beamY - 4;
     g.rectA(2, by + 6, w, 3, "0", 0.4);
@@ -598,10 +704,8 @@ export class BellTowerScene extends TradeScene<BellState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party ?? this.pendingParty;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < THANKS + SLIDE_OUT) {
@@ -616,20 +720,20 @@ export class BellTowerScene extends TradeScene<BellState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, t(p!.who), t("The old peal! Thank you!"));
+      cardThanks(g, x, y + 5, t(p!.who), t("The old peal! Thank you!"), w, h);
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
-    g.sprite("bt_sign", x + 3, y + 8);
-    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask));
-    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
+    g.sprite("bt_sign", x + 3, signY(y, h, 8));
+    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask), h);
+    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11), undefined, w);
   }
 
   /** The peal board: a dark wooden panel ruled like a ledger, one line per try, newest at the bottom. */
   private drawBoard(g: Gfx): void {
     const v = this.view();
-    const x0 = 8;
-    const x1 = g.w - 8;
+    const x0 = this.boardX0;
+    const x1 = this.boardX1;
     const top = this.boardTop;
     const bottom = this.boardBottom;
     // The board hangs off the wall: its shadow falls down and to the right.
@@ -657,16 +761,27 @@ export class BellTowerScene extends TradeScene<BellState> {
     }
     // The key along the foot of the board.
     // High enough that the descenders of "Right place" stay off the lit lip under it.
-    const ky = bottom - 15;
-    g.rect(x0 + 4, ky - 2, x1 - x0 - 8, 1, "b");
     const legend = t("Right place");
     const other = t("Wrong place");
-    const lx = Math.floor((g.w - (6 + (textWidth(legend) + 1) + 8 + 6 + (textWidth(other) + 1))) / 2);
-    this.drawPeg(g, lx, ky + 1, "gold");
-    g.text(legend, lx + 6, ky + 1, "e");
-    const lx2 = lx + 6 + (textWidth(legend) + 1) + 8;
-    this.drawPeg(g, lx2, ky + 1, "white");
-    g.text(other, lx2 + 6, ky + 1, "e");
+    const keyW = 6 + (textWidth(legend) + 1) + 8 + 6 + (textWidth(other) + 1);
+    // On a narrow board (on its side) the two halves of the key go one over the other.
+    const stacked = keyW > x1 - x0 - 12;
+    const ky = bottom - 15 - (stacked ? KEY_LINE : 0);
+    g.rect(x0 + 4, ky - 2, x1 - x0 - 8, 1, "b");
+    if (stacked) {
+      for (const [k, text, kind] of [[0, legend, "gold"], [1, other, "white"]] as const) {
+        const lx = Math.floor((x0 + x1 - (6 + textWidth(text) + 1)) / 2);
+        this.drawPeg(g, lx, ky + 1 + k * KEY_LINE, kind);
+        g.text(text, lx + 6, ky + 1 + k * KEY_LINE, "e");
+      }
+    } else {
+      const lx = Math.floor((x0 + x1 - keyW) / 2);
+      this.drawPeg(g, lx, ky + 1, "gold");
+      g.text(legend, lx + 6, ky + 1, "e");
+      const lx2 = lx + 6 + (textWidth(legend) + 1) + 8;
+      this.drawPeg(g, lx2, ky + 1, "white");
+      g.text(other, lx2 + 6, ky + 1, "e");
+    }
     // Rows: the ones that fit, newest last. A try still ringing isn't on the board yet.
     const r = this.ringing;
     const pending = r && !this.party ? 1 : 0;
@@ -676,7 +791,7 @@ export class BellTowerScene extends TradeScene<BellState> {
     const first = Math.max(0, shownTries - room);
     const n = v.puzzle.slots;
     const rowW = 14 + n * (DOT + 2) + 4 + Math.ceil(n / 2) * 4;
-    const rx = Math.floor((g.w - rowW) / 2);
+    const rx = Math.floor((x0 + x1 - rowW) / 2);
     for (let line = 0; line < room; line++) {
       const y = top + 7 + line * ROW_H;
       g.rect(x0 + 8, y + ROW_H - 2, x1 - x0 - 16, 1, "b");
@@ -796,7 +911,7 @@ export class BellTowerScene extends TradeScene<BellState> {
     else if (s.tries.length === 0 && s.solved < 3) text = t("Find the old peal");
     else if (cleanPossible(s)) text = t("Peal {n}   Rings {rings} of {par}", { n: s.solved + 1, rings: s.tries.length, par: parOf(s.puzzle) });
     else text = t("Peal {n}   Rings {rings}", { n: s.solved + 1, rings: s.tries.length });
-    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
+    if (text) drawInfo(g, this.frame, text, y, this.buttonLabels(), undefined, color);
   }
 }
 
