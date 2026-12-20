@@ -31,7 +31,8 @@ import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
-import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard, signY } from "../card";
+import { drawInfo, drawSide, payFrom } from "../frame";
 import { recordFind } from "../finds";
 import { fishBasket, ropeCoil } from "../props";
 import { FindLabel } from "../rewards";
@@ -58,6 +59,8 @@ const RIM = 5;
 const TAG_H = 11;
 /** Dark tarred deck along the foot, under the status line and the buttons. */
 const FOOT = 38;
+/** On its side the deck is only a strip along the foot. */
+const SIDE_FOOT = 12;
 
 /** What the field shows: the live order, or the finished one while it celebrates. */
 interface View {
@@ -134,7 +137,7 @@ export class MooringsScene extends TradeScene<MooringsState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Fish and a dolphin in the bay, crabs on the pontoon (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   /** Squares just changed, or set by a hint, with time since. */
   private pops = new Map<number, number>();
   /** Buoys just tapped, bobbing, with time since. */
@@ -171,6 +174,26 @@ export class MooringsScene extends TradeScene<MooringsState> {
     this.addPlayButtons(() => this.doUndo(), () => this.doRestart(), () => this.doHint());
   }
 
+  /**
+   * Zoomed where the field fits at its smallest squares, so they come out
+   * bigger than its biggest unzoomed.
+   */
+  protected boardSize(): { w: number; h: number } {
+    const p = this.view().puzzle;
+    const S = CELLS[CELLS.length - 1]!;
+    return { w: p.cols * S + BAND + RIM + 6, h: p.rows * S + BAND + RIM + 14 + SIDE_FOOT };
+  }
+
+  /** Top of the open water: under the card upright, under the top bar on its side. */
+  private seaTop(): number {
+    return this.frame.landscape ? this.board.top : CARD_Y + CARD_H + 6;
+  }
+
+  /** Top of the deck along the foot. */
+  private floorY(): number {
+    return this.board.h - (this.frame.landscape ? SIDE_FOOT : FOOT);
+  }
+
   // ---- geometry ----
 
   private view(): View {
@@ -180,14 +203,14 @@ export class MooringsScene extends TradeScene<MooringsState> {
   }
 
   private geo(v = this.view()): Geo {
-    const { w, h } = this.game.display;
-    const top = CARD_Y + CARD_H + 8;
-    const bottom = h - FOOT - 6;
+    const { play } = this.board;
+    const top = this.seaTop() + 2;
+    const bottom = this.floorY() - 6;
     const { cols, rows } = v.puzzle;
-    const S = CELLS.find((S) => cols * S + BAND + RIM <= w - 6 && rows * S + BAND + RIM <= bottom - top) ?? 16;
+    const S = CELLS.find((S) => cols * S + BAND + RIM <= play.w - 6 && rows * S + BAND + RIM <= bottom - top) ?? 16;
     const fw = cols * S + BAND + RIM;
     const fh = rows * S + BAND + RIM;
-    const x = Math.floor((w - fw) / 2) + BAND;
+    const x = play.x + Math.floor((play.w - fw) / 2) + BAND;
     const y = top + Math.floor((bottom - top - fh) / 2) + BAND;
     return { S, x, y };
   }
@@ -224,12 +247,14 @@ export class MooringsScene extends TradeScene<MooringsState> {
     this.down = null;
     this.drag = null;
     if (this.ui.down(p)) return;
+    p = this.toBoard(p);
     this.downAt = p;
     this.down = this.targetAt(p);
   }
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     const at = this.downAt;
     if (!at || this.busy()) return;
     if (!this.drag && this.down?.kind === "cell" && !isTap(at, p)) {
@@ -257,6 +282,7 @@ export class MooringsScene extends TradeScene<MooringsState> {
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const at = this.downAt;
     const down = this.down;
     const drag = this.drag;
@@ -353,15 +379,16 @@ export class MooringsScene extends TradeScene<MooringsState> {
 
   /** The bay gets a fish or a dolphin, the pontoon a crab, the deck at the foot a crab too. */
   private tapScenery(p: Point): void {
-    const { w, h } = this.game.display;
-    if (p.y < CARD_Y + CARD_H + 2 || p.y > h - 22) return;
+    const { w, h, play } = this.board;
+    const side = this.frame.landscape;
+    if (p.x < play.x || p.y < (side ? this.seaTop() + 2 : CARD_Y + CARD_H + 2) || (!side && p.y > h - 22)) return;
     const v = this.view();
     const g = this.geo(v);
     const right = g.x + v.puzzle.cols * g.S + RIM;
     const bottom = g.y + v.puzzle.rows * g.S + RIM;
     if (p.x >= g.x - BAND && p.x < right && p.y >= g.y - BAND && p.y < bottom) return this.critters.play("crab", p.x, p.y);
-    if (p.y > h - FOOT) return this.critters.play("crab", p.x, h - FOOT + 4);
-    this.critters.play(p.x < 30 || p.x > w - 30 ? "dolphin" : "fish", p.x, p.y);
+    if (p.y > this.floorY()) return this.critters.play("crab", p.x, this.floorY() + 4);
+    this.critters.play(p.x < play.x + 30 || p.x > w - 30 ? "dolphin" : "fish", p.x, p.y);
   }
 
   private warn(text: string): void {
@@ -444,12 +471,15 @@ export class MooringsScene extends TradeScene<MooringsState> {
     this.party = { t: 0, view, who, burst: false };
     this.shownHint = null;
     // Pay now; the counters wait for the icons.
-    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, 0.5);
+    const from = payFrom(this.frame, CARD_Y + 14);
+    this.rewards.pay(reward, from.x, from.y, 0.5);
     if (barge && at !== null) {
       const g = this.geo(view);
       const c = this.centre(at, g, view.puzzle.cols);
-      this.rewards.pay(barge, c.x, c.y, 0.75, false);
-      this.findLabel.say(t("The barge unloads!"), c.x, c.y - 10, 0.3);
+      const mid = this.toScreen(c);
+      const label = this.toScreen({ x: c.x, y: c.y - 10 });
+      this.rewards.pay(barge, mid.x, mid.y, 0.75, false);
+      this.findLabel.say(t("The barge unloads!"), label.x, label.y, 0.3);
     }
   }
 
@@ -490,7 +520,8 @@ export class MooringsScene extends TradeScene<MooringsState> {
         this.enterT = 0;
         this.cardT = 0;
         this.pops.clear();
-        this.layout();
+        // The next field may be another size, and zoom differently.
+        this.relayout();
         this.bargeNote();
       }
       if (p.t >= THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
@@ -504,9 +535,12 @@ export class MooringsScene extends TradeScene<MooringsState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const w = this.board.w;
+    // Over the card: across the top upright, in the side column on its side.
+    const card = this.board.card;
+    const side = this.frame.landscape;
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "i", "q", "h"]), size: 2 });
+      this.fx.add({ x: side ? rand(card.x + 16, card.x + card.w - 16) : rand(20, w - 20), y: (side ? card.y + 8 : 34) + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "i", "q", "h"]), size: 2 });
     }
     // A splash of spray round every boat as it settles.
     const g = this.geo(p.view);
@@ -522,8 +556,10 @@ export class MooringsScene extends TradeScene<MooringsState> {
   /** Horizontal slide of the field: out to the left when done, in from the right when new. */
   private boardOff(): number {
     const p = this.party;
-    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * 240);
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 240);
+    // Far enough to leave the screen: 240 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.board.w : 240;
+    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * away);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
@@ -535,26 +571,31 @@ export class MooringsScene extends TradeScene<MooringsState> {
     const fy0 = geo.y - BAND;
     const fw = p.cols * geo.S + BAND + RIM;
     const fh = p.rows * geo.S + BAND + RIM;
-    this.roomLayer.draw(g, `bay|${fy0},${fy0 + fh}`, (lg) => this.paintBay(lg, fy0, fy0 + fh));
-    this.drawSwell(g);
-    this.critters.draw(g);
-    const off = this.boardOff();
-    if (off) {
-      g.ctx.save();
-      g.ctx.translate(off, 0);
-    }
-    boardShadow(g, fx0, fy0, fw, fh, 3, 0.3);
-    this.fieldLayer.draw(g, `${p.cols}x${p.rows}|${geo.x},${geo.y},${geo.S}`, (lg) => this.paintField(lg, p, geo));
-    this.drawCounts(g, v, geo);
-    this.drawField(g, v, geo);
-    if (off) g.ctx.restore();
-    this.fx.draw(g);
+    this.zoomed(g, (bg) => {
+      this.roomLayer.draw(bg, `bay|${fy0},${fy0 + fh}:${fx0},${this.seaTop()},${this.floorY()}`, (lg) => this.paintBay(lg, fy0, fy0 + fh));
+      this.drawSwell(bg);
+    });
+    drawSide(g, this.frame);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      const off = this.boardOff();
+      if (off) {
+        bg.ctx.save();
+        bg.ctx.translate(off, 0);
+      }
+      boardShadow(bg, fx0, fy0, fw, fh, 3, 0.3);
+      this.fieldLayer.draw(bg, `${p.cols}x${p.rows}|${geo.x},${geo.y},${geo.S}`, (lg) => this.paintField(lg, p, geo));
+      this.drawCounts(bg, v, geo);
+      this.drawField(bg, v, geo);
+      if (off) bg.ctx.restore();
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     this.drawCard(g);
     this.rewards.drawTopBar(g, msg("Moorings"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -567,7 +608,10 @@ export class MooringsScene extends TradeScene<MooringsState> {
    */
   private paintBay(g: Gfx, top: number, bottom: number): void {
     const { w, h } = g;
-    const foot = h - FOOT;
+    const foot = this.floorY();
+    const side = this.frame.landscape;
+    // The play area's left edge (the side column covers what is left of it, on its side).
+    const px = this.board.play.x;
     g.clear("3");
     // Long low swells: short dashes of the next tone, in loose rows.
     for (let y = 18, row = 0; y < foot; y += 6, row++) {
@@ -577,10 +621,13 @@ export class MooringsScene extends TradeScene<MooringsState> {
       }
     }
     // Sun on the water to the upper left, the far side in shade.
-    lightMap(g, 0, 16, w, foot - 16, BAY_LIGHT, (x, y) => 2 + 1.6 * falloff(x, y, w * 0.2, 40, Math.max(w, 160), 0.7) - 1.2 * clamp01((y - 40) / Math.max(1, foot - 40)) * 0.6);
-    const above = top - (CARD_Y + CARD_H + 6);
-    if (above >= 40) jetty(g, CARD_Y + CARD_H + 6 + Math.round(above * 0.45), w);
-    if (foot - bottom >= 34) barge(g, Math.round(w / 2) - 34, foot - 4);
+    const sea = this.seaTop();
+    // The sun's height and the light's top as upright (40 and 16 under a 60 px sea line).
+    const sunY = sea - 20;
+    lightMap(g, 0, sea - 44, w, foot - sea + 44, BAY_LIGHT, (x, y) => 2 + 1.6 * falloff(x, y, px + (w - px) * 0.2, sunY, Math.max(w - px, 160), 0.7) - 1.2 * clamp01((y - sunY) / Math.max(1, foot - sunY)) * 0.6);
+    const above = top - sea;
+    if (above >= 40 && !side) jetty(g, sea + Math.round(above * 0.45), w);
+    if (foot - bottom >= 34) barge(g, Math.round((px + w) / 2) - 34, foot - 4);
     // The harbour deck along the foot: tarred planks, a lit edge where it meets the water.
     g.rect(0, foot, w, h - foot, "a");
     g.rect(0, foot, w, 1, "c");
@@ -588,23 +635,25 @@ export class MooringsScene extends TradeScene<MooringsState> {
     for (let y = foot + 6; y < h; y += 6) g.rectA(0, y, w, 1, "0", 0.35);
     for (let k = 0; k < 10; k++) {
       const hsh = hash2(k, 71);
-      g.rectA(hsh % w, foot + 3 + ((hsh >>> 8) % (FOOT - 6)), 2, 1, "0", 0.4);
+      g.rectA(hsh % w, foot + 3 + ((hsh >>> 8) % (h - foot - 6)), 2, 1, "0", 0.4);
     }
     // Bollards at the deck's edge, a coil of rope and a basket by them.
-    for (const bx of [10, w - 16]) bollard(g, bx, foot + 1);
-    ropeCoil(g, 22, foot + 3);
+    for (const bx of [px + 10, w - 16]) bollard(g, bx, foot + 1);
+    ropeCoil(g, px + 22, foot + 3);
     fishBasket(g, w - 34, foot + 4);
   }
 
   /** Glints coming and going on the swell, on the calm clock. */
   private drawSwell(g: Gfx): void {
-    const foot = g.h - FOOT;
+    const foot = this.floorY();
+    const top = this.seaTop() - 2;
+    const px = this.board.play.x;
     const step = Math.floor(this.time * 2);
     for (let k = 0; k < 10; k++) {
       const hsh = hash2(k, step + k * 3);
       if (hsh % 3) continue;
-      const x = hsh % g.w;
-      const y = CARD_Y + CARD_H + 4 + ((hsh >>> 9) % Math.max(1, foot - CARD_Y - CARD_H - 8));
+      const x = px + (hsh % (g.w - px));
+      const y = top + ((hsh >>> 9) % Math.max(1, foot - top - 4));
       g.rect(x, y, 2, 1, "5");
     }
   }
@@ -766,10 +815,8 @@ export class MooringsScene extends TradeScene<MooringsState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let puzzle = this.s.puzzle;
     let thanks = false;
     if (p && p.t < THANKS + SLIDE_OUT) {
@@ -782,15 +829,15 @@ export class MooringsScene extends TradeScene<MooringsState> {
     }
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, t(p!.who), t("All tied up snug! Thank you!"));
+      cardThanks(g, x, y + 5, t(p!.who), t("All tied up snug! Thank you!"), w, h);
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
-    g.sprite("mo_sign", x + 3, y + 8);
-    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask));
-    // The barge's pennant on the card while the race is on.
-    if (bargeWaiting(this.s)) pennant(g, x + w - 42, y + 14, this.time, 0);
-    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
+    g.sprite("mo_sign", x + 3, signY(y, h, 8));
+    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask), h);
+    // The barge's pennant on the card while the race is on: left of the pay, or in a tall card's corner.
+    if (bargeWaiting(this.s)) pennant(g, isTallCard(h) ? x + w - 14 : x + w - 42, isTallCard(h) ? y + 6 : y + 14, this.time, 0);
+    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11), undefined, w);
   }
 
   private drawInfo(g: Gfx): void {
@@ -804,7 +851,7 @@ export class MooringsScene extends TradeScene<MooringsState> {
       color = this.note.warn ? "k" : "f";
     } else if (s.solved < 1 && s.history.length === 0) text = t("Tap water beside a buoy to moor a boat");
     else text = t("Boats to moor {n}", { n: Math.max(0, boatsLeft(s)) });
-    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
+    if (text) drawInfo(g, this.frame, text, y, 3, undefined, color);
   }
 }
 
