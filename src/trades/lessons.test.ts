@@ -106,10 +106,12 @@ function playThrough(s: ReturnType<typeof setup>): number {
 }
 
 describe("lessons", () => {
-  for (const [w, h] of [[180, 320], [180, 400], [400, 225]] as const) {
+  for (const [w, h, stage] of [[180, 320, 1], [180, 400, 5], [400, 225, 1]] as const) {
     for (const { trade, topic } of LESSONS) {
-      it(`${trade}${topic ? `:${topic}` : ""} plays through at ${w}x${h}`, () => {
+      it(`${trade}${topic ? `:${topic}` : ""} plays through at ${w}x${h}, stage ${stage}`, () => {
         const s = setup(w, h);
+        // The practice board is the same at every stage of the building.
+        for (const b of BUILDINGS) s.game.state.stages[b.id] = stage;
         if (topic) {
           // A table other than the first: sit down at it first, with the trade's own lesson seen.
           s.game.state.seenGuides.push(trade);

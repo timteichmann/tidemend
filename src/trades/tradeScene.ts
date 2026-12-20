@@ -167,6 +167,12 @@ export abstract class TradeScene<S> implements Scene {
     return z === 1 ? r : { x: r.x * z, y: r.y * z, w: r.w * z, h: r.h * z };
   }
 
+  /** On its side, the room in the side column for a lesson's box (see menu/lessons.ts); null upright. */
+  lessonSide(): { x: number; y: number; w: number; h: number } | null {
+    const s = this.frame.side;
+    return s ? { x: s.x + 4, y: s.y + 3, w: s.w - 10, h: s.h - 7 } : null;
+  }
+
   /** The buttons by label, for a lesson's cues. */
   buttonRect(label: string): { x: number; y: number; w: number; h: number } | null {
     const b = this.ui.buttons.find((k) => k.label === label);

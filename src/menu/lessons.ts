@@ -67,6 +67,8 @@ defineSprite("lesson_hand", [
 /** A scene that can be practised on: its puzzle's state (see TradeScene.lessonState). */
 interface Practised extends Scene {
   readonly lessonState: unknown;
+  /** On its side, where the box goes (see TradeScene.lessonSide). */
+  lessonSide?(): Rect | null;
 }
 
 interface Running {
@@ -286,6 +288,8 @@ export class Lessons implements PointerHandler {
   private frame(): Rect | null {
     const { w, h } = this.game.display;
     if (w <= h) return null;
+    const own = this.run?.scene.lessonSide?.();
+    if (own) return own;
     const sw = Math.max(112, Math.min(148, Math.round(w * 0.3)));
     return { x: 4, y: 21, w: sw - 10, h: h - 25 };
   }
@@ -296,10 +300,14 @@ export class Lessons implements PointerHandler {
     return [c.tap, c.look, ...(c.drag ?? [])].filter((r): r is Rect => !!r);
   }
 
+  /** The box the buttons were laid out for, to lay them out again when it moves. */
+  private laidOut = "";
+
   private layout(): void {
     this.ui.clear();
     if (!this.run) return;
     const b = this.box();
+    this.laidOut = JSON.stringify(b);
     const sw = textWidth(t("Skip")) + 8;
     this.ui.add(new Button(b.x + b.w - PAD - sw, b.y + 3, sw, 11, t("Skip"), () => this.end(), { style: "quiet" }));
     if (!this.acts) {
@@ -385,6 +393,7 @@ export class Lessons implements PointerHandler {
       this.typed += dt * TYPE_RATE;
       this.talk += dt;
     }
+    if (r.settle < 0 && JSON.stringify(this.box()) !== this.laidOut) this.layout();
     const s = this.step;
     if (!s?.done || !this.ready) return;
     if (r.settle >= 0) {
