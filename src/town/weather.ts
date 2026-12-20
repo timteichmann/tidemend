@@ -172,8 +172,13 @@ export class WeatherFx {
     this.rain += (want.rain - this.rain) * k;
     this.fog += (want.fog - this.fog) * k;
     this.wind += (want.wind - this.wind) * k;
-    this.wet = this.rain > this.wet ? this.rain : Math.max(0, this.wet - dt / DRY);
+    // Wet as the rain makes it, drying slowly when it eases off (not dipping below it and back
+    // each frame: that alternated the puddles' alpha, and no frame was ever skipped).
+    this.wet = Math.max(this.rain, this.wet - dt / DRY, 0);
     for (const l of ["overcast", "rain", "fog", "wind", "wet"] as const) if (this[l] < 0.002) this[l] = 0;
+    // Easing never quite arrives: land on the wanted level once within a hair of it, or every
+    // frame would draw with a slightly different alpha, the same pixels, and never be skipped.
+    for (const l of ["overcast", "rain", "fog", "wind"] as const) if (Math.abs(this[l] - want[l]) < 0.0005) this[l] = want[l];
 
     const left = -this.f.ox;
     const right = this.f.w - this.f.ox;
