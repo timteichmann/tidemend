@@ -156,6 +156,19 @@ describe("lamp room generation", () => {
     warnIfSlow("slowest bay", worst, 200);
     warnIfSlow("all test bays", performance.now() - t0, 10_000);
   });
+
+  it("keeps the last tier for the final stage, paid like the one before it", () => {
+    const tiers = (stage: number) => {
+      const out = new Set<number>();
+      for (let seed = 1; seed <= 30; seed++) out.add(newLighthouse(seed, stage).puzzle.tier);
+      return out;
+    };
+    for (let stage = 1; stage < 5; stage++) expect(tiers(stage).has(MAX_TIER)).toBe(false);
+    // Now and then a breather from the ramp's last tier.
+    expect([...tiers(5)].every((t) => t >= MAX_TIER - 1)).toBe(true);
+    expect(tiers(5).has(MAX_TIER)).toBe(true);
+    expect(ironFor(MAX_TIER)).toBe(ironFor(MAX_TIER - 1));
+  });
 });
 
 describe("lamp room bell buoy", () => {

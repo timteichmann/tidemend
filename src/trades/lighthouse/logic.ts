@@ -20,9 +20,13 @@
  * Light it along with every boat for a bonus; the night is solved without it
  * too. Those bays allow one route more than usual: at least one of their
  * routes passes the buoy, and at least one doesn't, so it is a choice.
+ *
+ * The final building stage has a tier of its own past the ramp (see TIERS):
+ * a bigger bay, more boats and turns, and every mirror on a raft.
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
+import { STAGES, clampStage } from "../../core/stages";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { orderTier, tierPay, orderReward, pickOther } from "../orders";
 import { countOf, isInt, savedState } from "../saved";
@@ -130,7 +134,12 @@ export interface Tier {
 const T = (rows: number, cols: number, turns: number, boats: number, splitters: number, decoys: number, rocks: number, fixed: number, minFlips: number, maxSolutions: number, fixedSplitters = false): Tier =>
   ({ rows, cols, turns, boats, splitters, fixedSplitters, decoys, rocks, fixed, minFlips, maxSolutions });
 
-/** One step per solved puzzle at first, then one every two, up to the last. */
+/**
+ * One step per solved puzzle at first, then one every two, up to the one
+ * before last. The last is the final building stage's own: a bigger bay with
+ * more boats, more turns and more wrong turns, and no mirror set in stone to
+ * read it by.
+ */
 export const TIERS: readonly Tier[] = [
   T(5, 5, 2, 1, 0, 1, 1, 0, 1, 2),
   T(6, 5, 3, 1, 0, 2, 1, 0, 2, 2),
@@ -142,20 +151,27 @@ export const TIERS: readonly Tier[] = [
   T(8, 7, 6, 3, 1, 5, 3, 0.2, 4, 1),
   T(9, 7, 8, 4, 2, 6, 3, 0.2, 5, 1),
   T(9, 8, 9, 4, 2, 8, 4, 0.2, 6, 1),
+  T(10, 8, 12, 5, 2, 12, 4, 0, 7, 1),
 ];
 export const MAX_TIER = TIERS.length - 1;
+/** The last tier on the progress ramp; past it is only the final stage's. */
+const RAMP_TIER = MAX_TIER - 1;
 
-/** Where on the old progress ramp (puzzles finished) each building stage plays: tiers 0, 2, 4, 6 and the last. */
+/** Where on the old progress ramp (puzzles finished) each building stage plays: tiers 0, 2, 4, 6 and 9. */
 export const STAGE_AT: readonly number[] = [0, 2, 5, 9, 14];
 
-/** Tier for the next puzzle, with now and then an easier one for a breather. */
+/**
+ * Tier for the next puzzle, with now and then an easier one for a breather.
+ * The final stage plays one tier past the ramp (its breathers are the ramp's last).
+ */
 export function tierFor(s: LighthouseState): number {
-  return orderTier(s, STAGE_AT, s.stage, MAX_TIER);
+  const t = orderTier(s, STAGE_AT, s.stage, RAMP_TIER);
+  return clampStage(s.stage) === STAGES ? t + 1 : t;
 }
 
-/** Iron paid for a puzzle of a tier: 15 for the easiest, 40 for the hardest. */
+/** Iron paid for a puzzle of a tier: 15 for the easiest, 40 for the ramp's last and the final stage's. */
 export function ironFor(tier: number): number {
-  return tierPay(tier, MAX_TIER);
+  return tierPay(tier, RAMP_TIER);
 }
 
 // ---- beam tracing ----
@@ -545,10 +561,14 @@ function wrongTurnCells(l: Laid, rows: number, cols: number): number[] {
   return out;
 }
 
-/** Try once to build a puzzle for tier `t`; null if this attempt does not meet the tier's bar. */
-function attempt(rng: RngState, t: Tier, strict: boolean): { bay: Bay; nodes: number } | null {
+/**
+ * Try once to build a puzzle for tier `t`: "unlaid" if the beam path painted
+ * itself in (cheap, and common on big bays), null if the puzzle does not meet
+ * the tier's bar.
+ */
+function attempt(rng: RngState, t: Tier, strict: boolean): { bay: Bay; nodes: number } | "unlaid" | null {
   const l = layPath(rng, t);
-  if (!l) return null;
+  if (!l) return "unlaid";
   const { rows, cols } = t;
   const n = rows * cols;
   const cells = l.cells;
@@ -656,7 +676,7 @@ function bayWithBuoy(rng: RngState, tier: number): Bay | null {
   const loose = { ...t, maxSolutions: t.maxSolutions + 1 };
   for (let k = 0; k < BUOY_TRIES; k++) {
     const p = attempt(rng, loose, true);
-    if (!p) continue;
+    if (!p || p === "unlaid") continue;
     const bay = p.bay as Puzzle;
     const sols = solve(bay, loose.maxSolutions + 1, 20_000).list;
     if (sols.length < 2) continue;
@@ -683,10 +703,11 @@ export function generateBay(rng: RngState, tier: number): Bay {
   const t = TIERS[k]!;
   const candidates = 1 + Math.floor(k * 0.7);
   let best: { bay: Bay; nodes: number } | null = null;
-  for (let found = 0, tries = 0; found < candidates; tries++) {
-    // After many misses, accept any solvable bay that is not already solved.
+  for (let found = 0, tries = 0; found < candidates; ) {
+    // After many misses, accept any solvable bay that is not already solved. Only laid paths count as tries.
     const p = attempt(rng, t, tries < 400);
-    if (!p) continue;
+    if (p !== "unlaid") tries++;
+    if (!p || p === "unlaid") continue;
     found++;
     if (!best || p.nodes > best.nodes) best = p;
   }
