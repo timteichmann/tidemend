@@ -29,8 +29,9 @@ import { Layer, Stamps } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { blockAt, boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
-import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks } from "../card";
+import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, signY } from "../card";
 import { recordFind } from "../finds";
+import { drawInfo, drawSide, payFrom, type Rect } from "../frame";
 import { FindLabel } from "../rewards";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
@@ -50,11 +51,20 @@ const THANKS = 1.8;
 const FRAME = 5;
 /** Wet flagstones along the foot, under the status line and the buttons. */
 const FOOT = 38;
+/** On its side: a thinner strip of it along the play area's foot. */
+const SIDE_FOOT = 8;
+/** On its side: the least of the harbour water showing above the quay's edge, and the most it gets of the spare height. */
+const SIDE_WATER = 6;
+const SIDE_WATER_MAX = 24;
 /** The cart's crates are drawn at `mini` px a bay (see Geo): this many on small screens, more on roomy ones. */
 const MINI = 9;
 const MINI_BIG = 12;
 /** Room for the cart under the frame, for crates up to three bays tall at `mini` px. */
 const cartH = (mini: number) => 3 * mini + 19;
+/** The cart's bed across, on its side: three bays at `mini` px and a margin. */
+const cartW = (mini: number) => 3 * mini + 16;
+/** Down the column on its side, from one slot's tray to the next. */
+const slotStep = (mini: number) => 3 * mini + 12;
 /** A press moves this far before it is a drag. */
 const DRAG_START = 3;
 /** Loads rising out of the frame, and crates gliding back to the cart. */
@@ -78,9 +88,10 @@ interface Geo {
   S: number;
   x: number;
   y: number;
-  /** The cart: its tray's top, and the centre of each slot. */
-  cartY: number;
-  slots: number[];
+  /** The cart's slots: the centre across of each, and its tray's top. Upright they sit in a row under the frame, on its side in a column beside it. */
+  slots: Point[];
+  /** The cart's bed, the pallet the slots lie on. */
+  bed: Rect;
   /** Px a bay of the crates on the cart. */
   mini: number;
   /** The quay's edge: water above it, flagstones below. */
@@ -129,7 +140,7 @@ export class CargoScene extends TradeScene<CargoState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Gulls over the water, mice in the yard (art/critters.ts). */
-  private critters = new Critters(() => ({ left: 0, right: this.game.display.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private rising: Rising[] = [];
   /** Bays just set, with time since: they settle with a bump. */
   private pops = new Map<number, number>();
@@ -171,6 +182,16 @@ export class CargoScene extends TradeScene<CargoState> {
 
   // ---- geometry ----
 
+  /** On its side, zoomed where the bays come out bigger than they ever get unzoomed: the frame at the least bay size, the cart beside it. */
+  protected boardSize(): { w: number; h: number } {
+    return { w: COLS * 16 + 2 * FRAME + 8 + cartW(MINI) + 12, h: SIDE_WATER + 8 + ROWS * 16 + 2 * FRAME + 2 + SIDE_FOOT };
+  }
+
+  /** The wet stone's top. */
+  private floorY(): number {
+    return this.board.h - (this.frame.landscape ? SIDE_FOOT : FOOT);
+  }
+
   private view(): View {
     const p = this.party;
     if (p && p.t < THANKS + SLIDE_OUT) return p.view;
@@ -178,6 +199,7 @@ export class CargoScene extends TradeScene<CargoState> {
   }
 
   private geo(): Geo {
+    if (this.frame.landscape) return this.sideGeo();
     const { w, h } = this.game.display;
     const top = CARD_Y + CARD_H + 6;
     const bottom = h - FOOT - 4;
@@ -192,27 +214,64 @@ export class CargoScene extends TradeScene<CargoState> {
     const x = Math.floor((w - COLS * S) / 2);
     const cartY = y + ROWS * S + FRAME + 4 + Math.floor(slack * 0.15);
     const span = Math.min(w - 16, 3 * (mini * 3 + 19));
-    const slots = Array.from({ length: CART }, (_, k) => Math.round(w / 2 - span / 2 + span * (k + 0.5) / CART));
+    const slots = Array.from({ length: CART }, (_, k) => ({ x: Math.round(w / 2 - span / 2 + span * (k + 0.5) / CART), y: cartY }));
     // The water beyond the quay's edge: a strip behind the card, never more than a band, so the yard takes the rest.
     const edge = Math.max(CARD_Y + CARD_H + 4, Math.min(y - FRAME - 30, CARD_Y + CARD_H + 44));
-    return { S, x, y, cartY, slots, mini, edge };
+    const bx = slots[0]!.x - 30;
+    const bed = { x: bx, y: cartY, w: slots[CART - 1]!.x - slots[0]!.x + 60, h: cartH(mini) - 6 };
+    return { S, x, y, slots, mini, edge, bed };
+  }
+
+  /**
+   * On its side: a strip of water above the quay's edge, the frame on the
+   * flagstones and the cart's slots in a column beside it, the two centred
+   * in the play area. Spare height widens the water first, a little.
+   */
+  private sideGeo(): Geo {
+    const { play, top } = this.board;
+    const foot = this.floorY();
+    const yard = top + SIDE_WATER + 8;
+    const roomH = foot - 2 - yard - 2 * FRAME;
+    const roomW = play.w - 12 - 8 - cartW(MINI) - 2 * FRAME;
+    const S = Math.max(16, Math.min(26, Math.floor(roomW / COLS), Math.floor(roomH / ROWS)));
+    const fw = COLS * S + 2 * FRAME;
+    const fh = ROWS * S + 2 * FRAME;
+    // The bigger crates on the cart where their column fits beside the frame and within its height.
+    const mini = play.w - 12 - fw - 8 - cartW(MINI_BIG) >= 0 && CART * slotStep(MINI_BIG) <= Math.max(fh, foot - 4 - yard) ? MINI_BIG : MINI;
+    const slack = Math.max(0, foot - 2 - yard - fh);
+    const more = Math.min(SIDE_WATER_MAX, Math.floor(slack * 0.6));
+    const edge = top + SIDE_WATER + more;
+    const y = yard + more + Math.floor((slack - more) / 2) + FRAME;
+    const cw = cartW(mini);
+    const x0 = play.x + Math.floor((play.w - (fw + 8 + cw)) / 2);
+    const x = x0 + FRAME;
+    const cx = x0 + fw + 8 + Math.floor(cw / 2);
+    const step = slotStep(mini);
+    const mid = y + Math.floor((ROWS * S) / 2);
+    // The column centred on the frame's middle, kept off the quay's edge and the foot.
+    const y0 = Math.max(edge + 10, Math.min(foot - 2 - CART * step, mid - Math.floor((CART * step) / 2)));
+    const slots = Array.from({ length: CART }, (_, k) => ({ x: cx, y: y0 + k * step }));
+    const bed = { x: x0 + fw + 8, y: y0 - 2, w: cw, h: CART * step - 2 };
+    return { S, x, y, slots, mini, edge, bed };
   }
 
   /** Top left of the crate in slot `k` on the cart, at MINI px a bay. */
   private slotTopLeft(k: number, crate: Crate, g = this.geo()): Point {
     const [cw, ch] = extent(crate.shape);
-    return { x: g.slots[k]! - Math.round((cw * g.mini) / 2), y: g.cartY + 4 + Math.round((3 * g.mini - ch * g.mini) / 2) };
+    const s = g.slots[k]!;
+    return { x: s.x - Math.round((cw * g.mini) / 2), y: s.y + 4 + Math.round((3 * g.mini - ch * g.mini) / 2) };
   }
 
   /** The cart slot whose crate is under `p`, if any (generously: anywhere in its third of the cart). */
   private slotAt(p: Point): number | null {
     const g = this.geo();
-    if (p.y < g.cartY - 4 || p.y > g.cartY + cartH(g.mini)) return null;
     let best: number | null = null;
-    let bd = 24;
-    g.slots.forEach((cx, k) => {
+    let bd = Infinity;
+    g.slots.forEach((s, k) => {
       if (!this.s.cart[k] || this.glides.has(k)) return;
-      const d = Math.abs(p.x - cx);
+      if (p.y < s.y - 4 || p.y > s.y + cartH(g.mini) || Math.abs(p.x - s.x) >= 24) return;
+      // Nearest across in the row upright; in the column on its side, nearest up and down too.
+      const d = Math.abs(p.x - s.x) + Math.abs(p.y - (s.y + 4 + 1.5 * g.mini));
       if (d < bd) {
         bd = d;
         best = k;
@@ -261,11 +320,13 @@ export class CargoScene extends TradeScene<CargoState> {
     this.down = null;
     if (this.ui.down(p)) return;
     if (this.busy()) return;
+    p = this.toBoard(p);
     this.down = { slot: this.slotAt(p), at: p };
   }
 
   pointerMove(p: Point): void {
     this.ui.move(p);
+    p = this.toBoard(p);
     const d = this.drag;
     if (d) {
       d.p = p;
@@ -277,6 +338,7 @@ export class CargoScene extends TradeScene<CargoState> {
 
   pointerUp(p: Point): void {
     if (this.ui.up(p)) return;
+    p = this.toBoard(p);
     const d = this.drag;
     const dn = this.down;
     this.down = null;
@@ -346,7 +408,8 @@ export class CargoScene extends TradeScene<CargoState> {
         const g = this.geo();
         const k = r.was.indexOf(SEALED);
         const cell = r.cleared[k]!;
-        this.findLabel.say(t("The sealed crate is aboard!"), g.x + (cell % COLS) * g.S + g.S / 2, g.y + Math.floor(cell / COLS) * g.S - 4, 0.2);
+        const at = this.toScreen({ x: g.x + (cell % COLS) * g.S + g.S / 2, y: g.y + Math.floor(cell / COLS) * g.S - 4 });
+        this.findLabel.say(t("The sealed crate is aboard!"), at.x, at.y, 0.2);
         audio.sfx("ping", 4);
       }
     }
@@ -362,11 +425,12 @@ export class CargoScene extends TradeScene<CargoState> {
 
   /** The water at the top gets a gull, the flagstones a mouse. */
   private tapScenery(p: Point): void {
-    const { h } = this.game.display;
-    if (p.y < CARD_Y + CARD_H + 2 || p.y > h - 22) return;
+    const { h, play, top } = this.board;
+    const side = this.frame.landscape;
+    if (p.x < play.x || p.y < (side ? top : CARD_Y + CARD_H + 2) || (!side && p.y > h - 22)) return;
     const g = this.geo();
     if (p.x >= g.x - FRAME && p.x < g.x + COLS * g.S + FRAME && p.y >= g.y - FRAME && p.y < g.y + ROWS * g.S + FRAME) return;
-    if (p.y < g.y - FRAME - 20) return this.critters.play("gull", p.x, p.y);
+    if (side ? p.y < g.edge : p.y < g.y - FRAME - 20) return this.critters.play("gull", p.x, p.y);
     this.critters.play("mouse", p.x, p.y);
   }
 
@@ -412,10 +476,12 @@ export class CargoScene extends TradeScene<CargoState> {
     const { reward, sealed } = this.collect();
     this.party = { t: 0, view, who, burst: false };
     this.shownHint = null;
-    this.rewards.pay(reward, this.game.display.w - 30, CARD_Y + 14, 0.5);
+    const from = payFrom(this.frame, CARD_Y + 14);
+    this.rewards.pay(reward, from.x, from.y, 0.5);
     if (sealed) {
       const g = this.geo();
-      this.rewards.pay(sealed, g.x + (COLS * g.S) / 2, g.y + (ROWS * g.S) / 2, 0.75, false);
+      const mid = this.toScreen({ x: g.x + (COLS * g.S) / 2, y: g.y + (ROWS * g.S) / 2 });
+      this.rewards.pay(sealed, mid.x, mid.y, 0.75, false);
     }
   }
 
@@ -473,7 +539,7 @@ export class CargoScene extends TradeScene<CargoState> {
         this.rising = [];
         this.pops.clear();
         for (let k = 0; k < CART; k++) this.fresh.set(k, 0.1 - 0.08 * k);
-        this.layout();
+        this.relayout();
       }
       if (p.t >= THANKS + SLIDE_OUT + SLIDE_IN) this.party = null;
     }
@@ -486,9 +552,12 @@ export class CargoScene extends TradeScene<CargoState> {
 
   private celebrate(p: Celebration): void {
     audio.sfx("win");
-    const w = this.game.display.w;
+    const w = this.board.w;
+    // Over the card: across the top upright, in the side column on its side.
+    const card = this.board.card;
+    const side = this.frame.landscape;
     for (let k = 0; k < 24; k++) {
-      this.fx.add({ x: rand(20, w - 20), y: 34 + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "e", "7", "6"]), size: 2 });
+      this.fx.add({ x: side ? rand(card.x + 16, card.x + card.w - 16) : rand(20, w - 20), y: (side ? card.y + 8 : 34) + rand(0, 20), vx: rand(-30, 30), vy: rand(-80, -30), g: 110, life: rand(0.8, 1.3), color: pickOne(["g", "f", "e", "7", "6"]), size: 2 });
     }
     // The crates left in the frame go aboard too.
     p.view.grid.forEach((v, cell) => v !== EMPTY && this.rising.push({ cell, was: v, t: -0.05 - 0.01 * cell }));
@@ -500,34 +569,42 @@ export class CargoScene extends TradeScene<CargoState> {
   /** Horizontal slide of the frame: out to the left when done, in from the right when new. */
   private boardOff(): number {
     const p = this.party;
-    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * 240);
-    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * 240);
+    // Far enough to leave the screen: 240 px upright, the screen's width on its side.
+    const away = this.frame.landscape ? this.board.w : 240;
+    if (p && p.t >= THANKS && p.t < THANKS + SLIDE_OUT) return -Math.round(easeInQuad(clamp01((p.t - THANKS) / SLIDE_OUT)) * away);
+    if (this.enterT < SLIDE_IN) return Math.round((1 - easeOutQuad(clamp01(this.enterT / SLIDE_IN))) * away);
     return 0;
   }
 
   draw(g: Gfx): void {
     const geo = this.geo();
     const v = this.view();
-    this.roomLayer.draw(g, `cargo|${geo.x},${geo.y},${geo.S},${geo.cartY},${geo.mini}`, (lg) => this.paintYard(lg, geo));
-    this.drawWater(g, geo);
-    this.critters.draw(g);
-    const off = this.boardOff();
-    if (off) {
-      g.ctx.save();
-      g.ctx.translate(off, 0);
-    }
-    this.drawFrame(g, v, geo);
-    if (off) g.ctx.restore();
-    this.drawRising(g, geo);
-    this.drawCart(g, geo);
-    this.drawDrag(g);
-    this.fx.draw(g);
+    const b = geo.bed;
+    this.zoomed(g, (bg) => {
+      this.roomLayer.draw(bg, `cargo|${geo.x},${geo.y},${geo.S},${geo.edge},${geo.mini}|${b.x},${b.y},${b.w},${b.h}|${this.board.play.x}`, (lg) => this.paintYard(lg, geo));
+      this.drawWater(bg, geo);
+    });
+    drawSide(g, this.frame);
+    this.zoomed(g, (bg) => {
+      this.critters.draw(bg);
+      const off = this.boardOff();
+      if (off) {
+        bg.ctx.save();
+        bg.ctx.translate(off, 0);
+      }
+      this.drawFrame(bg, v, geo);
+      if (off) bg.ctx.restore();
+      this.drawRising(bg, geo);
+      this.drawCart(bg, geo);
+      this.drawDrag(bg);
+      this.fx.draw(bg);
+    });
     this.rewards.drawIcons(g);
     this.drawCard(g);
     this.rewards.drawTopBar(g, msg("Cargo Dock"), "g");
     this.drawInfo(g);
     this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, 2, g.w - 2);
+    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
     this.ui.draw(g);
   }
 
@@ -540,11 +617,14 @@ export class CargoScene extends TradeScene<CargoState> {
    */
   private paintYard(g: Gfx, geo: Geo): void {
     const { w, h } = g;
-    const foot = h - FOOT;
+    const foot = this.floorY();
     const edge = geo.edge;
+    const side = this.frame.landscape;
+    // The play area's left edge (the side column covers what is left of it, on its side).
+    const px = this.board.play.x;
     // The water beyond the quay's edge.
     g.rect(0, 0, w, edge, "3");
-    for (let y = 20, row = 0; y < edge - 2; y += 5, row++) {
+    for (let y = side ? this.board.top + 2 : 20, row = 0; y < edge - 2; y += 5, row++) {
       for (let x = (row * 13) % 21 - 21; x < w; x += 21) g.rect(x, y, 4 + (hash2(x, row) % 6), 1, hash2(row, x) % 3 ? "4" : "2");
     }
     // The quay's edge: a course of big blocks, lit along the top.
@@ -572,42 +652,49 @@ export class CargoScene extends TradeScene<CargoState> {
       const hsh = hash2(k, 61);
       g.pixel(hsh % w, y0 + ((hsh >>> 8) % Math.max(1, foot - y0)), (hsh >>> 4) % 3 ? "o" : "n");
     }
-    lightMap(g, 0, y0, w, foot - y0, YARD_LIGHT, (x, y) => 2 + 1.4 * falloff(x, y, w * 0.15, y0, Math.max(w, 200), 0.8) - 0.9 * clamp01((y - y0) / Math.max(1, foot - y0)), 0);
-    // A crane at the quay's edge and a stack of crates, where the frame leaves room.
+    const pw = w - px;
+    lightMap(g, px, y0, pw, foot - y0, YARD_LIGHT, (x, y) => 2 + 1.4 * falloff(x, y, px + pw * 0.15, y0, Math.max(pw, 200), 0.8) - 0.9 * clamp01((y - y0) / Math.max(1, foot - y0)), 0);
+    const b = geo.bed;
+    const left = geo.x - FRAME - px;
+    const right = w - (side ? b.x + b.w : geo.x + COLS * geo.S + FRAME);
+    // A crane at the quay's edge and a stack of crates, where the frame leaves room: above it upright, beside it on its side.
     const above = geo.y - FRAME - edge;
-    if (above >= 36) crane(g, w - 30, edge + 6);
-    if (above >= 22) crateStack(g, 8, geo.y - FRAME - 4);
+    if (side ? right >= 16 && edge - this.board.top >= 28 : above >= 36) crane(g, w - 30, edge + 6);
+    if (!side && above >= 22) crateStack(g, 8, geo.y - FRAME - 4);
+    if (side && left >= 32) crateStack(g, px + Math.floor((left - 20) / 2), geo.y + ROWS * geo.S);
     // The frame's and the cart's shadows on the flagstones.
     boardShadow(g, geo.x - FRAME, geo.y - FRAME, COLS * geo.S + 2 * FRAME, ROWS * geo.S + 2 * FRAME, 3, 0.3);
-    const bx = geo.slots[0]! - 30;
-    const bw = geo.slots[CART - 1]! - geo.slots[0]! + 60;
-    const bh = cartH(geo.mini) - 6;
-    boardShadow(g, bx, geo.cartY, bw, bh, 2, 0.25);
+    boardShadow(g, b.x, b.y, b.w, b.h, 2, 0.25);
     // The cart's bed: a low wooden pallet of planks.
-    g.rect(bx, geo.cartY, bw, bh, "0");
-    for (let yy = geo.cartY + 1, k = 0; yy < geo.cartY + bh - 1; yy += 5, k++) {
-      g.rect(bx + 1, yy, bw - 2, 4, k % 2 ? "c" : "d");
-      g.rect(bx + 1, yy, bw - 2, 1, k % 2 ? "d" : "e");
+    g.rect(b.x, b.y, b.w, b.h, "0");
+    for (let yy = b.y + 1, k = 0; yy < b.y + b.h - 1; yy += 5, k++) {
+      g.rect(b.x + 1, yy, b.w - 2, 4, k % 2 ? "c" : "d");
+      g.rect(b.x + 1, yy, b.w - 2, 1, k % 2 ? "d" : "e");
     }
-    for (const nx of [bx + 3, bx + bw - 5]) for (let yy = geo.cartY + 2; yy < geo.cartY + bh - 1; yy += 5) g.pixel(nx, yy + 1, "t");
+    for (const nx of [b.x + 3, b.x + b.w - 5]) for (let yy = b.y + 2; yy < b.y + b.h - 1; yy += 5) g.pixel(nx, yy + 1, "t");
     // Wet dark stone along the foot.
     g.rect(0, foot, w, h - foot, "2");
     g.rect(0, foot, w, 1, "9");
     for (let x = -4; x < w; x += 19) g.rect(x, foot + 1, 1, h - foot - 1, "1");
-    cargoHook(g, 10, foot - 2);
-    footShadow(g, w - 18, foot - 1, 6, 0.3);
-    ropeCoil(g, w - 24, foot - 1);
+    if (!side || left >= 28) cargoHook(g, px + 10, foot - 2);
+    if (!side || right >= 30) {
+      footShadow(g, w - 18, foot - 1, 6, 0.3);
+      ropeCoil(g, w - 24, foot - 1);
+    }
   }
 
   /** Glints on the water beyond the quay. */
   private drawWater(g: Gfx, geo: Geo): void {
     const edge = geo.edge;
     const step = Math.floor(this.time * 2);
+    // From under the card upright; from under the top bar on its side.
+    const top = this.frame.landscape ? this.board.top : CARD_Y + CARD_H + 2;
+    const { play, w } = this.board;
     for (let k = 0; k < 6; k++) {
       const hsh = hash2(k, step + k * 5);
       if (hsh % 3) continue;
-      const y = CARD_Y + CARD_H + 2 + ((hsh >>> 9) % Math.max(1, edge - CARD_Y - CARD_H - 4));
-      g.rect(hsh % g.w, y, 2, 1, "5");
+      const y = top + ((hsh >>> 9) % Math.max(1, edge - top - 2));
+      g.rect(play.x + (hsh % (w - play.x)), y, 2, 1, "5");
     }
   }
 
@@ -732,10 +819,8 @@ export class CargoScene extends TradeScene<CargoState> {
 
   private drawCard(g: Gfx): void {
     const p = this.party;
-    const x = 4;
-    const w = g.w - 8;
-    const h = CARD_H;
-    let y = CARD_Y;
+    const { x, w, h } = this.frame.card;
+    let y = this.frame.card.y;
     let thanks = false;
     if (p && p.t < THANKS + SLIDE_OUT) {
       thanks = true;
@@ -743,14 +828,14 @@ export class CargoScene extends TradeScene<CargoState> {
     } else y -= cardDrop(this.cardT);
     cardPanel(g, x, y, w, h, thanks);
     if (thanks) {
-      cardThanks(g, x, y + 5, t(p!.who), t("Stowed tight! Thank you!"));
+      cardThanks(g, x, y + 5, t(p!.who), t("Stowed tight! Thank you!"), w, h);
       cardHeart(g, x + w - 14, y + 15, this.time);
       return;
     }
     const puzzle = this.s.puzzle;
-    g.sprite("cd_sign", x + 3, y + 8);
-    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask));
-    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11));
+    g.sprite("cd_sign", x + 3, signY(y, h, 8));
+    cardAsk(g, x, y, w, t(puzzle.who), t(puzzle.ask), h);
+    cardPay(g, x + w, y, h, puzzle.reward, (n, k) => (n === 1 ? 13 : 8 + k * 11), undefined, w);
   }
 
   private drawInfo(g: Gfx): void {
@@ -764,7 +849,7 @@ export class CargoScene extends TradeScene<CargoState> {
       color = this.note.warn ? "k" : "f";
     } else if (s.solved < 1 && s.history.length === 0) text = t("Fill a row or column to load a sling");
     else text = t("Slings to load {n}", { n: loadsLeft(s) });
-    if (text) g.text(text, g.w / 2, y, color, { align: "center", shadow: "0" });
+    if (text) drawInfo(g, this.frame, text, y, 3, undefined, color);
   }
 }
 
