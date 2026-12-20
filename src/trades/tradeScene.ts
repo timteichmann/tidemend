@@ -36,7 +36,11 @@ export abstract class TradeScene<S> implements Scene {
   protected board: TradeFrame;
 
   /** `s`: the trade's state (see loadTrade); `shown`: the resources the top bar counts. */
+  /** Made for a lesson (see menu/lessons.ts): never saved, even after the lesson is over. */
+  protected readonly practice: boolean;
+
   constructor(protected game: Game, protected readonly tradeId: string, protected s: S, shown: readonly ResourceId[], style?: RewardStyle) {
+    this.practice = game.practice;
     this.rewards = new Rewards(game, tradeId, shown, style);
     this.frame = this.makeFrame();
     this.board = this.frame;
@@ -152,7 +156,26 @@ export abstract class TradeScene<S> implements Scene {
     audio.sfx("invalid");
   }
 
+  /** The puzzle as it stands, for a lesson to watch (see trades/lesson.ts). */
+  get lessonState(): S {
+    return this.s;
+  }
+
+  /** A rect in the (zoomed) play area on the screen, for a lesson's cues. */
+  screenRect(r: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } {
+    const z = this.zoom;
+    return z === 1 ? r : { x: r.x * z, y: r.y * z, w: r.w * z, h: r.h * z };
+  }
+
+  /** The buttons by label, for a lesson's cues. */
+  buttonRect(label: string): { x: number; y: number; w: number; h: number } | null {
+    const b = this.ui.buttons.find((k) => k.label === label);
+    return b ? { x: b.x, y: b.y, w: b.w, h: b.h } : null;
+  }
+
   protected persist(): void {
+    // A lesson's scene, once the lesson is over, must not write into the real state.
+    if (this.practice && !this.game.practice) return;
     storeTrade(this.game, this.tradeId, this.s);
     this.game.save();
   }

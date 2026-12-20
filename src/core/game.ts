@@ -33,6 +33,12 @@ export class Game {
   tradeTopic: string | null = null;
   /** The trade being played for the tide puzzle (see core/tide.ts), or null. */
   tideTrade: string | null = null;
+  /**
+   * A lesson is being played (see menu/lessons.ts): `state` is a copy of the
+   * real one, thrown away afterwards. Nothing is saved, and payouts count
+   * towards nothing.
+   */
+  practice = false;
   /** Active play time and payouts per trade, for balancing (see playstats.ts). */
   readonly stats = new PlayStats(__APP_VERSION__);
 
@@ -51,6 +57,7 @@ export class Game {
 
   /** Persist soon (debounced). Call after every meaningful change. */
   save(): void {
+    if (this.practice) return;
     this.saves.queue(this.state);
   }
 
@@ -60,6 +67,10 @@ export class Game {
    */
   grant(b: Bundle, finished = true): Bundle {
     const got = withPerks(this.state, b);
+    if (this.practice) {
+      grant(this.state.resources, got);
+      return got;
+    }
     // The tide puzzle's first payout for a finished puzzle comes twice over.
     if (finished && this.tideTrade && this.stats.trade === this.tideTrade && solveTide(this.state.daily.tide)) {
       addBundle(got, b);
@@ -76,11 +87,13 @@ export class Game {
 
   /** Grant a gift that is no trade's payout (a beach find, a keeper's thanks): no perks, no play stats. */
   gift(b: Bundle): void {
+    if (this.practice) return;
     grant(this.state.resources, b);
     this.save();
   }
 
   goTown(): void {
+    this.guide.lessons.drop();
     this.stats.setTrade(null);
     this.trade = null;
     this.tradeTopic = null;
@@ -111,11 +124,12 @@ export class Game {
     // An introduction still open belongs to the screen being left.
     this.guide.close(false);
     this.scenes.go(s);
-    // The keeper explains the trade the first time it is opened.
+    // The keeper teaches the trade the first time it is opened.
     this.guide.openFirstTime(id);
   }
 
   async replaceState(s: GameState): Promise<void> {
+    this.guide.lessons.drop();
     this.state = s;
     await this.saves.replace(s);
     this.goTown();

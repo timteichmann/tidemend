@@ -11,6 +11,7 @@
 import type { Game } from "../core/game";
 import type { ResourceId } from "../core/resources";
 import type { Scene } from "../engine/scene";
+import type { Lesson } from "./lesson";
 
 export interface TradeDef {
   id: string;
@@ -33,5 +34,12 @@ export interface TradeDef {
    * on show (see Game.tradeTopic), with the same limits.
    */
   topics?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * How to play, taught live on a practice board (see trades/lesson.ts):
+   * played instead of `intro` the first time and from "?" in the top bar.
+   */
+  lesson?: Lesson;
+  /** Lessons of the parts, by topic, as `topics`. */
+  lessons?: Readonly<Record<string, Lesson>>;
   createScene: (game: Game) => Scene;
 }

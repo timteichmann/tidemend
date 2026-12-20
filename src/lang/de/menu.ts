@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** German for the menu, settings and the engine's own bits of text. */
 export const MENU: Record<string, string> = {
+  // A trade's lesson (menu/lessons.ts).
+  "Skip": "Beenden",
+  "Not quite. Let's try that again.": "Nicht ganz. Versuchen wir's noch mal.",
   // The menu
   "Menu": "Menü",
   "Fullscreen": "Vollbild",

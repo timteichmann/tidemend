@@ -11,6 +11,9 @@
  * once, or turns to the next. With motion off, pages show whole and the
  * keeper keeps still.
  *
+ * A trade with a lesson (trades/lesson.ts) is taught live instead: see
+ * menu/lessons.ts, which sits between the guide and the scenes.
+ *
  * Keepers also have a word now and then outside the introductions (a
  * trade's mastery, see core/mastery.ts): `tell` queues it, to be told a
  * moment later over whatever is showing then.
@@ -26,6 +29,7 @@ import type { PointerHandler } from "../engine/input";
 import { getMotion } from "../engine/motion";
 import { Button, ButtonGroup } from "../engine/ui";
 import { getTrade } from "../trades/registry";
+import { Lessons } from "./lessons";
 import { PAD, dialogBox, dialogFoot, dialogFootMid, dialogLines, drawDialog, idleFace } from "./dialog";
 
 /** Letters typed per second. */
@@ -61,8 +65,15 @@ export class Guide implements PointerHandler {
   /** Words from keepers still to be told, first first. */
   private notes: Note[] = [];
 
-  /** `scenes` gets the input while the guide is closed. */
-  constructor(private game: Game, private scenes: PointerHandler) {}
+  /** The trades' live tutorials, under the guide's dialog. */
+  readonly lessons: Lessons;
+  /** Gets the input while the guide is closed: the lesson, if one runs, and then the scenes. */
+  private scenes: PointerHandler;
+
+  constructor(private game: Game, scenes: PointerHandler) {
+    this.lessons = new Lessons(game, scenes);
+    this.scenes = this.lessons;
+  }
 
   get isOpen(): boolean {
     return this.trade !== null;
@@ -81,13 +92,25 @@ export class Guide implements PointerHandler {
     return trade?.intro?.length ? { key: tradeId, pages: trade.intro } : null;
   }
 
-  /** The trade has an introduction to tell. */
-  has(tradeId: string): boolean {
-    return !!this.story(tradeId) && !!hostOf(tradeId);
+  /** The lesson of the trade (of the part on show), if it has one. */
+  private lesson(tradeId: string) {
+    return Lessons.of(tradeId, this.game.trade === tradeId ? this.game.tradeTopic : null);
   }
 
-  /** Tell the trade's introduction (of the part on show, if it has one of its own). */
+  /** The trade has an introduction to tell. */
+  has(tradeId: string): boolean {
+    return (!!this.story(tradeId) || !!this.lesson(tradeId)) && !!hostOf(tradeId);
+  }
+
+  /** Teach the trade (the part on show, if it has its own): live, if it has a lesson, else told in pages. */
   open(tradeId: string): void {
+    const lesson = this.lesson(tradeId);
+    if (lesson) {
+      const topic = this.game.trade === tradeId ? this.game.tradeTopic : null;
+      this.close(false);
+      this.lessons.start(tradeId, topic ? `${tradeId}:${topic}` : tradeId, lesson);
+      return;
+    }
     const story = this.story(tradeId);
     const host = hostOf(tradeId);
     if (!story || !host) return;
@@ -101,8 +124,9 @@ export class Guide implements PointerHandler {
 
   /** Play the introduction once, the first time the trade (or the part of it on show) is opened. */
   openFirstTime(tradeId: string): void {
-    const story = this.story(tradeId);
-    if (story && !this.game.state.seenGuides.includes(story.key)) this.open(tradeId);
+    const topic = this.game.trade === tradeId ? this.game.tradeTopic : null;
+    const key = this.lesson(tradeId) ? (topic ? `${tradeId}:${topic}` : tradeId) : this.story(tradeId)?.key;
+    if (key && !this.game.state.seenGuides.includes(key)) this.open(tradeId);
   }
 
   /**
@@ -115,7 +139,7 @@ export class Guide implements PointerHandler {
 
   /** Something is still to be typed out or told: keep the frame loop awake for it. */
   get animating(): boolean {
-    return this.notes.length > 0 || (this.isOpen && !this.done);
+    return this.notes.length > 0 || (this.isOpen && !this.done) || this.lessons.animating;
   }
 
   private tellNext(): void {
@@ -220,8 +244,9 @@ export class Guide implements PointerHandler {
   // ---- animation and drawing ----
 
   update(dt: number): void {
+    this.lessons.update(dt);
     const note = this.notes[0];
-    if (note && !this.isOpen && (note.wait -= dt) <= 0 && !this.game.menu.isOpen) this.tellNext();
+    if (note && !this.isOpen && !this.lessons.active && (note.wait -= dt) <= 0 && !this.game.menu.isOpen) this.tellNext();
     if (!this.isOpen) return;
     this.calm.tick(dt);
     if (this.done) return;
@@ -235,6 +260,7 @@ export class Guide implements PointerHandler {
   }
 
   draw(g: Gfx): void {
+    this.lessons.draw(g);
     if (!this.isOpen || !this.host) return;
     g.dim(0.35);
     const r = this.box();

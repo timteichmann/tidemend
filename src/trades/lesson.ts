@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * A trade's tutorial (see menu/lessons.ts): the keeper explains while the
+ * player plays a small, clean practice board, one move at a time. Each step
+ * has a line for the keeper and, if the player has something to do, a cue:
+ * the spot to tap, or where to drag from and to. Only that move is taken.
+ * The step is done when `done` says so. A move that changes the puzzle but
+ * isn't the one asked for puts the step's board back to try again.
+ *
+ * Cues are in screen pixels, as the scene's input gets them: a scene that
+ * zooms its board (see TradeScene.zoom) converts with `screenRect`.
+ */
+import type { Game } from "../core/game";
+import type { Rect } from "./frame";
+
+export type { Rect };
+
+export interface Cue {
+  /** Tap here: a press and a release both inside. */
+  tap?: Rect;
+  /** Press inside the first, let go inside the second. */
+  drag?: readonly [from: Rect, to: Rect];
+  /** Only look: lit up, nothing to do but read on. */
+  look?: Rect;
+}
+
+export interface LessonStep<Sc> {
+  /** The keeper's words (a msg(), translated when shown). */
+  say: string;
+  /** What to point at, and the one move allowed; none: a word only, turned with Next. */
+  cue?: (sc: Sc) => Cue | null;
+  /** The move is made: on to the next step. Required with a tap or drag cue. */
+  done?: (sc: Sc) => boolean;
+  /** Seconds to let what was done play out before the next step. */
+  settle?: number;
+}
+
+export interface Lesson<Sc = never> {
+  /** Put the practice board into (the lesson's copy of) the game state, for the trade's scene to load. */
+  setup(game: Game): void;
+  steps: readonly LessonStep<Sc>[];
+}
+
+/** A lesson for scenes of type `Sc`: typed for writing it, plain for the runner. */
+export function lesson<Sc>(l: Lesson<Sc>): Lesson {
+  return l as unknown as Lesson;
+}
+
+/** Light up a scene's buttons with these labels (translated), as one. */
+export function buttonsCue(sc: { buttonRect(label: string): Rect | null }, labels: readonly string[]): Cue | null {
+  const rs = labels.map((l) => sc.buttonRect(l)).filter((r): r is Rect => !!r);
+  return rs.length ? { look: union(...rs) } : null;
+}
+
+/** `r` grown by `n` on every side. */
+export function grow(r: Rect, n: number): Rect {
+  return { x: r.x - n, y: r.y - n, w: r.w + 2 * n, h: r.h + 2 * n };
+}
+
+/** The smallest rect holding all of `rs`. */
+export function union(...rs: Rect[]): Rect {
+  const x = Math.min(...rs.map((r) => r.x));
+  const y = Math.min(...rs.map((r) => r.y));
+  return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
+}
