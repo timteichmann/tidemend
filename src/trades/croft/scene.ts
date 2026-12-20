@@ -500,6 +500,23 @@ export class CroftScene extends TradeScene<CroftState> {
     return { x: p.x + SPOOL_W / 2, y: p.y + SPOOL_H / 2 };
   }
 
+  /** The front spool of column `col` on the screen, for the lesson (see lesson.ts). */
+  lessonColumn(col: number): { x: number; y: number; w: number; h: number } {
+    const geo = this.geo();
+    return this.screenRect({ x: geo.colX[col]!, y: geo.colY - 2, w: COL_W, h: SPOOL_H + 4 });
+  }
+
+  /** The picture on the screen. */
+  lessonPicture(): { x: number; y: number; w: number; h: number } {
+    const geo = this.geo();
+    return this.screenRect({ x: geo.px, y: geo.py, w: geo.n * geo.cell, h: geo.n * geo.cell });
+  }
+
+  /** The winding is over: every spool that could pull has. */
+  get lessonSettled(): boolean {
+    return this.settled();
+  }
+
   private columnAt(p: Point): number | null {
     const geo = this.geo();
     for (let k = 0; k < geo.colX.length; k++) {

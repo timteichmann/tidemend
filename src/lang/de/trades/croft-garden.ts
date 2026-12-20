@@ -7,10 +7,14 @@ export const CROFT_HARBOR_GARDEN: Record<string, string> = {
     "Komm herein, Liebes, setz dich ans Feuer. Ich bin Oma Fenn. Diese alten Strickwaren müssen aufgeribbelt werden, damit die Wolle an den Webstuhl kann.",
   "Tap a spool at the front of the basket to put it on the winder. It winds up its colour a stitch at a time.":
     "Tippe eine Spule vorn im Korb an, um sie auf die Haspel zu setzen. Sie wickelt ihre Farbe Masche für Masche auf.",
-  "Stitches only come free from the edge, or next to a hole. A spool with nothing free waits, and a full spool leaves.":
-    "Maschen lösen sich nur vom Rand oder neben einem Loch. Eine Spule ohne freie Maschen wartet, eine volle Spule geht.",
-  "If every slot holds a spool that can't wind, you're stuck: use an Undo, or Start again. Think a spool ahead, dear. Pictures pay in canvas.":
-    "Steckt in jedem Platz eine Spule, die nicht wickeln kann, geht es nicht weiter: Nimm ein Zurück oder fang neu an. Denk eine Spule voraus, Liebes. Bilder zahlen mit Segeltuch.",
+  "Stitches only come free from the edge, or next to a hole. The red border is all on the edge.":
+    "Maschen lösen sich nur vom Rand oder neben einem Loch. Der rote Rand liegt ganz am Rand.",
+  "A full spool leaves. Take the other red one for the rest of the border.":
+    "Eine volle Spule geht. Nimm die andere rote für den Rest des Randes.",
+  "Now the blue is free at last. Take a blue spool.": "Jetzt ist das Blau endlich frei. Nimm eine blaue Spule.",
+  "And the last one, dear.": "Und die letzte, Liebes.",
+  "A spool with nothing free waits. If every slot holds one that can't wind, you're stuck: use an Undo, or Start again. Think a spool ahead, dear. Pictures pay in canvas.":
+    "Eine Spule ohne freie Maschen wartet. Steckt in jedem Platz eine, die nicht wickeln kann, geht es nicht weiter: Nimm ein Zurück oder fang neu an. Denk eine Spule voraus, Liebes. Bilder zahlen mit Segeltuch.",
   "jumper": "alter Pullover",
   "scarf": "alter Schal",
   "tea cosy": "alter Teewärmer",
