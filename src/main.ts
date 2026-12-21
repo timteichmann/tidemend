@@ -64,6 +64,7 @@ async function boot(): Promise<void> {
   const recorder = new FrameRecorder();
   recorder.partial = !experiments.nopartial;
   display.onResize(() => recorder.invalidate());
+  display.onResolution(() => recorder.invalidate());
   document.addEventListener("visibilitychange", () => recorder.invalidate());
   canvas.addEventListener("contextrestored", () => recorder.invalidate());
 

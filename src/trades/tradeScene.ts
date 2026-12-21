@@ -9,7 +9,7 @@ import type { Game } from "../core/game";
 import type { Bundle, ResourceId } from "../core/resources";
 import { audio } from "../engine/audio";
 import { Gfx } from "../engine/gfx";
-import type { Point } from "../engine/display";
+import { boardZoom, type Point } from "../engine/display";
 import type { PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
 import { t } from "../engine/i18n";
@@ -26,9 +26,10 @@ export abstract class TradeScene<S> implements Scene {
   /** Where the card, the puzzle and the hint go on this screen (see frame.ts); set before each layout. */
   protected frame: TradeFrame;
   /**
-   * On its side, where the screen has room for the play area two or three
-   * times over (see boardSize), it is drawn that many times larger, whole
-   * pixels to a pixel. `board` is the frame as the play area sees it then:
+   * On its side, where the screen has room for more than the play area (see
+   * boardSize), it is drawn larger: as large as fits with each of its pixels
+   * the same whole number of device pixels (see boardZoom), so the zoom may
+   * be a fraction, e.g. 7/6 where a logical pixel is 6 device pixels. `board` is the frame as the play area sees it then:
    * lay the puzzle out and draw it in that, inside `zoomed`, and take taps
    * there through `toBoard`. Unzoomed, `board` is `frame` itself.
    */
@@ -57,7 +58,11 @@ export abstract class TradeScene<S> implements Scene {
     const F = this.frame;
     const need = F.side ? this.boardSize() : null;
     const room = this.zoomRoom();
-    this.zoom = need ? Math.max(1, Math.min(MAX_ZOOM, Math.floor(Math.min(room.w / need.w, room.h / need.h)))) : 1;
+    // (Stand-in displays in tests have no scale: whole-number zooms there.)
+    const d = this.game.display;
+    const z = boardZoom(need ? Math.min(room.w / need.w, room.h / need.h) : 1, d.scale || 1, MAX_ZOOM);
+    this.zoom = z.zoom;
+    d.setResolution?.(z.res);
     this.board = zoomFrame(F, this.zoom);
     this.layout();
   }
@@ -118,6 +123,7 @@ export abstract class TradeScene<S> implements Scene {
 
   exit(): void {
     this.unsubscribe?.();
+    this.game.display.setResolution?.(1);
   }
 
   abstract update(dt: number): void;

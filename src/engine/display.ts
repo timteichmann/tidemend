@@ -55,6 +55,27 @@ export function fitViewport(vw: number, vh: number, maxScale = Infinity): Fit {
 }
 
 /**
+ * A play area's zoom (see TradeScene.zoom), as fine as the screen allows
+ * while every zoomed pixel stays the same whole number of device pixels:
+ * `fit` is how many times over the room holds the play area, `scale` the
+ * device pixels per logical pixel. The zoom is `n / scale` for the largest
+ * whole `n` that fits, at least 1 and at most `max`. `res` is the canvas
+ * resolution (canvas pixels per logical pixel) that draws it in whole canvas
+ * pixels: 1 for whole-number zooms, so those draw exactly as before.
+ */
+export function boardZoom(fit: number, scale: number, max: number): { zoom: number; res: number } {
+  scale = Math.max(1, Math.round(scale));
+  // (A hair over, so a fit of exactly 7/6 isn't floored to 6/6 by rounding.)
+  const n = Math.max(scale, Math.min(max * scale, Math.floor(fit * scale + 1e-9)));
+  return { zoom: n / scale, res: scale / gcd(scale, n) };
+}
+
+function gcd(a: number, b: number): number {
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+
+/**
  * Left edge of a scene's 180 px wide design area on a screen `w` wide.
  * Scenes draw backgrounds across the whole width and their content from here.
  */
@@ -87,9 +108,16 @@ export class Display {
   w = LOGICAL_W;
   h = MIN_H;
   scale = 1;
+  /**
+   * Canvas pixels per logical pixel: 1, but more while a play area is zoomed
+   * by a fraction (see boardZoom). Always divides `scale`, so the browser still
+   * scales the canvas by whole device pixels. Scenes draw in logical pixels as ever.
+   */
+  res = 1;
   /** Degrees clockwise the canvas is turned to show as the View setting asks (view.ts): 0 or ±90. */
   turn = 0;
   private listeners: ((w: number, h: number) => void)[] = [];
+  private resListeners: (() => void)[] = [];
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d", { alpha: false });
@@ -126,6 +154,28 @@ export class Display {
     };
   }
 
+  /** Called when the canvas resolution changes (which clears the canvas), but not the logical size. */
+  onResolution(fn: () => void): void {
+    this.resListeners.push(fn);
+  }
+
+  /** Set the canvas resolution (see `res`): 1 or a divisor of `scale`. */
+  setResolution(res: number): void {
+    if (this.scale % res) res = 1;
+    if (res === this.res) return;
+    this.res = res;
+    this.sizeCanvas();
+    for (const fn of this.resListeners) fn();
+  }
+
+  /** The canvas's pixels at the resolution, drawn in logical pixels. Resizing clears it and its state. */
+  private sizeCanvas(): void {
+    this.canvas.width = this.w * this.res;
+    this.canvas.height = this.h * this.res;
+    this.ctx.setTransform(this.res, 0, 0, this.res, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
+  }
+
   resize(): void {
     const { vw, vh, dpr } = viewport();
     // Turned a quarter, the game fits the screen the other way round.
@@ -136,13 +186,13 @@ export class Display {
     this.turn = turn;
     this.w = w;
     this.h = h;
-    this.canvas.width = this.w;
-    this.canvas.height = this.h;
+    // A resolution the new scale can't show in whole device pixels waits for the scene to choose again.
+    if (s % this.res) this.res = 1;
+    this.sizeCanvas();
     this.canvas.style.width = `${(this.w * s) / dpr}px`;
     this.canvas.style.height = `${(this.h * s) / dpr}px`;
     // Turned about its centre, which the page keeps in the middle of the screen.
     this.canvas.style.transform = turn ? `rotate(${turn}deg)` : "";
-    this.ctx.imageSmoothingEnabled = false;
     for (const fn of this.listeners) fn(this.w, this.h);
   }
 

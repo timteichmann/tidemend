@@ -165,7 +165,7 @@ export class Page {
 
   /** The game's logical size (180 x h). */
   gameSize(): Promise<{ w: number; h: number }> {
-    return this.eval(`(() => { const c = document.getElementById("game"); return { w: c.width, h: c.height }; })()`);
+    return this.eval(`(() => { const c = document.getElementById("game"), d = window.__game?.display; return { w: d?.w ?? c.width, h: d?.h ?? c.height }; })()`);
   }
 
   /** Logical game coordinates to CSS pixels in the page. */
@@ -173,7 +173,9 @@ export class Page {
     return this.eval(`(() => {
       const c = document.getElementById("game");
       const r = c.getBoundingClientRect();
-      return { x: r.left + (${x} + 0.5) * r.width / c.width, y: r.top + (${y} + 0.5) * r.height / c.height };
+      // In logical pixels: the canvas has more while a play area is zoomed by a fraction (display.res).
+      const d = window.__game?.display, w = d?.w ?? c.width, h = d?.h ?? c.height;
+      return { x: r.left + (${x} + 0.5) * r.width / w, y: r.top + (${y} + 0.5) * r.height / h };
     })()`);
   }
 

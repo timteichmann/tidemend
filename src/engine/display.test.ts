@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
-import { LOGICAL_W, MAX_H, MAX_W, MIN_H, contentX, fitViewport, isLandscape } from "./display";
+import { LOGICAL_W, MAX_H, MAX_W, MIN_H, boardZoom, contentX, fitViewport, isLandscape } from "./display";
 
 describe("fitViewport", () => {
   it("fills a tall phone screen instead of letterboxing it", () => {
@@ -56,5 +56,27 @@ describe("fitViewport", () => {
     expect(contentX(180)).toBe(0);
     expect(contentX(195)).toBe(7);
     expect(contentX(240)).toBe(30);
+  });
+});
+
+describe("boardZoom", () => {
+  it("zooms by whole device pixels, at a resolution that keeps them whole", () => {
+    // iPad on its side: 6 device px a logical px, room for 1.32 times: 7 device px a play-area px.
+    expect(boardZoom(1.32, 6, 3)).toEqual({ zoom: 7 / 6, res: 6 });
+    // A laptop at 3: room for 1.62 times, 4 device px.
+    expect(boardZoom(1.62, 3, 3)).toEqual({ zoom: 4 / 3, res: 3 });
+    // 10 of 6 needs only every other device pixel: half the canvas pixels of res 6.
+    expect(boardZoom(1.71, 6, 3)).toEqual({ zoom: 10 / 6, res: 3 });
+  });
+
+  it("keeps whole-number zooms at the plain resolution", () => {
+    expect(boardZoom(2.11, 3, 3)).toEqual({ zoom: 2, res: 1 });
+    expect(boardZoom(2.9, 1, 3)).toEqual({ zoom: 2, res: 1 });
+    expect(boardZoom(7 / 6, 6, 3)).toEqual({ zoom: 7 / 6, res: 6 });
+  });
+
+  it("never zooms out or past the cap", () => {
+    expect(boardZoom(0.8, 6, 3)).toEqual({ zoom: 1, res: 1 });
+    expect(boardZoom(5, 2, 3)).toEqual({ zoom: 3, res: 1 });
   });
 });
