@@ -49,8 +49,12 @@ describe("pacing simulator", () => {
     expect(after.timeline.lighthouse![STAGES - 1]).toBeGreaterThan(before.timeline.lighthouse![STAGES - 1]!);
   });
 
-  it("can't start a town without the Workshop until the beach brings something", () => {
+  it("starts a town without the Workshop with Auntie Marrow's gift, and only with it", () => {
     const r = simulate({ profile: { kind: "avoider", avoid: "workshop" }, speed: 1, models: fakeModels(), capMinutes: 30 });
     expect(Object.keys(r.played)).toEqual([]);
+    const gift = simulate({ profile: { kind: "avoider", avoid: "workshop" }, speed: 1, models: fakeModels(), gift: "orchard" });
+    expect(gift.finished).toBe(true);
+    expect(gift.played.workshop).toBeUndefined();
+    expect(gift.played.orchard).toBeGreaterThan(0);
   });
 });

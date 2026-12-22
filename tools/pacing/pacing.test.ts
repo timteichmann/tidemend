@@ -28,6 +28,12 @@ const PAIRS: readonly (readonly [string, string])[] = [
   ["harbor", "lighthouse"], ["belltower", "cider"], ["nets", "tidemill"], ["apothecary", "croft"],
 ];
 
+/** The building each profile has Auntie Marrow's gift mend: a favourite, or the Orchard unless it is the one avoided. */
+function giftFor(p: Profile): string {
+  const trade = p.kind === "pair" ? p.pair.find((t) => t !== "workshop")! : p.kind === "avoider" && p.avoid === "orchard" ? "garden" : "orchard";
+  return BUILDINGS.find((b) => b.unlocksTrade === trade)!.id;
+}
+
 const h = (min: number | undefined) => (min === undefined ? "-" : (min / 60).toFixed(1));
 
 interface Row {
@@ -144,8 +150,8 @@ describe.runIf(process.env.PACING)("pacing", () => {
       ...PAIRS.map((pair) => ({ kind: "pair", pair }) as Profile),
     ];
     const results: SimResult[] = [];
-    for (const profile of profiles) for (const speed of SPEEDS) results.push(simulate({ profile, speed, models: m, puzzleSize, works: true }));
-    const sensitivity = SPEEDS.map((speed) => ({ ...simulate({ profile: { kind: "balanced" }, speed, models: m, puzzleSize, works: true, stagePay: true }), profile: "balanced, pay grows with stage" }));
+    for (const profile of profiles) for (const speed of SPEEDS) results.push(simulate({ profile, speed, models: m, puzzleSize, works: true, gift: giftFor(profile) }));
+    const sensitivity = SPEEDS.map((speed) => ({ ...simulate({ profile: { kind: "balanced" }, speed, models: m, puzzleSize, works: true, stagePay: true, gift: "orchard" }), profile: "balanced, pay grows with stage" }));
     const balanced = results.find((r) => r.profile === "balanced" && r.speed === 1)!;
     const md = [
       `# Pacing run`, "",

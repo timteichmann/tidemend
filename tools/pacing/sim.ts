@@ -20,6 +20,7 @@ import { addBundle, bundleSize, canAfford, grant, spend } from "../../src/core/e
 import { giveFavour, offerFavour, type OpenTrade } from "../../src/core/favours";
 import { pickUp, washUp } from "../../src/core/beach";
 import { getKeepsake } from "../../src/core/beach";
+import { useGift } from "../../src/core/gift";
 import { MASTERY_TIERS, masteryAt, masteryGift } from "../../src/core/mastery";
 import { RESOURCE_IDS, emptyWallet, type Bundle, type ResourceId, type Wallet } from "../../src/core/resources";
 import { seasonOf } from "../../src/core/seasons";
@@ -62,6 +63,8 @@ export interface SimOptions {
   wallMinutes?: number;
   /** Once the town is finished, go on to pay for the Cove Works ladder (perks and the ship's crates included). */
   works?: boolean;
+  /** The building Auntie Marrow's gift mends at the start (core/gift.ts); without it, the gift is never used. The little extra that follows it (giftHelp) is left out. */
+  gift?: string;
   /** Payout size per finished puzzle to count mastery with, where the dealt one is not typical (see pacing.test.ts). */
   puzzleSize?: Record<string, number>;
 }
@@ -384,6 +387,10 @@ export function simulate(o: SimOptions): SimResult {
 
   const remaining = () => targets().length;
   let day = 0;
+  if (opt.gift) {
+    if (!useGift(st, opt.gift)) throw new Error(`the gift can't mend ${opt.gift}`);
+    result.timeline[opt.gift]![0] = 0;
+  }
   newDay(0);
   for (let t = 1; t <= opt.capMinutes; t++) {
     const trade = chooseTrade();
