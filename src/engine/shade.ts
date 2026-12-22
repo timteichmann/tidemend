@@ -4,7 +4,7 @@
  * Wide stretches of colour (sky, sea, grass, sand) and light round a lamp, in
  * tones between the palette's (palette.ts `tone`), always in clean steps.
  *
- * `toneMap` is for painting into a `Layer`: it works out every pixel. `glow`
+ * `toneMap` is for painting into a `Layer`: it works out every dash. `glow`
  * is for every frame: each size is painted once and copied with one drawImage.
  */
 import { bake, type Baked } from "./bake";
@@ -20,6 +20,9 @@ export function ramp(stops: readonly PaletteKey[], per = 4): string[] {
   return out;
 }
 
+/** The dashes a tone's edge breaks into, px long. */
+const DASH = 4;
+
 /**
  * Fill a rectangle with `tones`, picked by `level(x, y)` (0 the first). Where
  * two meet the edge breaks into short dashes, `dash` levels ragged, never a
@@ -28,18 +31,19 @@ export function ramp(stops: readonly PaletteKey[], per = 4): string[] {
  */
 export function toneMap(g: Gfx, x0: number, y0: number, w: number, h: number, tones: readonly string[], level: (x: number, y: number) => number, dash = 0.7): void {
   const top = tones.length - 1;
-  const at = (x: number, y: number) =>
-    Math.max(0, Math.min(top, Math.floor(level(x, y) + ((hash2((x - x0) >> 2, (y - y0) * 7 + 3) % 100) / 100 - 0.5) * dash)));
   for (let y = y0; y < y0 + h; y++) {
     let run = x0;
-    let k = at(x0, y);
-    for (let x = x0 + 1; x <= x0 + w; x++) {
-      const n = x < x0 + w ? at(x, y) : -1;
+    let k = -1;
+    // One look at the light for each dash: far cheaper than for each pixel, and the edges are dashes anyway.
+    for (let x = x0; x < x0 + w; x += DASH) {
+      const jitter = ((hash2((x - x0) / DASH, (y - y0) * 7 + 3) % 100) / 100 - 0.5) * dash;
+      const n = Math.max(0, Math.min(top, Math.floor(level(x + 1, y) + jitter)));
       if (n === k) continue;
-      g.fill(run, y, x - run, 1, tones[k]!);
+      if (k >= 0) g.fill(run, y, x - run, 1, tones[k]!);
       run = x;
       k = n;
     }
+    if (k >= 0) g.fill(run, y, x0 + w - run, 1, tones[k]!);
   }
 }
 

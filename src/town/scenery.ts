@@ -206,6 +206,10 @@ export function laneH(seed: number, x: number): number {
   return 5 + (Math.sin(x / 9 + seed * 3) > 0.55 ? 1 : 0);
 }
 
+/** The sky and the land, kept while the player is in a trade: coming back to town costs no repaint. */
+const skyLayer = new Layer();
+const landLayer = new Layer();
+
 export class Scenery {
   time = 0;
   /** Steady, like the calm clock below: the motion setting is for the trades, not the town. */
@@ -224,8 +228,6 @@ export class Scenery {
   private calm = new CalmClock(true);
   private leafT = 0;
   /** Static parts, painted once (see engine/layer.ts): the sky, and the land with the season's snow, blossom or leaves on it. */
-  private skyLayer = new Layer();
-  private landLayer = new Layer();
   /** Tufts and trees in each of their sways, painted once. */
   private stamps = new Stamps();
   /** The season shown (look.ts): the calendar's, or the player's pick. Summer is the town as it always was. */
@@ -368,12 +370,12 @@ export class Scenery {
     this.moon = sky === "night" ? body : null;
     this.sun = sky === "dawn" || sky === "dusk" ? body : null;
     const at = body ? `${body.x},${body.y},${body.phase}` : "-";
-    this.skyLayer.draw(g, `${this.f.key}:${sky}:${at}`, (lg) => this.paintSky(lg, sky, body));
+    skyLayer.draw(g, `${this.f.key}:${sky}:${at}`, (lg) => this.paintSky(lg, sky, body));
     for (const c of this.clouds) g.sprite(c.sprite, c.x, ty(c.y));
     for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 2.5) % 2 ? "gull_1" : "gull_2", gl.x, ty(gl.y), { flipX: gl.vx < 0 });
     this.weather?.drawSky(g);
     const season = this.season;
-    this.landLayer.draw(g, `${this.f.key}:${season}`, (lg) => {
+    landLayer.draw(g, `${this.f.key}:${season}`, (lg) => {
       this.paintLand(lg, shore);
       if (season === "summer") return;
       this.paintSeason(lg, season, shore);

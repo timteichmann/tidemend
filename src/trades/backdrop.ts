@@ -134,22 +134,33 @@ export function lightMap(
     if (next) steps.push([next[1] > a ? next[0] : c, c === next[0] || !a || !next[1] ? (a + next[1]) / 2 : Math.min(a, next[1]) / 2]);
   });
   const top = steps.length - 1;
-  const at = (x: number, y: number) => {
-    // A jitter that holds for 4 px along a row, so edges break into dashes.
-    const jitter = dash ? ((hash2(x >> 2, y * 7 + 3) % 100) / 100 - 0.5) * dash : 0;
-    return Math.max(0, Math.min(top, Math.floor((level(x, y) + jitter) * 2)));
-  };
+  const right = x0 + w;
   for (let y = y0; y < y0 + h; y++) {
     let run = x0;
-    let k = at(x0, y);
-    for (let x = x0 + 1; x <= x0 + w; x++) {
-      const n = x < x0 + w ? at(x, y) : -1;
-      if (n === k) continue;
-      const [c, a] = steps[k]!;
-      if (a) g.rectA(run, y, x - run, 1, c, a);
+    let k = -1;
+    const step = (x: number, n: number) => {
+      if (n === k) return;
+      if (k >= 0) {
+        const [c, a] = steps[k]!;
+        if (a) g.rectA(run, y, x - run, 1, c, a);
+      }
       run = x;
       k = n;
+    };
+    for (let x = x0; x < right; ) {
+      const end = Math.min(right, ((x >> 2) + 1) << 2);
+      // A jitter that holds for 4 px along a row, so edges break into dashes.
+      const jitter = dash ? ((hash2(x >> 2, y * 7 + 3) % 100) / 100 - 0.5) * dash : 0;
+      const at = (px: number) => Math.max(0, Math.min(top, Math.floor((level(px, y) + jitter) * 2)));
+      // Mostly both ends of a dash are lit alike, and so is all between them.
+      const first = at(x);
+      const last = at(end - 1);
+      step(x, first);
+      if (first !== last) for (let px = x + 1; px < end - 1; px++) step(px, at(px));
+      step(end - 1, last);
+      x = end;
     }
+    step(right, -1);
   }
 }
 
