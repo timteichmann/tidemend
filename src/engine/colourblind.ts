@@ -14,6 +14,7 @@
  * are drawn at double size, the same shape. They are handed out per picture,
  * the clearest ones to the colours with the most stitches.
  */
+import { loadSwitch, saveSwitch } from "./settings";
 import type { Gfx } from "./gfx";
 import type { PaletteKey } from "./palette";
 
@@ -39,7 +40,7 @@ const MARKS: readonly (readonly string[])[] = [
 
 const STORAGE_KEY = "tidemend.colourblind";
 
-let enabled = load();
+let enabled = loadSwitch(STORAGE_KEY, false);
 
 export function colourBlindOn(): boolean {
   return enabled;
@@ -47,12 +48,7 @@ export function colourBlindOn(): boolean {
 
 export function setColourBlind(on: boolean): void {
   enabled = on;
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, on ? "on" : "off");
-  } catch {
-    // Private mode or storage full: the setting just won't stick.
-  }
+  saveSwitch(STORAGE_KEY, on);
 }
 
 /**
@@ -70,14 +66,5 @@ export function drawMark(g: Gfx, m: number, x: number, y: number, color: Palette
   const rows = MARKS[m % MARKS.length]!;
   for (let r = 0; r < 3; r++) {
     for (let c = 0; c < 3; c++) if (rows[r]![c] === "x") g.rect(x + c * scale, y + r * scale, scale, scale, color);
-  }
-}
-
-function load(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === "on";
-  } catch {
-    return false;
   }
 }

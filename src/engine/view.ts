@@ -14,6 +14,7 @@
  * Only offered on touch screens (`canTurnView`): a desktop window has
  * nothing to turn. "Auto" unless chosen.
  */
+import { loadSetting, saveSetting } from "./settings";
 import { msg } from "./i18n";
 
 const STORAGE_KEY = "tidemend.view";
@@ -23,7 +24,7 @@ export const VIEWS: readonly ViewChoice[] = ["auto", "portrait", "landscape"];
 /** Each choice's name on the settings button (translated there). */
 export const VIEW_NAMES: Record<ViewChoice, string> = { auto: msg("auto"), portrait: msg("portrait"), landscape: msg("landscape") };
 
-let choice = load();
+let choice = loadSetting(STORAGE_KEY, VIEWS, "auto");
 const listeners: ((c: ViewChoice) => void)[] = [];
 
 export function viewChoice(): ViewChoice {
@@ -33,12 +34,7 @@ export function viewChoice(): ViewChoice {
 export function setViewChoice(c: ViewChoice): void {
   choice = c;
   for (const fn of listeners) fn(c);
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, c);
-  } catch {
-    // Private mode or storage full: the setting just won't stick.
-  }
+  saveSetting(STORAGE_KEY, c);
   lockView();
 }
 
@@ -91,15 +87,5 @@ export function lockView(): void {
     else void o.lock?.(choice)?.catch(() => {});
   } catch {
     // Not supported here.
-  }
-}
-
-function load(): ViewChoice {
-  if (typeof window === "undefined") return "auto";
-  try {
-    const v = window.localStorage.getItem(STORAGE_KEY);
-    return VIEWS.includes(v as ViewChoice) ? (v as ViewChoice) : "auto";
-  } catch {
-    return "auto";
   }
 }

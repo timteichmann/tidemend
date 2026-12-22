@@ -33,7 +33,7 @@
  * goes on a card the deal's own solution brings home in time.
  */
 import { REWARD_SCALE, type Bundle } from "../../core/resources";
-import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { nextRandom, pick, randInt, shuffle, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { COIN_CHANCE, COIN_STAGE, DECK, ORDERS, PATRONS, RANKS, SUITS, TRICKLE, cardOf, coinPay, parseCards, parseOrder, rankOf, suitOf, type Card } from "./logic";
 import { countOf, savedState } from "../saved";
@@ -498,12 +498,7 @@ export function hint(s: KlondikeState): number | null {
 // ---- generation ----
 
 function shuffled(rng: RngState): Card[] {
-  const deck = Array.from({ length: DECK }, (_, c) => c);
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = randInt(rng, 0, i);
-    [deck[i], deck[j]] = [deck[j]!, deck[i]!];
-  }
-  return deck;
+  return shuffle(rng, Array.from({ length: DECK }, (_, c) => c));
 }
 
 /** Shuffle until the solver wins a deal within the tier's budget (the cheapest found, should none). */

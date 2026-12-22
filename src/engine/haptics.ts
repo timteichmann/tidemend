@@ -8,6 +8,7 @@
  * counters ticking up are left out: they happen on their own, not under the
  * player's finger.
  */
+import { loadSwitch, saveSwitch } from "./settings";
 import type { SfxName } from "./audio";
 
 const STORAGE_KEY = "tidemend.haptics";
@@ -25,7 +26,7 @@ const PATTERNS: Partial<Record<SfxName, number | number[]>> = {
 /** No two buzzes closer than this (ms): a chain of matches is one long rumble otherwise. */
 const MIN_GAP = 50;
 
-let enabled = load();
+let enabled = loadSwitch(STORAGE_KEY, true);
 let last = -Infinity;
 
 export function canVibrate(): boolean {
@@ -38,12 +39,7 @@ export function hapticsOn(): boolean {
 
 export function setHaptics(on: boolean): void {
   enabled = on;
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, on ? "on" : "off");
-  } catch {
-    // Private mode or storage full: the setting just won't stick.
-  }
+  saveSwitch(STORAGE_KEY, on);
 }
 
 /** The pattern a sound is felt with, or undefined if it isn't. */
@@ -61,14 +57,5 @@ export function buzz(name: SfxName, now = performance.now()): void {
     navigator.vibrate(pattern);
   } catch {
     // Some browsers throw before the first user gesture: nothing to feel then.
-  }
-}
-
-function load(): boolean {
-  if (typeof window === "undefined") return true;
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) !== "off";
-  } catch {
-    return true;
   }
 }

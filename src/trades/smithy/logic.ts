@@ -21,7 +21,7 @@
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
-import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { nextRandom, pick, randInt, shuffle, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay, orderReward, pickOther } from "../orders";
 import { countOf, isInt, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
@@ -604,14 +604,6 @@ function forge(rng: RngState, t: Tier): Plate | null {
   const h = held(plate, spans, count);
   if (h.some((n) => n > 8)) return null;
   return { rows, cols, rivets: rivets.map((r, i) => ({ ...r, n: h[i]! })) };
-}
-
-function shuffle<T>(rng: RngState, arr: T[]): T[] {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(nextRandom(rng) * (i + 1));
-    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
-  }
-  return arr;
 }
 
 /**

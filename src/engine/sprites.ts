@@ -45,6 +45,15 @@ export function defineSprite(name: string, rows: readonly string[]): SpriteDef {
   return def;
 }
 
+/** A key grid for defineSpriteFromGrid, set pixel by pixel; what falls outside it is left out. */
+export function paintGrid(w: number, h: number, paint: (set: (x: number, y: number, k: PaletteKey | null) => void) => void): (PaletteKey | null)[] {
+  const px = new Array<PaletteKey | null>(w * h).fill(null);
+  paint((x, y, k) => {
+    if (x >= 0 && y >= 0 && x < w && y < h) px[y * w + x] = k;
+  });
+  return px;
+}
+
 /** Register a sprite built procedurally from a key grid. */
 export function defineSpriteFromGrid(name: string, w: number, h: number, px: (PaletteKey | null)[]): SpriteDef {
   if (px.length !== w * h) throw new Error(`Sprite "${name}": grid size mismatch`);

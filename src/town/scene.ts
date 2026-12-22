@@ -17,9 +17,9 @@ import { getCharacter, keeperOf } from "../core/characters";
 import { MAX_HEARTS, askText, canGive, giveFavour, offerFavour, type OpenTrade } from "../core/favours";
 import { GIFT_IDEAS, giftOpen, useGift } from "../core/gift";
 import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
-import { canAfford, entries, spend } from "../core/economy";
+import { bundleText, canAfford, entries, spend } from "../core/economy";
 import type { Game } from "../core/game";
-import { RESOURCE_IDS, RESOURCES, type Bundle } from "../core/resources";
+import { RESOURCE_IDS, RESOURCES } from "../core/resources";
 import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
 import { decorOpen } from "../core/decor";
@@ -584,7 +584,7 @@ export class TownScene implements Scene {
     audio.sfx("reward");
     const keeper = getCharacter(got.favour.keeper);
     this.game.toasts.show(t("{name}: Thank you!", { name: t(keeper.name) }));
-    this.game.toasts.show(t("{pay}, and a heart", { pay: payText(got.favour.pay) }));
+    this.game.toasts.show(t("{pay}, and a heart", { pay: bundleText(got.favour.pay) }));
     const p = PLACEMENTS.find((p) => p.id === b.id);
     if (p) {
       const fx = this.scenery.fx;
@@ -1304,9 +1304,4 @@ export class TownScene implements Scene {
 /** `n` hearts of friendship out of MAX_HEARTS, from (x, y), 7 px apart. */
 function drawHearts(g: Gfx, x: number, y: number, n: number): void {
   for (let i = 0; i < MAX_HEARTS; i++) g.sprite(i < n ? "heart" : "heart_empty", x + i * 7, y);
-}
-
-/** "+30 fruit, +30 herbs", for the thanks of a favour. */
-function payText(b: Bundle): string {
-  return entries(b).map(([id, n]) => `+${n} ${lower(RESOURCES[id].name)}`).join(", ");
 }

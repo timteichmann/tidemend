@@ -287,10 +287,6 @@ export abstract class TableScene extends TradeScene<HouseState> {
     return isTap(this.downAt, p);
   }
 
-  protected puff(x: number, y: number, colors: PaletteKey[], n: number): void {
-    for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-4, 4), y: y + rand(-2, 2), vx: rand(-15, 15), vy: rand(-25, -8), drag: 0.05, life: rand(0.3, 0.5), color: pickOne(colors) });
-  }
-
   /** Confetti from the top for a finished deal. */
   protected confetti(): void {
     const w = this.board.w;

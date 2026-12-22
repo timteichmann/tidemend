@@ -27,7 +27,7 @@
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { STAGES, clampStage } from "../../core/stages";
-import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { nextRandom, pick, randInt, shuffle, type RngState } from "../../engine/rng";
 import { orderTier, tierPay, orderReward, pickOther } from "../orders";
 import { countOf, isInt, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
@@ -446,14 +446,6 @@ interface Laid {
   nodes: { cell: number; dir: Dir }[];
   /** The boat at the end of each branch, with the direction the beam reaches it. */
   ends: { cell: number; dir: Dir }[];
-}
-
-function shuffle<T>(rng: RngState, arr: T[]): T[] {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(nextRandom(rng) * (i + 1));
-    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
-  }
-  return arr;
 }
 
 /**

@@ -204,6 +204,11 @@ export class Particles {
     }
   }
 
+  /** A soft puff of `n` specks, drifting up from about (x, y). */
+  puff(x: number, y: number, colors: readonly PaletteKey[], n: number): void {
+    for (let k = 0; k < n; k++) this.add({ x: x + rand(-4, 4), y: y + rand(-2, 2), vx: rand(-15, 15), vy: rand(-25, -8), drag: 0.05, life: rand(0.3, 0.5), color: pickOne(colors) });
+  }
+
   update(dt: number, time = 0): void {
     const w = wind(time);
     const step = this.clock.tick(dt);

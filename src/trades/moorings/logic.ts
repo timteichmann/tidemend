@@ -26,7 +26,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderReward, orderTier, pickOther, tierPay } from "../orders";
 import { payOf, scalePay } from "../pay";
-import { countOf, isInt, savedState } from "../saved";
+import { cellList, countOf, isInt, savedState } from "../saved";
 
 /** What a square holds as the player has marked it. */
 export const EMPTY = 0;
@@ -662,13 +662,6 @@ export function finishPuzzle(s: MooringsState): Bundle | null {
 }
 
 // ---- Validation of saved data ----
-
-/** Squares of the grid in strictly ascending order, each passing `ok`. */
-function cellList(x: unknown, n: number, ok: (i: number) => boolean): number[] | null {
-  if (!Array.isArray(x) || x.length > n) return null;
-  if (!x.every((i, k) => isInt(i, 0, n - 1) && ok(i) && (k === 0 || i > (x[k - 1] as number)))) return null;
-  return [...(x as number[])];
-}
 
 const isMark = (m: unknown): m is Mark => m === EMPTY || m === BOAT || m === WATER;
 

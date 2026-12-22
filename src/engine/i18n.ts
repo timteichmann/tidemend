@@ -20,6 +20,8 @@ export type Language = (typeof LANGUAGES)[number];
 /** Each language's name in itself, for the menu. */
 export const LANGUAGE_NAMES: Record<Language, string> = { en: "English", de: "Deutsch" };
 
+import { saveSetting } from "./settings";
+
 const STORAGE_KEY = "tidemend.language";
 
 type Table = Readonly<Record<string, string>>;
@@ -39,12 +41,7 @@ export function language(): Language {
 export function setLanguage(lang: Language): void {
   current = lang;
   if (typeof document !== "undefined" && document.documentElement) document.documentElement.lang = lang;
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, lang);
-  } catch {
-    // Private mode or storage full: the setting just won't stick.
-  }
+  saveSetting(STORAGE_KEY, lang);
 }
 
 /** The next language in the menu's cycle. */

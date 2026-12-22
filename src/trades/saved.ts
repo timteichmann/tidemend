@@ -12,6 +12,13 @@ export function countOf(raw: unknown, key: string): number {
 /** A whole number from `lo` to `hi`. */
 export const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 
+/** Squares of a grid of `n` in strictly ascending order, each passing `ok`; null if they aren't. */
+export function cellList(x: unknown, n: number, ok: (i: number) => boolean): number[] | null {
+  if (!Array.isArray(x) || x.length > n) return null;
+  if (!x.every((i, k) => isInt(i, 0, n - 1) && ok(i) && (k === 0 || i > (x[k - 1] as number)))) return null;
+  return [...(x as number[])];
+}
+
 /**
  * Raw saved trade data as a record, or null unless it is an object with an
  * RNG state to resume from (JSON never holds NaN or Infinity, so any number

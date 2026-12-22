@@ -51,7 +51,7 @@
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
-import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { nextRandom, pick, randInt, shuffle as shuffleInPlace, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { STAGES, clampStage } from "../../core/stages";
 import { isInt, savedState } from "../saved";
@@ -301,14 +301,6 @@ function profile(kind: (typeof PROFILES)[number], r: number, rows: number): numb
     case "towers": return 1;
     case "arch": return 0.55 + 0.45 * m;
   }
-}
-
-function shuffleInPlace<T>(s: RngState, a: T[]): T[] {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(nextRandom(s) * (i + 1));
-    [a[i], a[j]] = [a[j]!, a[i]!];
-  }
-  return a;
 }
 
 function baseLayer(s: RngState, target: number): Spot[] {

@@ -10,10 +10,11 @@
  *
  * Off, the game looks and behaves exactly as it always has.
  */
+import { loadSwitch, saveSwitch } from "./settings";
 
 const STORAGE_KEY = "tidemend.battery";
 
-let enabled = load();
+let enabled = loadSwitch(STORAGE_KEY, false);
 const listeners: ((on: boolean) => void)[] = [];
 
 export function batterySaverOn(): boolean {
@@ -23,24 +24,10 @@ export function batterySaverOn(): boolean {
 export function setBatterySaver(on: boolean): void {
   enabled = on;
   for (const fn of listeners) fn(on);
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, on ? "on" : "off");
-  } catch {
-    // Private mode or storage full: the setting just won't stick.
-  }
+  saveSwitch(STORAGE_KEY, on);
 }
 
 /** Call `fn` whenever the setting changes. */
 export function onBatterySaver(fn: (on: boolean) => void): void {
   listeners.push(fn);
-}
-
-function load(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === "on";
-  } catch {
-    return false;
-  }
 }

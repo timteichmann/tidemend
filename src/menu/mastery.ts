@@ -5,14 +5,13 @@
  * and its decoration given at once, then its keeper says thanks in the
  * guide's dialog box, a moment later so the puzzle's own celebration plays first.
  */
-import { lower, msg, t } from "../engine/i18n";
+import { msg, t } from "../engine/i18n";
 import { audio } from "../engine/audio";
 import { hostOf } from "../core/characters";
 import { decorOfTrade, giveDecor } from "../core/decor";
-import { entries } from "../core/economy";
+import { bundleText } from "../core/economy";
 import type { Game } from "../core/game";
 import { MASTERY_TIERS, masteryGift } from "../core/mastery";
-import { RESOURCES, type Bundle } from "../core/resources";
 import { getTrade } from "../trades/registry";
 
 /** Seconds after the payout the keeper starts talking. */
@@ -41,12 +40,7 @@ export function celebrateMastery(game: Game, tradeId: string, tier: number): voi
   game.save();
   audio.sfx("reward");
   game.toasts.show(t("{trade}: mastery {n} of {tiers}!", { trade: t(trade.name), n: tier, tiers: MASTERY_TIERS }));
-  game.toasts.show(giftText(gift));
+  game.toasts.show(bundleText(gift));
   const host = hostOf(tradeId);
   if (host) game.guide.tell(host, (THANKS[tier - 1] ?? []).map((p) => t(p, { item: item ? t(item.name) : "" })), NOTE_WAIT);
-}
-
-/** "+50 timber, +50 ironwork". */
-function giftText(b: Bundle): string {
-  return entries(b).map(([id, n]) => `+${n} ${lower(RESOURCES[id].name)}`).join(", ");
 }

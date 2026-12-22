@@ -25,6 +25,15 @@ export function pick<T>(s: RngState, arr: readonly T[]): T {
   return arr[Math.floor(nextRandom(s) * arr.length)]!;
 }
 
+/** Shuffle `arr` in place; returns it. */
+export function shuffle<T>(s: RngState, arr: T[]): T[] {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRandom(s) * (i + 1));
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  return arr;
+}
+
 export function freshSeed(): number {
   return (Math.random() * 0xffffffff) | 0;
 }

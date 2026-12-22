@@ -10,6 +10,7 @@
 import { SEASONS, SEASON_NAMES, seasonOf, type Season } from "../core/seasons";
 import { WEATHERS, weatherAt, type Weather } from "../core/weather";
 import { msg, t } from "../engine/i18n";
+import { loadSetting, saveSetting } from "../engine/settings";
 
 type TimeChoice = "clock" | "day" | "night";
 type SeasonChoice = "calendar" | Season;
@@ -23,9 +24,9 @@ const TIME_KEY = "tidemend.time";
 const SEASON_KEY = "tidemend.season";
 const WEATHER_KEY = "tidemend.weather";
 
-let time: TimeChoice = load(TIME_KEY, TIME_CHOICES, "clock");
-let season: SeasonChoice = load(SEASON_KEY, SEASON_CHOICES, "calendar");
-let weather: WeatherChoice = load(WEATHER_KEY, WEATHER_CHOICES, "changing");
+let time: TimeChoice = loadSetting(TIME_KEY, TIME_CHOICES, "clock");
+let season: SeasonChoice = loadSetting(SEASON_KEY, SEASON_CHOICES, "calendar");
+let weather: WeatherChoice = loadSetting(WEATHER_KEY, WEATHER_CHOICES, "changing");
 
 export function getTimeChoice(): TimeChoice {
   return time;
@@ -33,7 +34,7 @@ export function getTimeChoice(): TimeChoice {
 
 export function setTimeChoice(c: TimeChoice): void {
   time = c;
-  store(TIME_KEY, c);
+  saveSetting(TIME_KEY, c);
 }
 
 export function getSeasonChoice(): SeasonChoice {
@@ -42,7 +43,7 @@ export function getSeasonChoice(): SeasonChoice {
 
 export function setSeasonChoice(c: SeasonChoice): void {
   season = c;
-  store(SEASON_KEY, c);
+  saveSetting(SEASON_KEY, c);
 }
 
 export function getWeatherChoice(): WeatherChoice {
@@ -51,7 +52,7 @@ export function getWeatherChoice(): WeatherChoice {
 
 export function setWeatherChoice(c: WeatherChoice): void {
   weather = c;
-  store(WEATHER_KEY, c);
+  saveSetting(WEATHER_KEY, c);
 }
 
 /** The next choice in a cycle, as the menu button steps through them. */
@@ -84,24 +85,4 @@ const WEATHER_NAMES: Record<WeatherChoice, string> = {
 
 export function weatherLabel(c: WeatherChoice): string {
   return t(WEATHER_NAMES[c]);
-}
-
-function load<T extends string>(key: string, all: readonly T[], fallback: T): T {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const saved = window.localStorage.getItem(key);
-    if (saved && (all as readonly string[]).includes(saved)) return saved as T;
-  } catch {
-    // Storage blocked: fall through to the default.
-  }
-  return fallback;
-}
-
-function store(key: string, value: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Private mode or storage full: the setting just won't stick.
-  }
 }

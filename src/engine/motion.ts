@@ -8,7 +8,7 @@
  * clocks are steady and keep moving. Responses to the player are not affected,
  * except screen shakes (`shakeOffset` in fx.ts), which move the whole view.
  */
-
+import { saveSetting } from "./settings";
 import { msg } from "./i18n";
 
 type Motion = "normal" | "reduced" | "off";
@@ -30,12 +30,7 @@ export function getMotion(): Motion {
 
 export function setMotion(m: Motion): void {
   current = m;
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, m);
-  } catch {
-    // Private mode or storage full: the setting just won't stick.
-  }
+  saveSetting(STORAGE_KEY, m);
 }
 
 /** The next setting in the Normal > Reduced > Off cycle. */

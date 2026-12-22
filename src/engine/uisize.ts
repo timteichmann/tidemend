@@ -6,6 +6,7 @@
  * tablets and desktops, where a smaller setting leaves more room and a
  * larger one draws everything bigger. "Normal" unless chosen.
  */
+import { loadSetting, saveSetting } from "./settings";
 import { msg } from "./i18n";
 
 const STORAGE_KEY = "tidemend.uisize";
@@ -26,7 +27,7 @@ export function uiCap(size: UiSize, short: number): number {
   return normal + UI_SIZES.indexOf(size) - UI_SIZES.indexOf("normal");
 }
 
-let size = load();
+let size = loadSetting(STORAGE_KEY, UI_SIZES, "normal");
 const listeners: ((s: UiSize) => void)[] = [];
 
 export function uiSize(): UiSize {
@@ -36,25 +37,10 @@ export function uiSize(): UiSize {
 export function setUiSize(s: UiSize): void {
   size = s;
   for (const fn of listeners) fn(s);
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, s);
-  } catch {
-    // Private mode or storage full: the setting just won't stick.
-  }
+  saveSetting(STORAGE_KEY, s);
 }
 
 /** Call `fn` whenever the setting changes. */
 export function onUiSize(fn: (s: UiSize) => void): void {
   listeners.push(fn);
-}
-
-function load(): UiSize {
-  if (typeof window === "undefined") return "normal";
-  try {
-    const v = window.localStorage.getItem(STORAGE_KEY);
-    return UI_SIZES.includes(v as UiSize) ? (v as UiSize) : "normal";
-  } catch {
-    return "normal";
-  }
 }

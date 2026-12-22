@@ -23,7 +23,7 @@
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
-import { nextRandom, pick, type RngState } from "../../engine/rng";
+import { nextRandom, pick, shuffle, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { countOf, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
@@ -444,14 +444,6 @@ function fullGrid(rng: RngState, size: Size): number[] {
   return grid;
 }
 
-function shuffle<T>(rng: RngState, a: T[]): T[] {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(nextRandom(rng) * (i + 1));
-    [a[i], a[j]] = [a[j]!, a[i]!];
-  }
-  return a;
-}
-
 /** Fewest starting plants to aim for, by size and tier. Digging stops earlier if the plot would need guessing. */
 export const TARGET_GIVENS: Record<Size, readonly [number, number, number]> = {
   4: [7, 6, 5],
@@ -762,9 +754,8 @@ function parseHistory(v: unknown, size: Size, givens: readonly number[]): number
 /**
  * Restore saved garden state, or null if it is unusable. A damaged plot is
  * replaced by a fresh order and damaged plantings are cleared, keeping the
- * player's progress in `solved`.
+ * player's progress in `solved`; a plot set out again is made for `stage`.
  */
-/** Validates saved data; a plot that has to be set out again is made for `stage`. */
 export function parseGarden(raw: unknown, stage = 1): GardenState | null {
   const r = savedState(raw);
   if (!r) return null;

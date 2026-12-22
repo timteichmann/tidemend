@@ -26,7 +26,7 @@ import { Layer, Stamps } from "../../engine/layer";
 import { blockAt, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import { face } from "../../engine/shade";
-import { tone, type PaletteKey } from "../../engine/palette";
+import { tone } from "../../engine/palette";
 import { drawHintArrow } from "../../engine/ui";
 import {
   cellsAt, extent, finishBatch, fits, hint, isSolved, takeTart, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
@@ -499,7 +499,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
       audio.sfx("tick", 2);
       this.squash.set(i, 0);
       const h = this.home(i, this.s.spots[i]!);
-      this.puff(h.x + h.s, h.y + h.s, ["6", "f"], 3);
+      this.fx.puff(h.x + h.s, h.y + h.s, ["6", "f"], 3);
       this.afterMove();
     } else {
       // A soft "no": the piece shakes its head and stays.
@@ -558,7 +558,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     audio.sfx("undo");
     const was = this.home(i, before[i]!);
     this.glideHome(i, was, was.s, onTray(this.s.spots[i]!), 0.2);
-    this.puff(was.x + was.s, was.y + was.s / 2, ["6", "f"], 4);
+    this.fx.puff(was.x + was.s, was.y + was.s / 2, ["6", "f"], 4);
     this.persist();
   }
 
@@ -591,10 +591,6 @@ export class BakeryScene extends TradeScene<BakeryState> {
   }
 
   // ---- effects ----
-
-  private puff(x: number, y: number, colors: PaletteKey[], n: number): void {
-    for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-4, 4), y: y + rand(-2, 2), vx: rand(-15, 15), vy: rand(-25, -8), drag: 0.05, life: rand(0.3, 0.5), color: pickOne(colors) });
-  }
 
   /** Flour flies up from under a piece that lands on the tray. */
   private flour(i: number): void {

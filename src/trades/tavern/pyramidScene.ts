@@ -406,7 +406,7 @@ export class PyramidScene extends TableScene {
         const dest: Dest = at === WASTE ? { kind: "waste" } : { kind: "slot", i: at };
         this.flights.push({ card: cards[k]!, from: meet, to: this.placePos(at), t: 0, dur: FLY, delay: 0, arc: 6, flip: 0, dest });
       });
-      this.puff(meet.x + CW / 2, meet.y + CH / 2, ["6", "5"], 4);
+      this.fx.puff(meet.x + CW / 2, meet.y + CH / 2, ["6", "5"], 4);
     }
     this.note = "";
     this.afterMove();
@@ -479,7 +479,7 @@ export class PyramidScene extends TableScene {
       const x = f.to.x + CW / 2;
       const y = f.to.y + CH / 2;
       this.fx.burst(x, y, 8, 34, { life: 0.4, twinkle: true, drag: 0.06 }, ["6", "g", "f"]);
-      this.puff(x, y, ["6", "7"], 4);
+      this.fx.puff(x, y, ["6", "7"], 4);
     } else if (f.dest.kind === "waste") {
       const x = f.to.x + CW / 2;
       const y = f.to.y + CH;

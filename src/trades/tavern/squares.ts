@@ -21,7 +21,7 @@
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle } from "../../core/resources";
-import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
+import { nextRandom, pick, randInt, shuffle, type RngState } from "../../engine/rng";
 import { rampAt } from "../stage";
 import { COIN_CHANCE, COIN_STAGE, DECK, ORDERS, PATRONS, RANKS, TRICKLE, coinPay, rankOf, suitOf, type Card, parseCards, parseOrder } from "./logic";
 import { countOf, savedState } from "../saved";
@@ -264,12 +264,7 @@ export function sensibleScore(deck: readonly Card[]): number {
 
 /** 25 cards shuffled from the deck. */
 function shuffled(rng: RngState): Card[] {
-  const d = Array.from({ length: DECK }, (_, i) => i);
-  for (let i = d.length - 1; i > 0; i--) {
-    const j = Math.floor(nextRandom(rng) * (i + 1));
-    [d[i], d[j]] = [d[j]!, d[i]!];
-  }
-  return d.slice(0, CELLS);
+  return shuffle(rng, Array.from({ length: DECK }, (_, i) => i)).slice(0, CELLS);
 }
 
 export function tinctureFor(tier: number): { tincture: number; bonus: number } {

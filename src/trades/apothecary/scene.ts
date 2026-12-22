@@ -599,7 +599,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     this.pourAnim = { src: to, dst: from, color: b[b.length - 1]!, n, t: 0, dir: 1, moving: false };
     this.syncCorks();
     const h = this.home(from);
-    this.puff(h.x + BW / 2, h.y - 2, ["6", "5"], 4);
+    this.fx.puff(h.x + BW / 2, h.y - 2, ["6", "5"], 4);
     this.persist();
   }
 
@@ -627,10 +627,6 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   }
 
   // ---- effects ----
-
-  private puff(x: number, y: number, colors: PaletteKey[], n: number): void {
-    for (let k = 0; k < n; k++) this.fx.add({ x: x + rand(-4, 4), y: y + rand(-2, 2), vx: rand(-15, 15), vy: rand(-25, -8), drag: 0.05, life: rand(0.3, 0.5), color: pickOne(colors) });
-  }
 
   // ---- frame ----
 

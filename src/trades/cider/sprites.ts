@@ -7,21 +7,13 @@
  * outline, light from the top left, three tones per material.
  */
 import type { PaletteKey } from "../../engine/palette";
-import { defineSpriteFromGrid } from "../../engine/sprites";
+import { defineSpriteFromGrid, paintGrid } from "../../engine/sprites";
 
 /** Square sizes the cellar can be drawn at; crates and casks come in each. Biggest that fits wins. */
 export const CELLS = [24, 20, 16] as const;
 export type CellSize = (typeof CELLS)[number];
 
 type K = PaletteKey | null;
-
-function grid(w: number, h: number, paint: (set: (x: number, y: number, k: K) => void) => void): K[] {
-  const px: K[] = new Array<K>(w * h).fill(null);
-  paint((x, y, k) => {
-    if (x >= 0 && y >= 0 && x < w && y < h) px[y * w + x] = k;
-  });
-  return px;
-}
 
 /** Russet apples: rough golden-brown skins, freckled. */
 const RUSSET = { lit: "g", dark: "b", freckle: "c" } as const;
@@ -52,7 +44,7 @@ function apple(set: (x: number, y: number, k: K) => void, cx: number, cy: number
  * stays empty for the contact shadow.
  */
 function crate(S: number, russet = false): K[] {
-  return grid(S, S, (set) => {
+  return paintGrid(S, S, (set) => {
     const r = S >= 20 ? 3 : 2;
     const top = Math.round(S * 0.4);
     const bot = S - 2;
@@ -106,7 +98,7 @@ function crate(S: number, russet = false): K[] {
 
 /** A cask standing in the way, S px square: bulging staves, iron hoops, its lid seen from just above. */
 function cask(S: number): K[] {
-  return grid(S, S, (set) => {
+  return paintGrid(S, S, (set) => {
     const t = 1;
     const b = S - 2;
     const lid = Math.max(3, Math.round(S * 0.2));
@@ -266,7 +258,7 @@ function hedgehog(pose: HogPose): K[] {
 for (const pose of HOG_POSES) defineSpriteFromGrid(`cp_hog_${pose}`, HOG_W, HOG_H, hedgehog(pose));
 
 // ---- Sign icon: an apple over a little press ----
-defineSpriteFromGrid("cp_sign", 16, 16, grid(16, 16, (set) => {
+defineSpriteFromGrid("cp_sign", 16, 16, paintGrid(16, 16, (set) => {
   // The press: a wooden frame with a screw down the middle.
   for (let x = 2; x < 14; x++) {
     set(x, 10, "0");

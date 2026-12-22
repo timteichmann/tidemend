@@ -12,6 +12,7 @@
  * Browsers only allow audio after a user gesture, so the context is created
  * on the first tap. Everything is a no-op until then (and in tests).
  */
+import { saveSetting } from "./settings";
 import { Composer, getTheme, pentatonic, type Ambience, type NoteEvent, type Theme, type Voice } from "./composer";
 import { experiments } from "./experiments";
 import { buzz } from "./haptics";
@@ -1402,12 +1403,7 @@ export function savedVolume(raw: unknown): Volume {
 }
 
 function saveSettings(s: AudioSettings): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-  } catch {
-    // Private mode or storage full: settings just won't stick.
-  }
+  saveSetting(STORAGE_KEY, JSON.stringify(s));
 }
 
 /** The one audio engine. Safe to call anywhere; silent until unlocked. */

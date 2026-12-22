@@ -29,7 +29,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { FOLK, orderTier, tierPay, orderReward, pickOther } from "../orders";
-import { countOf, isInt, savedState } from "../saved";
+import { cellList, countOf, isInt, savedState } from "../saved";
 import { payOf, scalePay } from "../pay";
 
 /** Open sides of a flume, as bits: up, right, down, left. */
@@ -749,14 +749,6 @@ export function finishPuzzle(s: TideMillState): Bundle | null {
 }
 
 // ---- Validation of saved data ----
-
-
-/** Squares of the grid in strictly ascending order, each passing `ok`. */
-function cellList(x: unknown, n: number, ok: (i: number) => boolean): number[] | null {
-  if (!Array.isArray(x) || x.length > n) return null;
-  if (!x.every((i, k) => isInt(i, 0, n - 1) && ok(i) && (k === 0 || i > (x[k - 1] as number)))) return null;
-  return [...(x as number[])];
-}
 
 /** Flumes for every square: rock 0, every other a turning of the solution's. */
 function validTiles(p: Pick<Puzzle, "rocks" | "solution">, x: unknown): x is number[] {

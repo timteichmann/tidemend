@@ -7,7 +7,7 @@
  * outline, light from the top left, three tones per material.
  */
 import type { PaletteKey } from "../../engine/palette";
-import { defineSpriteFromGrid, defineSpritesLater } from "../../engine/sprites";
+import { defineSpriteFromGrid, defineSpritesLater, paintGrid } from "../../engine/sprites";
 
 /** Square sizes the mill can be drawn at; every piece comes in each. Biggest that fits wins. */
 export const CELLS = [24, 20, 16] as const;
@@ -17,15 +17,6 @@ export type CellSize = (typeof CELLS)[number];
 export const WHEEL_FRAMES = 4;
 
 type K = PaletteKey | null;
-type Set = (x: number, y: number, k: K) => void;
-
-function grid(w: number, h: number, paint: (set: Set) => void): K[] {
-  const px: K[] = new Array<K>(w * h).fill(null);
-  paint((x, y, k) => {
-    if (x >= 0 && y >= 0 && x < w && y < h) px[y * w + x] = k;
-  });
-  return px;
-}
 
 /** Width of a flume trough, outside to outside, and where it starts across the square. */
 export function trough(S: number): { tw: number; c0: number } {
@@ -57,7 +48,7 @@ function flume(S: number, mask: number, wet: boolean): K[] {
     return false;
   };
   const rim = (x: number, y: number) => inside(x, y) && (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1));
-  return grid(S, S, (set) => {
+  return paintGrid(S, S, (set) => {
     for (let y = 0; y < S; y++) {
       for (let x = 0; x < S; x++) {
         if (!inside(x, y)) continue;
@@ -100,7 +91,7 @@ function flume(S: number, mask: number, wet: boolean): K[] {
  */
 function wheel(r: number, turn: number): K[] {
   const D = 2 * r + 1;
-  return grid(D, D, (set) => {
+  return paintGrid(D, D, (set) => {
     for (let y = 0; y < D; y++) {
       for (let x = 0; x < D; x++) {
         const dx = x - r;
@@ -131,7 +122,7 @@ function wheel(r: number, turn: number): K[] {
 
 /** A granite boulder, S px square: a lumpy ink outline, three greys, a cap of moss. */
 function rock(S: number): K[] {
-  return grid(S, S, (set) => {
+  return paintGrid(S, S, (set) => {
     const cx = S / 2 - 0.5;
     const cy = S / 2;
     const rx = S * 0.42;
@@ -178,7 +169,7 @@ for (const S of CELLS) {
 }
 
 // ---- Sign icon: a water wheel over a run of water ----
-defineSpriteFromGrid("tm_sign", 16, 16, grid(16, 16, (set) => {
+defineSpriteFromGrid("tm_sign", 16, 16, paintGrid(16, 16, (set) => {
   const w = wheel(6, 0.5);
   for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) if (w[y * 13 + x]) set(x + 1, y, w[y * 13 + x]!);
   // The race it dips into.

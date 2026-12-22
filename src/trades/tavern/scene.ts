@@ -364,7 +364,7 @@ export class TavernScene extends TableScene {
       this.flights.push({ card, from: this.pilePos(), to: this.home(m), t: 0, dur: FLY, delay: 0, arc: 10, flip: 0, dest: { kind: "slot", i: m } });
     }
     this.note = "";
-    this.puff(this.pilePos().x + CW / 2, this.pilePos().y, ["6", "5"], 4);
+    this.fx.puff(this.pilePos().x + CW / 2, this.pilePos().y, ["6", "5"], 4);
     this.afterMove();
     this.persist();
   }
