@@ -32,7 +32,8 @@ import {
 import "./sprites";
 import { loadTrade } from "../stage";
 import { LIVELY, drawFlyer, stepFlyers, type Flyer } from "../rewards";
-import { MIN_PLAY, drawSideColumn, type Rect } from "../frame";
+import { slipHead, slipSlide, slipThanks, SLIP_WANTS } from "../card";
+import { MIN_PLAY, drawSide, drawSideNote, sideSlips, type Rect } from "../frame";
 import { TradeScene } from "../tradeScene";
 
 const CELL = 24;
@@ -45,6 +46,8 @@ export const BOARD_Y = 19 + ORDER_H + 5;
 /** The dark foot along the bottom, where the crate and the info text sit. */
 export const FOOT_H = 65;
 const DRAG_START = 3;
+/** Height of a plank of the bench. */
+const PLANK = 12;
 /** Seconds without input before a merge hint wiggles. */
 const HINT_AFTER = 6;
 const TOP_RESOURCES: ResourceId[] = ["timber", "iron", "cloth"];
@@ -91,8 +94,6 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private crate = { x: 0, y: 0, w: 30, h: 28 };
   /** A board square's size: smaller only where a landscape screen is too short for 24. */
   private cell = CELL;
-  /** Landscape: the side column's width, and the order cards' left edge and top in it (a row over the crate). */
-  private side: { colW: number; ordersX: number; ordersY: number; textW: number } | null = null;
   /** Top of the dark foot. */
   private footTop = 0;
 
@@ -107,7 +108,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   // ---- visual-only state ----
   private fx = new Particles();
   /** Mice that scurry off when the bench is tapped (art/critters.ts). */
-  private critters = new Critters(() => ({ left: this.side?.colW ?? 0, right: this.board.w }));
+  private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private flyers: Flyer[] = [];
   private anims = new Map<number, CellAnim>();
   /** Cells whose item is still on its way there. */
@@ -143,21 +144,15 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
 
   /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */
   protected boardSize(): { w: number; h: number } {
-    return { w: 320, h: MIN_PLAY.h };
-  }
-
-  /** The workshop zooms its side column with the bench (the orders and the crate in it take drops): the whole screen under the top bar. */
-  protected zoomRoom(): { w: number; h: number } {
-    return { w: this.frame.w, h: this.frame.play.h };
+    return MIN_PLAY;
   }
 
   protected layout(): void {
     const { w, h } = this.board;
     const extra = h - 320;
-    if (this.frame.landscape) this.layoutSide(w, h);
+    if (this.board.landscape) this.layoutSide();
     else {
       this.cell = CELL;
-      this.side = null;
       this.bx = Math.floor((w - COLS * this.cell) / 2);
       this.footTop = h - FOOT_H;
       this.by = Math.min(BOARD_Y + Math.floor(extra / 2), this.footTop - 2 - ROWS * this.cell);
@@ -174,24 +169,23 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   }
 
   /**
-   * Landscape, as every trade: a side column down the left with the order
-   * cards in a row at its top (as upright) and the crate and the info text
-   * under them, and the board on the bench right of it, as big as the
-   * height and width allow. No dark foot.
+   * Landscape: the orders are slips in the side column every trade has (see
+   * frame.ts), and the board lies on the bench right of it, as big as fits,
+   * with the crate at its left foot. No dark foot.
    */
-  private layoutSide(w: number, h: number): void {
-    const top = this.board.top;
-    const leftW = ORDER_SLOTS * 58 - 2;
-    const colW = leftW + 12;
-    this.cell = Math.max(16, Math.min(CELL, Math.floor((h - top - 10) / ROWS), Math.floor((w - colW - 12) / COLS)));
-    const bw = COLS * this.cell;
-    this.bx = colW + Math.floor((w - colW - bw) / 2);
-    this.by = top + 4 + Math.floor((h - top - 4 - ROWS * this.cell) / 2);
+  private layoutSide(): void {
+    const { h, play, top } = this.board;
+    const c = this.crate;
+    // From the crate's side to the board's first square: a gap and the tray's rim.
+    const gap = 14;
+    this.cell = Math.max(16, Math.min(CELL, Math.floor((h - top - 10) / ROWS), Math.floor((play.w - c.w - gap - 16) / COLS)));
+    const bh = ROWS * this.cell;
+    c.x = play.x + Math.floor((play.w - (c.w + gap + COLS * this.cell + 4)) / 2);
+    this.bx = c.x + c.w + gap;
+    this.by = top + 4 + Math.floor((h - top - 4 - bh) / 2);
+    // Its label (3 px under it) lies on one plank of the bench, clear of the gaps between them.
+    c.y = Math.floor((this.by + bh - 8) / PLANK) * PLANK + 2 - 3 - c.h;
     this.footTop = h;
-    const ordersY = top + 3;
-    this.side = { colW, ordersX: 6, ordersY, textW: leftW - 36 };
-    this.crate.x = 6;
-    this.crate.y = ordersY + ORDER_H + 10;
   }
 
   // ---- geometry ----
@@ -212,13 +206,15 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     return { x: p.x + this.cell / 2, y: p.y + this.cell / 2 };
   }
 
-  private orderRect(slot: number) {
-    const sd = this.side;
-    if (sd) return { x: sd.ordersX + slot * 58, y: sd.ordersY, w: 56, h: ORDER_H };
+  /** An order card's box on the screen (never zoomed). */
+  private orderRect(slot: number): Rect {
+    if (this.frame.landscape) return sideSlips(this.frame, ORDER_SLOTS)[slot]!;
     return { x: contentX(this.game.display.w) + 4 + slot * 58, y: 19, w: 56, h: ORDER_H };
   }
 
+  /** The order card at `p` in the play area's terms. */
   private orderAt(p: Point): number | null {
+    p = this.toScreen(p);
     for (let i = 0; i < ORDER_SLOTS; i++) {
       const r = this.orderRect(i);
       if (p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return i;
@@ -228,13 +224,6 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
 
   // ---- for the lesson (see lesson.ts) ----
 
-  /** The side column is the workshop's own, as wide as the order cards. */
-  lessonSide(): Rect | null {
-    const sd = this.side;
-    if (!sd) return null;
-    return this.screenRect({ x: 4, y: this.board.top + 2, w: sd.colW - 6, h: this.board.h - this.board.top - 6 });
-  }
-
   /** Cell `i` on the screen. */
   lessonCell(i: number): Rect {
     const p = this.cellPos(i);
@@ -243,7 +232,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
 
   /** Order card `slot` on the screen. */
   lessonOrder(slot: number): Rect {
-    return this.screenRect(this.orderRect(slot));
+    return this.orderRect(slot);
   }
 
   /** The crate on the screen. */
@@ -255,7 +244,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private onBench(p: Point): boolean {
     const m = 5;
     const onBoard = p.x >= this.bx - m && p.x < this.bx + COLS * this.cell + m && p.y >= this.by - m && p.y < this.by + ROWS * this.cell + m;
-    return p.y > 22 && p.x >= (this.side?.colW ?? 0) && this.orderAt(p) === null && !onBoard && !this.inCrate(p);
+    return p.y > 22 && p.x >= this.board.play.x && this.orderAt(p) === null && !onBoard && !this.inCrate(p);
   }
 
   private inCrate(p: Point): boolean {
@@ -579,7 +568,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     const leaving = cells.map((i) => ({ sprite: spriteFor(this.s.cells[i]!), from: this.cellCenter(i) }));
     const reward = deliver(this.s, slot)!;
     const r = this.orderRect(slot);
-    const target = { x: r.x + r.w / 2, y: r.y + 19 };
+    const target = this.toBoard({ x: r.x + r.w / 2, y: r.y + 19 });
     // The card thanks you once the last item lands.
     this.cards.set(slot, { old: order, t: -(0.35 + (leaving.length - 1) * 0.08) });
     leaving.forEach((it, k) => {
@@ -589,8 +578,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
           this.fx.burst(target.x, target.y, 10, 60, { g: 80, size: 2 }, ["g", "k", "6", "p"]);
           if (k === leaving.length - 1) {
             audio.sfx("reward");
-            const s = this.toScreen({ x: target.x, y: target.y + 10 });
-            this.rewards.pay(reward, s.x, s.y, 0.15);
+            this.rewards.pay(reward, r.x + r.w / 2, r.y + 29, 0.15);
           } else audio.sfx("tick", k);
         },
       });
@@ -690,10 +678,15 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     }
     this.zoomed(g, (bg) => {
       this.drawBackdrop(bg);
-      for (let i = 0; i < ORDER_SLOTS; i++) this.drawOrder(bg, i);
       this.drawBoard(bg);
-      this.drawBottom(bg);
+      this.drawCrate(bg);
       this.critters.draw(bg);
+    });
+    // The orders and the words about them are the screen's own size, however far the bench is zoomed.
+    drawSide(g, this.frame);
+    for (let i = 0; i < ORDER_SLOTS; i++) this.drawOrder(g, i);
+    this.drawInfo(g);
+    this.zoomed(g, (bg) => {
       this.fx.draw(bg);
       for (const f of this.flyers) drawFlyer(bg, f, true);
     });
@@ -713,7 +706,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private paintBackdrop(g: Gfx): void {
     g.clear("b");
     // Workbench planks, each its own shade, with grain, knots, nails, and the dark gap between them.
-    for (let y = 0, row = 0; y < g.h; y += 12, row++) {
+    for (let y = 0, row = 0; y < g.h; y += PLANK, row++) {
       const hsh = hash2(row, 27);
       if (hsh % 3 === 0) g.rectA(0, y, g.w, 12, "a", 0.3);
       else if (hsh % 3 === 1) g.rectA(0, y, g.w, 12, "c", 0.18);
@@ -746,7 +739,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     // try square and chisels above it, a saw, a pot of nails and a mallet
     // below the crate.
     const top = 19 + ORDER_H + 4;
-    const above = this.side ? 0 : this.by - 10 - top;
+    const above = this.board.landscape ? 0 : this.by - 10 - top;
     if (above >= 26) {
       const y = top + Math.round(above / 2);
       handPlane(g, 14, y - 4);
@@ -754,7 +747,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       chisels(g, g.w - 46, y - 8);
     }
     const low = this.by + ROWS * this.cell + 8;
-    const below = this.side ? 0 : this.footTop - 4 - low;
+    const below = this.board.landscape ? 0 : this.footTop - 4 - low;
     if (below >= 26) {
       const y = low + Math.round(below / 2);
       handSaw(g, 10, y - 6);
@@ -765,7 +758,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     // Plank by plank, so the steps follow the boards.
     lightMap(g, 0, 18, g.w, g.h - 18, BENCH_LIGHT, (x, py) => {
       const y = Math.floor(py / 12) * 12 + 6;
-      return 0.7 + 2.6 * falloff(x, y, this.side ? this.bx + (COLS * this.cell) / 2 : g.w / 2, this.by + (ROWS * this.cell) / 2, Math.max(150, g.h * 0.55), 0.75);
+      return 0.7 + 2.6 * falloff(x, y, this.board.landscape ? this.bx + (COLS * this.cell) / 2 : g.w / 2, this.by + (ROWS * this.cell) / 2, Math.max(150, g.h * 0.55), 0.75);
     }, 0.15);
     edgeShade(g);
     // Curls of shavings and sawdust about the bench.
@@ -779,8 +772,6 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
         g.pixel(x - 1, y + 1, "d");
       } else g.pixel(x, y, (hsh >>> 4) % 2 ? "d" : "e");
     }
-    // Landscape: the side column the orders and the crate sit in.
-    if (this.side) drawSideColumn(g, { x: 0, y: this.board.top, w: this.side.colW, h: g.h - this.board.top });
     // The dark foot: the floor in the bench's shadow, under the crate and the info text.
     const f = this.footTop;
     g.rectA(0, f, g.w, g.h - f, "0", 0.4);
@@ -812,10 +803,12 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       }
     }
     if (!order) return;
+    const side = this.frame.landscape;
     const ready = !thanks && (anim !== undefined || findOrderItems(this.s, order) !== null);
     const pressed = this.downOrder === slot && !this.dragging;
     const bob = ready ? Math.round(Math.sin(this.time * 2.2 + slot) * 1) : 0;
     const off = (pressed ? 1 : 0) + dy + bob;
+    if (side) return this.drawSlip(g, slot, order, ready, thanks, (pressed ? 1 : 0) + bob, anim ? slipSlide(anim.t, r.w) : 0);
     const y = r.y + off;
     if (dy === 0) g.shadow(r.x, r.y, r.w, r.h);
     g.panel(r.x, y, r.w, r.h, thanks ? "p" : ready ? "q" : "f", ready || thanks ? "n" : "a");
@@ -841,6 +834,27 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     }
   }
 
+  /** An order in the side column: who and the pay in a row, under it what is wanted, and Give at the right once it's all there. */
+  private drawSlip(g: Gfx, slot: number, order: Order, ready: boolean, thanks: boolean, dy: number, slid: number): void {
+    const r = this.orderRect(slot);
+    const x = r.x - slid;
+    const y = r.y + dy;
+    if (!slid) g.shadow(r.x, r.y, r.w, r.h);
+    g.panel(x, y, r.w, r.h, thanks ? "p" : ready ? "q" : "f", ready || thanks ? "n" : "a");
+    if (thanks) return slipThanks(g, x, y, r.w, order.patron, t("Thank you!"), this.time);
+    slipHead(g, x, y, r.w, order.patron, order.reward);
+    this.drawWants(g, order, x, y + SLIP_WANTS, r.w, true);
+    if (!ready) return;
+    const label = t("Give");
+    const bw = Math.min(r.w - 8 - order.wants.length * 21, 44);
+    const bx = x + r.w - 4 - bw;
+    const by = y + SLIP_WANTS + 4;
+    g.panel(bx, by, bw, 12, "g", "a", "f");
+    const sweep = ((this.time * 25) % 110) - 10;
+    if (sweep > 0 && sweep < bw - 2) g.rect(bx + 1 + sweep, by + 1, Math.min(2, bw - 2 - sweep), 10, "f");
+    g.text(label, bx + bw / 2, by + 3, "a", { align: "center" });
+  }
+
   /**
    * What an order pays, as icons with counts in a band `REWARD_H` tall: one
    * row in its middle, or two rows when one would run past the card's edges.
@@ -862,11 +876,12 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     }
   }
 
-  private drawWants(g: Gfx, order: Order, x: number, y: number, w: number): void {
+  /** What an order wants, spread over a card `w` wide, or from its left edge. */
+  private drawWants(g: Gfx, order: Order, x: number, y: number, w: number, left = false): void {
     const have = new Set<number>();
     const n = order.wants.length;
     order.wants.forEach((want, k) => {
-      const cx = Math.round(x + (w * (k + 1)) / (n + 1));
+      const cx = left ? x + 14 + k * 21 : Math.round(x + (w * (k + 1)) / (n + 1));
       // Salvage stands out: it only comes out of crates.
       if (want.chain === SALVAGE) g.panel(cx - 10, y, 20, 19, "5", "4", null);
       else g.panel(cx - 10, y, 20, 19, "e", "d", null);
@@ -1028,7 +1043,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     }
   }
 
-  private drawBottom(g: Gfx): void {
+  private drawCrate(g: Gfx): void {
     const c = this.crate;
     const hot = this.dragging && this.inCrate(this.dragPos);
     const gulp = this.crateT > 0 ? wobble(this.crateT / 0.5, 0.12) : ([1, 1] as [number, number]);
@@ -1041,9 +1056,14 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     g.rect(c.x, c.y + 1 + lid, c.w, 2, hot ? "h" : "b");
     g.sprite("res_goods", c.x + c.w / 2, c.y + 16, { center: true, sx: gulp[0], sy: gulp[1] });
     g.text(t("Crate"), c.x + c.w / 2, c.y + c.h + 3, "f", { align: "center", shadow: "0" });
+  }
 
+  /** What the picked item is and makes, or how to play: beside the crate, or in the side column. */
+  private drawInfo(g: Gfx): void {
+    const c = this.crate;
+    const F = this.frame;
     const tx = c.x + c.w + 6;
-    const tw = this.side ? this.side.textW : this.bx + COLS * this.cell - tx;
+    const tw = F.side ? F.side.w - 10 : this.bx + COLS * this.cell - tx;
     const sel = this.selected !== null ? this.s.cells[this.selected] : null;
     let lines: string[];
     if (sel?.kind === "item") {
@@ -1061,13 +1081,21 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     } else {
       lines = wrapText(t("Tap a pile or basket for items. Drag twin items together to merge."), tw);
     }
-    const most = this.side ? Math.max(1, Math.min(5, Math.floor((g.h - 2 - c.y) / LINE_H))) : 5;
-    upTo(lines, most).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
-    if (sel?.kind === "item") {
-      // Level pips, below the crate's foot or below the text if that runs longer.
-      const py = c.y + Math.max(c.h + 3, Math.min(lines.length, most) * LINE_H + 1);
-      for (let l = 1; l <= maxLevel(sel.chain); l++) g.rect(tx + (l - 1) * 5, py, 4, 3, l <= sel.level ? (sel.chain === RARE ? "5" : sel.chain === SALVAGE ? "4" : "g") : "a");
+    if (F.side) {
+      const last = this.orderRect(ORDER_SLOTS - 1);
+      const under = drawSideNote(g, F, lines, !!sel, last.y + last.h + 4, sel?.kind === "item" ? 5 : 0);
+      if (sel?.kind === "item") this.drawPips(g, sel.chain, sel.level, Math.floor((F.side.w - maxLevel(sel.chain) * 5 + 1) / 2), under);
+      return;
     }
+    const most = 5;
+    upTo(lines, most).forEach((l, k) => g.text(l, tx, c.y - 1 + k * LINE_H, k === 0 && sel ? "g" : "f", { shadow: "0" }));
+    // Level pips, below the crate's foot or below the text if that runs longer.
+    if (sel?.kind === "item") this.drawPips(g, sel.chain, sel.level, tx, c.y + Math.max(c.h + 3, Math.min(lines.length, most) * LINE_H + 1));
+  }
+
+  /** A pip for each level of a chain from (x, y), lit up to `level`. */
+  private drawPips(g: Gfx, chain: ChainId, level: number, x: number, y: number): void {
+    for (let l = 1; l <= maxLevel(chain); l++) g.rect(x + (l - 1) * 5, y, 4, 3, l <= level ? (chain === RARE ? "5" : chain === SALVAGE ? "4" : "g") : "a");
   }
 
   private drawDragged(g: Gfx): void {

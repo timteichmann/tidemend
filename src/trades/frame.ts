@@ -151,6 +151,16 @@ export function sideButtons(f: TradeFrame, n: number, labels: readonly (string |
   return Array.from({ length: n }, (_, k) => ({ x: s.x + 6, y: y0 + k * SIDE_BTN_STEP, w: s.w - 14, h: SIDE_BTN_H }));
 }
 
+/** An order slip's height in the side column, and from one to the next. */
+const SLIP_H = 34;
+const SLIP_STEP = 36;
+
+/** Boxes for `n` order slips stacked down the side column from its top, for the trades with several orders at once (see slipHead in card.ts). */
+export function sideSlips(f: TradeFrame, n: number): Rect[] {
+  const c = f.card;
+  return Array.from({ length: n }, (_, k) => ({ x: c.x, y: c.y + k * SLIP_STEP, w: c.w, h: SLIP_H }));
+}
+
 /** The top of `buttons` buttons in the side column (see sideButtons); three are the usual foot buttons. */
 export function sideTop(f: TradeFrame, buttons = 3): number {
   return sideButtons(f, buttons, buttons === 3 ? footLabels() : [])[0]!.y;
@@ -172,7 +182,7 @@ export function drawSide(g: Gfx, f: TradeFrame): void {
   if (f.side) drawSideColumn(g, f.side);
 }
 
-/** A side column in `s`: for the trades that draw it in their own (zoomed) room, with their cards on it. */
+/** A side column in `s`: for the town's board, which has one of its own. */
 export function drawSideColumn(g: Gfx, s: Rect): void {
   const r = s.x + s.w;
   g.rect(s.x, s.y, s.w - 1, s.h, "1");
@@ -210,6 +220,24 @@ export function drawInfo(g: Gfx, f: TradeFrame, text: string, y: number, buttons
   const lines = all;
   const y0 = Math.round(top + (bottom - top - lines.length * LINE_H) / 2);
   lines.forEach((l, i) => g.text(l, cx, y0 + i * LINE_H, color, { align: "center", shadow: "0" }));
+}
+
+/**
+ * What the thing picked is, in the side column under the order slips: its
+ * name, then what to know about it. Set as the hint line is (see drawInfo).
+ * Returns the row under the last line.
+ */
+export function drawSideNote(g: Gfx, f: TradeFrame, lines: readonly string[], titled: boolean, below: number, room = 0): number {
+  const s = f.side!;
+  const all = lines.flatMap((l) => wrapText(l, s.w - 10));
+  const bottom = f.h - 4 - room;
+  // Short of room: 9 px apart, as many as fit.
+  const step = all.length * LINE_H <= bottom - below ? LINE_H : LINE_H - 1;
+  const shown = upTo(all, Math.max(1, Math.floor((bottom - below - 7) / step) + 1));
+  const y0 = Math.round(below + (bottom - below - ((shown.length - 1) * step + 7)) / 2);
+  const cx = s.x + Math.floor(s.w / 2);
+  shown.forEach((l, i) => g.text(l, cx, y0 + i * step, titled && i === 0 ? "g" : "f", { align: "center", shadow: "0" }));
+  return y0 + shown.length * step;
 }
 
 /** Where a payment flies from: the card's payment, `portraitY` down in portrait as the trade has it. */

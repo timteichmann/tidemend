@@ -130,3 +130,56 @@ export function cardPay(
     g.text(String(n), right - 18, ry, color(id));
   });
 }
+
+/** How a row of pay is spaced, roomiest first: icon to number, item to item, compact numerals. */
+const PAY_LOOKS: readonly { icon: number; gap: number; small: boolean }[] = [
+  { icon: 9, gap: 4, small: false },
+  { icon: 8, gap: 2, small: false },
+  { icon: 8, gap: 2, small: true },
+];
+
+/** A payment in one row in the roomiest look that fits `room`: how wide it is (with the blank column after the last digit), and drawing it from (x, y). */
+export function payRow(pay: Bundle, room: number): { w: number; draw: (g: Gfx, x: number, y: number) => void } {
+  const items = entries(pay);
+  const width = (l: (typeof PAY_LOOKS)[number]) => items.reduce((s, [, m]) => s + l.icon + textWidth(String(m), l.small) + l.gap, 1 - l.gap);
+  const look = PAY_LOOKS.find((l) => width(l) <= room) ?? PAY_LOOKS[PAY_LOOKS.length - 1]!;
+  return {
+    w: width(look),
+    draw: (g, x, y) => {
+      for (const [id, m] of items) {
+        g.sprite(RESOURCES[id].icon, x, y);
+        g.text(String(m), x + look.icon, y + (look.small ? 1 : 0), "a", { small: look.small });
+        x += look.icon + textWidth(String(m), look.small) + look.gap;
+      }
+    },
+  };
+}
+
+/** Where things sit on an order slip (see sideSlips in frame.ts): what is wanted starts `SLIP_WANTS` below its top. */
+export const SLIP_WANTS = 12;
+
+/** The top row of an order slip `w` wide in the side column: who asks at the left, the pay at the right. */
+export function slipHead(g: Gfx, x: number, y: number, w: number, who: string, pay: Bundle): void {
+  g.text(who, x + 5, y + 2, "a");
+  const row = payRow(pay, w - 5 - textWidth(who) - 4 - 4);
+  row.draw(g, x + w - 4 - row.w, y + 2);
+}
+
+/** A slip's thanks, with a bobbing heart. */
+export function slipThanks(g: Gfx, x: number, y: number, w: number, who: string, thanks: string, time: number): void {
+  g.text(who, x + 5, y + 2, "a");
+  g.text(thanks, x + 5, y + 17, "n");
+  cardHeart(g, x + w - 14, y + 20, time);
+}
+
+/**
+ * How far a slip is moved left, `t` seconds after its order was met: the
+ * old one goes off the screen's edge, the next comes in from there. (Upright
+ * the cards go up and down; stacked, they would cross each other.)
+ */
+export function slipSlide(t: number, w: number): number {
+  const away = w + 8;
+  if (t < 0.45) return 0;
+  if (t < 0.6) return Math.round(easeInQuad((t - 0.45) / 0.15) * away);
+  return Math.round((1 - easeOutBack(clamp01((t - 0.6) / 0.5))) * away);
+}
