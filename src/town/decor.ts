@@ -6,6 +6,7 @@
  * draws them among the buildings, back to front, so the animals walk behind
  * and in front of them (see TownScene.drawBuildings).
  */
+import { glow } from "../engine/shade";
 import { DECOR_H, DECOR_SPOTS, DECOR_W, type DecorSpot } from "../core/decor";
 import type { Gfx } from "../engine/gfx";
 import type { Block } from "./animal";
@@ -112,7 +113,6 @@ export function drawDecorLight(g: Gfx, f: TownFrame, s: Standing, night: number)
   const at = DECOR_GLOW[s.id];
   if (!at || s.ghost || night <= 0) return;
   const b = decorBox(f, s.spot, s.id);
-  g.ellipse(b.x + at.x, b.y + at.y, 7, 6, "g", 0.12 * night);
-  g.ellipse(b.x + at.x, b.y + at.y, 4, 3, "g", 0.12 * night);
+  glow(g, b.x + at.x, b.y + at.y, 11, 9, "g", 0.7 * night);
   g.sprite(`${decorSprite(s.id)}_lit`, b.x, b.y, { alpha: night });
 }

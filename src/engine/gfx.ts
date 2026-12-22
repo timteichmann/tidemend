@@ -3,7 +3,7 @@
 /** Thin drawing layer over a low-resolution canvas. All coordinates are snapped to whole pixels. */
 import { GLYPH_H, GLYPH_ORDER, SMALL_H, SMALL_ORDER, glyph, textWidth } from "./font";
 import { bake, caching, type Baked } from "./bake";
-import { DARK, PALETTE, type PaletteKey } from "./palette";
+import { DARK, PALETTE, SHADOW, tone, type PaletteKey } from "./palette";
 import { getSprite, spriteImage, type Variant } from "./sprites";
 
 type Align = "left" | "center" | "right";
@@ -200,17 +200,29 @@ export class Gfx {
     if (o.alpha !== undefined) ctx.globalAlpha = 1;
   }
 
-  /** Translucent rectangle. */
+  /** A rectangle in a tone between the palette's (see palette.ts `tone`), for wide stretches of sky, water or wall. */
+  fill(x: number, y: number, w: number, h: number, hex: string, alpha = 1): void {
+    this.ctx.globalAlpha = alpha;
+    this.ctx.fillStyle = hex;
+    this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    this.ctx.globalAlpha = 1;
+  }
+
+  /** Translucent rectangle. In ink ("0") it is a shadow, and takes the shadows' colour. */
   rectA(x: number, y: number, w: number, h: number, c: PaletteKey, alpha: number): void {
     this.ctx.globalAlpha = alpha;
-    this.rect(x, y, w, h, c);
+    if (c === "0") {
+      drawWatch.on?.box(this, "rect", Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      this.ctx.fillStyle = SHADOW;
+      this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    } else this.rect(x, y, w, h, c);
     this.ctx.globalAlpha = 1;
   }
 
   /** Filled pixel ellipse centred on (cx, cy), optionally translucent. Used for soft ground shadows. */
   ellipse(cx: number, cy: number, rx: number, ry: number, c: PaletteKey, alpha = 1): void {
     this.ctx.globalAlpha = alpha;
-    this.ctx.fillStyle = PALETTE[c];
+    this.ctx.fillStyle = c === "0" && alpha < 1 ? SHADOW : PALETTE[c];
     const r = Math.max(1, Math.round(ry));
     for (let j = -r + 1; j < r; j++) {
       const half = Math.round(rx * Math.sqrt(1 - (j / r) ** 2));
@@ -292,6 +304,12 @@ export class Gfx {
     this.paintPanel(x, y, w, h, fill, border, hi);
   }
 
+  /** `fill` at the alpha set already, for paintPanel. */
+  private tint(x: number, y: number, w: number, h: number, hex: string): void {
+    this.ctx.fillStyle = hex;
+    this.ctx.fillRect(x, y, w, h);
+  }
+
   private paintPanel(x: number, y: number, w: number, h: number, fill: PaletteKey, border: PaletteKey, hi: PaletteKey | null): void {
     this.rect(x + 1, y, w - 2, h, border);
     this.rect(x, y + 1, w, h - 2, border);
@@ -301,6 +319,13 @@ export class Gfx {
     this.rect(x + 1, y + 2, 1, h - 4, hi);
     if (h < 8) return;
     const lo = DARK[fill];
+    // The face turns from the light into the shade: a glow under the lit edge, a deeper foot.
+    if (h >= 12 && w >= 12) {
+      this.tint(x + 2, y + 2, w - 4, 1, tone(fill, hi, 0.4));
+      const foot = Math.min(4, Math.floor(h / 6));
+      this.tint(x + 2, y + h - 2 - foot, w - 4, foot, tone(fill, lo, 0.12));
+      this.tint(x + 2, y + h - 3, w - 4, 1, tone(fill, lo, 0.3));
+    }
     this.rect(x + 2, y + h - 2, w - 3, 1, lo);
     this.rect(x + w - 2, y + 2, 1, h - 4, lo);
   }

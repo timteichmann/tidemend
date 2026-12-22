@@ -14,8 +14,9 @@
 import { CalmClock, Particles, chance, pickOne, rand, sway, wind } from "../engine/fx";
 import type { Gfx } from "../engine/gfx";
 import { Layer, Stamps } from "../engine/layer";
-import type { PaletteKey } from "../engine/palette";
+import { tone, type PaletteKey } from "../engine/palette";
 import { hash2 as hash } from "../engine/rng";
+import { drifts, glow, ramp, toneMap } from "../engine/shade";
 import { defineSprite, getSprite } from "../engine/sprites";
 import type { Daylight } from "./daylight";
 import { Flock } from "./flock";
@@ -25,13 +26,29 @@ import { heavensAt, moonLit, moonRows, type Body, type Heavens } from "./sky";
 import type { WeatherFx } from "./weather";
 import { paintWorld } from "./world";
 
-/** Sky tones per time of day: overhead, body, horizon band, sun halo. */
-const SKY_TONES: Record<Daylight["sky"], [PaletteKey, PaletteKey, PaletteKey, PaletteKey]> = {
-  day: ["3", "4", "5", "5"],
-  dawn: ["3", "k", "e", "f"],
-  dusk: ["2", "l", "k", "h"],
-  night: ["2", "3", "4", "4"],
+/** Sky tones per time of day, from overhead down to the horizon and on into the glow round a low sun. */
+const SKY_TONES: Record<Daylight["sky"], readonly string[]> = {
+  day: ramp(["3", "4", "5", "6"]),
+  dawn: ramp(["3", "l", "k", "e", "f"], 3),
+  dusk: ramp(["2", "m", "l", "k", "g", "f"], 3),
+  night: ramp(["2", "3", "4", "5"]),
 };
+/** How far down its tones each sky has got at the horizon, and how much further the sun or moon takes it. */
+const SKY_REACH: Record<Daylight["sky"], [number, number]> = { day: [8.5, 3], dawn: [8.5, 4], dusk: [9.5, 5], night: [6.5, 2.5] };
+/** Grass from deep shade to full sun, and the sea from the shallows down to the deep. */
+const GRASS = [tone("o", "n", 0.5), tone("o", "n", 0.3), tone("o", "n", 0.14), "#4f8a4a", tone("o", "p", 0.14), tone("o", "p", 0.28), tone("o", "p", 0.45)];
+const GRASS_MID = 3;
+const SEA = ramp(["5", "4", "3", "2", "1"], 5);
+/** Sand from the bank's shade to dry and sunlit. */
+const SAND = [tone("d", "e", 0.35), tone("d", "e", 0.7), "#e0c08a", tone("e", "f", 0.35), tone("e", "f", 0.65)];
+
+/** How deep the sea looks `d` rows off the shore, in steps of SEA. */
+function depthAt(d: number): number {
+  if (d < 16) return 3 + d * 0.16;
+  if (d < 72) return 5.6 + (d - 16) * 0.13;
+  return Math.min(17.5, 12.9 + (d - 72) * 0.03);
+}
+
 /** Bright stars, in map coordinates above the sky offset: high enough to clear the hills and the windmill. */
 const STARS = Array.from({ length: 14 }, (_, n) => {
   const h = hash(n, 4242);
@@ -174,11 +191,6 @@ defineSprite("town_dinghy", [
   "................",
 ]);
 
-/** The water colour at row y: shallows above the deep line. */
-function y_k(y: number, deep: number): PaletteKey {
-  return y < deep ? "3" : "2";
-}
-
 /** The two sandy lanes across the town: the screen row each wanders about, and its wobble's seed. */
 export function townLanes(f: TownFrame): { base: number; seed: number }[] {
   return [{ base: f.y(100), seed: 1.3 }, { base: f.y(165), seed: 4.1 }];
@@ -215,11 +227,9 @@ export class Scenery {
   private smokeT = 0;
   private calm = new CalmClock(true);
   private leafT = 0;
-  /** Static parts, painted once (see engine/layer.ts). */
+  /** Static parts, painted once (see engine/layer.ts): the sky, and the land with the season's snow, blossom or leaves on it. */
   private skyLayer = new Layer();
   private landLayer = new Layer();
-  /** Snow, blossom or fallen leaves over the land, painted once a season (none in summer). */
-  private seasonLayer = new Layer();
   /** Tufts and trees in each of their sways, painted once. */
   private stamps = new Stamps();
   /** The season shown (look.ts): the calendar's, or the player's pick. Summer is the town as it always was. */
@@ -233,6 +243,10 @@ export class Scenery {
   private seaAhead = 0;
   /** The moon as painted in this frame's sky, or null when it is down, new, or day. */
   private moon: Shown | null = null;
+  /** The sun, low over the horizon at dawn and dusk; null by day and at night. */
+  private sun: Shown | null = null;
+  /** How dark it is, 0 to 1 (daylight.ts). */
+  private dark = 0;
 
   constructor(private f: TownFrame) {
     this.left = -f.ox;
@@ -348,27 +362,28 @@ export class Scenery {
   // ---- drawing ----
 
   /** Everything behind the buildings. */
-  drawBack(g: Gfx, stage: number, restored: (id: string) => boolean, sky: Daylight["sky"] = "day", heavens: Heavens = heavensAt(12, 0.5)): void {
+  drawBack(g: Gfx, stage: number, restored: (id: string) => boolean, sky: Daylight["sky"] = "day", heavens: Heavens = heavensAt(12, 0.5), night = 0): void {
+    this.dark = night;
     const ty = (y: number) => this.f.y(y);
     const t = this.time;
     const shore = ty(SHORE_Y);
     // The sky repaints only when the sun or moon moves a pixel or the moon changes shape.
     const body = this.shown(sky, heavens);
     this.moon = sky === "night" ? body : null;
+    this.sun = sky === "dawn" || sky === "dusk" ? body : null;
     const at = body ? `${body.x},${body.y},${body.phase}` : "-";
     this.skyLayer.draw(g, `${this.f.key}:${sky}:${at}`, (lg) => this.paintSky(lg, sky, body));
     for (const c of this.clouds) g.sprite(c.sprite, c.x, ty(c.y));
     for (const gl of this.gulls) g.sprite(Math.floor(gl.t * 2.5) % 2 ? "gull_1" : "gull_2", gl.x, ty(gl.y), { flipX: gl.vx < 0 });
     this.weather?.drawSky(g);
-    this.landLayer.draw(g, this.f.key, (lg) => this.paintLand(lg, shore));
     const season = this.season;
-    if (season !== "summer") {
-      this.seasonLayer.draw(g, `${this.f.key}:${season}`, (lg) => {
-        this.paintSeason(lg, season, shore);
-        // The country round the town in the season's colours, over the drifts or leaves where it is woods, cliff or field.
-        paintWorld(lg, this.f, shore, townLanes(this.f), season);
-      });
-    }
+    this.landLayer.draw(g, `${this.f.key}:${season}`, (lg) => {
+      this.paintLand(lg, shore);
+      if (season === "summer") return;
+      this.paintSeason(lg, season, shore);
+      // The country round the town in the season's colours, over the drifts or leaves where it is woods, cliff or field.
+      paintWorld(lg, this.f, shore, townLanes(this.f), season);
+    });
     this.weather?.drawGround(g);
     // Grass tufts and flowers, swaying with the wind.
     // Before anything is mended, the tufts are tall dry weeds instead.
@@ -406,7 +421,7 @@ export class Scenery {
   /**
    * The season over the land: in winter snow on the hills' crest and the
    * far trees and drifts across the grass; in spring blossom scattered over
-   * it; in autumn fallen leaves. Transparent elsewhere. (The world beyond the
+   * it; in autumn fallen leaves. (The world beyond the
    * town, world.ts, is painted over it afterwards.)
    */
   private paintSeason(g: Gfx, season: Season, shore: number): void {
@@ -489,16 +504,17 @@ export class Scenery {
     // Three ridges, paler with distance: a blue far ridge, a dark tree line and the near hill.
     for (let x = left; x < right; x++) {
       const ridge = ridgeAt(x, oy);
-      g.rect(x, ridge, 1, 12, "3");
-      if (Math.sin(x / 41 + 2) > 0.3) g.pixel(x, ridge, "4");
+      // Haze lies at the ridge's foot, and its crest catches the sky.
+      for (let j = 0; j < 12; j += 3) g.fill(x, ridge + j, 1, 3, tone("3", "4", 0.1 + j * 0.055));
+      g.fill(x, ridge, 1, 1, tone("3", "4", Math.sin(x / 41 + 2) > 0.3 ? 0.9 : 0.45));
       const far = Math.round(44 + oy + Math.sin(x / 31 + 1) * 5 + Math.sin(x / 13) * 2);
       g.rect(x, far, 1, 20, "n");
       const top = Math.round(50 + oy + Math.sin(x / 23) * 5 + Math.sin(x / 9) * 2);
       g.rect(x, top, 1, shore - top, "o");
-      g.rect(x, top, 1, 1, "p");
       // The near hill's crest shades the grass just behind it.
       g.pixel(x, top - 1, "1");
     }
+    this.paintGrass(g, shore);
     // Rounded tree tops along the far line, lit on the left.
     for (let x = left + 2; x < right; x += 5 + (((x % 3) + 3) % 3)) {
       const far = Math.round(44 + oy + Math.sin(x / 31 + 1) * 5 + Math.sin(x / 13) * 2);
@@ -506,6 +522,10 @@ export class Scenery {
       g.rect(x, far - 3, 2, 1, "n");
       g.pixel(x - 1, far - 2, "o");
       g.pixel(x, far - 3, "o");
+      // Lit clumps down the wood's face, the gaps between them in shade.
+      g.fill(x - 1, far, 2, 1, tone("n", "o", 0.45));
+      g.fill(x + 2, far - 1, 1, 4, tone("n", "1", 0.45));
+      if (hash(x, 13) % 2) g.fill(x + 1, far + 2, 2, 1, tone("n", "o", 0.3));
     }
     // Grass texture: lit blades with a darker root, scattered by a hash so it never changes.
     // As dense on any screen as on the 180x320 design.
@@ -524,12 +544,6 @@ export class Scenery {
         g.pixel(x + 1, y - 1, "n");
       }
     }
-    // Big soft patches of sunlight.
-    for (let n = 0; n < 9 + Math.round((span - 180) / 20); n++) {
-      const x = left + 8 + (hash(n, 4) % (span - 20));
-      const y = ty(70 + (hash(n, 5) % 140));
-      for (let j = 0; j < 3; j++) for (let i = 0; i < 9 - j * 3; i++) if ((i + j) % 2 === 0) g.pixel(x + i + j * 2, y + j, "p");
-    }
     // Sandy lanes that wander: a broad bend, a small wobble and a width that
     // comes and goes. Shaded by the grass bank on top, ragged edges, a few pebbles.
     const sand = (x: number, y: number, h: number, r: number) => {
@@ -543,7 +557,10 @@ export class Scenery {
     for (let y = ty(102); y < shore - 9; y++) {
       const x = pathX(y);
       g.rect(x, y, 6, 1, "e");
+      g.fill(x + 2, y, 2, 1, SAND[3]!);
+      g.fill(x + 5, y, 1, 1, SAND[1]!);
       g.pixel(x, y, "d");
+      g.fill(x - 1, y, 1, 1, tone("o", "n", 0.5));
       const r = hash(y, 84);
       if (r % 6 === 0) g.pixel(x + 5, y, "o");
       if (r % 9 === 0) g.pixel(x + 2 + (r % 3), y, "f");
@@ -552,8 +569,14 @@ export class Scenery {
       for (let x = left; x < right; x++) {
         const y = laneTop(base, seed, x);
         const h = laneH(seed, x);
+        // Worn pale down the middle, in the bank's shade along the top; the grass below is in the lane's lee.
         g.rect(x, y, 1, h, "e");
-        g.pixel(x, y, "d");
+        g.pixel(x, y, "c");
+        g.fill(x, y + 1, 1, 1, SAND[0]!);
+        if (drifts(x, base, seed) > -0.3) g.fill(x, y + 2, 1, h - 3, SAND[3]!);
+        g.fill(x, y + h - 1, 1, 1, SAND[1]!);
+        g.fill(x, y + h, 1, 1, tone("o", "n", 0.55));
+        g.fill(x, y - 1, 1, 1, tone("o", "p", 0.5));
         const r = hash(x, base);
         if (r % 5 === 0) g.pixel(x, y, "o");
         if (r % 7 === 0) g.pixel(x, y + h - 1, "o");
@@ -570,45 +593,72 @@ export class Scenery {
       g.pixel(pathX(above - 1) - 1, above - 1, "d");
     }
     // Beach: dry sand catching the sun, a shaded strip under the grass, wet sand at the water.
-    g.rect(left, shore - 10, span, 10, "e");
+    toneMap(g, left, shore - 10, span, 10, SAND, (x, y) => 2.6 + 1.3 * Math.sin(((y - shore + 10) / 10) * Math.PI) + drifts(x, y * 2, 5) - (y > shore - 3 ? 1.4 : 0));
     g.rect(left, shore - 10, span, 1, "c");
     g.rect(left, shore - 9, span, 1, "d");
     for (let x = left; x < right; x++) {
       const r = hash(x, 7);
       if (r % 4 === 0) g.pixel(x, shore - 7 + (r % 3), "f");
-      if (r % 9 === 0) g.rect(x, shore - 5, 3, 1, "d");
+      if (r % 9 === 0) {
+        // A ripple in the sand: a shaded hollow under a lit lip.
+        g.rect(x, shore - 5, 3, 1, "d");
+        g.fill(x, shore - 6, 3, 1, SAND[4]!);
+      }
     }
-    g.rect(left, shore - 2, span, 2, "d");
+    // Wet at the water's edge, with the sky's shine on it.
+    g.fill(left, shore - 2, span, 2, tone("d", "c", 0.2));
+    for (let x = left; x < right; x++) if (drifts(x * 2, 0, 3) > 0.25) g.fill(x, shore - 1, 1, 1, tone("d", "5", 0.35));
     for (let x = left & ~1; x < right; x += 2) g.pixel(x + ((x & 3) === 0 ? 1 : 0), shore - 3, "d");
-    for (const p of this.pebbles) g.pixel(left + p.x, ty(p.y), p.k);
-    // The water: clean bands from the shallows to the deep, broken into dashes where they meet.
-    const deepY = shore + 70;
-    const mid = shore + 14;
-    g.rect(left, shore, span, g.h - shore, "3");
-    g.rect(left, shore, span, mid - shore, "4");
-    const dashes = (y: number, k: "3" | "2", gap: number, len: number) => {
-      for (let x = left - (hash(y, 9) % gap); x < right; x += gap) g.rect(x, y, len, 1, k);
-    };
-    dashes(mid - 4, "3", 11, 2);
-    dashes(mid - 2, "3", 7, 3);
-    dashes(mid - 1, "3", 5, 3);
-    dashes(deepY - 6, "2", 13, 3);
-    dashes(deepY - 3, "2", 9, 4);
-    dashes(deepY - 1, "2", 6, 4);
-    g.rect(left, deepY, span, g.h - deepY, "2");
-    dashes(deepY + 2, "3", 9, 2);
-    dashes(deepY + 6, "3", 15, 2);
+    for (const p of this.pebbles) {
+      g.fill(left + p.x + 1, ty(p.y), 1, 1, tone("d", "c", 0.5));
+      g.pixel(left + p.x, ty(p.y), p.k);
+    }
+    // The water: from the bright shallows down to the deep, streaked by its currents.
+    toneMap(g, left, shore, span, g.h - shore, SEA, (x, y) => depthAt(y - shore) + 0.45 * drifts(x, y * 2.5, 2), 0.9);
+    // Still ripples, a lit back over a dark hollow, wider apart further out.
+    const ripples = Math.round((span * (g.h - shore)) / 150);
+    for (let n = 0; n < ripples; n++) {
+      const y = shore + 5 + (hash(n, 61) % Math.max(1, g.h - shore - 6));
+      const x = left + (hash(n, 62) % span);
+      const len = 2 + (hash(n, 63) % 4);
+      const at = Math.floor(depthAt(y - shore));
+      g.fill(x, y, len, 1, SEA[Math.max(0, at - 2)]!);
+      g.fill(x + 1, y + 1, len, 1, SEA[Math.min(SEA.length - 1, at + 2)]!);
+    }
     // A few rocks out in the bay, with a ring of calm foam.
     for (const [rx, ry, r] of [[158, shore + 44, 3], [16, shore + 100, 4], [126, shore + 150, 2]] as const) {
       if (ry + r >= g.h) continue;
       g.ellipse(rx + 1, ry + 1, r + 3, 2, "5");
-      g.ellipse(rx + 1, ry + 1, r + 2, 1, y_k(ry, deepY));
+      g.ellipse(rx + 1, ry + 1, r + 2, 1, ry < shore + 70 ? "3" : "2");
+      g.ellipse(rx + 2, ry + 2, r + 2, 2, "0", 0.22);
       g.ellipse(rx, ry - 1, r, r - 1, "9");
       g.ellipse(rx - 1, ry - 2, r - 1, r - 2, "8");
       g.pixel(rx - r + 1, ry - r + 1, "7");
     }
     // The country round the town, on screens wider than it.
     paintWorld(g, this.f, shore, lanes);
+  }
+
+  /**
+   * The near hill's grass: sunlit along the crest, rolling in patches of sun
+   * and shade below, with the hill's own turf in a brighter lip on top.
+   */
+  private paintGrass(g: Gfx, shore: number): void {
+    const { left, right } = g;
+    const oy = this.f.sky;
+    const crest = (x: number) => Math.round(50 + oy + Math.sin(x / 23) * 5 + Math.sin(x / 9) * 2);
+    for (let x = left; x < right; x++) {
+      const top = crest(x);
+      const ends = Math.min(shore, top + 9);
+      // The hill rounds over towards the sky: brightest just under its lip.
+      for (let y = top; y < ends; y++) g.fill(x, y, 1, 1, y === top ? tone("p", "q", 0.25) : tone("o", "p", 0.62 - (y - top) * 0.06));
+    }
+    const from = 58 + oy;
+    toneMap(g, left, from, right - left, shore - from, GRASS, (x, y) => {
+      const c = crest(x);
+      if (y < c + 9) return GRASS_MID + 3 - (y - c) * 0.3 + drifts(x, y) * 0.5;
+      return GRASS_MID + 0.5 + 1.7 * drifts(x, y * 1.6);
+    }, 1);
   }
 
   /**
@@ -643,16 +693,20 @@ export class Scenery {
     const { left, right } = g;
     // Pattern start left of the screen edge, in step with the design area's.
     const from = (x0: number, step: number) => x0 - Math.ceil((x0 - left) / step) * step;
-    const [top, body, horizon, glow] = SKY_TONES[kind];
-    // Deeper overhead, paler towards the horizon, in clean bands joined by dashes.
-    g.clear(body);
-    g.rect(left, 0, right - left, 10 + oy, top);
-    for (let x = from(0, 6); x < right; x += 6) g.rect(x, 10 + oy, 3, 1, top);
-    for (let x = from(3, 12); x < right; x += 12) g.rect(x, 12 + oy, 3, 1, top);
+    // Deeper overhead, paler towards the horizon and round the sun or moon, in clean bands joined by dashes.
     const band = 32 + oy;
-    g.rect(left, band + 4, right - left, 30, horizon);
-    for (let x = from(0, 8); x < right; x += 8) g.rect(x, band, 2, 1, horizon);
-    for (let x = from(2, 5); x < right; x += 5) g.rect(x, band + 2, 3, 1, horizon);
+    const low = 58 + oy;
+    const [reach, halo] = SKY_REACH[kind];
+    const near = kind === "dawn" || kind === "dusk" ? 90 : 46;
+    // The top bar hides the first rows: the sky's deepest tones start under it.
+    const high = 16;
+    toneMap(g, left, 0, right - left, low, SKY_TONES[kind], (x, y) => {
+      const t = Math.max(0, (y - high) / (low - 10 - high));
+      const d = at ? Math.hypot(x - at.x, (y - at.y) * 1.6) / near : 1;
+      return t * reach + (d < 1 ? (1 - d) * halo * (kind === "night" ? moonLit(at!.phase) : 1) : 0) + Math.sin(x / 37 + 1) * 0.3;
+    }, 0.8);
+    // Below, behind the hills: only the lowest dips ever show it.
+    g.fill(left, low, right - left, 8, SKY_TONES[kind][Math.floor(reach)]!);
     if (kind === "night") {
       // Stars, the same every night, thinning towards the horizon.
       for (let x = from(0, 3); x < right; x += 3) {
@@ -675,7 +729,7 @@ export class Scenery {
     const { x, y } = at;
     if (kind === "dusk" || kind === "dawn") {
       // A low, swollen sun.
-      g.ellipse(x, y, 15, 11, glow, 0.3);
+      g.ellipse(x, y, 15, 11, "f", 0.3);
       g.ellipse(x, y, 10, 8, "g", 0.45);
       g.ellipse(x, y, 6, 6, "g");
       g.ellipse(x - 1, y - 1, 4, 4, "f");
@@ -759,18 +813,6 @@ export class Scenery {
         const tw = Math.sin(this.time * st.speed + st.x) > 0.6 ? 0.45 : 0.9;
         g.rectA(st.x, y, 1, 1, "6", tw * a);
       }
-      if (m) {
-        // A broken path of moonlight on the bay under the moon, shimmering, as bright as the moon is full.
-        const shore = this.f.y(SHORE_Y);
-        const shine = 0.5 * a * moonLit(m.phase);
-        for (let k = 0; k < 7; k++) {
-          const y = shore + 6 + k * 5;
-          if (y >= g.h) break;
-          const w = 3 + k + Math.round(Math.sin(this.time * 1.3 + k * 2) * 1.5);
-          const x = m.x - Math.floor(w / 2) + Math.round(Math.sin(this.time * 0.9 + k) * 1.5);
-          g.rectA(x, y, w, 1, "6", shine);
-        }
-      }
     }
     const lh = PLACEMENTS.find((p) => p.id === "lighthouse");
     if (lh && restored("lighthouse")) {
@@ -785,6 +827,7 @@ export class Scenery {
         const half = 1 + Math.floor(i / 14);
         g.rectA(lx + dir * i, ly - half, 1, half * 2, "f", strength * (1 - i / far));
       }
+      glow(g, lx, ly, 13, 11, "g", 0.25 + night * 0.5);
       if (Math.abs(reach) > 80) g.ellipse(lx, ly, 6, 6, "f", 0.35 + night * 0.2);
       // In fog the lamp hangs in a wide soft glow.
       const fog = wx?.fog ?? 0;
@@ -795,11 +838,34 @@ export class Scenery {
     }
   }
 
+  /**
+   * The broken path of light on the bay under the moon, as bright as it is
+   * full, or under the low sun at dawn and dusk. Part of the sea, so boats
+   * and piers stand in front of it.
+   */
+  private drawLightPath(g: Gfx, shore: number): void {
+    const at = this.moon ?? this.sun;
+    if (!at || this.dark <= 0) return;
+    const wx = this.weather;
+    const veil = wx ? Math.max(0, 1 - wx.overcast * 0.9 - wx.fog * 0.6) : 1;
+    // The night shade falls over the moon's path, so it is painted brighter than it looks.
+    const shine = veil * (this.moon ? Math.max(0, (this.dark - 0.6) / 0.4) * moonLit(at.phase) : 0.6);
+    if (shine <= 0) return;
+    for (let k = 0; k < 9; k++) {
+      const y = shore + 5 + k * 4;
+      if (y >= g.h) break;
+      const w = 3 + k + Math.round(Math.sin(this.time * 1.3 + k * 2) * 1.5);
+      const x = at.x - Math.floor(w / 2) + Math.round(Math.sin(this.time * 0.9 + k) * 1.5);
+      g.rectA(x, y, w, 1, this.moon ? "6" : k % 3 ? "g" : "f", shine * (1 - k / 14));
+    }
+  }
+
   private drawSea(g: Gfx, shore: number): void {
     const t = this.time;
     // (The still water is part of the land layer.)
     const deep = shore + 70;
     const { left, right } = g;
+    this.drawLightPath(g, shore);
     // Foam that washes in and out.
     const wash = Math.round(Math.sin(t * 0.8) * 1.5);
     const foam = (x: number) => shore + wash + Math.round(Math.sin(x / 7 + t) * 0.8);
@@ -809,6 +875,8 @@ export class Scenery {
       let n = 1;
       while (x + n < right && foam(x + n) === y) n++;
       g.rect(x, y, n, 1, "6");
+      // The thin sheet of water behind it, clear over the sand.
+      g.rectA(x, y + 1, n, 2, "5", 0.45);
       for (let k = 0; k < n; k++) if ((x + k + Math.floor(t * 2)) % 5 === 0) g.pixel(x + k, y + 1, "5");
       x += n;
     }
@@ -838,11 +906,26 @@ export class Scenery {
       g.rect(x - 1, y + 1, 3, r + 4, "b");
       g.rect(x - 1, y + 1, 1, r + 4, "c");
       g.rect(x + 1, y + 1, 1, r + 4, "a");
-      // Dark rim and shade on the lower right, lit body, a bright cap at the top left.
-      g.ellipse(x + s1, y, r + 1, r + 1, "0");
-      g.ellipse(x + s1, y, r, r, "n");
-      g.ellipse(x + s1 - 1, y - 1, r - 1, r - 1, "o");
-      g.ellipse(x + s2 - 1, y - Math.ceil(r / 3), Math.ceil(r / 2) + 1, Math.ceil(r / 2), "p");
+      // A deep rim, then clumps of leaves from the shade low on the right up to the sunlit cap.
+      const tint = (x: number, y: number, rx: number, ry: number, hex: string) => {
+        for (let j = -ry + 1; j < ry; j++) {
+          const half = Math.round(rx * Math.sqrt(1 - (j / ry) ** 2));
+          g.fill(x - half, y + j, half * 2, 1, hex);
+        }
+      };
+      tint(x + s1, y, r + 1, r + 1, tone("0", "n", 0.45));
+      tint(x + s1, y, r, r, tone("n", "1", 0.25));
+      tint(x + s1 - 1, y - 1, r - 1, r - 1, tone("n", "o", 0.55));
+      tint(x + s1 - 1, y - 2, r - 2, Math.max(2, r - 2), "#4f8a4a");
+      tint(x + s2 - 1, y - Math.ceil(r / 3), Math.ceil(r / 2) + 1, Math.ceil(r / 2), tone("o", "p", 0.65));
+      for (let k = 0; k < r * 2; k++) {
+        // Leaves: lit ones up and to the left, dark gaps down and to the right.
+        const h = hash(k, r + 70);
+        const dx = (h % (2 * r - 2)) - r + 1;
+        const dy = ((h >>> 6) % (2 * r - 2)) - r + 1;
+        if (dx * dx + dy * dy > (r - 1.5) ** 2) continue;
+        g.fill(x + s1 + dx, y + dy, 1, 1, dx + dy < 0 ? tone("p", "q", 0.3) : tone("n", "o", 0.2));
+      }
       g.pixel(x + s2 - 2, y - Math.ceil(r / 3) - 1, "q");
       if (fruit) {
         g.pixel(x + s1 - 2, y + 1, "k");

@@ -12,6 +12,7 @@ import type { Gfx } from "../engine/gfx";
 import { Stamps } from "../engine/layer";
 import type { PaletteKey } from "../engine/palette";
 import { hash2 as hash } from "../engine/rng";
+import { glow } from "../engine/shade";
 import { defineSprite, defineSpriteFromGrid } from "../engine/sprites";
 import type { Block } from "./animal";
 import { Grid } from "./buildingArt";
@@ -300,10 +301,9 @@ export class WorksArt {
       LAMPS.forEach(([x, ly], i) => {
         const y = f.y(ly);
         const flick = (Math.floor(t * 4) + i) % 7 === 0 ? 0.85 : 1;
-        g.ellipse(x, y - 11, 9, 8, "g", 0.12 * night * flick);
-        g.ellipse(x, y - 11, 4, 4, "g", 0.2 * night * flick);
+        glow(g, x, y - 11, 13, 12, "g", 0.7 * night * flick);
         // A warm pool on the ground under the lamp.
-        g.ellipse(x, y, 8, 2, "g", 0.16 * night);
+        glow(g, x, y, 14, 4, "g", 0.7 * night);
         g.ctx.globalAlpha = night;
         g.rect(x - 1, y - 12, 3, 3, "g");
         g.pixel(x - 1, y - 12, "f");

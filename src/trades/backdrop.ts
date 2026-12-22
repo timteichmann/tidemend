@@ -26,12 +26,21 @@ const EDGE = [0.07, 0.05, 0.03];
  * each lighter than the last.
  */
 export function ceilingShade(g: Gfx, y: number, band = 6, x = 0, w = g.w, alphas: readonly number[] = CEILING): void {
-  alphas.forEach((a, i) => g.rectA(x, y + i * band, w, band, "0", a));
+  bands(alphas, band, (at, h, a) => g.rectA(x, y + at, w, h, "0", a));
 }
 
 /** Shade gathering towards a floor at `y`: bands of `band` px upwards from it. */
 export function floorShade(g: Gfx, y: number, band = 6, x = 0, w = g.w, alphas: readonly number[] = FLOOR): void {
-  alphas.forEach((a, i) => g.rectA(x, y - (i + 1) * band, w, band, "0", a));
+  bands(alphas, band, (at, h, a) => g.rectA(x, y - at - h, w, h, "0", a));
+}
+
+/** Two steps for each alpha in `alphas`, `band` px together, easing into the next (and the last into nothing). */
+function bands(alphas: readonly number[], band: number, fill: (at: number, h: number, a: number) => void): void {
+  const half = Math.max(1, band >> 1);
+  alphas.forEach((a, i) => {
+    fill(i * band, half, a);
+    if (band > half) fill(i * band + half, band - half, (a + (alphas[i + 1] ?? 0)) / 2);
+  });
 }
 
 /** The town's soft vignette down both sides, from `y` to `y + h`. */
@@ -48,9 +57,9 @@ export function edgeShade(g: Gfx, y = 0, h = g.h): void {
  * radius; the pool is squashed to `squash` of its width.
  */
 export function lightPool(g: Gfx, cx: number, cy: number, r: number, c: PaletteKey = "g", alpha = 0.06, squash = 0.8): void {
-  for (let k = 0; k < 3; k++) {
-    const rr = r * (1 - k * 0.3);
-    g.ellipse(cx, cy, rr, rr * squash, c, alpha);
+  for (let k = 0; k < 6; k++) {
+    const rr = r * (1.15 - k * 0.17);
+    g.ellipse(cx, cy, rr, rr * squash, c, alpha * (0.45 + k * 0.05));
   }
 }
 
@@ -60,10 +69,14 @@ export function lightPool(g: Gfx, cx: number, cy: number, r: number, c: PaletteK
  * in steps towards its far end.
  */
 export function sunbeam(g: Gfx, x: number, y: number, w: number, len: number, run = 0.5, c: PaletteKey = "f", alpha = 0.1): void {
-  const steps = 4;
+  const steps = 6;
   for (let t = 0; t < len; t++) {
     const a = alpha * (1 - Math.floor((t / len) * steps) / steps);
-    g.rectA(Math.round(x + t * run), y + t, w, 1, c, a);
+    const left = Math.round(x + t * run);
+    g.rectA(left, y + t, w, 1, c, a);
+    // Soft at its sides, brightest along its heart.
+    g.rectA(left - 2, y + t, w + 4, 1, c, a * 0.4);
+    if (w >= 8) g.rectA(left + (w >> 2), y + t, w - 2 * (w >> 2), 1, c, a * 0.4);
   }
 }
 
@@ -79,11 +92,17 @@ export function boardShadow(g: Gfx, x: number, y: number, w: number, h: number, 
   // A softer rim one pixel further out.
   g.rectA(x + w + d, y + d + 1, 1, h - 1, "0", alpha / 2);
   g.rectA(x + d + 1, y + h + d, w, 1, "0", alpha / 2);
+  g.rectA(x + w + d + 1, y + d + 3, 1, h - 2, "0", alpha / 4);
+  g.rectA(x + d + 3, y + h + d + 1, w - 1, 1, "0", alpha / 4);
+  // Darkest right against the board, where no light gets in.
+  g.rectA(x + w, y + 1, 1, h - 1, "0", alpha * 0.6);
+  g.rectA(x + 1, y + h, w, 1, "0", alpha * 0.6);
 }
 
 /** A contact shadow where something stands on a floor: a squat ellipse shifted right. */
 export function footShadow(g: Gfx, cx: number, y: number, rx: number, alpha = 0.25): void {
-  g.ellipse(cx + 1, y, rx, Math.max(1, rx / 5), "0", alpha);
+  g.ellipse(cx + 2, y, rx + 1, Math.max(1, rx / 4), "0", alpha * 0.6);
+  g.ellipse(cx, y, rx - 1, Math.max(1, rx / 7), "0", alpha * 0.7);
 }
 
 /** One step of the light over a room: a wash of colour at an alpha (0 leaves it as painted). */
@@ -98,6 +117,7 @@ export type Wash = readonly [PaletteKey, number];
  * The edges between steps break into short horizontal dashes (`dash` sets
  * how ragged), never dithered. On blocks, stones or bricks, pass `dash` 0
  * and have `level` answer per block, so the steps follow the joints.
+ * Each step meets the next through one halfway between them.
  * Runs are merged, so a whole wall costs a few hundred rects. Paint it into
  * a Layer, over an opaque base: translucent pixels left bare in a Layer
  * round differently from drawing them straight (tools/layers.test.ts).
@@ -106,11 +126,18 @@ export function lightMap(
   g: Gfx, x0: number, y0: number, w: number, h: number,
   washes: readonly Wash[], level: (x: number, y: number) => number, dash = 0.3,
 ): void {
-  const top = washes.length - 1;
+  // Every wash, and between each two the one halfway.
+  const steps: Wash[] = [];
+  washes.forEach(([c, a], i) => {
+    steps.push([c, a]);
+    const next = washes[i + 1];
+    if (next) steps.push([next[1] > a ? next[0] : c, c === next[0] || !a || !next[1] ? (a + next[1]) / 2 : Math.min(a, next[1]) / 2]);
+  });
+  const top = steps.length - 1;
   const at = (x: number, y: number) => {
     // A jitter that holds for 4 px along a row, so edges break into dashes.
     const jitter = dash ? ((hash2(x >> 2, y * 7 + 3) % 100) / 100 - 0.5) * dash : 0;
-    return Math.max(0, Math.min(top, Math.floor(level(x, y) + jitter)));
+    return Math.max(0, Math.min(top, Math.floor((level(x, y) + jitter) * 2)));
   };
   for (let y = y0; y < y0 + h; y++) {
     let run = x0;
@@ -118,7 +145,7 @@ export function lightMap(
     for (let x = x0 + 1; x <= x0 + w; x++) {
       const n = x < x0 + w ? at(x, y) : -1;
       if (n === k) continue;
-      const [c, a] = washes[k]!;
+      const [c, a] = steps[k]!;
       if (a) g.rectA(run, y, x - run, 1, c, a);
       run = x;
       k = n;

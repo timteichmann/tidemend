@@ -39,6 +39,7 @@ import { CalmClock, chance, pickOne, rand } from "../engine/fx";
 import { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
+import { glow } from "../engine/shade";
 import { Layer } from "../engine/layer";
 import { Button, ButtonGroup, drawPaper, drawSunk } from "../engine/ui";
 import { type DialogBox, dialogBox, dialogFoot, dialogLines, drawDialog, idleFace } from "../menu/dialog";
@@ -77,6 +78,9 @@ const SHEET_TEXT_X = PORTRAIT_W + 12;
 const SHEET_H = 136;
 /** Height a band on the sheet adds, for a keeper's favour or the tide puzzle. */
 const BAND_H = 18;
+
+/** The night laid over the town: a clear deep blue, so the dark keeps its colours. */
+const NIGHT = "#141c48";
 
 /** The buildings back to front, by the row their walls stand on. */
 const BY_DEPTH = [...PLACEMENTS].sort((a, b) => a.y + a.art.h - (b.y + b.art.h));
@@ -882,7 +886,7 @@ export class TownScene implements Scene {
       screen.ctx.translate(0, -f.camY);
     }
     g.content(f.ox, () => {
-      this.scenery.drawBack(g, stage, (id) => this.isRestored(id), this.light.sky, this.heavens);
+      this.scenery.drawBack(g, stage, (id) => this.isRestored(id), this.light.sky, this.heavens, this.light.night);
       this.worksLayer.draw(g, `${f.key}:${w.done}`, (lg) => this.works.paintStatic(lg, f, w));
       this.works.drawBack(g, f, this.time, w);
       drawFinds(g, f, this.game.state.daily.beach.finds, this.time);
@@ -923,7 +927,7 @@ export class TownScene implements Scene {
   private drawNight(g: Gfx): void {
     const { night, warm } = this.light;
     if (warm > 0) g.rectA(0, 0, g.w, g.h, "h", 0.12 * warm);
-    if (night > 0) g.rectA(0, 0, g.w, g.h, "1", 0.5 * night);
+    if (night > 0) g.fill(0, 0, g.w, g.h, NIGHT, 0.52 * night);
     const f = this.f;
     g.content(f.ox, () => {
       if (night > 0) {
@@ -933,8 +937,10 @@ export class TownScene implements Scene {
           if (!glows) continue;
           const y = f.y(p.y) - depthOf(p.art).y;
           for (const r of glows) {
-            g.ellipse(p.x + r.x + r.w / 2, y + r.y + r.h / 2, r.w / 2 + 4, r.h / 2 + 4, "g", 0.1 * night);
+            glow(g, p.x + r.x + r.w / 2, y + r.y + r.h / 2, r.w / 2 + 7, r.h / 2 + 6, "g", 0.5 * night);
           }
+          // The light falls out of the door onto the ground before it.
+          if (p.art.style === "house" || p.art.style === "forge") glow(g, p.x + p.art.w / 2, this.f.y(p.y) + p.art.h, 12, 4, "g", 0.75 * night);
           g.sprite(`${name}_lit`, p.x, y, { alpha: night });
         }
       }
