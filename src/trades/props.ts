@@ -6,9 +6,14 @@
  * lit from the top left, and casting their shadows down and to the right.
  */
 import type { Gfx } from "../engine/gfx";
-import type { PaletteKey } from "../engine/palette";
+import { PALETTE, tone, type PaletteKey } from "../engine/palette";
 import { hash2 } from "../engine/rng";
+import { drifts, toneMap } from "../engine/shade";
 import { footShadow } from "./backdrop";
+import { boards, OAK } from "./boards";
+
+/** Limewash from greyed to fresh. */
+const PLASTER = [tone("s", "r", 0.55), tone("s", "r", 0.32), tone("s", "r", 0.14), PALETTE.s, tone("s", "f", 0.25), tone("s", "f", 0.45)];
 
 /**
  * Old limewash from `top` to `foot`: fresher patches, damp, smudges,
@@ -17,6 +22,8 @@ import { footShadow } from "./backdrop";
  */
 export function limewash(g: Gfx, top: number, foot: number, seed = 0, bare = brickPatch): void {
   const w = g.w;
+  // Trowelled on by hand: broad soft patches, warmer and greyer.
+  toneMap(g, 0, top, w, foot - top, PLASTER, (x, y) => 2.5 + 2 * drifts(x * 0.8, y, seed + 1), 1);
   for (let k = 0; k < 30; k++) {
     const hsh = hash2(k + seed, 77);
     const x = hsh % w;
@@ -63,6 +70,12 @@ export function limewash(g: Gfx, top: number, foot: number, seed = 0, bare = bri
 
 /** A beam: lit along the top and left, dark along the bottom and right, with long grain and the odd knot. */
 export function timber(g: Gfx, x: number, y: number, bw: number, bh: number, seed: number, upright: boolean): void {
+  if (Math.min(bw, bh) >= 5) {
+    boards(g, x, y, bw, bh, { wood: OAK, size: upright ? bw : bh, upright, seed: seed * 13 });
+    if (upright) g.rect(x, y, bw, 1, "c");
+    else g.rect(x, y, 1, bh, "c");
+    return;
+  }
   g.rect(x, y, bw, bh, "b");
   const len = upright ? bh : bw;
   const across = upright ? bw : bh;
