@@ -24,7 +24,8 @@ function board(): CroftState {
 function spool(say: string, col: number, n: number, settle = 0.3) {
   return {
     say,
-    cue: (sc: CroftScene) => ({ tap: sc.lessonColumn(col) }),
+    // Nothing to tap while it winds: a second tap would take the next spool too soon, and leave a later step without one.
+    cue: (sc: CroftScene) => (sc.lessonState.moves.length >= n ? null : { tap: sc.lessonColumn(col) }),
     done: (sc: CroftScene) => (sc.lessonState.moves.length >= n || sc.lessonState.solved > 0) && sc.lessonSettled,
     patience: 20,
     settle,
