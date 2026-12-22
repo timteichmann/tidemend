@@ -64,7 +64,7 @@ export const LESSON = lesson<PyramidScene>({
     },
     {
       say: msg("Tap the stock to turn a card."),
-      cue: (sc) => ({ tap: sc.lessonStock() }),
+      cue: (sc) => ({ tap: sc.lessonStock(), show: [sc.lessonStockLit()] }),
       done: (sc) => pb(sc.lessonState).drawn > 0,
       settle: 0.6,
     },

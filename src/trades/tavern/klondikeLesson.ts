@@ -52,7 +52,7 @@ export const LESSON = lesson<KlondikeScene>({
     },
     {
       say: msg("Stuck? Tap the stock to turn a card."),
-      cue: (sc) => ({ tap: sc.lessonStock() }),
+      cue: (sc) => ({ tap: sc.lessonStock(), show: [sc.lessonStockLit()] }),
       done: (sc) => kb(sc.lessonState).pos > 0,
       settle: 0.6,
     },

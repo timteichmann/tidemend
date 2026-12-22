@@ -199,6 +199,12 @@ export class TavernScene extends TableScene {
     return this.screenRect({ x: s.x, y: s.y, w: CW, h: CH });
   }
 
+  /** The stock with the tag that counts its cards, on the screen. */
+  lessonStockLit(): Rect {
+    const s = this.stockPos(0);
+    return this.screenRect({ x: s.x, y: s.y, w: CW, h: CH + 6 });
+  }
+
   private slotAt(p: Point): number | null {
     const { deal, board: b } = this.view();
     for (let i = deal.table.length - 1; i >= 0; i--) {

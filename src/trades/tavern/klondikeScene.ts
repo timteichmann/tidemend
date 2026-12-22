@@ -247,6 +247,12 @@ export class KlondikeScene extends TableScene {
     return this.screenRect({ x: q.x, y: q.y, w: CW, h: CH });
   }
 
+  /** The stock with the tag that counts its cards, on the screen. */
+  lessonStockLit(): Rect {
+    const q = this.stockSpot();
+    return this.screenRect({ x: q.x, y: q.y, w: CW, h: CH + 6 });
+  }
+
   /** The place and number of cards under point `p` that could be picked up, or null. */
   private pickAt(b: KlondikeBoard, p: Point): { from: number; n: number; top: Point } | null {
     const inCard = (q: Point, h = CH) => p.x >= q.x - 1 && p.x < q.x + CW + 1 && p.y >= q.y - 1 && p.y < q.y + h + 1;

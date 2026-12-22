@@ -59,7 +59,7 @@ export const LESSON = lesson<TavernScene>({
     },
     {
       say: msg("Only cards with nothing on top can be taken. Nothing fits? Tap the stock to turn a new card."),
-      cue: (sc) => ({ tap: sc.lessonStock() }),
+      cue: (sc) => ({ tap: sc.lessonStock(), show: [sc.lessonStockLit()] }),
       done: (sc) => tb(sc.lessonState).drawn > 0,
       settle: 0.6,
     },

@@ -198,6 +198,12 @@ export class PyramidScene extends TableScene {
     return this.screenRect({ x: q.x, y: q.y, w: CW, h: CH });
   }
 
+  /** The stock with the tag that counts its cards, on the screen. */
+  lessonStockLit(): Rect {
+    const q = this.stockPos(0);
+    return this.screenRect({ x: q.x, y: q.y, w: CW, h: CH + 6 });
+  }
+
   /** The card picked up, waiting for its partner. */
   get lessonSelected(): number | null {
     return this.selected;
