@@ -7,12 +7,13 @@
  * its side (landscape phones, tablets, desktops) for 320 x 180. The scale is
  * the largest that fits that size, but at most a few CSS pixels per game
  * pixel (the UI size setting, see uisize.ts): phones never reach that cap,
- * while desktops get more room rather than a giant UI. The logical size then
- * grows to fill the screen, and scenes lay out for it (portrait scenes centre
- * their 180 px wide content, see contentX; landscape ones spread out).
+ * while desktops get more room rather than a giant UI (and large monitors a
+ * higher cap, so it isn't a tiny one either). The logical size then grows to
+ * fill the screen, and scenes lay out for it (portrait scenes centre their
+ * 180 px wide content, see contentX; landscape ones spread out).
  */
 import { canTurnView, onViewChoice, viewTurn } from "./view";
-import { UI_SIZE_CAP, onUiSize, uiSize } from "./uisize";
+import { onUiSize, uiCap, uiSize } from "./uisize";
 
 export const LOGICAL_W = 180;
 export const MIN_H = 320;
@@ -143,7 +144,7 @@ export class Display {
    */
   get sizeMatters(): boolean {
     const { vw, vh, dpr } = viewport();
-    return fitViewport(vw, vh).scale > fitViewport(vw, vh, UI_SIZE_CAP.small * dpr).scale;
+    return fitViewport(vw, vh).scale > fitViewport(vw, vh, uiCap("small", Math.min(vw, vh) / dpr) * dpr).scale;
   }
 
   /** Subscribe to size changes; returns an unsubscribe function. */
@@ -181,7 +182,7 @@ export class Display {
     // Turned a quarter, the game fits the screen the other way round.
     const turn = canTurnView() ? viewTurn(vw, vh) : 0;
     const [fw, fh] = turn ? [vh, vw] : [vw, vh];
-    const { scale: s, w, h } = fitViewport(fw, fh, UI_SIZE_CAP[uiSize()] * dpr);
+    const { scale: s, w, h } = fitViewport(fw, fh, uiCap(uiSize(), Math.min(vw, vh) / dpr) * dpr);
     this.scale = s;
     this.turn = turn;
     this.w = w;
