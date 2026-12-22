@@ -8,10 +8,11 @@
 import { COPYRIGHT, SOURCE_URL, aboutText } from "../core/about";
 import { addBundle } from "../core/economy";
 import { downloadText, pickTextFile } from "../core/files";
+import { dayKey } from "../core/days";
 import type { Game } from "../core/game";
 import { perMinute, type TradeTotals } from "../core/playstats";
 import { exportSave, exportUnreadable, importSave } from "../core/saves";
-import { newGameState } from "../core/state";
+import { newGameState, type GameState } from "../core/state";
 import { VOLUME_STEPS, audio, nextVolume } from "../engine/audio";
 import { isLandscape, type Point } from "../engine/display";
 import { LINE_H, textWidth, wrapText } from "../engine/font";
@@ -32,7 +33,7 @@ import {
 } from "../town/look";
 import { TRADES } from "../trades/registry";
 
-type Page = "closed" | "menu" | "settings" | "confirmReset" | "elsewhere" | "unreadable" | "about" | "stats";
+type Page = "closed" | "menu" | "settings" | "confirmReset" | "elsewhere" | "unreadable" | "confirmImport" | "about" | "stats";
 
 interface ListItem {
   label: string;
@@ -54,6 +55,8 @@ export class Menu implements PointerHandler {
   private clearArmed = false;
   /** Another tab plays now: the notice stays until the page is loaded again. */
   private locked = false;
+  /** The save picked for import, until the player has said yes. */
+  private picked: GameState | null = null;
 
   /** `scenes` gets the input while the menu is closed. */
   constructor(private game: Game, private scenes: PointerHandler) {}
@@ -97,6 +100,7 @@ export class Menu implements PointerHandler {
     if (this.locked) return;
     this.page = page;
     this.clearArmed = false;
+    if (page !== "confirmImport") this.picked = null;
     this.layout();
   }
 
@@ -239,6 +243,16 @@ export class Menu implements PointerHandler {
             { label: t("Erase"), fn: () => void this.reset(), style: "danger" },
           ],
         };
+      case "confirmImport":
+        return {
+          text: t("Load the save of {date}? It replaces the town you have now. Export that first if you may want it back.", {
+            date: dayKey(new Date(this.picked?.updatedAt ?? Date.now())),
+          }),
+          buttons: [
+            { label: t("Keep town"), fn: () => this.show("menu"), style: "primary" },
+            { label: t("Replace"), fn: () => void this.loadPicked(), style: "danger" },
+          ],
+        };
       case "elsewhere":
         return {
           text: t("Tidemend is open in another tab or window. Your town is saved and goes on there."),
@@ -350,12 +364,20 @@ export class Menu implements PointerHandler {
     if (text === null) return;
     try {
       const s = importSave(text);
-      this.close();
-      await this.game.replaceState(s);
-      this.game.toasts.show(t("Save imported"));
+      this.open();
+      this.picked = s;
+      this.show("confirmImport");
     } catch (e) {
       this.game.toasts.show(e instanceof Error ? t(e.message) : t("Import failed"));
     }
+  }
+
+  private async loadPicked(): Promise<void> {
+    const s = this.picked;
+    if (!s) return;
+    this.close();
+    await this.game.replaceState(s);
+    this.game.toasts.show(t("Save imported"));
   }
 
   private async reset(): Promise<void> {

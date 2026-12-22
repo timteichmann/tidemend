@@ -35,6 +35,9 @@ export const MENU: Record<string, string> = {
     "Deine gespeicherte Stadt ließ sich nicht lesen, darum ist dies eine neue. Sichere den alten Spielstand: Eine neuere Version kann ihn vielleicht lesen.",
   "Export old": "Alten sichern",
   "Go on": "Weiter",
+  "Load the save of {date}? It replaces the town you have now. Export that first if you may want it back.":
+    "Den Spielstand vom {date} laden? Er ersetzt deine jetzige Stadt. Sichere sie vorher, falls du sie zurückhaben willst.",
+  "Replace": "Ersetzen",
   "Play here": "Hier spielen",
 
   // Settings
