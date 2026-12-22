@@ -38,6 +38,7 @@ import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, askLines, cardAsk, isTallCard } from "../card";
 import { drawInfo, drawSide, footButtons, payFrom, type Rect } from "../frame";
+import { half } from "../lesson";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
@@ -211,10 +212,10 @@ export class ClamsScene extends TradeScene<ClamState> {
     return this.screenRect({ x: g.x0 + (i % g.cols) * g.cs, y: g.y0 + Math.floor(i / g.cols) * g.cs, w: g.cs, h: g.cs });
   }
 
-  /** The dig / mark switch on the screen. */
-  lessonToggle(): Rect | null {
+  /** The digging or the marking half of the switch on the screen. */
+  lessonToggle(to: "dig" | "mark"): Rect | null {
     const b = this.ui.buttons.find((k) => k.label === "" && k.style !== "bare");
-    return b ? { x: b.x, y: b.y, w: b.w, h: b.h } : null;
+    return b ? half(b, to === "dig" ? 0 : 1) : null;
   }
 
   /** Marking (the flag) rather than digging. */

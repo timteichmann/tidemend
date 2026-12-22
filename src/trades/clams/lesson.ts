@@ -41,12 +41,12 @@ export const LESSON = lesson<ClamsScene>({
     { say: msg("Ahoy! I'm Wenna. When the tide's out, the flats are full of clams, if you know where to dig.") },
     {
       say: msg("A dug hole shows how many clams hide in the eight squares around it. This 1 has just one sandy square beside it."),
-      cue: (sc) => ({ look: union(sc.lessonCell(PROOF - COLS - 1), sc.lessonCell(PROOF + COLS + 1)) }),
+      cue: (sc) => ({ look: [union(sc.lessonCell(PROOF - COLS - 1), sc.lessonCell(PROOF + COLS + 1)), sc.lessonCell(PROOF)] }),
     },
     {
       say: msg("So the clam is there. Pick the flag, to mark it."),
       cue: (sc) => {
-        const r = sc.lessonToggle();
+        const r = sc.lessonToggle("mark");
         return r ? { tap: r } : null;
       },
       done: (sc) => sc.lessonMarking,
@@ -66,7 +66,7 @@ export const LESSON = lesson<ClamsScene>({
     {
       say: msg("One empty square left. Pick the spade again and dig it."),
       cue: (sc) => {
-        const r = sc.lessonToggle();
+        const r = sc.lessonToggle("dig");
         return sc.lessonMarking ? (r ? { tap: r } : null) : { tap: sc.lessonCell(LAST) };
       },
       done: (sc) => sc.lessonState.solved > 0,
