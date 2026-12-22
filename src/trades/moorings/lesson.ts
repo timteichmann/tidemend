@@ -29,7 +29,7 @@ export const LESSON = lesson<MooringsScene>({
     },
     {
       say: msg("The numbers on the pontoon say how many boats lie in each row and column."),
-      cue: (sc) => ({ look: union(sc.lessonCount("row", 0), sc.lessonCount("col", 2), sc.lessonCell(8)) }),
+      cue: (sc) => ({ look: [union(sc.lessonCount("row", 0), sc.lessonCount("row", 2)), union(sc.lessonCount("col", 0), sc.lessonCount("col", 2))] }),
     },
     {
       say: msg("No boats in the middle row. Tap a number whose boats are all in to mark the rest of its line as open water."),
@@ -49,7 +49,10 @@ export const LESSON = lesson<MooringsScene>({
       done: (sc) => sc.lessonState.solved > 0,
       settle: 3,
     },
-    { say: msg("Tap a boat again to mark open water. Drag across the field to mark water. Undo and restart are free.") },
+    {
+      say: msg("Tap a boat again to mark open water. Drag across the field to mark water. Undo and restart are free."),
+      cue: (sc) => buttonsCue(sc, [t("Undo"), t("Restart")]),
+    },
     {
       say: msg("You never need to guess: Hint moors a boat the numbers prove. Fruit boats pay in fruit."),
       cue: (sc) => buttonsCue(sc, [t("Hint")]),

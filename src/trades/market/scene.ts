@@ -364,7 +364,9 @@ export class MarketScene extends TradeScene<MarketState> {
 
   /** The tray on the screen (it is never zoomed). */
   lessonTray(): Rect {
-    return { x: this.trayX - 5, y: this.trayY, w: TRAY_SLOTS * SLOT - 1 + 10, h: 34 };
+    // On the narrowest screens the tray's edge is off the screen: the frame round it stays on.
+    const x = Math.max(2, this.trayX - 5);
+    return { x, y: this.trayY, w: this.trayX - 5 + TRAY_SLOTS * SLOT - 1 + 10 - x, h: 34 };
   }
 
   private slotX(k: number): number {

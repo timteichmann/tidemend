@@ -53,14 +53,17 @@ export const LESSON = lesson<CiderScene>({
     },
     {
       say: msg("Or swipe the way she should push. Onto the bed with it!"),
-      cue: (sc) => ({ drag: [sc.lessonCells(CRATE, CRATE), sc.lessonCells(BED, BED)] }),
+      cue: (sc) => ({ drag: [sc.lessonCells(CRATE, CRATE), sc.lessonCells(BED, BED)], show: [sc.lessonCells(CRATE, BED)] }),
       done: (sc) => sc.lessonState.solved > 0,
       settle: 3,
     },
-    { say: msg("Crates only ever go forward: you can't pull them back out of a corner. Undo takes back a move, as often as you like.") },
+    {
+      say: msg("Crates only ever go forward: you can't pull them back out of a corner. Undo takes back a move, as often as you like."),
+      cue: (sc) => buttonsCue(sc, [t("Undo")]),
+    },
     {
       say: msg("Restart puts everything back. Hint shows the next push of a shortest way. Pressed apples pay in fruit."),
-      cue: (sc) => buttonsCue(sc, [t("Undo"), t("Restart"), t("Hint")]),
+      cue: (sc) => buttonsCue(sc, [t("Restart"), t("Hint")]),
     },
     { say: msg("Later on, there may be a crate of russets with a tag on it. They have no bed: push them down the hatch for extra fruit.") },
     { say: msg("Only before the last crate goes onto its bed, mind. Or leave them be.") },

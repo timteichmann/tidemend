@@ -83,7 +83,7 @@ export const CROFT_HARBOR_GARDEN: Record<string, string> = {
   "Hi! Petra. The beds are dug, now we plant. There's one rule in my garden: no herb twice in a line.":
     "Hallo! Petra. Die Beete sind umgegraben, jetzt wird gepflanzt. In meinem Garten gilt eine Regel: kein Kraut zweimal in einer Reihe.",
   "Every row, every column and every bed, the patches inside the thick edges, holds each herb exactly once.":
-    "Jede Zeile, jede Spalte und jedes Beet, also die Felder innerhalb der dicken Ränder, enthält jedes Kraut genau einmal.",
+    "Jede Zeile, jede Spalte und jedes Beet (die Felder im dicken Rand) hat jedes Kraut genau einmal.",
   "The top row has three herbs already, so only one can go in its bare patch. Tap it.":
     "In der obersten Reihe wachsen schon drei Kräuter, also passt nur eines in ihr leeres Feld. Tippe es an.",
   "Now tap the seed packet of the herb that's missing from the row.": "Jetzt tippe das Samentüte des Krauts an, das der Reihe fehlt.",

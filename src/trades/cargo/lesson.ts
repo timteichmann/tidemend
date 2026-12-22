@@ -34,10 +34,10 @@ function board(): CargoState {
   };
 }
 
-/** Drag the crate in `slot` so it lands at bay `at`: lit where it goes, and where the finger lets go. */
+/** Drag the crate in `slot` so it lands at bay `at`: the crate and its bays lit, though the finger lets go a little lower. */
 function load(sc: CargoScene, m: { slot: number; at: number }): Cue | null {
   const from = sc.lessonSlot(m.slot);
-  return from ? { drag: [from, sc.lessonDrop(m.slot, m.at)!], look: sc.lessonBays(m.slot, m.at)! } : null;
+  return from ? { drag: [from, sc.lessonDrop(m.slot, m.at)!], show: [from, sc.lessonBays(m.slot, m.at)!] } : null;
 }
 
 export const LESSON = lesson<CargoScene>({
