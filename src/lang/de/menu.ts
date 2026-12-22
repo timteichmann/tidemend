@@ -29,6 +29,9 @@ export const MENU: Record<string, string> = {
     "Neu anfangen? Das löscht deine ganze Stadt. Sichere vorher deinen Spielstand, falls du ihn zurückhaben willst.",
   "Keep town": "Behalten",
   "Erase": "Löschen",
+  "Tidemend is open in another tab or window. Your town is saved and goes on there.":
+    "Tidemend ist in einem anderen Tab oder Fenster offen. Deine Stadt ist gespeichert und geht dort weiter.",
+  "Play here": "Hier spielen",
 
   // Settings
   "Music: {v}": "Musik: {v}",

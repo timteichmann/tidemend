@@ -8,6 +8,7 @@ import { Game } from "./core/game";
 import { askToKeep } from "./core/persist";
 import { SaveManager } from "./core/saves";
 import { MemoryStore, openBestStore } from "./core/storage";
+import { GatedStore, claimGame } from "./core/tabs";
 import { Display } from "./engine/display";
 import { audio } from "./engine/audio";
 import { batterySaverOn, onBatterySaver } from "./engine/battery";
@@ -32,8 +33,21 @@ async function boot(): Promise<void> {
   const display = new Display(canvas);
   const scenes = new SceneManager();
   const toasts = new Toasts();
-  const store = await openBestStore();
+  const best = await openBestStore();
+  const store = new GatedStore(best);
   const saves = new SaveManager(store);
+  // One tab plays at a time: wait for another one to save and let go before loading.
+  let playing: Game | null = null;
+  await claimGame({
+    save: async () => {
+      await saves.flush();
+      await playing?.stats.flush();
+    },
+    lost: () => {
+      store.open = false;
+      playing?.menu.lock();
+    },
+  });
   const state = await saves.load();
 
   const game = new Game(
@@ -62,13 +76,15 @@ async function boot(): Promise<void> {
   const notSaving = () => toasts.show(t("Your town can't be saved right now. Export a save to keep it."));
   saves.onProblem = notSaving;
   saves.onSaved = (s) => void askToKeep(s);
-  if (store instanceof MemoryStore) notSaving();
+  if (best instanceof MemoryStore) notSaving();
   // Android's back gesture leads from a trade to town, with whatever is open over the trade closed.
   const back = new BackGesture(window, () => game.trade !== null, () => {
     if (game.menu.isOpen) game.menu.close();
     game.goTown();
   });
   game.onTrade = () => back.sync();
+  playing = game;
+  if (!store.open) game.menu.lock();
   // Lets tools/bench.ts drive scenes directly; stripped from production builds
   // (a "tools" build keeps it, for tools/firstload.ts to open trades offline).
   if (TOOLED) (window as unknown as { __game: Game }).__game = game;

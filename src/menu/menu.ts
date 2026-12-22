@@ -32,12 +32,18 @@ import {
 } from "../town/look";
 import { TRADES } from "../trades/registry";
 
-type Page = "closed" | "menu" | "settings" | "confirmReset" | "about" | "stats";
+type Page = "closed" | "menu" | "settings" | "confirmReset" | "elsewhere" | "about" | "stats";
 
 interface ListItem {
   label: string;
   fn: () => void;
   style?: "plain" | "primary" | "danger";
+}
+
+/** A short message in a box of its own, with one button or two. */
+interface Notice {
+  text: string;
+  buttons: ListItem[];
 }
 
 export class Menu implements PointerHandler {
@@ -46,6 +52,8 @@ export class Menu implements PointerHandler {
   private unsubscribe: (() => void)[] = [];
   /** CLEAR on the stats page asks once more before it erases. */
   private clearArmed = false;
+  /** Another tab plays now: the notice stays until the page is loaded again. */
+  private locked = false;
 
   /** `scenes` gets the input while the menu is closed. */
   constructor(private game: Game, private scenes: PointerHandler) {}
@@ -65,13 +73,22 @@ export class Menu implements PointerHandler {
     this.show("menu");
   }
 
+  /** Another tab has taken the game over (see core/tabs.ts): say so, and take all input for good. */
+  lock(): void {
+    this.open();
+    this.show("elsewhere");
+    this.locked = true;
+  }
+
   close(): void {
+    if (this.locked) return;
     for (const off of this.unsubscribe) off();
     this.unsubscribe = [];
     this.show("closed");
   }
 
   private show(page: Page): void {
+    if (this.locked) return;
     this.page = page;
     this.clearArmed = false;
     this.layout();
@@ -99,10 +116,14 @@ export class Menu implements PointerHandler {
       const x = w / 2 - 45;
       items.forEach((it, i) =>
         this.ui.add(new Button(x, r.y + 14 + i * 17, 90, 13, it.label, it.fn, { style: it.style ?? "plain" })));
-    } else if (this.page === "confirmReset") {
-      const by = this.resetBox().y + this.resetBox().h - 20;
-      this.ui.add(new Button(w / 2 - 62, by, 60, 13, t("Keep town"), () => this.show("menu"), { style: "primary" }));
-      this.ui.add(new Button(w / 2 + 2, by, 60, 13, t("Erase"), () => void this.reset(), { style: "danger" }));
+      return;
+    }
+    const notice = this.notice();
+    if (notice) {
+      const r = this.noticeBox(notice);
+      const left = w / 2 - (notice.buttons.length * 64 - 4) / 2;
+      notice.buttons.forEach((b, i) =>
+        this.ui.add(new Button(left + i * 64, r.y + r.h - 20, 60, 13, b.label, b.fn, { style: b.style ?? "plain" })));
     } else if (this.page === "about") {
       const r = this.aboutRect();
       const by = r.y + r.h - 19;
@@ -201,14 +222,34 @@ export class Menu implements PointerHandler {
     return { x: sw / 2 - 55, y: Math.floor(sh / 2 - 58 - (h - 104) / 2), w: 110, h };
   }
 
-  /** The warning before starting over, broken into lines. */
-  private resetLines(): string[] {
-    return wrapText(t("Start over? This erases your whole town. Export a save first if you may want it back."), 136);
+  /** What the page says and asks, if it is a notice. */
+  private notice(): Notice | null {
+    switch (this.page) {
+      case "confirmReset":
+        return {
+          text: t("Start over? This erases your whole town. Export a save first if you may want it back."),
+          buttons: [
+            { label: t("Keep town"), fn: () => this.show("menu"), style: "primary" },
+            { label: t("Erase"), fn: () => void this.reset(), style: "danger" },
+          ],
+        };
+      case "elsewhere":
+        return {
+          text: t("Tidemend is open in another tab or window. Your town is saved and goes on there."),
+          buttons: [{ label: t("Play here"), fn: () => location.reload(), style: "primary" }],
+        };
+      default:
+        return null;
+    }
   }
 
-  /** The start-over box: three lines fit the 60 px it always had; a longer language makes it taller. */
-  private resetBox(): { y: number; h: number } {
-    const extra = Math.max(0, this.resetLines().length - 3) * LINE_H;
+  private noticeLines(n: Notice): string[] {
+    return wrapText(n.text, 136);
+  }
+
+  /** A notice's box: three lines fit the 60 px it always had; a longer text makes it taller. */
+  private noticeBox(n: Notice): { y: number; h: number } {
+    const extra = Math.max(0, this.noticeLines(n).length - 3) * LINE_H;
     const h = this.game.display.h;
     return { y: h / 2 - 30 - Math.floor(extra / 2), h: 60 + extra };
   }
@@ -333,6 +374,7 @@ export class Menu implements PointerHandler {
   draw(g: Gfx): void {
     if (!this.isOpen) return;
     g.dim(0.5);
+    const notice = this.notice();
     if (this.page === "menu" || this.page === "settings") {
       const r = this.listRect();
       drawPaper(g, r.x, r.y, r.w, r.h);
@@ -343,10 +385,10 @@ export class Menu implements PointerHandler {
       const gap = Math.max(12, Math.ceil(textWidth(title) / 2) + 4);
       drawRule(g, r.x + 10, r.y + 7, cx - gap - r.x - 10);
       drawRule(g, cx + gap, r.y + 7, r.x + r.w - cx - gap - 10);
-    } else if (this.page === "confirmReset") {
-      const r = this.resetBox();
+    } else if (notice) {
+      const r = this.noticeBox(notice);
       drawPaper(g, Math.floor(g.w / 2) - 76, r.y, 152, r.h);
-      this.resetLines().forEach((l, i) => g.text(l, g.w / 2, r.y + 6 + i * LINE_H, "a", { align: "center" }));
+      this.noticeLines(notice).forEach((l, i) => g.text(l, g.w / 2, r.y + 6 + i * LINE_H, "a", { align: "center" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
       drawPaper(g, r.x, r.y, r.w, r.h);
