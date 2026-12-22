@@ -28,6 +28,7 @@ import { Layer, Stamps } from "../../engine/layer";
 import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
+import { face } from "../../engine/shade";
 import { Button } from "../../engine/ui";
 import {
   clamsLeft, counts, dig, digAround, finishPuzzle, hint, isSolved, newClams, parseClams, payFor, pearlWaiting, takePearl, toggleMark,
@@ -752,6 +753,7 @@ export class ClamsScene extends TradeScene<ClamState> {
     g.rect(x + 1, y, s - 2, s, "e");
     g.rect(x, y + 1, s, s - 2, "e");
     // Lit top and left, shaded bottom and right.
+    face(g, x + 1, y + 1, s - 2, s - 2, "e", "f", "d", 0.45);
     g.rect(x + 1, y, s - 2, 1, "f");
     g.rect(x, y + 1, 1, s - 3, "f");
     g.rect(x + 1, y + 1, 1, 1, "f");
@@ -790,7 +792,7 @@ export class ClamsScene extends TradeScene<ClamState> {
 
   private paintHole(g: Gfx, x: number, y: number, cs: number, i: number, empty: boolean): void {
     const s = cs - 1;
-    g.rect(x, y, s, s, "c");
+    face(g, x, y, s, s, "c", "b", "d", 0.4);
     g.rect(x, y, s, 3, "b");
     g.rect(x, y, 2, s, "b");
     g.rect(x, y, s, 1, "a");

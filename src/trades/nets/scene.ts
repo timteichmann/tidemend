@@ -11,7 +11,6 @@
  * finished one is kept as a snapshot until it has slid away. Resource
  * counters lag behind until the reward icons arrive.
  */
-import { water } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -24,6 +23,7 @@ import { bake, type Baked } from "../../engine/bake";
 import type { Gfx } from "../../engine/gfx";
 import { PALETTE, type PaletteKey } from "../../engine/palette";
 import { Layer, Stamps } from "../../engine/layer";
+import { water } from "../../engine/shade";
 import { edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { lobsterPots, netRack } from "../props";
 import {

@@ -25,6 +25,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, sunbeam, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
+import { face } from "../../engine/shade";
 import type { PaletteKey } from "../../engine/palette";
 import { Button, undoIcon } from "../../engine/ui";
 import {
@@ -972,6 +973,8 @@ export class SailloftScene extends TradeScene<SailloftState> {
   }
 
   private frameStamps = new Stamps(8);
+  /** The empty and the stitched squares, one look for each size. */
+  private clothStamps = new Stamps(32);
 
   /** The wooden stretcher with the canvas laced into it. */
   private drawFrame(g: Gfx, geo: Geo): void {
@@ -1001,7 +1004,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
       const ix = fx + FRAME;
       const iy = fy + FRAME;
       g.rect(ix - 1, iy - 1, fw - FRAME * 2 + 2, fh - FRAME * 2 + 2, "0");
-      g.rect(ix, iy, fw - FRAME * 2, fh - FRAME * 2, "f");
+      face(g, ix, iy, fw - FRAME * 2, fh - FRAME * 2, "f", "6", "e", 0.35);
       g.rect(ix, iy, fw - FRAME * 2, 1, "6");
       // Lacing along the top and left: little stitches binding the canvas to the frame.
       for (let x = ix + 3; x < fx + fw - FRAME - 2; x += 6) g.rect(x, fy + 1, 1, FRAME - 1, "r");
@@ -1113,8 +1116,10 @@ export class SailloftScene extends TradeScene<SailloftState> {
       const grow = pop !== undefined && pop >= 0 && pop < 0.09 ? 1 : 0;
       if (m === FILL) this.drawStitch(g, pos.x - grow, pos.y - grow, cs + grow * 2);
       else {
-        g.rect(pos.x, pos.y, cs, cs, "f");
-        if (cs >= 9) g.pixel(pos.x + 1, pos.y + 1, "6");
+        this.clothStamps.draw(g, `e${cs}`, pos.x, pos.y, cs, cs, (g, x, y) => {
+          face(g, x, y, cs, cs, "f", "6", "e", 0.3);
+          if (cs >= 9) g.pixel(x + 1, y + 1, "6");
+        });
         if (m === CROSS) this.drawCross(g, pos.x - grow, pos.y - grow, cs + grow * 2);
       }
     }
@@ -1151,7 +1156,11 @@ export class SailloftScene extends TradeScene<SailloftState> {
 
   /** A stitched square: raised navy thread with a cross-stitch texture on bigger squares. */
   private drawStitch(g: Gfx, x: number, y: number, s: number): void {
-    g.rect(x, y, s, s, THREAD.base);
+    this.clothStamps.draw(g, `s${s}`, x, y, s, s, (g, x, y) => this.paintStitch(g, x, y, s));
+  }
+
+  private paintStitch(g: Gfx, x: number, y: number, s: number): void {
+    face(g, x, y, s, s, THREAD.base, THREAD.hi, THREAD.dark, 0.5);
     g.rect(x, y, s, 1, THREAD.hi);
     g.rect(x, y, 1, s, THREAD.hi);
     g.rect(x, y + s - 1, s, 1, THREAD.dark);

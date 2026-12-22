@@ -15,8 +15,6 @@
  * snapshot until it has slid away. Resource counters lag behind until the
  * reward icons arrive.
  */
-import { PALETTE, tone } from "../../engine/palette";
-import { toneMap } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
@@ -29,7 +27,8 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, pickOne, rand }
 import type { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
-import type { PaletteKey } from "../../engine/palette";
+import { toneMap } from "../../engine/shade";
+import { PALETTE, tone, type PaletteKey } from "../../engine/palette";
 import {
   clearDraft, clearSlot, cleanPossible, finishPuzzle, hint, isSolved, newBellTower, parOf, parseBellTower, place, ring, score, takeClean, useHint,
   type BellState, type Puzzle,

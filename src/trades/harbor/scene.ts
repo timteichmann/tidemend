@@ -16,8 +16,6 @@
  * frame (logic.planCharter), so finishing never stalls on generating a hard
  * basin.
  */
-import { tone } from "../../engine/palette";
-import { water, toneMap, ramp } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -28,11 +26,12 @@ import { textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
-import type { PaletteKey } from "../../engine/palette";
 import { Layer, Stamps } from "../../engine/layer";
 import { falloff, lightMap, type Wash } from "../backdrop";
 import { fishBasket, leafBall, lobsterPots, netRack, ropeCoil } from "../props";
 import { hash2 } from "../../engine/rng";
+import { ramp, toneMap, water } from "../../engine/shade";
+import { tone, type PaletteKey } from "../../engine/palette";
 import {
   EXIT_COL, SIZE, finishCharter, hint, isBest, isSolved, newHarbor, occupancy, parseHarbor, planCharter, raftLanded, restart, slide,
   slideRange, takeRaft, undo, type Boat, type Charter, type HarborState, type Move, type Plan,

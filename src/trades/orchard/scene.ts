@@ -11,7 +11,6 @@
  * behind until the flying icons arrive, so what you see always catches up
  * with the real state.
  */
-import { hollow, turf } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -24,6 +23,7 @@ import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBa
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
+import { hollow, turf } from "../../engine/shade";
 import { getSprite, spriteImage } from "../../engine/sprites";
 import { Layer } from "../../engine/layer";
 import { falloff, footShadow, lightMap, type Wash } from "../backdrop";

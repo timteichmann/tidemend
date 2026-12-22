@@ -80,6 +80,26 @@ export function water(g: Gfx, x: number, y: number, w: number, h: number, depth:
   }
 }
 
+/** How far along from the lit corner to the shaded one each step of a `face` ends, and its share of `lit` (or of `dark`, below 0). */
+const FACE: readonly [number, number][] = [[0.35, 1], [0.7, 0.5], [1.3, 0], [1.65, -0.5], [2.01, -1]];
+
+/**
+ * A flat surface with the light falling across it from the top left: `base`,
+ * turning towards `lit` in that corner and `dark` in the far one, `amount`
+ * of the way. Swap the two for the bottom of something sunk.
+ */
+export function face(g: Gfx, x: number, y: number, w: number, h: number, base: PaletteKey, lit: PaletteKey, dark: PaletteKey, amount = 0.35): void {
+  const tones = FACE.map(([, a]) => tone(base, a < 0 ? dark : lit, Math.abs(a) * amount));
+  for (let r = 0; r < h; r++) {
+    let from = 0;
+    FACE.forEach(([end], k) => {
+      const to = Math.max(from, Math.min(w, Math.round((end - (r + 0.5) / h) * w)));
+      if (to > from) g.fill(x + from, y + r, to - from, 1, tones[k]!);
+      from = to;
+    });
+  }
+}
+
 /**
  * A square of a board to put things in, `S` px: a shallow hollow in `fill`,
  * shaded under its top and left lip, the light pooling low on the right.

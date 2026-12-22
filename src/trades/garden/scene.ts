@@ -12,7 +12,6 @@
  * plot is kept as a snapshot for the celebration until the player moves on.
  * Resource counters lag behind until the reward icons arrive.
  */
-import { turf } from "../../engine/shade";
 import { lower, msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { type Bundle, type ResourceId } from "../../core/resources";
@@ -25,10 +24,11 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { leafBall } from "../props";
-import { DARK, type PaletteKey } from "../../engine/palette";
 import { registerOutbuilding, type BuildingArt } from "../../town/buildingArt";
 import { depthOf } from "../../town/depth";
 import { hash2 } from "../../engine/rng";
+import { turf } from "../../engine/shade";
+import { DARK, tone, type PaletteKey } from "../../engine/palette";
 import { Button, ButtonGroup, undoIcon } from "../../engine/ui";
 import {
   bitOf, conflicts, countPlanted, finishPuzzle, beeUnit, honeyed, takeHoney, hint, isGiven, isSolved, newGarden, parseGarden, plant, shapeOf, toggleNote,
@@ -1150,7 +1150,11 @@ export class GardenScene extends TradeScene<GardenState> {
       // The soil sits below the planks: shade under its top and left edges, tilled rows across it.
       g.rect(x, y, cell, 1, set ? "a" : "b");
       g.rect(x, y, 1, cell, set ? "a" : "b");
-      if (cell >= 16) for (let ry = y + 4; ry < y + cell - 2; ry += 4) g.rect(x + 2, ry, cell - 4, 1, set ? "a" : "b");
+      if (cell >= 16) for (let ry = y + 4; ry < y + cell - 2; ry += 4) {
+        g.rect(x + 2, ry, cell - 4, 1, set ? "a" : "b");
+        // The ridge below each furrow catches the sun.
+        g.fill(x + 2, ry + 1, cell - 4, 1, set ? tone("b", "c", 0.5) : tone("c", "d", 0.5));
+      }
       // Clods of soil, lit from the top left.
       for (let k = 0; k < Math.max(2, cell / 4); k++) {
         const hsh = hash2(i * 13 + k, 5);

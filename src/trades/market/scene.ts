@@ -15,7 +15,6 @@
  * to the heap stay hidden until they land, and resource counters lag behind
  * until the reward icons arrive.
  */
-import { tone } from "../../engine/palette";
 import { t, tn } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -30,7 +29,7 @@ import { Layer, Stamps } from "../../engine/layer";
 import { textWidth, upTo, wrapText } from "../../engine/font";
 import { edgeShade, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
-import type { PaletteKey } from "../../engine/palette";
+import { tone, type PaletteKey } from "../../engine/palette";
 import { Button, ButtonGroup, drawPaper, undoIcon } from "../../engine/ui";
 import {
   GOODS, GW, MAX_Z, TIDY, TRAY_SLOTS, freeCrates, tidyPossible, freeTiles, newMarket, parseMarket, restart, shuffle, take, undo, type MarketState,

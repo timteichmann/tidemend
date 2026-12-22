@@ -10,7 +10,6 @@
  * the finished shelf is kept as a snapshot until it has slid away. Resource
  * counters lag behind until the reward icons arrive.
  */
-import { finish } from "../../engine/finish";
 import { glow } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
@@ -25,6 +24,7 @@ import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
 import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
+import { finish } from "../../engine/finish";
 import type { PaletteKey } from "../../engine/palette";
 import { drawHintArrow } from "../../engine/ui";
 import {

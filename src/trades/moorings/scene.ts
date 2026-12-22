@@ -18,7 +18,6 @@
  * fruit glows, the card says thanks and the field slides away for the next.
  * Resource counters lag behind until the reward icons arrive.
  */
-import { water } from "../../engine/shade";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
@@ -31,6 +30,7 @@ import { msg, t } from "../../engine/i18n";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
+import { water } from "../../engine/shade";
 import { boardShadow, falloff, footShadow } from "../backdrop";
 import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard, signY } from "../card";
 import { drawInfo, drawSide, payFrom, type Rect } from "../frame";

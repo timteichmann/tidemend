@@ -7,6 +7,7 @@
  * patron's order card across the top. The tables (Tideturn, Pyramid, Poker
  * Squares) draw their cards on top.
  */
+import { PALETTE, tone } from "../../engine/palette";
 import { t } from "../../engine/i18n";
 import type { Bundle } from "../../core/resources";
 import { CalmClock, chance, rand } from "../../engine/fx";
@@ -14,6 +15,7 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import { edgeShade, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
+import { toneMap } from "../../engine/shade";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
 import type { Rect } from "../frame";
 
@@ -328,14 +330,13 @@ export class Room {
     g.rect(L, top + 1, W, 1, "e");
     g.rect(L, top + 3, W, 1, "c");
     g.rect(L + 3, top + 4, W - 6, bottom - top - 4, "a");
-    g.rect(L + 4, top + 5, W - 8, bottom - top - 6, "n");
+    // Lamplight pooled on the cloth, its far reaches falling into shade.
+    toneMap(g, L + 4, top + 5, W - 8, bottom - top - 6, BAIZE, (x, y) =>
+      0.6 + 6 * falloff(x, y, L + W / 2, top + Math.min(60, (bottom - top) * 0.3), Math.max(90, (bottom - top) * 0.7), 0.7), 0.9);
     g.rect(L + 4, top + 5, W - 8, 1, "o");
     g.rect(L + 4, top + 5, 1, bottom - top - 6, "o");
     // A soft weave in the baize, barely there.
     for (let y = top + 9; y < bottom - 2; y += 4) for (let x = L + 8 + ((y >> 2) % 2) * 4; x < g.w - 6; x += 8) g.rectA(x, y, 2, 1, "o", 0.35);
-    // Lamplight pooled on the cloth, its far reaches falling into shade.
-    lightMap(g, L + 4, top + 5, W - 8, bottom - top - 6, FELT_LIGHT, (x, y) =>
-      1 + 2.2 * falloff(x, y, L + W / 2, top + Math.min(60, (bottom - top) * 0.3), Math.max(90, (bottom - top) * 0.7), 0.7));
     g.rectA(L + 4, top + 5, W - 8, 4, "0", 0.25);
     g.rectA(L + 4, top + 9, 4, bottom - top - 10, "0", 0.2);
     g.rectA(g.w - 8, top + 9, 4, bottom - top - 10, "0", 0.12);
@@ -386,7 +387,7 @@ export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: n
 /** Lantern light on the panelling: shade between and below the lamps, warm close by. */
 const TAVERN_LIGHT: readonly Wash[] = [["0", 0.34], ["0", 0.2], ["0", 0.08], ["0", 0], ["g", 0.08]];
 /** Lamplight on the baize: shaded towards the rims, a warm pool in the middle. */
-const FELT_LIGHT: readonly Wash[] = [["0", 0.2], ["0", 0.1], ["0", 0], ["g", 0.04]];
+const BAIZE = [tone("n", "0", 0.32), tone("n", "0", 0.2), tone("n", "0", 0.09), PALETTE.n, tone("n", "o", 0.16), tone("n", "o", 0.32), tone("n", "o", 0.46)];
 
 /** A dartboard on the wall, three darts in it, with its shadow. */
 function dartboard(g: Gfx, cx: number, cy: number): void {

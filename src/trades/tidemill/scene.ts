@@ -15,7 +15,6 @@
  * flies, the card says thanks and the floor slides away for the next.
  * Resource counters lag behind until the reward icons arrive.
  */
-import { water } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
@@ -29,6 +28,7 @@ import { Layer } from "../../engine/layer";
 import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
+import { water } from "../../engine/shade";
 import {
   SIDES, finishPuzzle, sharpened, takeStone, hint, isRock, isSolved, isWheel, leaks, newTideMill, next, parseTideMill, restart, togglePin,
   turn, undo, wheelCount, type Leak, type Puzzle, type TideMillState,

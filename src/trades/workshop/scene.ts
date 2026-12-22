@@ -9,7 +9,6 @@
  * until they land, and resource counters lag behind until reward icons
  * arrive, so what you see always catches up with the real state.
  */
-import { hollow } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { entries } from "../../core/economy";
@@ -25,6 +24,7 @@ import type { PaletteKey } from "../../engine/palette";
 import { Layer } from "../../engine/layer";
 import { edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
+import { hollow } from "../../engine/shade";
 import {
   CHAIN_DEFS, COLS, HAUL, ORDER_SLOTS, RARE, ROWS, SALVAGE, SALVAGE_HAUL, canMerge, deliver, drop, findMergePair, findOrderItems, itemName,
   maxLevel, neighbours, newWorkshop, packItem, parseWorkshop, placeGenerators, spawnFrom, spriteFor, washIn, encrust, type ChainId, type Order,

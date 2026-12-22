@@ -17,8 +17,6 @@
  * too, the card says thanks and a fresh frame slides in.
  * Resource counters lag behind until the reward icons arrive.
  */
-import { PALETTE, tone } from "../../engine/palette";
-import { water } from "../../engine/shade";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
@@ -28,8 +26,9 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, le
 import type { Gfx } from "../../engine/gfx";
 import { msg, t } from "../../engine/i18n";
 import { Layer, Stamps } from "../../engine/layer";
-import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
+import { face, water } from "../../engine/shade";
+import { PALETTE, tone, type PaletteKey } from "../../engine/palette";
 import { blockAt, boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
 import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, signY } from "../card";
 import { recordFind } from "../finds";
@@ -897,7 +896,7 @@ const YARD_LIGHT: readonly Wash[] = [["0", 0.14], ["0", 0.06], ["0", 0], ["f", 0
 /** An empty bay: pallet slats, sunk a little, shaded along their top and left. */
 function slats(g: Gfx, x: number, y: number, S: number, seed: number): void {
   g.rect(x, y, S, S, "a");
-  g.rect(x + 1, y + 1, S - 1, S - 1, "b");
+  face(g, x + 1, y + 1, S - 1, S - 1, "b", "a", "c", 0.35);
   // Slats across, a dark gap between them.
   const n = S >= 12 ? 3 : 2;
   for (let k = 1; k < n; k++) g.rect(x + 1, y + 1 + Math.round((k * (S - 1)) / n), S - 1, 1, "a");
@@ -915,7 +914,7 @@ function crateBay(g: Gfx, x: number, y: number, S: number, val: number, seed: nu
   const [hi, base, lo, joint] = TONES[val] ?? TONES[1]!;
   const s = S - 1;
   g.rect(x, y, s, s, "0");
-  g.rect(x + 1, y + 1, s - 2, s - 2, base);
+  face(g, x + 1, y + 1, s - 2, s - 2, base, hi, lo, 0.4);
   if (S >= 10) {
     // Planks across, then the battens round the edge and a brace corner to corner.
     for (let k = 1; k < 3; k++) g.rect(x + 2, y + 1 + Math.round((k * (s - 2)) / 3), s - 4, 1, joint);

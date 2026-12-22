@@ -25,6 +25,7 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
+import { face } from "../../engine/shade";
 import {
   finishPuzzle, hint, isFloor, isSolved, move, newCider, parseCider, restart, russetPay, russetWaiting, step, undo, walkTo,
   type CiderState, type Dir, type Hint, type Puzzle,
@@ -876,7 +877,7 @@ export class CiderScene extends TradeScene<CiderState> {
       const hsh = hash2(i, 13);
       const tone: PaletteKey = hsh % 3 === 0 ? "t" : "8";
       g.rect(x, y, S, S, "9");
-      g.rect(x + 1, y + 1, S - 2, S - 2, tone);
+      face(g, x + 1, y + 1, S - 2, S - 2, tone, tone === "t" ? "8" : "u", "9", 0.4);
       g.rect(x + 1, y + 1, S - 2, 1, tone === "t" ? "8" : "u");
       g.rect(x + 1, y + 1, 1, S - 2, tone === "t" ? "8" : "u");
       g.rect(x + 2, y + S - 2, S - 3, 1, "9");

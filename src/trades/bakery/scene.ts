@@ -20,11 +20,12 @@ import type { Point } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
-import type { PaletteKey } from "../../engine/palette";
 import { getSprite } from "../../engine/sprites";
 import { Layer, Stamps } from "../../engine/layer";
 import { blockAt, falloff, lightMap, type Wash } from "../backdrop";
 import { hash2 } from "../../engine/rng";
+import { face } from "../../engine/shade";
+import { tone, type PaletteKey } from "../../engine/palette";
 import { drawHintArrow } from "../../engine/ui";
 import {
   cellsAt, extent, finishBatch, fits, hint, isSolved, takeTart, newBakery, occupancy, onTray, parseBakery, place, restart, rotated, turn,
@@ -890,7 +891,14 @@ export class BakeryScene extends TradeScene<BakeryState> {
     this.towelStamps.draw(g, `${tw}x${th}`, tx - 1, ty, tw + 2, th, (g, l, ty) => {
       const tx = l + 1;
       g.rect(tx, ty, tw, th, "0");
-      g.rect(tx + 1, ty + 1, tw - 2, th - 2, "s");
+      face(g, tx + 1, ty + 1, tw - 2, th - 2, "s", "6", "r", 0.4);
+      // Creased where it was folded: a soft valley, its far side catching the light.
+      const crease = (x: number, y: number, w: number, h: number) => {
+        g.fill(x, y, w, h, tone("s", "r", 0.45));
+        g.fill(x + (h > w ? 1 : 0), y + (h > w ? 0 : 1), w, h, tone("s", "6", 0.6));
+      };
+      for (const k of [1, 2]) crease(tx + Math.round((tw * k) / 3), ty + 2, 1, th - 4);
+      if (th >= 40) crease(tx + 1, ty + (th >> 1), tw - 2, 1);
       g.rect(tx + 1, ty + 1, tw - 2, 1, "6");
       for (const sy of [ty + 3, ty + th - 6]) {
         g.rect(tx + 1, sy, tw - 2, 1, "4");

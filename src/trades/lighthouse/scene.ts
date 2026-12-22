@@ -11,7 +11,6 @@
  * them. When a puzzle is solved the finished bay is kept as a snapshot until
  * it has slid away. Resource counters lag behind until the reward icons arrive.
  */
-import { water } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -25,6 +24,7 @@ import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
+import { water } from "../../engine/shade";
 import type { PaletteKey } from "../../engine/palette";
 import { drawHintArrow } from "../../engine/ui";
 import {

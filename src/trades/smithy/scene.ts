@@ -13,8 +13,6 @@
  * snapshot until it has slid away. Resource counters lag behind until the
  * reward icons arrive.
  */
-import { PALETTE, tone } from "../../engine/palette";
-import { toneMap } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
@@ -27,7 +25,8 @@ import type { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { blockAt, ceilingShade, edgeShade, falloff, footShadow, lightMap, type Wash, lightPool } from "../backdrop";
 import { hash2 } from "../../engine/rng";
-import type { PaletteKey } from "../../engine/palette";
+import { toneMap } from "../../engine/shade";
+import { PALETTE, tone, type PaletteKey } from "../../engine/palette";
 import { drawHintArrow } from "../../engine/ui";
 import {
   blockers, finishPuzzle, held, hint, isSolved, newSmithy, parseSmithy, pieces, restart, spansOf, takeBrass, undo, work,
@@ -676,17 +675,6 @@ export class SmithyScene extends TradeScene<SmithyState> {
         horseshoe(g, w - Math.round(gapL / 2) - 5, y + 9);
       }
     }
-    // On the floor: an anvil on its stump, and iron bar stock leaning in the corner.
-    const below = floor - (this.by + this.cell * this.view().puzzle.rows + 12);
-    if (side) {
-      // On its side: the anvil left of the plate, the bar stock in the far corner past the hearth.
-      const left = this.bx - px;
-      if (left >= 44) anvil(g, px + Math.floor((left - 28) / 2), floor);
-      if (!this.hearth || this.hearth.x + 40 < w - 20) barStock(g, w - 14, floor);
-    } else if (below >= 26) {
-      anvil(g, this.hearth ? this.hearth.x - 62 : 10, floor);
-      barStock(g, w - 14, floor);
-    }
     // Flagstones, worn and sooty, the forge light catching their front edges.
     g.rectA(0, floor - 3, w, 3, "0", 0.3);
     g.rect(0, floor, w, h - floor, "0");
@@ -728,6 +716,17 @@ export class SmithyScene extends TradeScene<SmithyState> {
       lightPool(g, forge.x, forge.y - 2, 48, "h", 0.05);
       g.ellipse(forge.x, floor + 3, 58, 6, "h", 0.1);
       g.ellipse(forge.x, floor + 3, 38, 4, "g", 0.12);
+    }
+    // On the floor: an anvil on its stump, and iron bar stock leaning in the corner.
+    const below = floor - (this.by + this.cell * this.view().puzzle.rows + 12);
+    if (side) {
+      // On its side: the anvil left of the plate, the bar stock in the far corner past the hearth.
+      const left = this.bx - px;
+      if (left >= 44) anvil(g, px + Math.floor((left - 28) / 2), floor);
+      if (!this.hearth || this.hearth.x + 40 < w - 20) barStock(g, w - 14, floor);
+    } else if (below >= 26) {
+      anvil(g, this.hearth ? this.hearth.x - 62 : 10, floor);
+      barStock(g, w - 14, floor);
     }
     // The peg rail above the plate, tools hanging from it with their shadows on the stone.
     if (this.rail !== null) {
@@ -1075,6 +1074,10 @@ function anvil(g: Gfx, x: number, base: number): void {
   g.rect(x + 2, base - 19, 3, 1, "u");
   g.rect(x + 22, base - 19, 2, 1, "9");
   g.rectA(x + 26, base - 19, 2, 7, "0", 0.3);
+  // Firelight along the side towards the hearth.
+  g.rect(x + 24, base - 20, 1, 3, "g");
+  g.rect(x + 20, base - 11, 1, 11, "d");
+  g.rect(x + 16, base - 15, 1, 3, "h");
 }
 
 /** A few iron bars leaning in the corner at `x`, their feet on the floor. */
