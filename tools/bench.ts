@@ -13,15 +13,12 @@
  *
  * Needs the dev-only window.__game hook from src/main.ts.
  */
+import { numArg } from "./args.ts";
 import { type Page } from "./browser.ts";
 import { withGame } from "./withGame.ts";
 
-const arg = (name: string, def: number) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? Number(process.argv[i + 1]) : def;
-};
-const CPU = arg("cpu", 6);
-const WINDOW = arg("window", 1500);
+const CPU = numArg("cpu", 6);
+const WINDOW = numArg("window", 1500);
 const NO_AUDIO = process.argv.includes("--no-audio");
 
 const PROBE = `(() => {

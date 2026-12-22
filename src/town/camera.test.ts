@@ -13,22 +13,9 @@ import { SceneManager } from "../engine/scene";
 import { Toasts } from "../engine/ui";
 import { PLACEMENTS, type TownFrame } from "./layout";
 import { TownScene } from "./scene";
+import { stubBrowser, stubCtx } from "../stubCanvas";
 
-function stubCtx(): CanvasRenderingContext2D {
-  const noop = () => {};
-  const blank = (_x: number, _y: number, w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
-  return new Proxy({}, {
-    get: (_t, k) => (k === "globalAlpha" || k === "fillStyle" ? 1 : k === "getImageData" ? blank : noop),
-    set: () => true,
-  }) as never;
-}
-
-beforeAll(() => {
-  (globalThis as Record<string, unknown>).__APP_VERSION__ = "test";
-  (globalThis as Record<string, unknown>).document = {
-    createElement: () => ({ width: 0, height: 0, getContext: () => stubCtx() }),
-  };
-});
+beforeAll(stubBrowser);
 
 function setup(w: number, h: number) {
   const display = { w, h, onResize: () => () => {} } as unknown as Display;

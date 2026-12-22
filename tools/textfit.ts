@@ -19,8 +19,8 @@
  * - covered: something opaque drawn after it (a button, an icon) hides part of it;
  * - truncated: wrapped text had more lines than room, and the rest was left out (font.ts's upTo).
  *
- * Used by tools/textfit.test.ts (`npm run textfit`, every scene, size,
- * language and stress state) and tools/textfit-quick.test.ts (the worst
+ * Used by tools/textfit/ (`npm run textfit`, every scene, size,
+ * language and stress state) and its quick.test.ts (the worst
  * case at the design size, in `npm test`). Drawing must not be cached for
  * this (bake.ts's `caching.on = false`): a cached look is copied, not drawn.
  */

@@ -5,8 +5,7 @@
  * shots/clams_*.png. Run with `SHOTS=1 npx vitest run tools/shots-clams.test.ts`.
  */
 import { describe, it } from "vitest";
-import { FakeCanvas } from "./fakeCanvas";
-import { H, save, shotKit } from "./shotkit";
+import { H, save, shotKit, strip } from "./shotkit";
 
 describe.runIf(process.env.SHOTS)("clam flats screenshots", () => {
   it("renders", async () => {
@@ -35,19 +34,6 @@ describe.runIf(process.env.SHOTS)("clam flats screenshots", () => {
       };
       const hintButton = () => press({ x: 90 + 14 + 25, y: h - 12 });
       return { game, scenes, canvas, step, render, tap, hold, hintButton, state: () => sc.s, h };
-    }
-
-    function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number) {
-      const per = Math.min(4, n);
-      const out = new FakeCanvas();
-      out.width = (180 + 4) * per;
-      out.height = (s.canvas.height + 4) * Math.ceil(n / per);
-      for (let k = 0; k < n; k++) {
-        s.render();
-        out.getContext().drawImage(s.canvas, 0, 0, 180, s.canvas.height, (k % per) * 184, Math.floor(k / per) * (s.canvas.height + 4), 180, s.canvas.height);
-        s.step(dt);
-      }
-      save(name, out, 2);
     }
 
     const at = (stage: number, seed = 5) => logic.newClams(seed, stage);

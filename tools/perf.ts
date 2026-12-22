@@ -8,15 +8,12 @@
  *   npm run perf                  # town and workshop, CPU 4x slower
  *   npm run perf -- --cpu 6 --secs 10
  */
+import { numArg } from "./args.ts";
 import { type Page } from "./browser.ts";
 import { withGame } from "./withGame.ts";
 
-const arg = (name: string, def: number) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? Number(process.argv[i + 1]) : def;
-};
-const CPU = arg("cpu", 4);
-const SECS = arg("secs", 8);
+const CPU = numArg("cpu", 4);
+const SECS = numArg("secs", 8);
 
 /** Counters installed before the game's own scripts run. */
 const PROBE = `(() => {

@@ -9,7 +9,7 @@
  */
 import { describe, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
-import { H, save, shotKit } from "./shotkit";
+import { H, save, shotKit, strip } from "./shotkit";
 
 describe.runIf(process.env.SHOTS)("tavern tables screenshots", () => {
   it("renders", async () => {
@@ -25,20 +25,6 @@ describe.runIf(process.env.SHOTS)("tavern tables screenshots", () => {
     type Kit = ReturnType<typeof kit.stage>;
 
     const tapper = (s: Kit) => (x: number, y: number) => { s.scenes.pointerDown({ x, y }); s.scenes.pointerUp({ x, y }); };
-
-    /** Render `n` frames `dt` apart in a grid, four per row. */
-    function strip(name: string, s: Kit, n: number, dt: number, crop = { y: 0, h: s.canvas.height }) {
-      const per = Math.min(4, n);
-      const out = new FakeCanvas();
-      out.width = (180 + 4) * per;
-      out.height = (crop.h + 4) * Math.ceil(n / per);
-      for (let k = 0; k < n; k++) {
-        s.render();
-        out.getContext().drawImage(s.canvas, 0, crop.y, 180, crop.h, (k % per) * 184, Math.floor(k / per) * (crop.h + 4), 180, crop.h);
-        s.step(dt);
-      }
-      save(name, out, 2);
-    }
 
     // ---- Pyramid ----
 

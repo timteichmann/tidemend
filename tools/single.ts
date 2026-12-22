@@ -25,7 +25,7 @@ let html = read("index.html");
 
 const main = /<script type="module" crossorigin src="\.\/(assets\/index-[\w-]+\.js)"><\/script>/.exec(html)
   ?? fail("no main script tag in dist/index.html");
-let js = read(main[1]);
+let js = read(main[1]!);
 
 // Workers: Vite emits new Worker(new URL(new URL(`name-hash.js`, import.meta.url).href, …), {type: `module`}).
 // Chromium refuses module workers from blob URLs on a file:// page, but runs classic ones, and the

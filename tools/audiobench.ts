@@ -13,13 +13,10 @@
  *   npm run audiobench
  *   npm run audiobench -- --secs 20
  */
+import { numArg } from "./args.ts";
 import { withGame } from "./withGame.ts";
 
-const arg = (name: string, def: number) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? Number(process.argv[i + 1]) : def;
-};
-const SECS = arg("secs", 16);
+const SECS = numArg("secs", 16);
 
 /** Runs in the page: render `secs` of one setup, return wall-clock ms and render speed. */
 const RENDER = `async (setup, secs) => {

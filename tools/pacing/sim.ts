@@ -11,8 +11,6 @@
  * finds, favours, tide puzzles and mastery gifts. What a trade pays per
  * payout comes from its real deals (model.ts). The one invented number is
  * how fast a player earns: TARGET_PER_MINUTE (pay.ts), times `speed`.
- *
- * See tools/pacing/README.md (or the report) for each assumption.
  */
 import { BUILDINGS, type BuildingDef } from "../../src/core/buildings";
 import { dayFromNumber, dayNumber } from "../../src/core/days";

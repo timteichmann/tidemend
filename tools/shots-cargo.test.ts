@@ -5,8 +5,7 @@
  * shots/cargo_*.png. Run with `SHOTS=1 npx vitest run tools/shots-cargo.test.ts`.
  */
 import { describe, it } from "vitest";
-import { FakeCanvas } from "./fakeCanvas";
-import { H, save, shotKit } from "./shotkit";
+import { H, footButton, save, shotKit, strip } from "./shotkit";
 
 describe.runIf(process.env.SHOTS)("cargo dock screenshots", () => {
   it("renders", async () => {
@@ -39,26 +38,11 @@ describe.runIf(process.env.SHOTS)("cargo dock screenshots", () => {
         if (!hold) scenes.pointerUp(to);
       };
       const button = (k: number) => {
-        const bw = 52;
-        const gap = Math.floor((180 - 3 * bw) / 4);
-        const p = { x: gap * (k + 1) + bw * k + bw / 2, y: h - 12 };
+        const p = footButton(k, h);
         scenes.pointerDown(p);
         scenes.pointerUp(p);
       };
       return { game, scenes, canvas, step, render, drag, button, state: () => sc.s, h };
-    }
-
-    function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number) {
-      const per = Math.min(4, n);
-      const out = new FakeCanvas();
-      out.width = (180 + 4) * per;
-      out.height = (s.canvas.height + 4) * Math.ceil(n / per);
-      for (let k = 0; k < n; k++) {
-        s.render();
-        out.getContext().drawImage(s.canvas, 0, 0, 180, s.canvas.height, (k % per) * 184, Math.floor(k / per) * (s.canvas.height + 4), 180, s.canvas.height);
-        s.step(dt);
-      }
-      save(name, out, 2);
     }
 
     /** Follow hints through the scene until a load is about to go aboard. */

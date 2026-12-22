@@ -7,7 +7,7 @@
  */
 import { describe, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
-import { H, save, shotKit } from "./shotkit";
+import { H, save, shotKit, sideBySide } from "./shotkit";
 
 describe.runIf(process.env.SHOTS)("screenshots", () => {
   it("renders", async () => {
@@ -27,30 +27,17 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
 
     const setup = (h = H) => kit.stage({ h, dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene(g) ?? null });
 
-    /** Render `n` frames `dt` apart side by side. */
-    function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number, crop = { y: 0, h: s.canvas.height }) {
-      const out = new FakeCanvas();
-      out.width = (180 + 4) * n;
-      out.height = crop.h;
-      for (let k = 0; k < n; k++) {
-        s.render();
-        out.getContext().drawImage(s.canvas, 0, crop.y, 180, crop.h, k * 184, 0, 180, crop.h);
-        s.step(dt);
-      }
-      save(name, out);
-    }
-
     // Town: derelict and fully restored.
     {
       const s = setup();
       s.game.goTown();
       s.step(1);
-      strip("town_derelict", s, 3, 0.7);
+      sideBySide("town_derelict", s, 3, 0.7);
       const r = setup();
       r.game.state.restored = BUILDINGS.map((b) => b.id);
       r.game.goTown();
       r.step(1);
-      strip("town_restored", r, 3, 0.7);
+      sideBySide("town_restored", r, 3, 0.7);
     }
 
     // Cove Works: the letter, the board's two tabs, and the town with every work and three festivals.
@@ -96,7 +83,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       r.game.state.works.seenLetter = true;
       r.game.goTown();
       r.step(1);
-      strip("town_works", r, 3, 0.7);
+      sideBySide("town_works", r, 3, 0.7);
     }
 
     // The town through the day: dawn, dusk, night, and a derelict night.
@@ -113,7 +100,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
         }
         r.game.goTown();
         r.step(1);
-        strip(name, r, 2, 0.7);
+        sideBySide(name, r, 2, 0.7);
       }
       // The sky's top through a day and a night, then the moon through a month.
       const sky = (name: string, frames: [number, number][]) => {
@@ -228,7 +215,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.scenes.pointerMove({ x: center(idx(2, 3)).x + 8, y: center(idx(2, 3)).y });
       s.scenes.pointerMove(center(idx(3, 3)));
       s.scenes.pointerUp(center(idx(3, 3)));
-      strip("workshop_uncover", s, 6, 0.08, { y: by - 6, h: 120 });
+      sideBySide("workshop_uncover", s, 6, 0.08, { y: by - 6, h: 120 });
 
       // A busier board in a later game.
       let k = 0;
@@ -240,7 +227,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       }
       for (const i of [idx(0, 0), idx(1, 0), idx(2, 0), idx(3, 0), idx(0, 1)]) { live.cells[i] = null; live.dust[i] = true; }
       s.step(1);
-      strip("workshop", s, 2, 0.4);
+      sideBySide("workshop", s, 2, 0.4);
 
       // Merge two level-4 items and watch the burst.
       const a = idx(0, 5), b = idx(2, 5);
@@ -253,7 +240,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.render();
       save("workshop_drag", s.canvas);
       s.scenes.pointerUp(center(b));
-      strip("workshop_merge", s, 6, 0.05, { y: by + 90, h: 100 });
+      sideBySide("workshop_merge", s, 6, 0.05, { y: by + 90, h: 100 });
 
       // Deliver a ready order.
       const order = live.orders[0]!;
@@ -261,7 +248,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.step(1);
       s.scenes.pointerDown({ x: 30, y: 40 });
       s.scenes.pointerUp({ x: 30, y: 40 });
-      strip("workshop_deliver", s, 8, 0.12);
+      sideBySide("workshop_deliver", s, 8, 0.12);
     }
 
     // Workshop later on: all five generators, beach finds on the board, and the
@@ -313,7 +300,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       u.scenes.pointerDown({ x: 30, y: 40 });
       u.scenes.pointerUp({ x: 30, y: 40 });
       u.step(1.2);
-      strip("workshop_unlock", u, 5, 0.12, { y: by + 100, h: 110 });
+      sideBySide("workshop_unlock", u, 5, 0.12, { y: by + 100, h: 110 });
     }
 
     // Workshop flotsam: plain and banded crates, then a merge between them knocks both.
@@ -346,7 +333,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.scenes.pointerMove({ x: from.x, y: from.y + 10 });
       s.scenes.pointerMove(to);
       s.scenes.pointerUp(to);
-      strip("workshop_flotsam_knock", s, 6, 0.06, { y: by + 30, h: 80 });
+      sideBySide("workshop_flotsam_knock", s, 6, 0.06, { y: by + 30, h: 80 });
     }
 
     // Workshop salvage: every piece on the board, an order that wants one, and a crate breaking into salvage.
@@ -379,7 +366,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.scenes.pointerMove({ x: from.x, y: from.y + 10 });
       s.scenes.pointerMove(to);
       s.scenes.pointerUp(to);
-      strip("workshop_salvage_crate", s, 6, 0.08, { y: by + 50, h: 80 });
+      sideBySide("workshop_salvage_crate", s, 6, 0.08, { y: by + 50, h: 80 });
     }
 
     // Workshop barnacles: stuck items, then a twin scrapes one clean.
@@ -411,7 +398,7 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
       s.scenes.pointerMove({ x: from.x, y: from.y + 10 });
       s.scenes.pointerMove(to);
       s.scenes.pointerUp(to);
-      strip("workshop_barnacles_scrape", s, 6, 0.06, { y: by + 30, h: 80 });
+      sideBySide("workshop_barnacles_scrape", s, 6, 0.06, { y: by + 30, h: 80 });
     }
 
     // Workshop items on board tiles, larger: one row per chain, generator last.
@@ -495,9 +482,9 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
         r.game.state.works.seenLetter = true;
         r.game.goTown();
         r.step(3);
-        strip(name, r, 2, 0.4);
+        sideBySide(name, r, 2, 0.4);
         // Up close: the middle lane and the houses on it.
-        if (w === "rain" && hour === 12) strip(`${name}_lane`, r, 2, 0.4, { y: 150, h: 70 });
+        if (w === "rain" && hour === 12) sideBySide(`${name}_lane`, r, 2, 0.4, { y: 150, h: 70 });
       }
       setWeatherChoice("clear");
       setSeasonChoice("calendar");
@@ -524,9 +511,9 @@ describe.runIf(process.env.SHOTS)("screenshots", () => {
         }
         return r;
       };
-      strip("town_harbour_bay", harbour(12), 2, 0.6, { y: 210, h: 170 });
-      strip("town_harbour_dawn", harbour(5.9, 6.8), 3, 1.5, { y: 210, h: 170 });
-      strip("town_harbour_night", harbour(23), 1, 0.6, { y: 210, h: 170 });
+      sideBySide("town_harbour_bay", harbour(12), 2, 0.6, { y: 210, h: 170 });
+      sideBySide("town_harbour_dawn", harbour(5.9, 6.8), 3, 1.5, { y: 210, h: 170 });
+      sideBySide("town_harbour_night", harbour(23), 1, 0.6, { y: 210, h: 170 });
       pinDay("2026-06-15");
       pinHour(12);
     }

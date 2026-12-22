@@ -7,7 +7,7 @@
  */
 import { describe, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
-import { H, save, shotKit } from "./shotkit";
+import { H, save, shotKit, strip } from "./shotkit";
 import { stageReached } from "../src/trades/stage";
 
 describe.runIf(process.env.SHOTS)("kitchen garden screenshots", () => {
@@ -27,20 +27,6 @@ describe.runIf(process.env.SHOTS)("kitchen garden screenshots", () => {
       const seed = (v: number) => press(scene.seedCenter(v));
       const live = () => (scene as unknown as { s: State }).s;
       return { game, scenes, scene, canvas, step, render, tap, seed, press, live, h };
-    }
-
-    /** Render `n` frames `dt` apart in a grid, four per row. */
-    function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number, crop = { y: 0, h: s.canvas.height }) {
-      const per = Math.min(4, n);
-      const out = new FakeCanvas();
-      out.width = (s.canvas.width + 4) * per;
-      out.height = (crop.h + 4) * Math.ceil(n / per);
-      for (let k = 0; k < n; k++) {
-        s.render();
-        out.getContext().drawImage(s.canvas, 0, crop.y, s.canvas.width, crop.h, (k % per) * (s.canvas.width + 4), Math.floor(k / per) * (crop.h + 4), s.canvas.width, crop.h);
-        s.step(dt);
-      }
-      save(name, out, 2);
     }
 
     const plotAt = (solved: number, seed = 5) => {

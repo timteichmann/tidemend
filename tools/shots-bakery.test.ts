@@ -7,7 +7,7 @@
  */
 import { describe, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
-import { H, save, shotKit } from "./shotkit";
+import { H, save, shotKit, strip } from "./shotkit";
 import { stageReached } from "../src/trades/stage";
 
 describe.runIf(process.env.SHOTS)("bakery screenshots", () => {
@@ -61,20 +61,6 @@ describe.runIf(process.env.SHOTS)("bakery screenshots", () => {
         scenes.pointerUp({ x: b.x, y: b.y + 6 });
       };
       return { game, scenes, canvas, step, render, tap, dragTo, at, live, h };
-    }
-
-    function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number, crop = { y: 0, h: s.canvas.height }, each?: (k: number) => void) {
-      const per = Math.min(4, n);
-      const out = new FakeCanvas();
-      out.width = (180 + 4) * per;
-      out.height = (crop.h + 4) * Math.ceil(n / per);
-      for (let k = 0; k < n; k++) {
-        each?.(k);
-        s.render();
-        out.getContext().drawImage(s.canvas, 0, crop.y, 180, crop.h, (k % per) * 184, Math.floor(k / per) * (crop.h + 4), 180, crop.h);
-        s.step(dt);
-      }
-      save(name, out, 2);
     }
 
     const batchAt = (baked: number, seed = 5) => {

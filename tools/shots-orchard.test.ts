@@ -7,7 +7,7 @@
  */
 import { describe, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
-import { H, save, shotKit } from "./shotkit";
+import { H, save, shotKit, sideBySide } from "./shotkit";
 
 describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
   it("renders", async () => {
@@ -28,19 +28,6 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       const by = 76 + Math.floor((h - 320) / 2);
       const center = (i: number) => ({ x: 9 + (i % COLS) * CELL + 11, y: by + Math.floor(i / COLS) * CELL + 11 });
       return { game, scenes, canvas, step, render, open, center };
-    }
-
-    /** Render `n` frames `dt` apart side by side. */
-    function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number, crop = { y: 0, h: s.canvas.height }) {
-      const out = new FakeCanvas();
-      out.width = (180 + 4) * n;
-      out.height = crop.h;
-      for (let k = 0; k < n; k++) {
-        s.render();
-        out.getContext().drawImage(s.canvas, 0, crop.y, 180, crop.h, k * 184, 0, 180, crop.h);
-        s.step(dt);
-      }
-      save(name, out);
     }
 
     const swipe = (s: ReturnType<typeof setup>, a: number, b: number) => {
@@ -78,7 +65,7 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       s.game.state.trades.orchard = newOrchard(7);
       const scene = s.open();
       s.step(1.2);
-      strip("orchard", s, 3, 0.5);
+      sideBySide("orchard", s, 3, 0.5);
       for (const h of [320, 640]) {
         const t = setup(h);
         t.game.state.trades.orchard = newOrchard(7);
@@ -101,14 +88,14 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       s.step(1.2);
       const mv = findMove(st.tiles)!;
       swipe(s, mv[0], mv[1]);
-      strip("orchard_match", s, 6, 0.06, { y: 15, h: 160 });
-      strip("orchard_cascade", s, 6, 0.08, { y: 15, h: 160 });
+      sideBySide("orchard_match", s, 6, 0.06, { y: 15, h: 160 });
+      sideBySide("orchard_cascade", s, 6, 0.08, { y: 15, h: 160 });
       s.step(2);
       // Fire the sunbeam.
       const sun = st.tiles.findIndex((t) => t.special === "sun");
       if (sun >= 0) {
         swipe(s, sun, sun % COLS < COLS - 1 ? sun + 1 : sun - 1);
-        strip("orchard_sun", s, 6, 0.07, { y: 60, h: 220 });
+        sideBySide("orchard_sun", s, 6, 0.07, { y: 60, h: 220 });
       }
       s.step(3);
       // An invalid swap slides back.
@@ -136,7 +123,7 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       save("orchard_obstacles", s.canvas);
       const mv = findMove(st.tiles)!;
       swipe(s, mv[0], mv[1]);
-      strip("orchard_obstacles_move", s, 6, 0.1, { y: 60, h: 220 });
+      sideBySide("orchard_obstacles_move", s, 6, 0.1, { y: 60, h: 220 });
     }
 
     // A delivery that brings in the first brambles.
@@ -156,7 +143,7 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       s.step(1.2);
       swipe(s, mv[0], mv[1]);
       s.step(0.8);
-      strip("orchard_sprout", s, 6, 0.12, { y: 60, h: 220 });
+      sideBySide("orchard_sprout", s, 6, 0.12, { y: 60, h: 220 });
     }
 
     // Basket delivery: a nearly full basket gets its last tiles.
@@ -171,8 +158,8 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       s.open();
       s.step(1.2);
       swipe(s, mv[0], mv[1]);
-      strip("orchard_deliver", s, 6, 0.15, { y: 0, h: 140 });
-      strip("orchard_deliver2", s, 6, 0.15, { y: 0, h: 140 });
+      sideBySide("orchard_deliver", s, 6, 0.15, { y: 0, h: 140 });
+      sideBySide("orchard_deliver2", s, 6, 0.15, { y: 0, h: 140 });
     }
 
     // The golden apple: on the board, tapped for its info, then a match below drops it to the bottom and it is picked.
@@ -196,7 +183,7 @@ describe.runIf(process.env.SHOTS)("orchard screenshots", () => {
       s.scenes.pointerDown(s.center(idx(1, 6)));
       s.scenes.pointerUp(s.center(idx(1, 6)));
       swipe(s, idx(2, 6), idx(2, 7));
-      strip("orchard_golden_pick", s, 8, 0.12, { y: 170, h: 150 });
+      sideBySide("orchard_golden_pick", s, 8, 0.12, { y: 170, h: 150 });
       s.step(0.1);
       s.render();
       save("orchard_golden_picked", s.canvas);

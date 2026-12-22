@@ -14,8 +14,6 @@
 import type { Rect } from "../engine/display";
 import type { Game } from "../core/game";
 
-export type { Rect };
-
 export interface Cue {
   /** Tap here: a press and a release both inside. */
   tap?: Rect;

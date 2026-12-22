@@ -28,22 +28,9 @@ import { TavernScene } from "./trades/tavern/scene";
 import { SquaresScene } from "./trades/tavern/squaresScene";
 import { COLS, ROWS, findOrderItems, idx, type WorkshopState } from "./trades/workshop/logic";
 import { BOARD_Y, FOOT_H, WorkshopScene } from "./trades/workshop/scene";
+import { stubBrowser, stubCtx } from "./stubCanvas";
 
-function stubCtx(): CanvasRenderingContext2D {
-  const noop = () => {};
-  const blank = (_x: number, _y: number, w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
-  return new Proxy({}, {
-    get: (_t, k) => (k === "globalAlpha" || k === "fillStyle" ? 1 : k === "getImageData" ? blank : noop),
-    set: () => true,
-  }) as never;
-}
-
-beforeAll(() => {
-  (globalThis as Record<string, unknown>).__APP_VERSION__ = "test";
-  (globalThis as Record<string, unknown>).document = {
-    createElement: () => ({ width: 0, height: 0, getContext: () => stubCtx() }),
-  };
-});
+beforeAll(stubBrowser);
 
 function setup(h = 320) {
   const display = { w: 180, h, onResize: () => () => {} } as unknown as Display;

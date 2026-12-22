@@ -9,15 +9,12 @@
  * Exits non-zero only if the page throws errors; loudness is just reported.
  */
 import { mkdirSync } from "node:fs";
+import { numArg } from "./args.ts";
 import { type AudioLevels } from "./browser.ts";
 import { withGame } from "./withGame.ts";
 
 const OUT = new URL("../shots/browser/", import.meta.url).pathname;
-const arg = (name: string, def: number) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? Number(process.argv[i + 1]) : def;
-};
-const LISTEN = arg("listen", 8);
+const LISTEN = numArg("listen", 8);
 
 const fmt = (a: AudioLevels) =>
   `${a.state}, ${a.seconds.toFixed(1)} s measured, peak ${a.peakDb.toFixed(1)} dBFS, average ${a.rmsDb.toFixed(1)} dBFS, ${a.clipped} clipped readings`;

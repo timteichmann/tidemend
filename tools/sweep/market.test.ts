@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
-import { SHUFFLES, TIDY, TRAY_SLOTS, UNDOS, freeCrates, freeTiles, newMarket, startRound, take, type MarketState } from "../../src/trades/market/logic";
+import { SHUFFLES, TIDY, TRAY_SLOTS, UNDOS, freeCrates, freeTiles, startRound, take, type MarketState } from "../../src/trades/market/logic";
 import { problems, sweep } from "./kit";
 
 interface Dealt {

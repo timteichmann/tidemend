@@ -7,8 +7,8 @@
  * resource at once).
  *
  * A scene is a function that sets up a game and calls `shot` for each screen
- * it wants judged. Shared by tools/textfit.test.ts (`npm run textfit`) and
- * tools/textfit-quick.test.ts (in `npm test`).
+ * it wants judged. Shared by the tests beside it: the sweep (`npm run textfit`,
+ * see run.ts) and quick.test.ts (in `npm test`).
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import type { FakeCanvas } from "../fakeCanvas";

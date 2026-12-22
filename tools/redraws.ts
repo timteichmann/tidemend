@@ -16,13 +16,10 @@
  *
  * Needs the dev-only window.__loop and __recorder hooks from src/main.ts.
  */
+import { numArg } from "./args.ts";
 import { withGame } from "./withGame.ts";
 
-const arg = (name: string, def: number) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? Number(process.argv[i + 1]) : def;
-};
-const SECS = arg("secs", 4);
+const SECS = numArg("secs", 4);
 const WHOLE = process.argv.includes("--whole");
 const pick = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const SEASON = pick("season");

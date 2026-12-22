@@ -6,7 +6,7 @@
  */
 import { describe, it } from "vitest";
 import { FakeCanvas } from "./fakeCanvas";
-import { H, save, shotKit } from "./shotkit";
+import { H, save, shotKit, sideBySide } from "./shotkit";
 import { stageReached } from "../src/trades/stage";
 
 describe.runIf(process.env.SHOTS)("market screenshots", () => {
@@ -38,18 +38,6 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       return { game, scenes, scene: scene as Scn, inner, canvas, step, render, tap, press };
     }
 
-    function strip(name: string, s: ReturnType<typeof setup>, n: number, dt: number, crop = { y: 0, h: s.canvas.height }) {
-      const out = new FakeCanvas();
-      out.width = (180 + 4) * n;
-      out.height = crop.h;
-      for (let k = 0; k < n; k++) {
-        s.render();
-        out.getContext().drawImage(s.canvas, 0, crop.y, 180, crop.h, k * 184, 0, 180, crop.h);
-        s.step(dt);
-      }
-      save(name, out);
-    }
-
     // The stall at three heights, early and late rounds.
     for (const [h, stocked, seed] of [[320, 0, 3], [380, 8, 7], [640, 30, 11]] as const) {
       const s = setup(h, seed, (ms) => { ms.stocked = stocked; ms.stage = stageReached(L.STAGE_AT, stocked); L.startRound(ms); });
@@ -78,12 +66,12 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       const s = setup(H, 21, (ms) => { sol = L.startRound(ms); });
       s.step(2);
       s.tap(sol[0]!);
-      strip("market_tap", s, 6, 0.05);
+      sideBySide("market_tap", s, 6, 0.05);
       s.step(1);
       s.tap(sol[1]!);
       s.step(0.4);
       s.tap(sol[2]!);
-      strip("market_clear", s, 8, 0.05, { y: 160, h: H - 160 });
+      sideBySide("market_clear", s, 8, 0.05, { y: 160, h: H - 160 });
       // Undo, shuffle.
       s.step(1);
       s.tap(sol[3]!);
@@ -91,10 +79,10 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
       const btn = (name: string) => (s.scene as unknown as Record<string, { x: number; y: number; w: number; h: number }>)[name]!;
       const pressBtn = (name: string) => { const b = btn(name); s.press(b.x + b.w / 2, b.y + b.h / 2); };
       pressBtn("undoBtn");
-      strip("market_undo", s, 6, 0.06);
+      sideBySide("market_undo", s, 6, 0.06);
       s.step(1);
       pressBtn("shuffleBtn");
-      strip("market_shuffle", s, 6, 0.06);
+      sideBySide("market_shuffle", s, 6, 0.06);
     }
 
     // Crates: play the solution up to a crate, take it, then sell sets until it opens.
@@ -116,7 +104,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
         s.step(0.4);
       }
       s.tap(sol[at]!);
-      strip("market_crate_take", s, 6, 0.06);
+      sideBySide("market_crate_take", s, 6, 0.06);
       const k = ~sol[at]!;
       let n = at + 1;
       for (; n < sol.length && s.inner.s.crates[k]!.at === "tray"; n++) {
@@ -125,7 +113,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
         if (s.inner.s.crates[k]!.hits !== before) break;
         s.step(0.4);
       }
-      strip("market_crate_band", s, 8, 0.05, { y: H - 110, h: 70 });
+      sideBySide("market_crate_band", s, 8, 0.05, { y: H - 110, h: 70 });
     }
 
     // Win: play the solution to the end.
@@ -138,7 +126,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
         s.step(0.4);
       }
       s.tap(sol[sol.length - 1]!);
-      strip("market_win", s, 10, 0.25);
+      sideBySide("market_win", s, 10, 0.25);
     }
 
     // Lose: fill the tray with seven different goods, then the tray warning before that.
@@ -154,7 +142,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
         s.step(0.4);
         if (ms.tray.length === 6) { s.step(0.6); s.render(); save("market_warn", s.canvas); }
       }
-      strip("market_lose", s, 5, 0.15);
+      sideBySide("market_lose", s, 5, 0.15);
     }
 
     // Goods on tiles, zoomed.
@@ -198,7 +186,7 @@ describe.runIf(process.env.SHOTS)("market screenshots", () => {
         s.step(0.4);
       }
       s.tap(order[order.length - 1]!);
-      strip("market_tidy_tip", s, 8, 0.2);
+      sideBySide("market_tidy_tip", s, 8, 0.2);
     }
   });
 });

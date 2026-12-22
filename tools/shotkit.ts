@@ -20,6 +20,44 @@ export function save(name: string, c: FakeCanvas, scale = 3): void {
   writeFileSync(new URL(`${name}.png`, OUT), toPng(c, scale));
 }
 
+/** What `strip` and `sideBySide` need of a stage (see shotKit). */
+interface Filmed {
+  canvas: FakeCanvas;
+  render(): void;
+  step(t: number): void;
+}
+
+/** Save `n` frames `dt` apart as shots/<name>.png, each cropped to the rows `crop`: in a grid, four to a row. */
+export function strip(name: string, s: Filmed, n: number, dt: number, crop = { y: 0, h: s.canvas.height }): void {
+  save(name, film(s, n, dt, crop, Math.min(4, n), 4), 2);
+}
+
+/** As `strip`, but larger and all side by side. */
+export function sideBySide(name: string, s: Filmed, n: number, dt: number, crop = { y: 0, h: s.canvas.height }): void {
+  save(name, film(s, n, dt, crop, n, 0));
+}
+
+function film(s: Filmed, n: number, dt: number, crop: { y: number; h: number }, per: number, under: number): FakeCanvas {
+  const w = s.canvas.width;
+  const h = crop.h + under;
+  const out = new FakeCanvas();
+  out.width = (w + 4) * per;
+  out.height = h * Math.ceil(n / per);
+  for (let k = 0; k < n; k++) {
+    s.render();
+    out.getContext().drawImage(s.canvas, 0, crop.y, w, crop.h, (k % per) * (w + 4), Math.floor(k / per) * h, w, crop.h);
+    s.step(dt);
+  }
+  return out;
+}
+
+/** The middle of foot button `k` of the usual three (TradeScene.addPlayButtons) on an upright screen `h` high. */
+export function footButton(k: number, h: number): { x: number; y: number } {
+  const bw = 52;
+  const gap = Math.floor((180 - 3 * bw) / 4);
+  return { x: gap * (k + 1) + bw * k + bw / 2, y: h - 12 };
+}
+
 interface StageOpts {
   w?: number;
   h?: number;

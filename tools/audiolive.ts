@@ -10,15 +10,12 @@
  *   npm run audiolive -- --secs 30 --theme harbor
  *   npm run audiolive -- --sfx win        # plus that sound effect twice a second
  */
+import { numArg, textArg } from "./args.ts";
 import { withGame } from "./withGame.ts";
 
-const arg = (name: string, def: string) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1]! : def;
-};
-const SECS = Number(arg("secs", "20"));
-const THEME = arg("theme", "");
-const SFX = arg("sfx", "");
+const SECS = numArg("secs", 20);
+const THEME = textArg("theme", "");
+const SFX = textArg("sfx", "");
 
 await withGame(async (browser, url) => {
   const page = await browser.newPage();

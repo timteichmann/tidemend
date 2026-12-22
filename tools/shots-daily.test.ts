@@ -110,7 +110,7 @@ describe.runIf(process.env.SHOTS)("daily screenshots", () => {
     st.works.seenLetter = true;
     const town = s.scenes.current as unknown as {
       setModal(m: unknown): void;
-      board: { tab: string; wheel(dy: number): void; logbook: { picked: string; tab: string; friend: string | null } };
+      board: { tab: string; wheel(dy: number): void; logbook: { picked: string; tab: string; friend: string | null; reset(): void } };
     };
     const log = town.board.logbook;
     const shot = (name: string) => {
