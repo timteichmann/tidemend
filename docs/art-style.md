@@ -14,7 +14,9 @@ items and scenery.
   drawing inside `g.content(ox, ...)`. Spread out to use extra height rather
   than leaving it empty. `npm run fit` screenshots every scene on common
   phones, an iPad and a desktop window.
-- Use only the 32 colours in `src/engine/palette.ts`.
+- Draw with the 32 colours in `src/engine/palette.ts`. Tones between two of
+  them come only from `tone` (and the kits below, which use it), never from a
+  hex value picked by hand.
 - **Derelict, not grey:** unrestored buildings keep their colours but look
   worn down: caved-in roofs with bare rafters, boarded doors and windows,
   missing boards, faded paint, ivy and weeds (`src/town/buildingArt.ts`).
@@ -23,6 +25,11 @@ items and scenery.
 
 ## Sprites
 
+- **Finish:** `src/engine/finish.ts` lights every sprite as it is painted: the
+  ink line takes on the colour it borders, a warm rim top left, cool shade
+  bottom right, contact shade under inner lines, softened corners. So draw
+  sprites in plain palette tones and leave these out. Names ending in
+  `_shadow`, `_lit` or `_snow` stay flat.
 - **Outline:** ink (`0`) around every object. Inner detail lines use the darkest
   tone of the material, not ink.
 - **Light:** from the top left. Each material has three tones, highlight, base
@@ -46,8 +53,14 @@ items and scenery.
 - **Clean bands, little dither:** shade in solid bands of one ramp step. Where
   two large areas meet (sky, sea), break the edge into short dashes rather than
   a checkerboard, which reads as noise at this size.
-- **Shadows:** cast by code, never drawn into sprites, in ink at 20-30%
-  opacity. They fall back and to the right, away from the light: buildings use
+- **Wide surfaces:** never one flat colour. `src/engine/shade.ts` has `toneMap`
+  (any surface lit by a function), `water`, `turf`, `face` (light across a
+  board, cloth or stone), `hollow` (a sunk square) and `glow` (lamps and
+  windows, cheap every frame). All but `glow` belong in a `Layer` or `Stamps`:
+  they are far too slow to run every frame. In a stamp, work the light out
+  from the stamp's own corner, not from the screen.
+- **Shadows:** cast by code, never drawn into sprites, in the violet night blue
+  `SHADOW` (`rectA` and `ellipse` in `0` use it) at 20-30% opacity. They fall back and to the right, away from the light: buildings use
   a sheared silhouette (`bld_<id>_shadow`, see `castShadow` in
   `src/town/buildingArt.ts`), trees and small things an ellipse shifted right,
   panels and boards a strip below and to the right. Add a thin contact shadow
