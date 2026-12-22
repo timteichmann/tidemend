@@ -5,6 +5,7 @@ import "./art/icons";
 import "./lang";
 import { BackGesture } from "./core/back";
 import { Game } from "./core/game";
+import { askToKeep } from "./core/persist";
 import { SaveManager } from "./core/saves";
 import { MemoryStore, openBestStore } from "./core/storage";
 import { Display } from "./engine/display";
@@ -60,6 +61,7 @@ async function boot(): Promise<void> {
   // Told, not hidden: the player can still export the save.
   const notSaving = () => toasts.show(t("Your town can't be saved right now. Export a save to keep it."));
   saves.onProblem = notSaving;
+  saves.onSaved = (s) => void askToKeep(s);
   if (store instanceof MemoryStore) notSaving();
   // Android's back gesture leads from a trade to town, with whatever is open over the trade closed.
   const back = new BackGesture(window, () => game.trade !== null, () => {

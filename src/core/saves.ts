@@ -16,6 +16,8 @@ export class SaveManager {
   private failing = false;
   /** Called when saving starts to fail; it is tried again until it works. */
   onProblem: (() => void) | null = null;
+  /** Called after each save that worked. */
+  onSaved: ((state: GameState) => void) | null = null;
 
   constructor(
     private store: KeyValueStore,
@@ -55,6 +57,7 @@ export class SaveManager {
     try {
       await this.store.set(KEY, JSON.stringify(s));
       this.failing = false;
+      this.onSaved?.(s);
     } catch (e) {
       console.warn("Could not save, trying again", e);
       // A newer write has a newer state, maybe another town's: leave it to that one.
