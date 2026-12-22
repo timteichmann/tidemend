@@ -36,6 +36,11 @@ const SCREENS: Record<string, [number, number, number]> = {
   ipadland: [1180, 820, 2],
   laptop: [1280, 720, 1.5],
   hd: [1920, 1080, 1],
+  hdwin: [1920, 950, 1], // a browser window on it, its bars taken off
+  qhdwin: [2560, 1310, 1],
+  ultrawide: [3440, 1300, 1],
+  square: [1000, 950, 1], // a window barely wider than tall
+  tallwin: [1000, 1200, 1],
 };
 const TRADES = ["workshop", "orchard", "apothecary", "market", "nets", "bakery", "sailloft", "croft", "harbor", "garden", "tavern", "lighthouse", "smithy", "belltower", "clams", "cider", "tidemill", "moorings", "cargo"];
 /** The Tavern's other tables, each opened from the Tavern by its sign. */
