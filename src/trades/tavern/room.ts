@@ -7,14 +7,14 @@
  * patron's order card across the top. The tables (Tideturn, Pyramid, Poker
  * Squares) draw their cards on top.
  */
+import { boards, LAMPLIGHT, OAK } from "../boards";
 import { PALETTE, tone } from "../../engine/palette";
 import { t } from "../../engine/i18n";
 import type { Bundle } from "../../core/resources";
 import { CalmClock, chance, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
-import { edgeShade, falloff, lightMap, type Wash } from "../backdrop";
-import { hash2 } from "../../engine/rng";
+import { edgeShade, falloff, lightMap } from "../backdrop";
 import { toneMap } from "../../engine/shade";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
 import type { Rect } from "../frame";
@@ -154,32 +154,7 @@ export class Room {
     g.clear("b");
     const c = this.ceiling;
     const bottom = this.feltTop;
-    for (let k = 0, x = 0; x < g.w; k++, x += 15) {
-      const hsh = hash2(k, 37);
-      if (hsh % 3 === 0) g.rectA(x, c, 15, bottom - c, "a", 0.3);
-      else if (hsh % 3 === 1) g.rectA(x, c, 15, bottom - c, "c", 0.15);
-      for (let s = 0; s < 2; s++) {
-        const gx = x + 3 + ((hsh >>> (4 + s * 3)) % 10);
-        for (let y = c + 2 + ((hsh >>> (6 + s)) % 40); y < bottom; ) {
-          const len = 14 + (hash2(k * 5 + s, y) % 30);
-          for (let j = 0; j < len && y + j < bottom; j++) g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s ? "c" : "a");
-          y += len + 8 + (hash2(y, s) % 20);
-        }
-      }
-      if (hsh % 4 === 0) {
-        const kx = x + 4 + ((hsh >>> 9) % 7);
-        const ky = c + 22 + ((hsh >>> 12) % Math.max(1, bottom - c - 42));
-        g.ellipse(kx, ky, 2, 3, "c");
-        g.ellipse(kx, ky, 1, 2, "a");
-        g.pixel(kx, ky, "0");
-      }
-      g.rect(x, c, 1, bottom - c, "a");
-      g.rect(x + 1, c, 1, bottom - c, "c");
-      g.pixel(x + 4, c + 6, "0");
-      g.pixel(x + 4, c + 5, "8");
-      g.pixel(x + 11, c + 6, "0");
-      g.pixel(x + 11, c + 5, "8");
-    }
+    boards(g, 0, c, g.w, bottom - c, { wood: OAK, size: 15, upright: true, seed: 37 });
     // Either side of the chalkboard, where there is room: a dartboard and
     // a ship's wheel from a wreck.
     if (room >= 70) {
@@ -189,10 +164,10 @@ export class Room {
     // The lanterns' warmth either side, the middle of the wall and the
     // corners by the table in shade.
     const lamps = [{ x: this.left + 14, y: this.wallTop + 10 }, { x: g.w - 15, y: this.wallTop + 10 }];
-    lightMap(g, 0, c, g.w, bottom - c, TAVERN_LIGHT, (x, y) => {
-      let l = 0.9;
-      for (const lp of lamps) l += 2.6 * falloff(x, y, lp.x, lp.y, 70, 0.9);
-      return l + 0.6 * falloff(x, y, (this.left + g.w) / 2, bottom, 90, 0.5);
+    lightMap(g, 0, c, g.w, bottom - c, LAMPLIGHT, (x, y) => {
+      let l = 1.6;
+      for (const lp of lamps) l += 4.6 * falloff(x, y, lp.x, lp.y, 84, 0.95);
+      return l + 1.8 * falloff(x, y, (this.left + g.w) / 2, bottom, 110, 0.6);
     });
     // Smoke-darkened up under the beams.
     for (let y = c; y < c + 42; y += 2) g.rectA(0, y, g.w, 2, "0", 0.3 * (1 - (y - c) / 42));
@@ -384,8 +359,6 @@ export function drawOrder(g: Gfx, order: Order, thanksT: number | null, cardT: n
   cardPay(g, x + w, y, h, order.reward, (n, k) => (n === 1 ? 12 : 6 + k * 11), undefined, w);
 }
 
-/** Lantern light on the panelling: shade between and below the lamps, warm close by. */
-const TAVERN_LIGHT: readonly Wash[] = [["0", 0.34], ["0", 0.2], ["0", 0.08], ["0", 0], ["g", 0.08]];
 /** Lamplight on the baize: shaded towards the rims, a warm pool in the middle. */
 const BAIZE = [tone("n", "0", 0.32), tone("n", "0", 0.2), tone("n", "0", 0.09), PALETTE.n, tone("n", "o", 0.16), tone("n", "o", 0.32), tone("n", "o", 0.46)];
 

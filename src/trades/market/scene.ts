@@ -15,6 +15,7 @@
  * to the heap stay hidden until they land, and resource counters lag behind
  * until the reward icons arrive.
  */
+import { boards, DAYLIGHT, PINE } from "../boards";
 import { t, tn } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -27,8 +28,7 @@ import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { textWidth, upTo, wrapText } from "../../engine/font";
-import { edgeShade, lightMap, type Wash } from "../backdrop";
-import { hash2 } from "../../engine/rng";
+import { edgeShade, lightMap, falloff } from "../backdrop";
 import { tone, type PaletteKey } from "../../engine/palette";
 import { Button, ButtonGroup, drawPaper, undoIcon } from "../../engine/ui";
 import {
@@ -1113,34 +1113,7 @@ export class MarketScene extends TradeScene<MarketState> {
     // In landscape the tray is in the side column: the wall runs to the foot, no counter.
     const cy = this.frame.landscape ? h : this.trayInBoard() + 14;
     g.clear("b");
-    for (let k = 0, x = 0; x < w; k++, x += 15) {
-      const hsh = hash2(k, 43);
-      if (hsh % 3 === 0) g.rectA(x, 0, 15, cy, "a", 0.3);
-      else if (hsh % 3 === 1) g.rectA(x, 0, 15, cy, "c", 0.15);
-      // Grain in long streaks, and now and then a knot.
-      for (let s = 0; s < 2; s++) {
-        const gx = x + 3 + ((hsh >>> (4 + s * 3)) % 10);
-        for (let y = 20 + ((hsh >>> (6 + s)) % 40); y < cy; ) {
-          const len = 14 + (hash2(k * 5 + s, y) % 30);
-          for (let j = 0; j < len && y + j < cy; j++) g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s ? "c" : "a");
-          y += len + 8 + (hash2(y, s) % 20);
-        }
-      }
-      if (hsh % 4 === 0) {
-        const kx = x + 4 + ((hsh >>> 9) % 7);
-        const ky = 50 + ((hsh >>> 12) % Math.max(1, cy - 70));
-        g.ellipse(kx, ky, 2, 3, "c");
-        g.ellipse(kx, ky, 1, 2, "a");
-        g.pixel(kx, ky, "0");
-      }
-      g.rect(x, 0, 1, cy, "a");
-      g.rect(x + 1, 0, 1, cy, "c");
-      const nail = 40 + ((x * 37) % 50);
-      for (let y = nail; y < cy; y += 90) {
-        g.pixel(x + 7, y, "0");
-        g.pixel(x + 7, y - 1, "8");
-      }
-    }
+    boards(g, 0, 0, w, cy, { wood: PINE, size: 15, upright: true, seed: 43 });
     // On the wall where the heap leaves room: a shelf of the stall's own
     // goods above it, and below it a chalk slate of prices and a brass scale.
     const above = this.heapTop - 8 - (this.areaTop - 2);
@@ -1152,8 +1125,13 @@ export class MarketScene extends TradeScene<MarketState> {
     }
     // The light: the awning's shade at the top fading down the wall, the
     // morning sun reaching in low over the counter, the corners darker.
-    lightMap(g, 0, 17, w, cy - 17, STALL_LIGHT, (x, y) =>
-      0.4 + 3 * Math.min(1, (y - 17) / Math.max(80, (cy - 17) * 0.7)) - 1.1 * Math.max(0, 1 - Math.min(x, w - x) / 26));
+    // Its scallops throw their shape on the boards, a stripe to each.
+    const eave = this.cardY + (this.frame.landscape ? 14 : 52);
+    lightMap(g, 0, 17, w, cy - 17, DAYLIGHT, (x, y) => {
+      const line = eave + x * 0.22 + Math.abs(Math.sin((x * Math.PI) / 20)) * 7;
+      const low = Math.min(1, (y - 17) / Math.max(80, (cy - 17) * 0.7));
+      return y < line ? 0.7 + 1.1 * low : 3.2 + 1.9 * falloff(x, y, w * 0.3, eave + 30, Math.max(120, (cy - 17) * 0.8), 1) - 0.8 * low - 1.2 * Math.max(0, 1 - Math.min(x, w - x) / 22);
+    }, 0.4);
     edgeShade(g, 17, cy - 17);
     if (this.frame.landscape) return;
     // The counter: a worn, lit front edge, then planks running across it.
@@ -1326,9 +1304,6 @@ export class MarketScene extends TradeScene<MarketState> {
     b.y = y + 40;
   }
 }
-
-/** Light on the stall's back wall: deep under the awning, sunlit low down, the corners shaded. */
-const STALL_LIGHT: readonly Wash[] = [["0", 0.34], ["0", 0.22], ["0", 0.1], ["0", 0], ["f", 0.08]];
 
 /** A shelf of the stall's goods: honey jars, a wheel of cheese, a basket of eggs, a stone bottle. */
 function goodsShelf(g: Gfx, y: number): void {

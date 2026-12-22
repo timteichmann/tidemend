@@ -15,6 +15,7 @@
  * flies, the card says thanks and the floor slides away for the next.
  * Resource counters lag behind until the reward icons arrive.
  */
+import { boards, LAMPLIGHT, TARRED } from "../boards";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
@@ -25,7 +26,7 @@ import type { Point } from "../../engine/display";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
-import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
+import { boardShadow, ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, sunbeam } from "../backdrop";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
 import { water } from "../../engine/shade";
@@ -605,17 +606,8 @@ export class TideMillScene extends TradeScene<TideMillState> {
     // The boards start at 18 as upright, two at a time higher where the wall reaches higher.
     const y0 = 18 - 18 * Math.ceil(Math.max(0, 18 - c) / 18);
     g.clear("b");
-    // Weatherboards: overlapping planks, each a slightly different tone, lit along the top lip.
-    for (let y = y0, k = 0; y < foot; y += 9, k++) {
-      const tone: PaletteKey = hash2(k, 5) % 3 === 0 ? "b" : "a";
-      g.rect(0, y, w, 9, tone);
-      g.rect(0, y, w, 1, tone === "a" ? "b" : "c");
-      g.rectA(0, y + 8, w, 1, "0", 0.3);
-      for (let n = 0; n < 4; n++) {
-        const hsh = hash2(k, n + 40);
-        g.rect(hsh % w, y + 2 + ((hsh >>> 8) % 5), 6 + ((hsh >>> 4) % 10), 1, tone === "a" ? "b" : "c");
-      }
-    }
+    // Weatherboards, lapped one over the next.
+    boards(g, 0, y0, w, foot - y0, { wood: TARRED, size: 9, cut: 116, seed: 5 });
     // Posts and a beam.
     const beam = (x: number, y: number, bw: number, bh: number) => {
       g.rect(x, y, bw, bh, "c");
@@ -663,10 +655,10 @@ export class TideMillScene extends TradeScene<TideMillState> {
     // warmth, the low corners in shade. Board by board, so the steps follow them.
     const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h / 2 } : { x: px - 10, y: c };
     const reach = Math.hypot(w, foot - c);
-    lightMap(g, 0, c, w, foot - c, MILL_LIGHT, (x, py) => {
+    lightMap(g, 0, c, w, foot - c, LAMPLIGHT, (x, py) => {
       const y = y0 + Math.floor((py - y0) / 9) * 9 + 4;
-      return 0.6 + 2.8 * falloff(x, y, sun.x, sun.y, reach * 0.85, 1.1) + 1.4 * falloff(x, y, lantern.x + 3, lantern.y + 6, 50, 0.8);
-    }, 0.15);
+      return 2.3 + 2 * falloff(x, y, sun.x, sun.y, reach * 0.85, 1.1) + 4.4 * falloff(x, y, lantern.x + 3, lantern.y + 6, 96, 0.9);
+    }, 0.2);
     if (win) {
       // Ripples of light thrown up off the water, wavering across the boards.
       for (let k = 0; k < 9; k++) {
@@ -679,7 +671,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
       }
       sunbeam(g, win.x + 4, win.y + win.h + 3, win.w - 8, Math.min(140, Math.max(20, foot - win.y - win.h - 3)), 0.55, "f", 0.08);
     }
-    lightPool(g, lantern.x + 3, lantern.y + 7, 26, "g", 0.08);
+    lightPool(g, lantern.x + 3, lantern.y + 7, 26, "h", 0.08);
     ceilingShade(g, c, 6);
     floorShade(g, foot, 6);
     edgeShade(g, c, foot - c);
@@ -1025,9 +1017,6 @@ export class TideMillScene extends TradeScene<TideMillState> {
     if (text) drawInfo(g, this.frame, text, y, 3, undefined, color);
   }
 }
-
-/** Light in the mill: deep shade in the corners, daylight from the window, warm by the lantern. */
-const MILL_LIGHT: readonly Wash[] = [["0", 0.36], ["0", 0.22], ["0", 0.1], ["0", 0], ["g", 0.08]];
 
 /** A window over the estuary: sky, a far shore and bright water, in a deep timber reveal. */
 function estuaryWindow(g: Gfx, x: number, y: number, w: number, h: number): void {

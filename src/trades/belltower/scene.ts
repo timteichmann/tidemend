@@ -15,6 +15,7 @@
  * snapshot until it has slid away. Resource counters lag behind until the
  * reward icons arrive.
  */
+import { boards, floorboards } from "../boards";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
@@ -27,7 +28,6 @@ import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, pickOne, rand }
 import type { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
-import { toneMap } from "../../engine/shade";
 import { PALETTE, tone, type PaletteKey } from "../../engine/palette";
 import {
   clearDraft, clearSlot, cleanPossible, finishPuzzle, hint, isSolved, newBellTower, parOf, parseBellTower, place, ring, score, takeClean, useHint,
@@ -591,7 +591,7 @@ export class BellTowerScene extends TradeScene<BellState> {
    * brackets, and floorboards along the foot. Painted once per layout.
    */
   private paintWall(g: Gfx): void {
-    const { w, h } = g;
+    const { w } = g;
     g.clear("1");
     const floor = this.floorY();
     const top = this.wallTop();
@@ -635,8 +635,8 @@ export class BellTowerScene extends TradeScene<BellState> {
     // left), fading into the dark at the foot of the tower.
     const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h / 2 } : { x: w * 0.25, y: top - 20 };
     lightMap(g, 0, top, w, floor - top, TOWER_LIGHT, (x, y) =>
-      0.3 + 3.4 * falloff(x, y, sun.x, sun.y, Math.hypot(w, floor - top) * (win ? 0.75 : 0.9), 1.3));
-    if (lamp) lightPool(g, lamp.x + 3, lamp.y + 6, 26, "g", 0.08);
+      0.8 + 4.8 * falloff(x, y, sun.x, sun.y, Math.hypot(w, floor - top) * (win ? 0.75 : 0.9), 1.3));
+    if (lamp) lightPool(g, lamp.x + 3, lamp.y + 6, 42, "h", 0.09);
     // Shafts of daylight slanting down to the right.
     if (win) {
       for (let k = 0; k < 3; k++) sunbeam(g, win.x + 4 + k * Math.round((win.w - 8) / 3), win.y + 16, 5, Math.min(floor - win.y - 16, 220), 0.45, "5", 0.09);
@@ -663,16 +663,7 @@ export class BellTowerScene extends TradeScene<BellState> {
       g.pixel(x + 2, by + 3, "8");
     }
     // Floorboards, dark enough for the status line to read on.
-    g.rectA(0, floor - 3, w, 3, "0", 0.3);
-    g.rect(0, floor, w, h - floor, "a");
-    g.rect(0, floor, w, 1, "0");
-    g.rect(0, floor + 1, w, 1, "b");
-    for (let y = floor + 7; y < h; y += 7) g.rect(0, y, w, 1, "0");
-    for (let row = 0, y = floor + 1; y < h; row++, y += 7) {
-      for (let x = (row * 17) % 31; x < w; x += 31) g.rect(x, y, 1, 6, "0");
-      for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 3, 1, "b");
-    }
-    g.rectA(0, floor + 2, w, 3, "0", 0.3);
+    floorboards(g, floor, 7);
   }
 
   /** The lancet window's box: centred in the room above the board. */
@@ -948,7 +939,7 @@ export class BellTowerScene extends TradeScene<BellState> {
 }
 
 /** Light in the tower: deep shade low down, the louvres' cool daylight up high. */
-const TOWER_LIGHT: readonly Wash[] = [["0", 0.42], ["0", 0.28], ["0", 0.14], ["0", 0], ["5", 0.08]];
+const TOWER_LIGHT: readonly Wash[] = [["0", 0.56], ["0", 0.42], ["0", 0.28], ["0", 0.13], ["0", 0], ["5", 0.12], ["5", 0.2]];
 
 /** A bell rope hanging from the top at `x`, with a striped sally at `sally` and a tail looped below. */
 function bellRope(g: Gfx, x: number, top: number, sally: number): void {
@@ -1025,8 +1016,10 @@ function pealBoard(g: Gfx, x: number, y: number, w: number): void {
   }
 }
 
-/** The peal board's panel: a dark walnut board, its grain running across, lit from the top left. */
+/** The peal board's panel: smooth upright walnut boards, lit from the top left. */
 function paintPanel(g: Gfx, x: number, y: number, w: number, h: number): void {
-  toneMap(g, x, y, w, h, WALNUT, (px, py) => 0.8 + 3.2 * falloff(px, py, x + w * 0.2, y, Math.max(w, h) * 0.95) + 0.5 * Math.sin((py - y) / 3.1 + Math.sin((px - x) / 23) * 1.4), 0.4);
+  boards(g, x, y, w, h, { wood: WALNUT, size: 32, upright: true, seed: 9 });
+  lightMap(g, x, y, w, h, PANEL_LIGHT, (px, py) => 0.6 + 3.8 * falloff(px - x, py - y, w * 0.2, 0, Math.max(w, h)), 0);
 }
-const WALNUT = [tone("a", "0", 0.3), tone("a", "0", 0.14), PALETTE.a, tone("a", "b", 0.2), tone("a", "b", 0.4)];
+const WALNUT = [tone("a", "0", 0.45), tone("a", "0", 0.22), tone("a", "0", 0.1), PALETTE.a, tone("a", "b", 0.1), tone("a", "b", 0.2), tone("a", "b", 0.35)];
+const PANEL_LIGHT: readonly Wash[] = [["0", 0.4], ["0", 0.25], ["0", 0.1], ["0", 0], ["d", 0.12]];

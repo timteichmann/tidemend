@@ -13,6 +13,7 @@
  * and replaced in the rules, so the scene keeps the old one for its last
  * stitches and the celebration.
  */
+import { floorboards, panes } from "../boards";
 import { msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { type Bundle, type ResourceId } from "../../core/resources";
@@ -992,13 +993,16 @@ export class CroftScene extends TradeScene<CroftState> {
     if (hearth) this.paintHearth(g, hearth, fy, top);
     if (wheel) spinningWheel(g, w - right + Math.round((right - 30) / 2) + 2, fy);
     // The light: the window's daylight (or the sky off the top left), and the fire.
-    const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h } : { x: -10, y: top };
-    const fire = hearth ? { x: Math.round(hearth / 2) - 2, y: fy - 8 } : { x: -20, y: fy - 10 };
+    const px = this.board.play.x;
+    const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h } : { x: px - 10, y: top };
+    const fire = hearth ? { x: Math.round(hearth / 2) - 2, y: fy - 8 } : { x: px - 20, y: fy - 10 };
     const reach = Math.hypot(w, fy - top);
     lightMap(g, 0, top, w, fy - top, ROOM_LIGHT, (x, y) =>
-      0.4 + 2.6 * falloff(x, y, sun.x, sun.y, reach * 0.9, 1.1) + (hearth ? 2.4 : 1.6) * falloff(x, y, fire.x, fire.y, 90, 0.8));
+      0.9 + 3 * falloff(x, y, sun.x, sun.y, reach * 0.9, 1.1) + (hearth ? 3 : 1.8) * falloff(x, y, fire.x, fire.y, 90, 0.8)
+      // On its side the screen shows no window, only the sun through it on the wall.
+      + (this.board.landscape ? 2 * panes(x, y, w - 104, top + 8, 62, 52, 3, 2, 0.4) : 0));
     if (win) sunbeam(g, win.x + 6, win.y + win.h + 6, win.w - 12, Math.min(fy - win.y - win.h - 6, 120), 0.5, "f", 0.12);
-    lightPool(g, fire.x, fire.y, hearth ? 64 : 44, "g", 0.07);
+    lightPool(g, fire.x, fire.y, hearth ? 70 : 44, "h", 0.09);
     lightPool(g, fire.x, fire.y, hearth ? 34 : 20, "h", 0.06);
     ceilingShade(g, top, 6);
     floorShade(g, fy, 6);
@@ -1008,15 +1012,7 @@ export class CroftScene extends TradeScene<CroftState> {
     g.rectA(0, 26, w, 2, "0", 0.14);
     timber(g, 0, 18, w, 5, 2, false);
     // Floorboards under the basket, dark enough for the status line to read on.
-    g.rectA(0, fy - 3, w, 3, "0", 0.25);
-    g.rect(0, fy, w, h - fy, "b");
-    g.rect(0, fy, w, 1, "0");
-    g.rect(0, fy + 1, w, 1, "c");
-    for (let y = fy + 8; y < h; y += 7) g.rect(0, y, w, 1, "a");
-    for (let row = 0, y = fy + 2; y < h; row++, y += 7) {
-      for (let x = (row * 17) % 37; x < w; x += 37) g.rect(x, y, 1, 6, "a");
-      for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 4, 1, "c");
-    }
+    floorboards(g, fy - 1, 13); // a row up, so the numbers under the columns stand wholly on them
     // The wall's shade along the boards, and the firelight spilling across them.
     g.rectA(0, fy + 2, w, 3, "0", 0.3);
     if (hearth) {
@@ -1430,7 +1426,7 @@ export class CroftScene extends TradeScene<CroftState> {
 }
 
 /** Light over the croft: ink in the far shade, nothing mid-room, a pale wash by the window and fire. */
-const ROOM_LIGHT: readonly Wash[] = [["0", 0.4], ["0", 0.27], ["0", 0.14], ["0", 0.04], ["f", 0.12]];
+const ROOM_LIGHT: readonly Wash[] = [["0", 0.52], ["0", 0.38], ["0", 0.24], ["0", 0.1], ["0", 0], ["f", 0.18], ["f", 0.3]];
 
 /** A hank of yarn hung from a peg at (x, y): a twisted loop in two tones. */
 function hank(g: Gfx, x: number, y: number, [lit, dark]: PaletteKey[]): void {

@@ -11,6 +11,7 @@
  * and when a tray is filled the finished batch is kept as a snapshot until it
  * has slid away. Resource counters lag behind until the reward icons arrive.
  */
+import { boards, DAYLIGHT, DEAL, panes } from "../boards";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -773,7 +774,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     // and dimmer up under the card.
     lightMap(g, 0, y0, g.w, tableY - y0, TILE_LIGHT, (x, y) => {
       const t = blockAt(x, y, y0, 12, 8, 6);
-      return 1.2 + 1.2 * ((t.y - y0) / Math.max(30, tableY - y0)) + 2.4 * falloff(t.x, t.y, g.w + 10, tableY - 6, 110, 0.7) + ((t.hash % 100) / 100 - 0.5) * 0.4;
+      return 0.8 + 1.4 * ((t.y - y0) / Math.max(30, tableY - y0)) + 3.6 * falloff(t.x, t.y, g.w + 10, tableY - 6, 130, 0.7) + ((t.hash % 100) / 100 - 0.5) * 0.4;
     }, 0);
     // A rail of utensils under the card, if there is room.
     const F = this.board;
@@ -813,40 +814,16 @@ export class BakeryScene extends TradeScene<BakeryState> {
     g.rect(0, y0 - 1, g.w, 1, "0");
     g.rect(0, y0, g.w, foot - y0, "d");
     g.rectA(0, y0, g.w, 3, "0", 0.15);
-    for (let row = 0, y = y0; y < foot; row++, y += 14) {
-      const bottom = Math.min(foot, y + 14);
-      // Each plank its own shade, with butt joints staggered row to row.
-      const hsh = hash2(row, 41);
-      if (hsh % 3 === 0) g.rectA(0, y + 1, g.w, bottom - y - 1, "c", 0.25);
-      else if (hsh % 3 === 1) g.rectA(0, y + 1, g.w, bottom - y - 1, "e", 0.25);
-      g.rect(0, y, g.w, 1, "c");
-      g.rect(0, y + 1, g.w, 1, "e");
-      for (let x = (row % 3) * 37 + 20; x < g.w; x += 111) {
-        g.rect(x, y + 1, 1, bottom - y - 1, "c");
-        g.rect(x + 1, y + 1, 1, bottom - y - 1, "e");
-      }
-      // Grain running along the plank, and the odd knot.
-      for (let s = 0; s < 3; s++) {
-        const gy = y + 3 + ((hsh >>> (3 + s * 2)) % 9);
-        if (gy >= bottom - 1) continue;
-        for (let x = (hsh >>> (5 + s)) % 30; x < g.w; x += 30 + s * 7) {
-          const len = 8 + ((x + s) % 11);
-          g.rect(x, gy, len, 1, "c");
-          g.rect(x + len, gy + (s % 2 ? 1 : -1), 4, 1, "c");
-        }
-      }
-      if (hsh % 2 === 0 && bottom - y > 8) {
-        const kx = 10 + (hsh >>> 9) % Math.max(1, g.w - 20);
-        g.ellipse(kx, y + 7, 3, 1, "c");
-        g.pixel(kx, y + 7, "b");
-      }
-    }
+    boards(g, 0, y0, g.w, foot - y0, { wood: DEAL, size: 14, cut: 111, seed: 41 });
+    g.rectA(0, y0, g.w, 3, "0", 0.15);
     // Light on the table: the morning window pooled on the left, the oven's
     // glow on the right, the far ends in shade. Plank by plank.
-    lightMap(g, 0, y0 + 1, g.w, foot - y0 - 1, TABLE_LIGHT, (x, py) => {
+    const L = this.lay;
+    lightMap(g, 0, y0 + 1, g.w, foot - y0 - 1, DAYLIGHT, (x, py) => {
       const y = y0 + Math.floor((py - y0) / 14) * 14 + 7;
-      return 1.3 + 1.4 * falloff(x, y, g.w * 0.3, y0 + 30, Math.max(100, (foot - y0) * 0.6), 0.6) + 1.4 * falloff(x, y, g.w + 10, y0, 80, 0.7) - 0.9 * Math.max(0, 1 - Math.min(x, g.w - x) / 20);
-    }, 0.15);
+      return 1.9 + 1.5 * falloff(x, y, g.w * 0.3, y0 + 30, Math.max(110, (foot - y0) * 0.65), 0.7) + 1.4 * falloff(x, y, g.w + 10, y0, 90, 0.8)
+        - 0.9 * Math.max(0, 1 - Math.min(x, g.w - x) / 20) + 1.6 * panes(x, py, L.trayX - 52, y0 + 6, 58, 92, 2, 3, 0.45);
+    }, 0.2);
     // Flour spilled where the dough was worked.
     for (let k = 0; k < 40; k++) {
       const hsh = hash2(k, 88);
@@ -1084,7 +1061,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     const ix = L.trayX + off;
     const iy = L.trayY;
     g.rect(ix - 1, iy - 1, b.cols * c + 2, b.rows * c + 2, "9");
-    g.rect(ix, iy, b.cols * c, b.rows * c, "t");
+    this.towelStamps.draw(g, `tin${b.cols * c}x${b.rows * c}`, ix, iy, b.cols * c, b.rows * c, (g, x, y) => face(g, x, y, b.cols * c, b.rows * c, "t", "u", "9", 0.65));
     if (b.warm !== undefined) {
       // The warm spot by the oven: the tin glows there, with ripples of heat.
       const px = ix + (b.warm % b.cols) * c;
@@ -1197,6 +1174,4 @@ export class BakeryScene extends TradeScene<BakeryState> {
 }
 
 /** Light on the tiles: dim under the card, warm from the oven. */
-const TILE_LIGHT: readonly Wash[] = [["0", 0.2], ["0", 0.1], ["0", 0], ["g", 0.1], ["h", 0.12]];
-/** Light on the table: shaded ends, warm patches where the window and the oven reach. */
-const TABLE_LIGHT: readonly Wash[] = [["0", 0.2], ["0", 0.08], ["0", 0], ["g", 0.08], ["h", 0.08]];
+const TILE_LIGHT: readonly Wash[] = [["0", 0.36], ["0", 0.22], ["0", 0.09], ["0", 0], ["h", 0.12], ["h", 0.24]];

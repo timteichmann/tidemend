@@ -13,6 +13,7 @@
  * runs from every bed, the card says thanks, and the cellar slides away for
  * the next. Resource counters lag behind until the reward icons arrive.
  */
+import { floorboards, panes } from "../boards";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
@@ -672,13 +673,16 @@ export class CiderScene extends TradeScene<CiderState> {
     const sun = win ?? { x: -10, y: top };
     const reach = Math.hypot(w, foot - top);
     lightMap(g, 0, top, w, foot - top, ROOM_LIGHT, (x, y) => {
-      let l = 0.5 + 3.4 * falloff(x, y, sun.x + 10, sun.y + 12, reach, 1.2);
-      if (lantern) l += 1.6 * falloff(x, y, lantern.x + 3, lantern.y + 6, 56, 0.9);
+      let l = 1 + 3 * falloff(x, y, sun.x + 10, sun.y + 12, reach, 1.2);
+      // The window's panes, lying across the plaster beside and below it.
+      if (win) l += 1.8 * panes(x, y, win.x + 30, win.y + 2, 34, 46, 2, 2, 0.5);
+      l += 1.8 * panes(x, y, px + 44, board.y + board.h + 14, 48, 50, 2, 2, 0.5);
+      if (lantern) l += 2.8 * falloff(x, y, lantern.x + 3, lantern.y + 6, 62, 0.9);
       return l;
     });
     if (win) sunbeam(g, win.x + 3, win.y + 24, 14, Math.min(foot - win.y - 24, 150), 0.7, "f", 0.16);
     if (lantern) {
-      lightPool(g, lantern.x + 3, lantern.y + 7, 30, "g", 0.08);
+      lightPool(g, lantern.x + 3, lantern.y + 7, 34, "h", 0.07);
       lightPool(g, lantern.x + 3, lantern.y + 7, 12, "f", 0.1);
     }
     // Shade under the ceiling and gathering towards the floor.
@@ -686,14 +690,7 @@ export class CiderScene extends TradeScene<CiderState> {
     floorShade(g, foot, 6);
     edgeShade(g, top, foot - top);
     // Floorboards along the foot, dark enough for the status line to read on.
-    g.rect(0, foot, w, h - foot, "a");
-    g.rect(0, foot, w, 1, "0");
-    g.rect(0, foot + 1, w, 1, "b");
-    for (let y = foot + 7; y < h; y += 7) g.rect(0, y, w, 1, "0");
-    for (let row = 0, y = foot + 1; y < h; row++, y += 7) {
-      for (let x = (row * 17) % 31; x < w; x += 31) g.rect(x, y, 1, 6, "0");
-      for (let x = (row * 13) % 23 + 5; x < w; x += 23) g.rect(x, y + 3, 3, 1, "b");
-    }
+    floorboards(g, foot, 11);
     // The wall's shade on the boards, and the lantern's glow reaching the floor.
     g.rectA(0, foot + 2, w, 3, "0", 0.3);
     if (lantern) g.rectA(lantern.x - 20, foot + 1, 46, 1, "h", 0.35);
@@ -1076,7 +1073,7 @@ export class CiderScene extends TradeScene<CiderState> {
 }
 
 /** Light over the press house: ink in the far shade, nothing mid-room, a pale wash by the window. */
-const ROOM_LIGHT: readonly Wash[] = [["0", 0.42], ["0", 0.29], ["0", 0.16], ["0", 0.05], ["f", 0.14]];
+const ROOM_LIGHT: readonly Wash[] = [["0", 0.52], ["0", 0.38], ["0", 0.24], ["0", 0.1], ["0", 0], ["f", 0.18], ["f", 0.3]];
 
 /** A stoneware jug standing on a shelf at `sy`: cream body, brown dipped top, a handle. */
 function jug(g: Gfx, x: number, sy: number): void {

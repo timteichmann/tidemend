@@ -12,6 +12,7 @@
  * kept as a snapshot for the reveal until the player moves on. Resource
  * counters lag behind until the reward icons arrive.
  */
+import { boards, DAYLIGHT, floorboards, panes, PINE } from "../boards";
 import { msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
@@ -23,8 +24,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOut
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
-import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, sunbeam, type Wash } from "../backdrop";
-import { hash2 } from "../../engine/rng";
+import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap } from "../backdrop";
 import { face } from "../../engine/shade";
 import type { PaletteKey } from "../../engine/palette";
 import { Button, undoIcon } from "../../engine/ui";
@@ -719,32 +719,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   private paintLoft(g: Gfx, win: { x: number; y: number; w: number; h: number } | null): void {
     g.clear("b");
     const fy = this.floorY();
-    for (let k = 0, x = 6 - 19; x < g.w; k++, x += 19) {
-      const hsh = hash2(k, 57);
-      if (hsh % 3 === 0) g.rectA(x, 18, 19, fy - 18, "a", 0.3);
-      else if (hsh % 3 === 1) g.rectA(x, 18, 19, fy - 18, "c", 0.15);
-      for (let s = 0; s < 2; s++) {
-        const gx = x + 4 + ((hsh >>> (4 + s * 3)) % 12);
-        for (let y = 20 + ((hsh >>> (6 + s)) % 40); y < fy; ) {
-          const len = 14 + (hash2(k * 5 + s, y) % 30);
-          for (let j = 0; j < len && y + j < fy; j++) g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s ? "c" : "a");
-          y += len + 8 + (hash2(y, s) % 20);
-        }
-      }
-      if (hsh % 4 === 0) {
-        const kx = x + 5 + ((hsh >>> 9) % 9);
-        const ky = 50 + ((hsh >>> 12) % Math.max(1, fy - 70));
-        g.ellipse(kx, ky, 2, 3, "c");
-        g.ellipse(kx, ky, 1, 2, "a");
-        g.pixel(kx, ky, "0");
-      }
-      g.rect(x, 18, 1, fy - 18, "a");
-      g.rect(x + 1, 18, 1, fy - 18, "c");
-      g.pixel(x + 5, 24, "0");
-      g.pixel(x + 5, 23, "8");
-      g.pixel(x + 14, 24, "0");
-      g.pixel(x + 14, 23, "8");
-    }
+    boards(g, 6 - 19, 18, g.w + 13, fy - 18, { wood: PINE, size: 19, upright: true, seed: 57 });
     // Beside the window, where it shows: a coil of rope on a peg, and the
     // sailmaker's palm and fid hung on nails.
     const geo = this.geo();
@@ -769,23 +744,16 @@ export class SailloftScene extends TradeScene<SailloftState> {
     // it doesn't show), the roof's shade, the floor's gloom.
     const sun = win ? { x: win.x + win.w / 2, y: win.y + win.h / 2 } : { x: g.w + 10, y: 18 };
     const reach = Math.hypot(g.w, fy - 18);
-    lightMap(g, 0, 18, g.w, fy - 18, LOFT_LIGHT, (x, y) => 0.6 + 3 * falloff(x, y, sun.x, sun.y, reach * 0.85, 1.2));
-    if (win) sunbeam(g, win.x + 6, win.y + win.h + 5, win.w - 12, Math.min(fy - win.y - win.h - 5, 200), 0.35, "g", 0.07);
-    else for (let y = 18; y < fy; y += 2) g.rectA(g.w - 64 + Math.floor((y - 18) / 4), y, 34, 2, "g", 0.06);
+    // The sun comes in over the sailmaker's shoulder and lays its panes on the boards.
+    const pw = Math.min(96, Math.round(g.w * 0.42));
+    const patch = win ? { x: win.x + 4, y: win.y + win.h + 8, w: win.w - 8, h: 120 } : { x: g.w - pw - 34, y: 58, w: pw, h: 84 };
+    lightMap(g, 0, 18, g.w, fy - 18, DAYLIGHT, (x, y) =>
+      1 + 2.6 * falloff(x, y, sun.x, sun.y, reach * 0.85, 1.2) + 2.2 * panes(x, y, patch.x, patch.y, patch.w, patch.h));
     ceilingShade(g, 18, 7);
     floorShade(g, fy, 8);
     edgeShade(g, 18, fy - 18);
     // Floorboards under the buttons, dark enough for the status line to read on.
-    g.rectA(0, fy - 3, g.w, 3, "0", 0.3);
-    g.rect(0, fy, g.w, g.h - fy, "a");
-    g.rect(0, fy, g.w, 1, "0");
-    g.rect(0, fy + 1, g.w, 1, "c");
-    g.rect(0, fy + 2, g.w, 1, "b");
-    for (let y = fy + 8; y < g.h; y += 7) g.rect(0, y, g.w, 1, "0");
-    for (let row = 0, y = fy + 1; y < g.h; row++, y += 7) {
-      for (let x = (row * 17) % 37; x < g.w; x += 37) g.rect(x, y, 1, 6, "0");
-      for (let x = (row * 13) % 23 + 5; x < g.w; x += 23) g.rect(x, y + 3, 3, 1, "b");
-    }
+    floorboards(g, fy, 5);
   }
 
   /** Where the loft window goes, when tall screens leave room above the board. */
@@ -1259,9 +1227,6 @@ export class SailloftScene extends TradeScene<SailloftState> {
     drawInfo(g, this.frame, text, y, this.party ? 1 : this.buttonLabels());
   }
 }
-
-/** Light in the loft: shade in the far corners, daylight by the window. */
-const LOFT_LIGHT: readonly Wash[] = [["0", 0.34], ["0", 0.22], ["0", 0.1], ["0", 0], ["g", 0.07]];
 
 /** A coil of rope hung on a wooden peg. */
 function pegRope(g: Gfx, x: number, y: number): void {

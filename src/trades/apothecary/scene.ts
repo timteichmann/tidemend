@@ -10,6 +10,7 @@
  * the finished shelf is kept as a snapshot until it has slid away. Resource
  * counters lag behind until the reward icons arrive.
  */
+import { boards, LAMPLIGHT, OAK } from "../boards";
 import { glow } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
@@ -22,7 +23,7 @@ import { CalmClock, Particles, sway, chance, clamp01, easeInOut, easeInQuad, eas
 import { bake, type Baked } from "../../engine/bake";
 import { Gfx } from "../../engine/gfx";
 import { Layer as CachedLayer } from "../../engine/layer";
-import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool, type Wash } from "../backdrop";
+import { ceilingShade, edgeShade, falloff, floorShade, footShadow, lightMap, lightPool } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import { finish } from "../../engine/finish";
 import type { PaletteKey } from "../../engine/palette";
@@ -857,43 +858,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     const { w, h } = g;
     const foot = this.board.landscape ? h - SIDE_FOOT : h - FOOT;
     const px = this.board.play.x;
-    g.clear("b");
-    for (let k = 0, x = 0; x < w; k++, x += BOARD) {
-      const hsh = hash2(k, 17);
-      // Each board a shade lighter or darker than its neighbours.
-      const tone = hsh % 3;
-      if (tone === 0) g.rectA(x, 18, BOARD, foot - 18, "a", 0.3);
-      else if (tone === 1) g.rectA(x, 18, BOARD, foot - 18, "c", 0.15);
-      // Grain: long wavy streaks running down the board.
-      for (let s = 0; s < 2; s++) {
-        const gx = x + 3 + ((hsh >>> (4 + s * 3)) % (BOARD - 5));
-        let y = 18 + ((hsh >>> (6 + s)) % 40);
-        while (y < foot) {
-          const len = 14 + (hash2(k * 7 + s, y) % 30);
-          for (let j = 0; j < len && y + j < foot; j++) {
-            g.pixel(gx + Math.round(Math.sin((y + j) / 9 + s * 2) * 0.7), y + j, s === 1 ? "c" : "a");
-          }
-          y += len + 6 + (hash2(y, s) % 20);
-        }
-      }
-      // Now and then a knot, dark in the middle with a lit rim.
-      if (hsh % 4 === 0) {
-        const kx = x + 4 + ((hsh >>> 9) % (BOARD - 8));
-        const ky = 40 + ((hsh >>> 12) % Math.max(1, foot - 60));
-        g.ellipse(kx, ky, 2, 3, "c");
-        g.ellipse(kx, ky, 1, 2, "a");
-        g.pixel(kx, ky, "0");
-      }
-      // A dark seam with a lit edge, and a pair of nails at the top.
-      g.rect(x, 18, 1, foot - 18, "a");
-      g.rect(x + 1, 18, 1, foot - 18, "c");
-      for (const ny of [24]) {
-        g.pixel(x + 4, ny, "0");
-        g.pixel(x + 4, ny - 1, "8");
-        g.pixel(x + BOARD - 4, ny, "0");
-        g.pixel(x + BOARD - 4, ny - 1, "8");
-      }
-    }
+    boards(g, 0, 18, w, foot - 18, { wood: OAK, size: BOARD, upright: true, seed: 17 });
     // Where the shelves leave room: a hanging oil lamp and a framed herbal
     // print above them, a cabinet of little drawers and a crock below.
     const rows = this.shelfRows();
@@ -912,8 +877,8 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     // lower shelf, the rest of the shop sinking into shade.
     const glow = lamp ? { x: lamp.x + 4, y: lamp.y + 14 } : { x: this.board.cx, y: 30 };
     const candle = this.hasCandle() ? { x: px + 10, y: this.candleY() } : null;
-    lightMap(g, 0, 18, w, foot - 18, SHOP_LIGHT, (x, y) =>
-      0.5 + 2.8 * falloff(x, y, glow.x, glow.y, Math.max(120, (foot - 18) * 0.6), 0.9) + (candle ? 1.6 * falloff(x, y, candle.x, candle.y, 44, 0.8) : 0));
+    lightMap(g, 0, 18, w, foot - 18, LAMPLIGHT, (x, y) =>
+      1.5 + 4.6 * falloff(x, y, glow.x, glow.y, Math.max(120, (foot - 18) * 0.62), 0.9) + (candle ? 4 * falloff(x, y, candle.x, candle.y, 58, 0.8) : 0));
     if (lamp) lightPool(g, glow.x, glow.y - 4, 34, "g", 0.07);
     ceilingShade(g, 18, 6);
     floorShade(g, foot, 8);
@@ -1282,9 +1247,6 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
     drawInfo(g, this.frame, text, y);
   }
 }
-
-/** Light in the shop: shade far from the lamp and the candle, warm close to them. */
-const SHOP_LIGHT: readonly Wash[] = [["0", 0.36], ["0", 0.23], ["0", 0.1], ["0", 0], ["g", 0.08]];
 
 /** A framed herbal print: a botanical drawing of a foxglove on cream paper, in a dark frame. */
 function herbalPrint(g: Gfx, x: number, y: number, h: number): void {

@@ -9,6 +9,7 @@
  * until they land, and resource counters lag behind until reward icons
  * arrive, so what you see always catches up with the real state.
  */
+import { boards, DAYLIGHT, panes, PINE } from "../boards";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { entries } from "../../core/economy";
@@ -22,7 +23,7 @@ import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, lerp, p
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
 import { Layer } from "../../engine/layer";
-import { edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
+import { edgeShade, falloff, footShadow, lightMap } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import { hollow } from "../../engine/shade";
 import {
@@ -126,7 +127,6 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private idle = 0;
   private crateT = 0;
   private phases: number[] = Array.from({ length: COLS * ROWS }, () => rand(0, Math.PI * 2));
-  private grain: { x: number; y: number; w: number }[] = [];
   /** Static parts, painted once (see engine/layer.ts). */
   private backLayer = new Layer();
   private boardLayer = new Layer();
@@ -167,11 +167,6 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       this.crate.y = this.frame.h - FOOT_H + 6;
     }
     this.resetButtons();
-    // Grain streaks for the workbench backdrop, seeded so the bench looks the same every visit.
-    this.grain = Array.from({ length: Math.floor(h / 4) }, (_, k) => {
-      const hsh = hash2(k, 307);
-      return { x: hsh % w, y: (hsh >>> 8) % h, w: 4 + ((hsh >>> 4) % 16) };
-    });
     this.backLayer.invalidate();
   }
 
@@ -720,36 +715,8 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
 
   private paintBackdrop(g: Gfx): void {
     g.clear("b");
-    // Workbench planks, each its own shade, with grain, knots, nails, and the dark gap between them.
-    for (let y = 0, row = 0; y < g.h; y += PLANK, row++) {
-      const hsh = hash2(row, 27);
-      if (hsh % 3 === 0) g.rectA(0, y, g.w, 12, "a", 0.3);
-      else if (hsh % 3 === 1) g.rectA(0, y, g.w, 12, "c", 0.18);
-      g.rect(0, y, g.w, 1, "0");
-      g.rect(0, y + 1, g.w, 1, "c");
-      g.rect(0, y + 11, g.w, 1, "a");
-      if (hsh % 2 === 0) {
-        const kx = (hsh >>> 4) % g.w;
-        // A knot drawn out along the grain.
-        g.rect(kx - 4, y + 5, 9, 1, "a");
-        g.rect(kx - 2, y + 6, 5, 1, "a");
-        g.rect(kx - 1, y + 5, 2, 1, "0");
-        g.rect(kx - 3, y + 4, 6, 1, "c");
-      }
-      const off = (y * 7) % 60;
-      for (let x = off; x < g.w; x += 60) {
-        g.rect(x, y + 1, 1, 10, "0");
-        g.rect(x + 1, y + 1, 1, 10, "c");
-        g.pixel(x + 3, y + 3, "0");
-        g.pixel(x + 3, y + 2, "8");
-        g.pixel(x - 3, y + 9, "0");
-        g.pixel(x - 3, y + 8, "8");
-      }
-    }
-    for (const s of this.grain) {
-      g.rect(s.x, s.y, s.w, 1, "a");
-      g.rect(s.x + 2, s.y - 1, Math.max(1, s.w - 5), 1, "c");
-    }
+    // The bench's planks, seen from above.
+    boards(g, 0, 0, g.w, g.h, { wood: PINE, size: PLANK, cut: 74, seed: 27 });
     // Tools left about the bench where the board leaves room: a plane, a
     // try square and chisels above it, a saw, a pot of nails and a mallet
     // below the crate.
@@ -771,10 +738,13 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     }
     // The light: a lamp over the middle of the bench, its ends in shade.
     // Plank by plank, so the steps follow the boards.
-    lightMap(g, 0, 18, g.w, g.h - 18, BENCH_LIGHT, (x, py) => {
-      const y = Math.floor(py / 12) * 12 + 6;
-      return 0.7 + 2.6 * falloff(x, y, this.board.landscape ? this.bx + (COLS * this.cell) / 2 : g.w / 2, this.by + (ROWS * this.cell) / 2, Math.max(150, g.h * 0.55), 0.75);
-    }, 0.15);
+    // And the morning through the window behind, its panes lying across the wood.
+    const mid = this.board.landscape ? this.bx + (COLS * this.cell) / 2 : g.w / 2;
+    lightMap(g, 0, 18, g.w, g.h - 18, DAYLIGHT, (x, py) => {
+      const y = Math.floor(py / PLANK) * PLANK + PLANK / 2;
+      return 1.4 + 2 * falloff(x, y, mid, this.by + (ROWS * this.cell) / 2, Math.max(150, g.h * 0.55), 0.75)
+        + 1.9 * panes(x, py, this.bx - 34, this.by - 34, 74, 62, 2, 2, 0.5) + 1.9 * panes(x, py, this.bx + COLS * this.cell - 66, this.by + ROWS * this.cell - 8, 74, 62, 2, 2, 0.5);
+    }, 0.2);
     edgeShade(g);
     // Curls of shavings and sawdust about the bench.
     for (let k = 0; k < 18; k++) {
@@ -1066,6 +1036,11 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     g.rect(c.x - 1, c.y + lid, c.w + 2, 4, "0");
     g.rect(c.x, c.y + 1 + lid, c.w, 2, hot ? "h" : "b");
     g.sprite("res_goods", c.x + c.w / 2, c.y + 16, { center: true, sx: gulp[0], sy: gulp[1] });
+    if (this.board.landscape) {
+      // Out on the bench itself, its name lies in the crate's shade, clear of the grain.
+      const tw = textWidth(t("Crate")) + 6;
+      g.rectA(Math.round(c.x + (c.w - tw) / 2), c.y + c.h + 1, tw, 11, "0", 0.4);
+    }
     g.text(t("Crate"), c.x + c.w / 2, c.y + c.h + 3, "f", { align: "center", shadow: "0" });
   }
 
@@ -1118,9 +1093,6 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     g.sprite(spriteFor(c), this.dragPos.x, this.dragPos.y - 8, { center: true, sx: 1 + Math.abs(lean), sy: 1 - Math.abs(lean) * 0.6 });
   }
 }
-
-/** Lamplight on the workbench: bright in the middle, the far ends dim. */
-const BENCH_LIGHT: readonly Wash[] = [["0", 0.32], ["0", 0.2], ["0", 0.08], ["0", 0], ["g", 0.06]];
 
 /** A wooden smoothing plane lying on the bench, its iron showing. */
 function handPlane(g: Gfx, x: number, y: number): void {
