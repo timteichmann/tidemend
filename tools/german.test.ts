@@ -91,7 +91,7 @@ describe("German", () => {
       }
       town.setModal({ kind: "none" });
       const menu = s.game.menu as unknown as { show(p: string): void; draw(g: unknown): void };
-      for (const p of ["menu", "settings", "confirmReset", "confirmImport", "elsewhere", "unreadable", "about", "stats"]) {
+      for (const p of ["menu", "settings", "confirmReset", "confirmImport", "stage", "elsewhere", "unreadable", "about", "stats"]) {
         s.game.menu.open();
         menu.show(p);
         s.render();

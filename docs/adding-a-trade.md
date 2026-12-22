@@ -42,7 +42,10 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      `stage`, let `new<Trade>(seed, stage)` and `parse<Trade>(raw, stage)` take
      it, and load the state in the scene's constructor with
      `loadTrade(game, "<id>", parse<Trade>, new<Trade>)` (`src/trades/stage.ts`),
-     which sets it from the building's stage. Export a `STAGE_AT` table and read the
+     which sets it from the building's stage, or the easier one the player
+     has picked. Then `dealAnew` (same file) takes the puzzle out of the saved
+     state for `parse<Trade>` to set out a new one: keep it under one of the
+     names in `PUZZLES` there. Export a `STAGE_AT` table and read the
      difficulty from `rampAt(STAGE_AT, s.stage)`, so the first stage is gentle
      and the last one is the hardest the trade gets.
    - `lesson.ts`: how to play, taught live by the keeper of the trade's

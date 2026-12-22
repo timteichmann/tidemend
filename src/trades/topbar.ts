@@ -7,20 +7,20 @@
  * trade, so it is always found where it was last time.
  *
  * Under the title, a pip per building stage (core/stages.ts): the stages
- * reached in gold, and the next one filling up as its upgrade is saved for,
- * blinking green once it can be paid. Tapping the title spells that out.
+ * reached in gold (hollow above the one the puzzles are played at, if an easier
+ * one was picked), and the next one filling up as its upgrade is saved for,
+ * blinking green once it can be paid. Tapping the title spells that out, and
+ * lets the player pick the stage (menu/menu.ts).
  */
-import { MASTERY_TIERS, masteryAt, tierOf } from "../core/mastery";
 import { t } from "../engine/i18n";
 import type { Game } from "../core/game";
 import { shortCount, textWidth } from "../engine/font";
 import { RESOURCES, type ResourceId } from "../core/resources";
-import { STAGES, nextUpgrade, savedFor, stageOf } from "../core/stages";
+import { STAGES } from "../core/stages";
 import type { Point } from "../engine/display";
 import type { Gfx } from "../engine/gfx";
 import type { PaletteKey } from "../engine/palette";
 import { Button, type ButtonGroup } from "../engine/ui";
-import { buildingOf } from "./stage";
 
 const TOWN_RIGHT = 37;
 /** Where the counters end: left of the "?" button. */
@@ -37,6 +37,8 @@ export interface Counter {
 export interface StageBadge {
   /** 1..STAGES. */
   stage: number;
+  /** The stage the puzzles are played at, at most `stage`. */
+  level: number;
   /** How much of the next upgrade is saved up, 0 to 1 (see savedFor). */
   saved: number;
   /** The blink of a payable upgrade's pip: lit or not, now. */
@@ -50,7 +52,7 @@ export function menuButton(game: Game, y: number, h: number): Button {
 
 export function addButtons(ui: ButtonGroup, game: Game, tradeId: string): void {
   // Added first, so the buttons on either side win where their slack overlaps it.
-  ui.add(new Button(TOWN_RIGHT + 3, 1, game.display.w - COUNTERS_RIGHT_GAP - TOWN_RIGHT - 6, 15, "", () => tellStage(game, tradeId), { style: "bare" }));
+  ui.add(new Button(TOWN_RIGHT + 3, 1, game.display.w - COUNTERS_RIGHT_GAP - TOWN_RIGHT - 6, 15, "", () => game.menu.openStage(tradeId), { style: "bare" }));
   ui.add(new Button(3, 2, 34, 13, t("< Town"), () => game.goTown(), { style: "quiet" }));
   ui.add(menuButton(game, 2, 13));
   if (game.guide.has(tradeId)) ui.add(new Button(game.display.w - 46, 2, 13, 13, "?", () => game.guide.open(tradeId), { style: "quiet" }));
@@ -108,23 +110,6 @@ function titleX(w: number, l: Layout): number {
   return Math.round((TOWN_RIGHT + left) / 2);
 }
 
-/** Toasts of the trade's building stage and how near its next upgrade is. */
-function tellStage(game: Game, tradeId: string): void {
-  const id = buildingOf(tradeId);
-  const stage = Math.max(1, stageOf(game.state, id));
-  game.toasts.show(t("Stage {stage} of {stages}", { stage, stages: STAGES }));
-  const tier = tierOf(game.state, tradeId);
-  const done = game.state.mastery[tradeId] ?? 0;
-  game.toasts.show(tier >= MASTERY_TIERS
-    ? t("Mastered")
-    : t("Mastery {n} of {tiers}: {done} of {need} puzzles", { n: tier, tiers: MASTERY_TIERS, done, need: masteryAt(tradeId)[tier]! }));
-  const next = nextUpgrade(game.state, id);
-  if (!next.length) return game.toasts.show(t("Fully upgraded"));
-  const saved = savedFor(game.state.resources, next);
-  // Rounded down: 100% only once it can be paid.
-  game.toasts.show(saved >= 1 ? t("Ready to upgrade in town") : t("Next upgrade: {pct}% saved", { pct: Math.floor(saved * 100) }));
-}
-
 const PIP_W = 5;
 const PIP_H = 3;
 const PIP_STEP = PIP_W + 1;
@@ -137,6 +122,7 @@ function drawPips(g: Gfx, cx: number, y: number, b: StageBadge): void {
     if (i < b.stage) {
       g.rect(x, y, PIP_W, PIP_H, "g");
       g.rect(x, y, 1, 1, "f");
+      if (i >= b.level) g.rect(x + 1, y + 1, PIP_W - 2, 1, "0");
     } else if (i === b.stage && b.saved >= 1) {
       g.rect(x, y, PIP_W, PIP_H, b.lit ? "p" : "o");
     } else {

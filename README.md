@@ -50,6 +50,10 @@ lanterns, and at last climbing roses and gold trim. A green arrow on a
 building's sign means you can afford its next upgrade; tap it, or press and
 hold any restored building, to see its stage and what the next one costs.
 
+An upgrade never takes the easier puzzles away: tap a trade's title, or the
+stage pips on its building's sheet, to play at any stage the building has
+reached. Easier puzzles pay less, and changing the stage sets out a new one.
+
 Some trades hold something extra for those who go out of their way for it:
 
 - **Workshop:** broken crates leave salvage, a chain of its own that orders
@@ -117,7 +121,7 @@ trade, so each one's milestones are set to take about the same play: some
 with a gift; at the second they also make a decoration for the town (an
 anvil from the Smithy, a scarecrow from the Kitchen Garden), and at the
 third a gold ribbon goes on the building's sign. A building's sheet shows
-its trade's mastery, and so does a tap on the stage pips in the trade.
+its trade's mastery, and so does a tap on the trade's title.
 
 Once a few buildings are mended (or a keeper has made something), the
 **Decorate** button in the town's header marks ten spots on the grass and

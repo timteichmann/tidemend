@@ -193,6 +193,28 @@ describe("smoke", () => {
     });
   }
 
+  it("lets the stage be picked by the trade's title", () => {
+    const { game, frame, tap, tapLabel } = setup(320);
+    const st = game.state;
+    st.seenGuides = TRADES.map((d) => d.id);
+    st.restored.push("garden");
+    st.stages.garden = 5;
+    st.levels.garden = 1;
+    // A tap on the trade's title: pick a stage, and only the button sets it.
+    game.openTrade("garden");
+    frame(5);
+    tap(70, 8);
+    tapLabel("4");
+    tapLabel("Close");
+    expect((st.trades.garden as { stage: number }).stage).toBe(1);
+    tap(70, 8);
+    tapLabel("4");
+    tapLabel("New puzzle");
+    expect(game.menu.isOpen).toBe(false);
+    expect((st.trades.garden as { stage: number }).stage).toBe(4);
+    expect(st.stages.garden).toBe(5);
+  });
+
   it("mends the second building for resources", () => {
     const { game, frame, tap, tapTown } = setup(320);
     const st = game.state;

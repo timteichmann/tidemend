@@ -22,6 +22,8 @@ export interface GameState {
   restored: string[];
   /** Stage of each restored building, see stages.ts. */
   stages: Record<string, number>;
+  /** The stage each building's puzzles are played at, where one was picked, see stages.ts. */
+  levels: Record<string, number>;
   seenIntro: boolean;
   /** Trades whose keeper has introduced them (see menu/guide.ts). */
   seenGuides: string[];
@@ -53,6 +55,7 @@ export function newGameState(now = Date.now()): GameState {
     resources: emptyWallet(),
     restored: BUILDINGS.filter((b) => b.startsRestored).map((b) => b.id),
     stages: Object.fromEntries(BUILDINGS.filter((b) => b.startsRestored).map((b) => [b.id, 1])),
+    levels: {},
     seenIntro: false,
     seenGuides: [],
     trades: {},
@@ -113,6 +116,7 @@ export function parseState(raw: unknown): GameState {
     resources,
     restored: [...restored],
     stages: parseStages(raw.stages, known),
+    levels: parseStages(raw.levels, known),
     seenIntro: raw.seenIntro === true,
     seenGuides: parseSeenGuides(raw.seenGuides),
     trades: isObj(raw.trades) ? { ...raw.trades } : {},

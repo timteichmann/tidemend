@@ -16,7 +16,7 @@ import { t } from "../engine/i18n";
 import { entries } from "../core/economy";
 import type { Game } from "../core/game";
 import { RESOURCES, RESOURCE_IDS, type Bundle, type ResourceId, type Wallet } from "../core/resources";
-import { nextUpgrade, savedFor, stageOf } from "../core/stages";
+import { levelOf, nextUpgrade, savedFor, stageOf } from "../core/stages";
 import type { Point } from "../engine/display";
 import { Particles, clamp01, prune, easeInOut, easeOutQuad, lerp, rand } from "../engine/fx";
 import { LINE_H, textWidth } from "../engine/font";
@@ -209,7 +209,7 @@ export class Rewards {
   /** Counters lit up by a landing icon, with the time left. */
   private bumps = new Map<ResourceId, number>();
   private building: string;
-  private stage: topBar.StageBadge = { stage: 1, saved: 0, lit: false };
+  private stage: topBar.StageBadge = { stage: 1, level: 1, saved: 0, lit: false };
   /** The wallet as the counters show it: without what is still in the air. Reused every frame. */
   private landed = {} as Wallet;
   private clock = 0;
@@ -295,6 +295,7 @@ export class Rewards {
     for (const id of RESOURCE_IDS) this.landed[id] = st.resources[id] - (this.pending.get(id) ?? 0);
     const b = this.stage;
     b.stage = Math.max(1, stageOf(st, this.building));
+    b.level = Math.max(1, levelOf(st, this.building));
     b.saved = savedFor(this.landed, nextUpgrade(st, this.building));
     const ready = b.saved >= 1;
     if (ready && this.ready === false) {

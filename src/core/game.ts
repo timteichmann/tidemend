@@ -9,6 +9,7 @@ import type { Toasts } from "../engine/ui";
 import { Guide } from "../menu/guide";
 import { celebrateMastery } from "../menu/mastery";
 import { Menu } from "../menu/menu";
+import { dealAnew, levelChanged } from "../trades/stage";
 import { addBundle, bundleSize, grant } from "./economy";
 import { giftHelp } from "./gift";
 import { countSolve } from "./mastery";
@@ -124,6 +125,11 @@ export class Game {
     this.tradeTopic = null;
     this.stats.setTrade(id);
     this.tideTrade = tide ? id : null;
+    if (!this.practice && levelChanged(this, id)) {
+      // Another stage was picked: built once as it was, which pays a puzzle left finished, then set out anew.
+      this.tradeFactory(this, id);
+      dealAnew(this, id);
+    }
     const s = this.tradeFactory(this, id);
     if (!s) {
       this.stats.setTrade(was);

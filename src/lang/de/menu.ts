@@ -27,6 +27,11 @@ export const MENU: Record<string, string> = {
   "A fresh start": "Ein neuer Anfang",
   "Start over? This erases your whole town. Export a save first if you may want it back.":
     "Neu anfangen? Das löscht deine ganze Stadt. Sichere vorher deinen Spielstand, falls du ihn zurückhaben willst.",
+  "Play puzzles of stage:": "Rätsel spielen auf Stufe:",
+  "Easier puzzles pay less. Another stage sets out a new puzzle in place of the one you're on.":
+    "Leichtere Rätsel bringen weniger Lohn. Eine andere Stufe legt ein neues Rätsel anstelle des jetzigen aus.",
+  "New puzzle": "Neues Rätsel",
+  "Puzzles at stage {stage} now": "Rätsel jetzt auf Stufe {stage}",
   "Keep town": "Behalten",
   "Erase": "Löschen",
   "Tidemend is open in another tab or window. Your town is saved and goes on there.":

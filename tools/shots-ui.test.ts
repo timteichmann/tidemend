@@ -13,6 +13,9 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
   it("renders", async () => {
     const kit = await shotKit();
     const { getTrade } = await import("../src/trades/registry");
+    const { BUILDINGS } = await import("../src/core/buildings");
+    await import("../src/lang");
+    const { setLanguage } = await import("../src/engine/i18n");
     const { pinHour } = await import("../src/town/daylight");
     pinHour(12);
     const setup = () => kit.stage({ dt: 0.05, tradeScene: (g, id) => getTrade(id)?.createScene(g) ?? null });
@@ -20,7 +23,7 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
 
     // The menu's pages over a trade, side by side.
     {
-      const pages = ["menu", "settings", "confirmReset", "confirmImport", "elsewhere", "unreadable", "about", "stats"];
+      const pages = ["menu", "settings", "confirmReset", "confirmImport", "stage", "elsewhere", "unreadable", "about", "stats"];
       const out = new FakeCanvas();
       out.width = 184 * pages.length;
       const s0 = setup();
@@ -37,6 +40,37 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
         out.getContext().drawImage(s.canvas, 0, 0, 180, s.canvas.height, k * 184, 0, 180, s.canvas.height);
       });
       save("ui_menu", out, 2);
+    }
+
+    // A stage picked below the building's: its sheet, the trade's top bar and the page to pick it on.
+    {
+      const views = ["sheet", "trade", "stage"];
+      const langs = ["en", "de"] as const;
+      const out = new FakeCanvas();
+      out.width = 184 * views.length * langs.length;
+      out.height = setup().canvas.height;
+      langs.forEach((lang, l) => views.forEach((view, k) => {
+        setLanguage(lang);
+        const s = setup();
+        s.state.seenIntro = true;
+        s.state.works.seenLetter = true;
+        for (const b of BUILDINGS) {
+          if (!b.startsRestored) s.state.restored.push(b.id);
+          s.state.stages[b.id] = 4;
+        }
+        s.state.levels.garden = 2;
+        s.state.seenGuides.push("garden");
+        if (view === "sheet") s.game.goTown();
+        else s.game.openTrade("garden");
+        s.step(1);
+        if (view === "sheet") (s.scenes.current as unknown as { setModal(m: unknown): void }).setModal({ kind: "building", id: "garden" });
+        if (view === "stage") s.game.menu.openStage("garden");
+        s.render();
+        menu(s).draw(s.g);
+        out.getContext().drawImage(s.canvas, 0, 0, 180, s.canvas.height, (l * views.length + k) * 184, 0, 180, s.canvas.height);
+      }));
+      setLanguage("en");
+      save("ui_stage", out, 2);
     }
 
     // The top bar, an order card, the buttons and toasts up close, in a few trades.

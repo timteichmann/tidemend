@@ -11,8 +11,10 @@ import { addBundle } from "../core/economy";
 import { downloadText, pickTextFile } from "../core/files";
 import { dayKey } from "../core/days";
 import type { Game } from "../core/game";
+import { MASTERY_TIERS, masteryAt, tierOf } from "../core/mastery";
 import { perMinute, type TradeTotals } from "../core/playstats";
 import { exportSave, exportUnreadable, importSave } from "../core/saves";
+import { STAGES, levelOf, nextUpgrade, savedFor, setLevel, stageOf } from "../core/stages";
 import { newGameState, type GameState } from "../core/state";
 import { VOLUME_STEPS, audio, nextVolume } from "../engine/audio";
 import { isLandscape, type Point } from "../engine/display";
@@ -33,8 +35,9 @@ import {
   setSeasonChoice, setTimeChoice, setWeatherChoice, timeLabel, weatherLabel,
 } from "../town/look";
 import { TRADES } from "../trades/registry";
+import { buildingOf } from "../trades/stage";
 
-type Page = "closed" | "menu" | "settings" | "confirmReset" | "elsewhere" | "unreadable" | "confirmImport" | "about" | "stats";
+type Page = "closed" | "menu" | "settings" | "confirmReset" | "elsewhere" | "unreadable" | "confirmImport" | "stage" | "about" | "stats";
 
 interface ListItem {
   label: string;
@@ -59,6 +62,10 @@ export class Menu implements PointerHandler {
   /** The save picked for import, until the player has said yes. */
   private picked: GameState | null = null;
 
+  /** The trade the stage page is about, and the stage picked on it but not set yet. */
+  private stageTrade = TRADES[0]!.id;
+  private stagePick = 1;
+
   /** `scenes` gets the input while the menu is closed. */
   constructor(private game: Game, private scenes: PointerHandler) {}
 
@@ -75,6 +82,14 @@ export class Menu implements PointerHandler {
       onFullscreenChange(() => this.layout()),
     ];
     this.show("menu");
+  }
+
+  /** How far trade `tradeId` has come, and the stage its puzzles are played at, to pick another. */
+  openStage(tradeId: string): void {
+    this.stageTrade = tradeId;
+    this.stagePick = this.playedStage();
+    this.open();
+    this.show("stage");
   }
 
   /** Another tab has taken the game over (see core/tabs.ts): say so, and take all input for good. */
@@ -135,6 +150,19 @@ export class Menu implements PointerHandler {
       const left = w / 2 - (notice.buttons.length * 64 - 4) / 2;
       notice.buttons.forEach((b, i) =>
         this.ui.add(new Button(left + i * 64, r.y + r.h - 20, 60, 13, b.label, b.fn, { style: b.style ?? "plain" })));
+    } else if (this.page === "stage") {
+      const r = this.stageRect();
+      const open = Math.max(1, stageOf(this.game.state, buildingOf(this.stageTrade)));
+      const y = r.y + STAGE_PICK_Y + this.stageLines().length * LINE_H;
+      for (let s = 1; s <= STAGES; s++) {
+        this.ui.add(new Button(r.x + 14 + (s - 1) * 26, y, 22, 13, String(s), () => {
+          this.stagePick = s;
+          this.layout();
+        }, { style: s === this.stagePick ? "primary" : "plain", enabled: s <= open }));
+      }
+      const by = r.y + r.h - 20;
+      this.ui.add(new Button(r.x + 14, by, 60, 13, t("Close"), () => this.close()));
+      this.ui.add(new Button(r.x + 78, by, 60, 13, t("New puzzle"), () => this.setStage(), { style: "primary", enabled: this.stagePick !== this.playedStage() }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
       const by = r.y + r.h - 19;
@@ -288,6 +316,39 @@ export class Menu implements PointerHandler {
     return { y: h / 2 - 30 - Math.floor(extra / 2), h: 60 + extra };
   }
 
+  /** The stage the stage page's trade is played at now. */
+  private playedStage(): number {
+    return Math.max(1, levelOf(this.game.state, buildingOf(this.stageTrade)));
+  }
+
+  /** The stage page's trade: its building's stage, its mastery and how near the next upgrade is. */
+  private stageLines(): string[] {
+    const st = this.game.state;
+    const id = buildingOf(this.stageTrade);
+    const tier = tierOf(st, this.stageTrade);
+    const next = nextUpgrade(st, id);
+    const saved = savedFor(st.resources, next);
+    return [
+      t("Stage {stage} of {stages}", { stage: Math.max(1, stageOf(st, id)), stages: STAGES }),
+      tier >= MASTERY_TIERS
+        ? t("Mastered")
+        : t("Mastery {n} of {tiers}: {done} of {need} puzzles", {
+          n: tier, tiers: MASTERY_TIERS, done: st.mastery[this.stageTrade] ?? 0, need: masteryAt(this.stageTrade)[tier]!,
+        }),
+      // Rounded down: 100% only once it can be paid.
+      !next.length ? t("Fully upgraded") : saved >= 1 ? t("Ready to upgrade in town") : t("Next upgrade: {pct}% saved", { pct: Math.floor(saved * 100) }),
+    ].flatMap((l) => wrapText(l, 140));
+  }
+
+  private stageNote(): string[] {
+    return wrapText(t("Easier puzzles pay less. Another stage sets out a new puzzle in place of the one you're on."), 140);
+  }
+
+  private stageRect() {
+    const h = STAGE_PICK_Y + (this.stageLines().length + this.stageNote().length) * LINE_H + 42;
+    return { x: Math.floor(this.game.display.w / 2) - 76, y: Math.floor(this.game.display.h / 2 - h / 2), w: 152, h };
+  }
+
   /** The about page's width: wider on its side, where the height is short. */
   private aboutW(): number {
     return this.wide() ? Math.min(this.game.display.w - 8, 300) : 160;
@@ -388,6 +449,17 @@ export class Menu implements PointerHandler {
     this.game.toasts.show(t("Save imported"));
   }
 
+  /** Play the trade at the stage picked: at once if it is open, else from the next visit on. */
+  private setStage(): void {
+    const id = this.stageTrade;
+    const stage = this.stagePick;
+    this.close();
+    if (!setLevel(this.game.state, buildingOf(id), stage)) return;
+    this.game.save();
+    if (this.game.trade === id) this.game.openTrade(id, this.game.tideTrade === id);
+    this.game.toasts.show(t("Puzzles at stage {stage} now", { stage }));
+  }
+
   private async reset(): Promise<void> {
     this.close();
     await this.game.replaceState(newGameState());
@@ -442,6 +514,16 @@ export class Menu implements PointerHandler {
       const r = this.noticeBox(notice);
       drawPaper(g, Math.floor(g.w / 2) - 76, r.y, 152, r.h);
       this.noticeLines(notice).forEach((l, i) => g.text(l, g.w / 2, r.y + 6 + i * LINE_H, "a", { align: "center" }));
+    } else if (this.page === "stage") {
+      const r = this.stageRect();
+      drawPaper(g, r.x, r.y, r.w, r.h);
+      const cx = Math.floor(g.w / 2);
+      g.text(t(TRADES.find((d) => d.id === this.stageTrade)?.name ?? this.stageTrade), cx, r.y + 6, "b", { align: "center" });
+      const lines = this.stageLines();
+      lines.forEach((l, i) => g.text(l, cx, r.y + 18 + i * LINE_H, "a", { align: "center" }));
+      const y = r.y + STAGE_PICK_Y + lines.length * LINE_H;
+      g.text(t("Play puzzles of stage:"), cx, y - 12, "b", { align: "center" });
+      this.stageNote().forEach((l, i) => g.text(l, cx, y + 18 + i * LINE_H, "8", { align: "center" }));
     } else if (this.page === "about") {
       const r = this.aboutRect();
       drawPaper(g, r.x, r.y, r.w, r.h);
@@ -531,6 +613,9 @@ const LIST_GAP = 6;
 const STATS_GAP = 12;
 /** On its side, where the stats' first trade stands below the page's top. */
 const STATS_TOP = 33;
+
+/** The stage page's row of stages, below its top and its lines. */
+const STAGE_PICK_Y = 34;
 
 /** Active time for the stats page: <1m, 12m, 3h05. */
 function playTime(ms: number): string {

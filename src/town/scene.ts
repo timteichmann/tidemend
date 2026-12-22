@@ -20,7 +20,7 @@ import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
 import { bundleText, canAfford, entries, spend } from "../core/economy";
 import type { Game } from "../core/game";
 import { RESOURCE_IDS, RESOURCES } from "../core/resources";
-import { STAGES, nextUpgrade, stageOf, upgrade } from "../core/stages";
+import { STAGES, levelOf, nextUpgrade, stageOf, upgrade } from "../core/stages";
 import { collected, getKeepsake, pickUp, washUp } from "../core/beach";
 import { decorOpen } from "../core/decor";
 import { hasAnimal } from "../core/animals";
@@ -423,6 +423,10 @@ export class TownScene implements Scene {
     if (this.isRestored(b.id)) {
       const trade = b.unlocksTrade ? getTrade(b.unlocksTrade) : undefined;
       if (trade) {
+        // The stage pips are a button: which stage the puzzles are played at.
+        this.ui.add(new Button(w - 55, y + 13, 37, 11, "", () => this.game.menu.openStage(trade.id), {
+          icon: (g, x, iy) => this.drawStagePips(g, x - 10, iy + 1, stageOf(this.game.state, b.id), levelOf(this.game.state, b.id)),
+        }));
         // Wide enough for the longest trade's name (German's "Gezeitenmühle öffnen").
         const label = t("Open {trade}", { trade: t(trade.name) });
         const bw = Math.max(90, textWidth(label) + 8);
@@ -486,7 +490,8 @@ export class TownScene implements Scene {
     this.celebrate(b.id);
     audio.sfx("restore");
     this.game.toasts.show(t("{name}: stage {stage}!", { name: t(b.name), stage }));
-    this.game.toasts.show(t("Harder puzzles, bigger pay"));
+    // Not where the player has picked an easier stage: the puzzles stay as they were.
+    if (levelOf(this.game.state, b.id) === stage) this.game.toasts.show(t("Harder puzzles, bigger pay"));
     this.setModal({ kind: "building", id: b.id });
   }
 
@@ -1120,12 +1125,13 @@ export class TownScene implements Scene {
     g.text(text, g.w - 8, y + 3, tier >= MASTERY_TIERS ? "n" : "a", { align: "right" });
   }
 
-  /** Stage pips: filled up to the building's stage. */
-  private drawStagePips(g: Gfx, x: number, y: number, stage: number): void {
+  /** Stage pips: filled up to the building's stage, hollow above the one its puzzles are played at. */
+  private drawStagePips(g: Gfx, x: number, y: number, stage: number, level: number): void {
     for (let i = 0; i < STAGES; i++) {
       g.rect(x + i * 6, y, 5, 5, "a");
       g.rect(x + i * 6 + 1, y + 1, 3, 3, i < stage ? "g" : "d");
       if (i < stage) g.rect(x + i * 6 + 1, y + 1, 1, 1, "f");
+      if (i < stage && i >= level) g.rect(x + i * 6 + 1, y + 1, 3, 3, "6");
     }
   }
 
@@ -1243,7 +1249,6 @@ export class TownScene implements Scene {
       drawPortrait(g, keeper.id, 6, y + 5);
     }
     g.text(t("Stage {stage} of {stages}", { stage, stages: STAGES }), tx, y + 15, "o");
-    this.drawStagePips(g, g.w - 50, y + 16, stage);
     const favour = this.favourAt(b.id) ? this.game.state.daily.favours.open : null;
     const words = keeper ? `${t(keeper.name)}: ${favour ? askText(favour) : t(b.restoredText)}` : t(b.restoredText);
     // Hearts of friendship, once there is any to show, left of the close button.
