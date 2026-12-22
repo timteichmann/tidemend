@@ -53,6 +53,8 @@ const STEP_Y = 22;
 const THICK = 3;
 const LAYER = 3;
 const SLOT = 22;
+/** The tray's rim left and right of its slots. */
+const RIM = 5;
 /** The dark floor along the bottom, under the status line and the buttons. */
 const FOOT = 36;
 const TOP_RESOURCES: ResourceId[] = ["goods"];
@@ -207,6 +209,9 @@ export class MarketScene extends TradeScene<MarketState> {
   private areaTop = 0;
   private areaBottom = 0;
   private trayX = 0;
+  /** From one tray slot to the next, and the tray's rim: closed up where the side column is too narrow for them. */
+  private slot = SLOT;
+  private rim = RIM;
   private trayY = 0;
   private cardY = 33;
 
@@ -271,7 +276,9 @@ export class MarketScene extends TradeScene<MarketState> {
     const extra = h - 320;
     // The tray stands on the counter, just above the dark foot.
     this.trayY = h - FOOT - 40;
-    this.trayX = Math.floor((w - (TRAY_SLOTS * SLOT - 1)) / 2);
+    this.slot = SLOT;
+    this.rim = RIM;
+    this.trayX = Math.floor((w - this.slotsW()) / 2);
     this.cardY = 33 + Math.floor(extra * 0.1);
     this.areaTop = this.cardY + 36;
     this.areaBottom = this.trayY - 6;
@@ -296,7 +303,10 @@ export class MarketScene extends TradeScene<MarketState> {
     const F = this.frame;
     const side = F.side!;
     this.cardY = F.card.y;
-    this.trayX = side.x + Math.floor((side.w - (TRAY_SLOTS * SLOT - 1)) / 2);
+    const roomy = side.w >= TRAY_SLOTS * SLOT + 2 * RIM + 3;
+    this.slot = roomy ? SLOT : FW;
+    this.rim = roomy ? RIM : 2;
+    this.trayX = side.x + Math.floor((side.w - this.slotsW()) / 2);
     this.trayY = F.card.y + F.card.h + 4;
     // The heap's room, in the play area's terms (see TradeScene.zoom).
     this.areaTop = this.board.top + 14;
@@ -364,13 +374,18 @@ export class MarketScene extends TradeScene<MarketState> {
 
   /** The tray on the screen (it is never zoomed). */
   lessonTray(): Rect {
-    // On the narrowest screens the tray's edge is off the screen: the frame round it stays on.
-    const x = Math.max(2, this.trayX - 5);
-    return { x, y: this.trayY, w: this.trayX - 5 + TRAY_SLOTS * SLOT - 1 + 10 - x, h: 34 };
+    // The frame round it stays on the screen.
+    const x = Math.max(2, this.trayX - this.rim);
+    return { x, y: this.trayY, w: this.trayX + this.slotsW() + this.rim - x, h: 34 };
+  }
+
+  /** All the tray's slots, without the rim. */
+  private slotsW(): number {
+    return (TRAY_SLOTS - 1) * this.slot + FW;
   }
 
   private slotX(k: number): number {
-    return this.trayX + k * SLOT;
+    return this.trayX + k * this.slot;
   }
 
   /** Crates fill the tray from the right. */
@@ -473,8 +488,8 @@ export class MarketScene extends TradeScene<MarketState> {
 
   /** The bare back wall or counter. */
   private tapBackdrop(p: Point): void {
-    const tx = this.trayX - 5;
-    const inTray = p.x >= tx - 2 && p.x < tx + TRAY_SLOTS * SLOT + 11 && p.y >= this.trayY - 2 && p.y < this.trayY + 37;
+    const tx = this.trayX - this.rim;
+    const inTray = p.x >= tx - 2 && p.x < tx + this.slotsW() + 2 * this.rim + 2 && p.y >= this.trayY - 2 && p.y < this.trayY + 37;
     if (inTray) return;
     if (this.frame.landscape) {
       const b = this.toBoard(p);
@@ -727,7 +742,7 @@ export class MarketScene extends TradeScene<MarketState> {
   /** A tidy stall: the patron tips, counted in the logbook. */
   private tip(tip: Bundle): void {
     recordFind(this.game, "tidy");
-    const x = this.frame.landscape ? this.trayX + Math.floor((TRAY_SLOTS * SLOT) / 2) : this.game.display.w / 2;
+    const x = this.frame.landscape ? this.trayX + Math.floor((this.slotsW() + 1) / 2) : this.game.display.w / 2;
     this.rewards.pay(tip, x, this.trayY - 4, 0.9, false);
     this.findLabel.say(t("A tidy stall! A tip"), x, this.trayY - 16, 0.5);
   }
@@ -849,7 +864,7 @@ export class MarketScene extends TradeScene<MarketState> {
     if (this.trayGlow > 0.4 && chance(dt * 1.2 * this.trayGlow)) {
       // The sparkles are drawn with the heap's (zoomed or not): over the tray in its terms.
       const z = this.zoom;
-      this.fx.add({ x: (this.trayX + rand(0, TRAY_SLOTS * SLOT)) / z, y: (this.trayY + 1) / z, vy: -10, life: 0.5, twinkle: true, color: "g", calm: true });
+      this.fx.add({ x: (this.trayX + rand(0, this.slotsW() + 1)) / z, y: (this.trayY + 1) / z, vy: -10, life: 0.5, twinkle: true, color: "g", calm: true });
     }
   }
 
@@ -985,9 +1000,9 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private drawTray(g: Gfx): void {
-    const x = this.trayX - 5;
+    const x = this.trayX - this.rim;
     const y = this.trayY;
-    const w = TRAY_SLOTS * SLOT - 1 + 10;
+    const w = this.slotsW() + 2 * this.rim;
     const h = 34;
     g.rectA(x + 3, y + 3, w, h, "0", 0.3);
     g.panel(x, y, w, h, "c", "0", "e");
