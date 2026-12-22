@@ -432,13 +432,15 @@ export class CroftScene extends TradeScene<CroftState> {
     // Too narrow for the picture beside the winder's block (the smallest
     // screens on their side): the winder across the top of the room, the
     // picture under it beside the basket.
-    // Squeezed, the gaps close up to 4 px; where that is needed and the
-    // stacked room shows the picture bigger, that instead.
+    // Or in a room about as tall as wide (a square window), all three over
+    // each other as upright. Squeezed, the gaps beside the winder close up
+    // to 4 px; where that is needed, or the picture had to shrink a lot to
+    // stay beside it, whichever layout shows the picture biggest.
     const tight = fw + 14 + rw > F.play.w - 12;
-    if (tight) {
-      const stacked = this.geoStacked(pz, colY);
-      if (stacked.cell > cell) return stacked;
-    }
+    const stacked = this.geoStacked(pz, colY);
+    const piled = this.geoPiled(pz, colY);
+    const best = piled.cell > stacked.cell ? piled : stacked;
+    if (tight ? best.cell > cell : best.cell >= cell * 1.5) return best;
     // The picture and the winder's block centred together, a gap between.
     const gap = Math.max(tight ? 4 : 14, Math.min(32, Math.floor((F.play.w - fw - rw) / 3)));
     const x0 = F.play.x + Math.max(tight ? 2 : 6, Math.floor((F.play.w - fw - gap - rw) / 2));
@@ -477,6 +479,31 @@ export class CroftScene extends TradeScene<CroftState> {
     const slotX = Array.from({ length: slots }, (_, k) => sx0 + k * (SLOT_W + SLOT_GAP));
     const colX = Array.from({ length: cols }, (_, k) => x0 + fw + gap + k * (COL_W + COL_GAP));
     return { n, cell, px: x0 + FRAME, py: fy + FRAME, size, fx: x0, fy, fw, fh: fw, slotX, slotY, colX, colY };
+  }
+
+  /** Landscape where the room is tall for its width: the picture over the winder over the basket, as upright. */
+  private geoPiled(pz: Puzzle, colY: number): Geo {
+    const F = this.board;
+    const n = pz.rows.length;
+    const cx = F.play.x + F.play.w / 2;
+    const slotY = colY - 8 - SLOT_H;
+    const top = F.top + 4;
+    const availH = slotY - 6 - top - FRAME * 2;
+    const availW = F.play.w - 12 - FRAME * 2;
+    // As in geoStacked, 0 or less where there is no room.
+    const cell = Math.min(MAX_CELL, Math.floor(availW / n), Math.floor(availH / n));
+    const size = n * cell;
+    const fw = size + FRAME * 2;
+    const fx = Math.floor(cx - fw / 2);
+    const fy = top + Math.floor((availH + FRAME * 2 - fw) / 2);
+    const row = (count: number, w: number, gap: number) => {
+      const x0 = Math.floor(cx - (count * w + (count - 1) * gap) / 2);
+      return Array.from({ length: count }, (_, k) => x0 + k * (w + gap));
+    };
+    return {
+      n, cell, px: fx + FRAME, py: fy + FRAME, size, fx, fy, fw, fh: fw,
+      slotX: row(pz.slots, SLOT_W, SLOT_GAP), slotY, colX: row(pz.columns.length, COL_W, COL_GAP), colY,
+    };
   }
 
   /** Centre of stitch `i`. */
