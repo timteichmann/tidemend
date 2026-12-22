@@ -244,6 +244,23 @@ function paintSpool(g: Gfx, x: number, y: number, c: PaletteKey, yw: number, lab
   drawMark(g, mark, mx, top + 7, inkOn(c), 2);
 }
 
+/**
+ * An upright order card's three lines, `room` wide: whose it is, the garment and
+ * its pattern. A pattern too long for a line of its own wraps on with the
+ * garment; if that takes more than two lines, the garment starts beside the
+ * name, and if that is still too long the pattern's name goes without its "with".
+ */
+export function orderLines(patron: string, garment: string, name: string, room: number): readonly string[] {
+  const who = t("{name}'s old", { name: patron });
+  const what = t(garment);
+  const pattern = t("with {pattern}", { pattern: t(name) });
+  if (textWidth(pattern) <= room) return [who, what, pattern];
+  const both = askLines(`${what} ${pattern}`, room);
+  if (both.length <= 2) return [who, ...both];
+  const all = wrapText(`${who} ${what} ${pattern}`, room);
+  return all.length <= 3 ? all : wrapText(`${who} ${what}: ${t(name)}`, room);
+}
+
 export class CroftScene extends TradeScene<CroftState> {
   /** The real play state of the current picture. */
   private play: Play;
@@ -1175,15 +1192,9 @@ export class CroftScene extends TradeScene<CroftState> {
     }
     g.sprite("cr_sign", x + 3, y + 7);
     const tx = x + 22;
+    // Left of the payment, the name darker than the rest.
+    orderLines(pz.patron, pz.garment, pz.name, w - 22 - 34).forEach((l, k) => g.text(l, tx, y + 3 + k * 9, "c"));
     g.text(t("{name}'s old", { name: pz.patron }), tx, y + 3, "a");
-    // The garment, then its pattern, left of the payment. A pattern too long for a line of its
-    // own wraps on with the garment instead, if the two then fit on two lines.
-    const room = w - 22 - 34;
-    const garment = t(pz.garment);
-    const pattern = t("with {pattern}", { pattern: t(pz.name) });
-    const both = textWidth(pattern) > room ? askLines(`${garment} ${pattern}`, room) : [];
-    const lines = both.length === 2 ? both : [garment, pattern];
-    lines.forEach((l, k) => g.text(l, tx, y + 12 + k * 9, "c"));
     cardPay(g, x + w, y, h, pz.reward, (n, k) => (n === 1 ? 11 : 6 + k * 10));
   }
 
