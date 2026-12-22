@@ -200,7 +200,7 @@ export class CargoScene extends TradeScene<CargoState> {
 
   private geo(): Geo {
     if (this.frame.landscape) return this.sideGeo();
-    const { w, h } = this.game.display;
+    const { w, h } = this.board;
     const top = CARD_Y + CARD_H + 6;
     const bottom = h - FOOT - 4;
     const room = bottom - top - cartH(MINI) - 2 * FRAME - 4;

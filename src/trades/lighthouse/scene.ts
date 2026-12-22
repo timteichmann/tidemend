@@ -147,6 +147,10 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     this.reveal = -SLIDE_IN * BEAM_SPEED;
   }
 
+  protected frameSpec(): [number, number, number] {
+    return [CARD_Y, CARD_H, SHORE - 8]; // down to the hint line, under the foam
+  }
+
   /**
    * Zoomed where the bay fits with its cells at their smallest, so they come
    * out bigger than they ever grow unzoomed.

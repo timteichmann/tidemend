@@ -271,6 +271,26 @@ export function zoomFrame(f: TradeFrame, z: number): TradeFrame {
   };
 }
 
+/**
+ * An upright frame as seen from inside a play area zoomed `z` times about
+ * row `top` (see TradeScene.zoomSpan): as wide as the screen divided by `z`,
+ * and as tall as leaves `foot` under it, so that everything placed from the
+ * card down or from the foot up lands where it would on a small screen.
+ */
+export function zoomUpright(f: TradeFrame, z: number, top: number, foot: number): TradeFrame {
+  if (z === 1) return f;
+  const w = Math.ceil(f.w / z);
+  // (A hair over, so a whole number of rows isn't floored to one less by rounding.)
+  const h = top + Math.floor((f.h - top - foot) / z + 1e-9) + foot;
+  const below = f.h - f.foot;
+  return {
+    landscape: false, w, h, card: f.card,
+    play: { x: 0, y: f.top, w, h: h - below - f.top },
+    top: f.top, foot: h - below, cx: w / 2,
+    side: null,
+  };
+}
+
 /** The play area on the smallest screen on its side (320 x 180), which every trade's landscape layout fits. */
 export const MIN_PLAY: { w: number; h: number } = (() => {
   const f = tradeFrame(320, 180);

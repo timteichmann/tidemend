@@ -185,15 +185,13 @@ export class GardenScene extends TradeScene<GardenState> {
   }
 
   protected layout(): void {
-    const { w, h } = this.board;
     this.geoCache = null;
     this.resetButtons();
     this.packetUi.clear();
-    const by = h - BUTTONS_UP;
     const F = this.frame;
     if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
-        const r = F.landscape ? sideButtons(F, 1)[0]! : { x: Math.round(w / 2 - 40), y: by, w: 80, h: 14 };
+        const r = F.landscape ? sideButtons(F, 1)[0]! : { x: Math.round(F.w / 2 - 40), y: F.h - BUTTONS_UP, w: 80, h: 14 };
         this.ui.add(new Button(r.x, r.y, r.w, r.h, t("Next plot"), () => this.next(), { style: "primary" }));
       }
     } else {
@@ -221,6 +219,11 @@ export class GardenScene extends TradeScene<GardenState> {
     }
     const bk: PaletteKey[] = ["6", "q", "k", "g"];
     this.butterflies = Array.from({ length: 3 }, (_, k) => ({ ph: rand(0, 10), k: bk[k % bk.length]!, hx: rand(0.15, 0.85), hy: rand(0, 1) }));
+  }
+
+  /** Upright the seed packets stand on the foot strip. */
+  protected frameSpec(): [number, number, number] {
+    return [CARD_Y, CARD_H, INFO_UP + 4];
   }
 
   /**

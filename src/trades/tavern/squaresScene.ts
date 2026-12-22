@@ -170,7 +170,7 @@ export class SquaresScene extends TableScene {
     const y0 = this.room.feltTop + 8;
     const h = this.deckY - 16 - y0;
     return {
-      x: Math.round((this.game.display.w - (GRID_W + LABEL_W)) / 2) + 2,
+      x: Math.round((this.board.w - (GRID_W + LABEL_W)) / 2) + 2,
       y: y0 + Math.floor((h - (this.gridH() + LABEL_H)) / 2),
     };
   }
@@ -590,7 +590,7 @@ export class SquaresScene extends TableScene {
     else text = tn(CELLS - this.sq.moves.length, "{n} card to go", "{n} cards to go");
     // On its side the line goes in the side column under the signs, the figures under the coming cards (drawFigures).
     if (this.frame.side) return drawInfo(g, this.frame, text, 0, [t("Hands"), t("Hint")], this.signsBottom(), c);
-    if (text) g.text(text, g.w / 2, this.deckY - 11, c, { align: "center", shadow: "0" });
+    if (text) g.text(text, g.w / 2, Math.round(this.toScreen({ x: 0, y: this.deckY - 11 }).y), c, { align: "center", shadow: "0" });
     this.drawFigures(g);
   }
 
@@ -608,7 +608,8 @@ export class SquaresScene extends TableScene {
       const f = this.felt();
       return this.drawStats(g, items, f.x + f.w / 2, this.gridBox().y + this.gridH() + LABEL_H + 2);
     }
-    items.forEach(([s, c], k) => g.text(s, INFO_X, this.deckY + k * 10, c, { shadow: "0" }));
+    const at = this.toScreen({ x: INFO_X, y: this.deckY });
+    items.forEach(([s, c], k) => g.text(s, Math.round(at.x), Math.round(at.y) + k * 10, c, { shadow: "0" }));
   }
 
   /** The scoring card: every hand and what it scores. */

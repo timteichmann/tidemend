@@ -192,6 +192,11 @@ export class BakeryScene extends TradeScene<BakeryState> {
     return [22, this.cardH(), FOOT];
   }
 
+  protected zoomSpan(): { top: number; foot: number; need: number } {
+    // The card is lower at the design size than on tall screens.
+    return { ...super.zoomSpan(), need: 320 - 22 - 32 - FOOT };
+  }
+
   /** The least room the play area needs on its side (see TradeScene.zoom). */
   protected boardSize(): { w: number; h: number } {
     return MIN_PLAY;
@@ -404,7 +409,7 @@ export class BakeryScene extends TradeScene<BakeryState> {
     const b = this.view().batch;
     const F = this.board;
     const top = F.landscape ? F.top - 4 : 21 + this.cardH();
-    if (p.x < F.play.x || p.y < top + 4 || p.y > (F.landscape ? L.footY : this.game.display.h - 22)) return;
+    if (p.x < F.play.x || p.y < top + 4 || p.y > (F.landscape ? L.footY : this.board.h - 22)) return;
     if (p.y < L.tableY - 1) return this.critters.play("spider", p.x, p.y, { top: Math.max(top + 1, p.y - 34) });
     const tw = b.cols * L.cell + RIM * 2;
     const th = b.rows * L.cell + RIM * 2;

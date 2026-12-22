@@ -147,7 +147,7 @@ export class PyramidScene extends TableScene {
       return { x, y: f.y, w: f.x + f.w - x, h: f.h - STATS_H };
     }
     const y = this.room.feltTop + 8;
-    return { x: 0, y, w: this.game.display.w, h: this.deckY - 16 - y };
+    return { x: 0, y, w: this.board.w, h: this.deckY - 16 - y };
   }
 
   private home(i: number, deal: PyramidDeal = this.view().deal): Point {
@@ -688,10 +688,12 @@ export class PyramidScene extends TableScene {
     else text = tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
     // On its side in the side column under the signs (the figures go under the cards: drawFigures).
     if (this.frame.side) return drawInfo(g, this.frame, text, y, footLabels(), this.signsBottom(), c);
-    if (text) g.text(text, g.w / 2, y, c, { align: "center", shadow: "0" });
-    const ix = WASTE_X + CW + 12;
-    g.text(t(LAYOUTS[deal.layout]!.name), ix, this.deckY + 1, "e", { shadow: "0" });
-    g.text(t("Deal {n}", { n: this.ps.rounds + (this.party ? 0 : 1) }), ix, this.deckY + 11, "p", { shadow: "0" });
+    if (text) g.text(text, g.w / 2, Math.round(this.toScreen({ x: 0, y }).y), c, { align: "center", shadow: "0" });
+    const at = this.toScreen({ x: WASTE_X + CW, y: this.deckY });
+    const ix = Math.round(at.x) + 12;
+    const dy = Math.round(at.y);
+    g.text(t(LAYOUTS[deal.layout]!.name), ix, dy + 1, "e", { shadow: "0" });
+    g.text(t("Deal {n}", { n: this.ps.rounds + (this.party ? 0 : 1) }), ix, dy + 11, "p", { shadow: "0" });
   }
 
   /** On its side: the layout's name and the deal in a line under the cards. */

@@ -270,18 +270,32 @@ export class MarketScene extends TradeScene<MarketState> {
     return MIN_PLAY;
   }
 
+  /** Upright: the heap's room, from under the card to over the tray, which keep their size. */
+  protected zoomSpan(): { top: number; foot: number; need: number } {
+    return { top: this.uprightCardY() + 36, foot: FOOT + 46, need: 320 - 33 - 36 - FOOT - 46 };
+  }
+
+  /** Upright: the card's top, a little lower on tall screens. */
+  private uprightCardY(): number {
+    return 33 + Math.floor((this.frame.h - 320) * 0.1);
+  }
+
+  /** The tray's top as the play area sees it, upright. */
+  private trayInBoard(): number {
+    return this.board.h - FOOT - 40;
+  }
+
   protected layout(): void {
-    const { w, h } = this.game.display;
+    const { w, h } = this.frame;
     if (this.frame.landscape) return this.layoutSide();
-    const extra = h - 320;
     // The tray stands on the counter, just above the dark foot.
     this.trayY = h - FOOT - 40;
     this.slot = SLOT;
     this.rim = RIM;
     this.trayX = Math.floor((w - this.slotsW()) / 2);
-    this.cardY = 33 + Math.floor(extra * 0.1);
+    this.cardY = this.uprightCardY();
     this.areaTop = this.cardY + 36;
-    this.areaBottom = this.trayY - 6;
+    this.areaBottom = this.trayInBoard() - 6;
     this.fitHeap();
     this.resetButtons();
     const [u, sh] = footButtons(this.frame, 2) as [Rect, Rect];
@@ -361,7 +375,8 @@ export class MarketScene extends TradeScene<MarketState> {
    */
   private heapToScreen(p: Point): Point {
     const z = this.zoom;
-    return { x: z * p.x + ((z - 1) * FW) / 2, y: z * p.y + (z - 1) * FH };
+    const s = this.toScreen(p);
+    return { x: s.x + ((z - 1) * FW) / 2, y: s.y + (z - 1) * FH };
   }
 
   // ---- for the lesson (see lesson.ts) ----
@@ -496,8 +511,9 @@ export class MarketScene extends TradeScene<MarketState> {
       if (b.x >= this.board.play.x && b.y > this.areaTop) this.critters.play("spider", b.x, b.y, { top: Math.max(this.areaTop - 3, b.y - 34) });
       return;
     }
-    if (p.y >= this.trayY + 14) return this.critters.play("mouse", p.x, p.y);
-    if (p.y > this.cardY + 36) this.critters.play("spider", p.x, p.y, { top: Math.max(this.cardY + 33, p.y - 34) });
+    const b = this.toBoard(p);
+    if (b.y >= this.trayInBoard() + 14) return this.critters.play("mouse", b.x, b.y);
+    if (p.y > this.cardY + 36) this.critters.play("spider", b.x, b.y, { top: Math.max(this.cardY + 33, b.y - 34) });
   }
 
   pointerCancel(): void {
@@ -863,8 +879,7 @@ export class MarketScene extends TradeScene<MarketState> {
     // Per second, so a fast screen doesn't sparkle more.
     if (this.trayGlow > 0.4 && chance(dt * 1.2 * this.trayGlow)) {
       // The sparkles are drawn with the heap's (zoomed or not): over the tray in its terms.
-      const z = this.zoom;
-      this.fx.add({ x: (this.trayX + rand(0, this.slotsW() + 1)) / z, y: (this.trayY + 1) / z, vy: -10, life: 0.5, twinkle: true, color: "g", calm: true });
+      this.fx.add({ ...this.toBoard({ x: this.trayX + rand(0, this.slotsW() + 1), y: this.trayY + 1 }), vy: -10, life: 0.5, twinkle: true, color: "g", calm: true });
     }
   }
 
@@ -896,7 +911,9 @@ export class MarketScene extends TradeScene<MarketState> {
     this.rewards.drawIcons(g);
     if (sh) g.ctx.restore();
 
-    this.zoomed(g, (bg) => this.drawAwning(bg));
+    // Upright it hangs over the card, which keeps its size.
+    if (this.frame.landscape) this.zoomed(g, (bg) => this.drawAwning(bg));
+    else this.drawAwning(g);
     this.drawCard(g);
     this.drawTopBar(g);
     this.rewards.drawFloaters(g);
@@ -1076,7 +1093,7 @@ export class MarketScene extends TradeScene<MarketState> {
   private heapBottom = 0;
 
   private drawBackdrop(g: Gfx): void {
-    this.backLayer.draw(g, `${this.trayY},${this.cardY},${this.heapTop},${this.heapBottom}`, (lg) => this.paintStall(lg));
+    this.backLayer.draw(g, `${this.trayY},${this.cardY},${this.board.h},${this.heapTop},${this.heapBottom}`, (lg) => this.paintStall(lg));
   }
 
   /**
@@ -1087,7 +1104,7 @@ export class MarketScene extends TradeScene<MarketState> {
   private paintStall(g: Gfx): void {
     const { w, h } = g;
     // In landscape the tray is in the side column: the wall runs to the foot, no counter.
-    const cy = this.frame.landscape ? h : this.trayY + 14;
+    const cy = this.frame.landscape ? h : this.trayInBoard() + 14;
     g.clear("b");
     for (let k = 0, x = 0; x < w; k++, x += 15) {
       const hsh = hash2(k, 43);
@@ -1121,7 +1138,7 @@ export class MarketScene extends TradeScene<MarketState> {
     // goods above it, and below it a chalk slate of prices and a brass scale.
     const above = this.heapTop - 8 - (this.areaTop - 2);
     if (above >= 34) goodsShelf(g, this.heapTop - 10 - Math.round((above - 34) / 2));
-    const below = this.trayY - 8 - (this.heapBottom + 6);
+    const below = (this.frame.landscape ? 0 : this.trayInBoard()) - 8 - (this.heapBottom + 6);
     if (below >= 34 && !this.frame.landscape) {
       priceSlate(g, 14, this.heapBottom + 8 + Math.round((below - 34) / 2));
       hangingScale(g, w - 34, this.heapBottom + 6 + Math.round((below - 34) / 2));
@@ -1288,7 +1305,7 @@ export class MarketScene extends TradeScene<MarketState> {
     const h = this.s.undosLeft > 0 ? 73 : 60;
     const F = this.frame;
     const x = Math.round(F.cx - w / 2);
-    const y = Math.round((this.zoom * (this.areaTop + this.areaBottom)) / 2 - h / 2 - (1 - k) * 24);
+    const y = Math.round(this.toScreen({ x: 0, y: (this.areaTop + this.areaBottom) / 2 }).y - h / 2 - (1 - k) * 24);
     const tx = F.landscape ? x + w / 2 : g.w / 2;
     const dim = 0.35 * clamp01((this.lostT - 0.25) / 0.2);
     if (F.landscape) g.rectA(F.play.x, F.top, F.play.w, F.h - F.top, "0", dim);

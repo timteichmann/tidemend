@@ -193,7 +193,6 @@ export class SailloftScene extends TradeScene<SailloftState> {
     const { w, h } = this.board;
     this.geoCache = null;
     this.resetButtons();
-    const by = h - 19;
     const F = this.frame;
     if (F.landscape) {
       if (this.party) {
@@ -211,7 +210,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
       }
     } else if (this.party) {
       if (this.party.t >= this.party.done + 0.5 && this.party.leaving === null) {
-        this.ui.add(new Button(Math.round(w / 2 - 40), by, 80, 14, t("Next sail"), () => this.next(), { style: "primary" }));
+        this.ui.add(new Button(Math.round(F.w / 2 - 40), F.h - 19, 80, 14, t("Next sail"), () => this.next(), { style: "primary" }));
       }
     } else {
       const [u, m, c, hi] = footButtons(F, 4);
@@ -277,6 +276,10 @@ export class SailloftScene extends TradeScene<SailloftState> {
     const out = [...this.s.cells];
     for (const i of st.cells) out[i] = st.to;
     return out;
+  }
+
+  protected frameSpec(): [number, number, number] {
+    return [CARD_Y, CARD_H, BOTTOM];
   }
 
   /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */

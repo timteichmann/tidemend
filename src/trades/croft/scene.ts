@@ -317,13 +317,19 @@ export class CroftScene extends TradeScene<CroftState> {
     this.cardT = 0;
   }
 
+  protected zoomSpan(): { top: number; foot: number; need: number } {
+    // The counts of spools further back hang under the basket, a little into the foot strip: clear of the hint line there.
+    const foot = BOTTOM - 4;
+    return { top: this.frame.top, foot, need: 320 - this.frame.top - foot };
+  }
+
   /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */
   protected boardSize(): { w: number; h: number } {
     return MIN_PLAY;
   }
 
   protected layout(): void {
-    const { w, h } = this.board;
+    const { w, h } = this.frame;
     this.geoCache = null;
     this.ui.clear();
     this.stuckUi.clear();
@@ -345,7 +351,7 @@ export class CroftScene extends TradeScene<CroftState> {
       // The stuck notice offers the same two ways out, right where the eye is.
       const geo = this.geo();
       // On the screen, over the picture's middle (zoomed or not).
-      this.stuckY = Math.round(this.zoom * (geo.fy + geo.fh / 2)) - 23;
+      this.stuckY = Math.round(this.toScreen({ x: 0, y: geo.fy + geo.fh / 2 }).y) - 23;
       this.stuckUndoBtn = this.stuckUi.add(new Button(cx - 62, this.stuckY + 27, 58, 14, "", () => this.doUndo()));
       this.stuckUi.add(new Button(cx + 4, this.stuckY + 27, 58, 14, t("Start again"), () => this.doRestart(), { style: "primary" }));
     }

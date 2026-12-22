@@ -160,8 +160,8 @@ export class KlondikeScene extends TableScene {
       return { x: f.x, y: f.y + 2, w: f.w, h: f.h - 2 };
     }
     const y = this.room.feltTop + 8;
-    const w = this.game.display.w;
-    return { x: 4, y, w: w - 8, h: this.game.display.h - 25 - STATUS_H - y };
+    const { w, h } = this.board;
+    return { x: 4, y, w: w - 8, h: h - 25 - STATUS_H - y };
   }
 
   private outPanel() {
@@ -797,7 +797,7 @@ export class KlondikeScene extends TableScene {
     else if (coinState(deal, this.ks.moves) === "open" && this.ks.moves.length < 6) text = t("Lucky coin! Get its card home before the stock turns over");
     else text = tn(homeCount(b), "{n} card home", "{n} cards home");
     if (this.frame.side) return drawInfo(g, this.frame, text, 0, footLabels(), this.signsBottom(), c);
-    if (text) g.text(text, g.w / 2, this.game.display.h - 25 - STATUS_H + 2, c, { align: "center", shadow: "0" });
+    if (text) g.text(text, g.w / 2, Math.round(this.toScreen({ x: 0, y: this.board.h - 25 - STATUS_H + 2 }).y), c, { align: "center", shadow: "0" });
   }
 
   private drawOut(g: Gfx): void {

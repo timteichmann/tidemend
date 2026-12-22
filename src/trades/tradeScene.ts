@@ -9,14 +9,14 @@ import type { Game } from "../core/game";
 import type { Bundle, ResourceId } from "../core/resources";
 import { audio } from "../engine/audio";
 import { Gfx } from "../engine/gfx";
-import { boardZoom, type Point } from "../engine/display";
+import { LOGICAL_W, MIN_H, boardZoom, type Point } from "../engine/display";
 import type { PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
 import { t } from "../engine/i18n";
 import { Button, ButtonGroup, type ButtonOpts, undoIcon } from "../engine/ui";
 import { Rewards, type RewardStyle } from "./rewards";
 import { storeTrade } from "./stage";
-import { MAX_ZOOM, buttonNeeds, footButtons, tradeFrame, zoomFrame, type TradeFrame } from "./frame";
+import { MAX_ZOOM, buttonNeeds, footButtons, tradeFrame, zoomFrame, zoomUpright, type TradeFrame } from "./frame";
 import * as topBar from "./topbar";
 
 export abstract class TradeScene<S> implements Scene {
@@ -26,14 +26,20 @@ export abstract class TradeScene<S> implements Scene {
   /** Where the card, the puzzle and the hint go on this screen (see frame.ts); set before each layout. */
   protected frame: TradeFrame;
   /**
-   * On its side, where the screen has room for more than the play area (see
+   * Where the screen has room for more than the play area (see
    * boardSize), it is drawn larger: as large as fits with each of its pixels
    * the same whole number of device pixels (see boardZoom), so the zoom may
    * be a fraction, e.g. 7/6 where a logical pixel is 6 device pixels. `board` is the frame as the play area sees it then:
    * lay the puzzle out and draw it in that, inside `zoomed`, and take taps
    * there through `toBoard`. Unzoomed, `board` is `frame` itself.
+   *
+   * Upright the card and the foot strip keep their size and what lies
+   * between them (see zoomSpan) is zoomed about the span's top: down to
+   * there, and up from the foot, a trade's upright layout holds as it is.
    */
   protected zoom = 1;
+  /** How far down the screen the zoomed play area's row 0 is: 0 on its side, above the screen upright. */
+  private zoomY = 0;
   protected board: TradeFrame;
 
   /** `s`: the trade's state (see loadTrade); `shown`: the resources the top bar counts. */
@@ -56,14 +62,21 @@ export abstract class TradeScene<S> implements Scene {
   protected relayout(): void {
     this.frame = this.makeFrame();
     const F = this.frame;
-    const need = F.side ? this.boardSize() : null;
-    const room = this.zoomRoom();
-    // (Stand-in displays in tests have no scale: whole-number zooms there.)
     const d = this.game.display;
-    const z = boardZoom(need ? Math.min(room.w / need.w, room.h / need.h) : 1, d.scale || 1, MAX_ZOOM);
+    let fit = 1;
+    const span = F.side ? null : this.zoomSpan();
+    if (span) fit = Math.min(F.w / LOGICAL_W, (F.h - span.top - span.foot) / span.need);
+    else {
+      const need = this.boardSize();
+      const room = this.zoomRoom();
+      if (need) fit = Math.min(room.w / need.w, room.h / need.h);
+    }
+    // (Stand-in displays in tests have no scale: whole-number zooms there.)
+    const z = boardZoom(fit, d.scale || 1, MAX_ZOOM);
     this.zoom = z.zoom;
     d.setResolution?.(z.res);
-    this.board = zoomFrame(F, this.zoom);
+    this.zoomY = span ? span.top * (1 - this.zoom) : 0;
+    this.board = span ? zoomUpright(F, this.zoom, span.top, span.foot) : zoomFrame(F, this.zoom);
     this.layout();
   }
 
@@ -76,7 +89,18 @@ export abstract class TradeScene<S> implements Scene {
     return null;
   }
 
-  /** The room the zoom is measured against: the play area, or more for a trade that does without the side column. */
+  /**
+   * Upright: the part of the screen that is zoomed, from `top` down to
+   * `foot` above the bottom, and how tall it is at the design size
+   * (180 x 320), which every upright layout fits.
+   */
+  protected zoomSpan(): { top: number; foot: number; need: number } {
+    const F = this.frame;
+    const foot = F.h - F.foot;
+    return { top: F.top, foot, need: MIN_H - F.top - foot };
+  }
+
+  /** On its side, the room the zoom is measured against: the play area, or more for a trade that does without the side column. */
   protected zoomRoom(): { w: number; h: number } {
     return this.frame.play;
   }
@@ -86,10 +110,11 @@ export abstract class TradeScene<S> implements Scene {
     const z = this.zoom;
     if (z === 1) return fn(g);
     g.ctx.save();
+    if (this.zoomY) g.ctx.translate(0, this.zoomY);
     g.ctx.scale(z, z);
     try {
       // Big enough to reach the screen's edges when they aren't a whole number of zoomed pixels away.
-      fn(new Gfx(g.ctx, Math.ceil(g.w / z), Math.ceil(g.h / z)));
+      fn(new Gfx(g.ctx, Math.ceil(g.w / z), this.frame.side ? Math.ceil(g.h / z) : this.board.h));
     } finally {
       g.ctx.restore();
     }
@@ -97,7 +122,7 @@ export abstract class TradeScene<S> implements Scene {
 
   /** A point on the screen as the zoomed play area sees it. */
   protected toBoard(p: Point): Point {
-    return this.zoom === 1 ? p : { x: p.x / this.zoom, y: p.y / this.zoom };
+    return this.zoom === 1 ? p : { x: p.x / this.zoom, y: (p.y - this.zoomY) / this.zoom };
   }
 
   /** A word floating up from a spot in the play area (zoomed or not): it floats on the screen, over the top bar too. */
@@ -108,7 +133,7 @@ export abstract class TradeScene<S> implements Scene {
 
   /** A point in the zoomed play area on the screen. */
   protected toScreen(p: Point): Point {
-    return this.zoom === 1 ? p : { x: p.x * this.zoom, y: p.y * this.zoom };
+    return this.zoom === 1 ? p : { x: p.x * this.zoom, y: p.y * this.zoom + this.zoomY };
   }
 
   private makeFrame(): TradeFrame {
@@ -170,7 +195,7 @@ export abstract class TradeScene<S> implements Scene {
   /** A rect in the (zoomed) play area on the screen, for a lesson's cues. */
   screenRect(r: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } {
     const z = this.zoom;
-    return z === 1 ? r : { x: r.x * z, y: r.y * z, w: r.w * z, h: r.h * z };
+    return z === 1 ? r : { x: r.x * z, y: r.y * z + this.zoomY, w: r.w * z, h: r.h * z };
   }
 
   /** On its side, the room in the side column for a lesson's box (see menu/lessons.ts); null upright. */

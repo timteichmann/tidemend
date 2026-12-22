@@ -170,7 +170,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
   private footTop = 0;
   /** A board square's size: smaller only where a landscape screen is too short for 22. */
   private cell = CELL;
-  /** The signboard's top-left. */
+  /** The signboard's top-left: in the play area's terms on its side, on the screen's foot strip upright. */
   private sign: Point = { x: 0, y: 0 };
   private boardLayer = new Layer();
 
@@ -185,6 +185,10 @@ export class OrchardScene extends TradeScene<OrchardState> {
       const { x, y } = xy(i);
       return { tile, ox: 0, oy: -(ROWS + 1) * this.cell * 0.5 - (ROWS - y) * 4, t: 0, dur: 0.42, delay: (ROWS - 1 - y) * 0.05 + x * 0.02, ease: "fall", arc: 0, land: true };
     });
+  }
+
+  protected frameSpec(): [number, number, number] {
+    return [19, 52, FOOT_H];
   }
 
   /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */
@@ -205,7 +209,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     this.bx = Math.floor((w - COLS * this.cell) / 2);
     this.footTop = h - FOOT_H;
     this.by = Math.min(76 + Math.floor(extra / 2), this.footTop - 2 - ROWS * this.cell);
-    this.sign = { x: this.bx, y: this.footTop + 5 };
+    this.sign = { x: Math.round(this.toScreen({ x: this.bx, y: 0 }).x), y: this.frame.h - FOOT_H + 5 };
     this.resetButtons();
     this.scatterTufts(w, h);
   }
@@ -266,6 +270,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     if (p.x >= this.bx - m && p.x < this.bx + bw + m && p.y >= this.by - m && p.y < this.by + ROWS * this.cell + m) return false;
     const { x: x0, y: y0 } = this.sign;
     const size = F.landscape ? SIGN_TALL : SIGN;
+    if (!F.landscape) p = this.toScreen(p);
     return !(p.x >= x0 - 2 && p.x < x0 + size.w + 2 && p.y >= y0 - 2 && p.y < y0 + size.h - 3);
   }
 
@@ -828,15 +833,17 @@ export class OrchardScene extends TradeScene<OrchardState> {
     this.zoomed(g, (bg) => {
       this.drawBackdrop(bg);
       this.drawBoard(bg);
-      this.drawSign(bg);
-      this.critters.draw(bg);
     });
+    if (!this.board.landscape) this.drawSign(g);
+    this.zoomed(g, (bg) => this.critters.draw(bg));
     // The baskets and the words about them are the screen's own size, however far the meadow is zoomed.
     drawSide(g, this.frame);
     for (let i = 0; i < BASKET_SLOTS; i++) this.drawCard(g, i);
     this.drawInfo(g);
     this.zoomed(g, (bg) => {
       this.fx.draw(bg);
+      // Beside the board the sign stands in the way of the petals on the wind: over them, to keep its words clear.
+      if (this.board.landscape) this.drawSign(bg);
       for (const f of this.flyers) this.drawFlyer(bg, f);
     });
     this.rewards.drawIcons(g);
@@ -1292,7 +1299,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     const F = this.frame;
     const { x: x0, y: y0 } = this.sign;
     const tx = x0 + 70;
-    const tw = F.side ? F.side.w - 10 : this.bx + COLS * this.cell - tx;
+    const tw = F.side ? F.side.w - 10 : Math.round(this.toScreen({ x: this.bx + COLS * this.cell, y: 0 }).x) - tx;
     const ty = y0 - 1;
     const sel = this.selected !== null ? this.s.tiles[this.selected] : null;
     let lines: string[];

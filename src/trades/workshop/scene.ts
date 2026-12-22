@@ -91,6 +91,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
   private calm = new CalmClock();
   private bx = 0;
   private by = 0;
+  /** The crate: in the play area's terms on its side, on the screen's foot strip upright (see crateBox). */
   private crate = { x: 0, y: 0, w: 30, h: 28 };
   /** A board square's size: smaller only where a landscape screen is too short for 24. */
   private cell = CELL;
@@ -142,6 +143,10 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     });
   }
 
+  protected frameSpec(): [number, number, number] {
+    return [19, ORDER_H, FOOT_H];
+  }
+
   /** Zoomed as far as the smallest screen's room fits (see TradeScene.zoom). */
   protected boardSize(): { w: number; h: number } {
     return MIN_PLAY;
@@ -156,8 +161,9 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       this.bx = Math.floor((w - COLS * this.cell) / 2);
       this.footTop = h - FOOT_H;
       this.by = Math.min(BOARD_Y + Math.floor(extra / 2), this.footTop - 2 - ROWS * this.cell);
-      this.crate.x = this.bx;
-      this.crate.y = this.footTop + 6;
+      // On the foot strip, which keeps its size: in the screen's terms.
+      this.crate.x = Math.round(this.toScreen({ x: this.bx, y: 0 }).x);
+      this.crate.y = this.frame.h - FOOT_H + 6;
     }
     this.resetButtons();
     // Grain streaks for the workbench backdrop, seeded so the bench looks the same every visit.
@@ -237,7 +243,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
 
   /** The crate on the screen. */
   lessonCrate(): Rect {
-    return this.screenRect({ ...this.crate });
+    return this.screenRect({ ...this.crateBox() });
   }
 
   /** Bare workbench: not the board, the crate, an order or the top bar. */
@@ -247,8 +253,15 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     return p.y > 22 && p.x >= this.board.play.x && this.orderAt(p) === null && !onBoard && !this.inCrate(p);
   }
 
-  private inCrate(p: Point): boolean {
+  /** The crate in the play area's terms. */
+  private crateBox(): Rect {
     const c = this.crate;
+    if (this.board.landscape || this.zoom === 1) return c;
+    return { ...this.toBoard(c), w: c.w / this.zoom, h: c.h / this.zoom };
+  }
+
+  private inCrate(p: Point): boolean {
+    const c = this.crateBox();
     return p.x >= c.x - 2 && p.x < c.x + c.w + 2 && p.y >= c.y - 2 && p.y < c.y + c.h + 2;
   }
 
@@ -335,7 +348,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
       const refund = packItem(this.s, from);
       if (refund === null) return;
       audio.sfx("drop");
-      const cr = this.crate;
+      const cr = this.crateBox();
       this.crateT = 0.0001;
       this.puff(cr.x + cr.w / 2, cr.y + 6, ["d", "e", "f"], 8);
       if (c?.kind === "item") this.fx.burst(cr.x + cr.w / 2, cr.y + 4, 6, 40, { g: 120, life: 0.4 }, CHAIN_FX[c.chain].colors);
@@ -679,9 +692,10 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     this.zoomed(g, (bg) => {
       this.drawBackdrop(bg);
       this.drawBoard(bg);
-      this.drawCrate(bg);
-      this.critters.draw(bg);
+      if (this.board.landscape) this.drawCrate(bg);
     });
+    if (!this.board.landscape) this.drawCrate(g);
+    this.zoomed(g, (bg) => this.critters.draw(bg));
     // The orders and the words about them are the screen's own size, however far the bench is zoomed.
     drawSide(g, this.frame);
     for (let i = 0; i < ORDER_SLOTS; i++) this.drawOrder(g, i);
@@ -1063,7 +1077,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
     const c = this.crate;
     const F = this.frame;
     const tx = c.x + c.w + 6;
-    const tw = F.side ? F.side.w - 10 : this.bx + COLS * this.cell - tx;
+    const tw = F.side ? F.side.w - 10 : Math.round(this.toScreen({ x: this.bx + COLS * this.cell, y: 0 }).x) - tx;
     const sel = this.selected !== null ? this.s.cells[this.selected] : null;
     let lines: string[];
     if (sel?.kind === "item") {
