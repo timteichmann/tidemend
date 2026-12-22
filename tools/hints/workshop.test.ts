@@ -26,7 +26,7 @@ function anyMerge(s: WorkshopState): boolean {
 function wander(s: WorkshopState, rng: RngState): void {
   const n = s.cells.length;
   if (randBelow(rng, 2)) {
-    const gens = s.cells.flatMap((c, i) => (c?.kind === "generator" ? [i] : []));
+    const gens = s.cells.flatMap((c, i) => (c?.kind === "gen" ? [i] : []));
     if (gens.length) spawnFrom(s, gens[randBelow(rng, gens.length)]!);
   } else drop(s, randBelow(rng, n), randBelow(rng, n));
 }
