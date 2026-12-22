@@ -609,7 +609,7 @@ export class HarborScene extends TradeScene<HarborState> {
     // Sun on the open water: a glitter of light up towards the far shore,
     // the sea deepening as it comes in under the breakwater; the basin deeper still.
     const sea = this.shoreY() ?? this.seaTop;
-    water(g, 0, 18, g.w, bottom - 18, (x, y) => y >= by - WALL
+    water(g, 0, 12, g.w, bottom - 12, (x, y) => y >= by - WALL
       ? 12.5 - 2.5 * falloff(x, y, bx + BOARD * 0.3, by, BOARD)
       : 12 - 7 * falloff(x, y, g.w * 0.62, sea + 8, Math.max(60, (by - sea) * 0.9), 0.6), 0);
     const inBasin = (x: number, y: number) => x >= bx && x < bx + BOARD && y >= by && y < by + BOARD;
