@@ -13,9 +13,10 @@
  * one trade can still upgrade everything.
  *
  * A trade plays at its building's stage unless the player picks a lower one
- * (see levelOf), so an upgrade never takes the easier puzzles away.
+ * (see levelOf), so an upgrade never takes the easier puzzles away. The menu
+ * can also unlock every building and stage at once (see unlockAll).
  */
-import { getBuilding, type BuildingDef } from "./buildings";
+import { BUILDINGS, getBuilding, type BuildingDef } from "./buildings";
 import { spend } from "./economy";
 import { RESOURCE_IDS, type Bundle, type Wallet } from "./resources";
 
@@ -60,6 +61,24 @@ export function setLevel(h: Pick<StageHost, "restored" | "stages" | "levels">, i
   if (!Number.isInteger(level) || level < 1 || level > stageOf(h, id) || level === levelOf(h, id)) return false;
   h.levels[id] = level;
   return true;
+}
+
+/** Every building is mended and at the last stage. */
+export function allUnlocked(h: Pick<StageHost, "restored" | "stages">): boolean {
+  return BUILDINGS.every((b) => stageOf(h, b.id) === STAGES);
+}
+
+/**
+ * Mend every building and raise it to the last stage, for nothing. Puzzles
+ * stay at the stage they were played at (the first, in trades just opened):
+ * the harder ones are there to be picked.
+ */
+export function unlockAll(h: Pick<StageHost, "restored" | "stages" | "levels">): void {
+  for (const { id } of BUILDINGS) {
+    h.levels[id] = Math.max(1, levelOf(h, id));
+    if (!h.restored.includes(id)) h.restored.push(id);
+    h.stages[id] = STAGES;
+  }
 }
 
 /** The recipes an upgrade is scaled from. */

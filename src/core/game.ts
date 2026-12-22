@@ -16,6 +16,7 @@ import { countSolve } from "./mastery";
 import { PlayStats } from "./playstats";
 import type { Bundle } from "./resources";
 import type { SaveManager } from "./saves";
+import { unlockAll } from "./stages";
 import type { GameState } from "./state";
 import { solveTide } from "./tide";
 import { withPerks } from "./works";
@@ -145,6 +146,16 @@ export class Game {
     // The keeper teaches the trade the first time it is opened.
     this.guide.openFirstTime(id);
     this.onTrade?.();
+  }
+
+  /** Open every trade and stage at once (see stages.ts), note it in the save and show the town. */
+  unlockAll(): void {
+    // A lesson plays in a copy of the state: back to the real one first.
+    this.guide.lessons.drop();
+    unlockAll(this.state);
+    this.state.unlockedAll = Date.now();
+    this.save();
+    this.goTown();
   }
 
   async replaceState(s: GameState): Promise<void> {

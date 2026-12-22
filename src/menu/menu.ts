@@ -14,7 +14,7 @@ import type { Game } from "../core/game";
 import { MASTERY_TIERS, masteryAt, tierOf } from "../core/mastery";
 import { perMinute, type TradeTotals } from "../core/playstats";
 import { exportSave, exportUnreadable, importSave } from "../core/saves";
-import { STAGES, levelOf, nextUpgrade, savedFor, setLevel, stageOf } from "../core/stages";
+import { STAGES, allUnlocked, levelOf, nextUpgrade, savedFor, setLevel, stageOf } from "../core/stages";
 import { newGameState, type GameState } from "../core/state";
 import { VOLUME_STEPS, audio, nextVolume } from "../engine/audio";
 import { isLandscape, type Point } from "../engine/display";
@@ -37,7 +37,7 @@ import {
 import { TRADES } from "../trades/registry";
 import { buildingOf } from "../trades/stage";
 
-type Page = "closed" | "menu" | "settings" | "confirmReset" | "elsewhere" | "unreadable" | "confirmImport" | "stage" | "about" | "stats";
+type Page = "closed" | "menu" | "settings" | "confirmReset" | "elsewhere" | "unreadable" | "confirmImport" | "confirmUnlock" | "stage" | "about" | "stats";
 
 interface ListItem {
   label: string;
@@ -229,6 +229,7 @@ export class Menu implements PointerHandler {
     add(t("Import save"), () => void this.importSave());
     add(t("Play stats"), () => this.show("stats"));
     add(t("About"), () => this.show("about"));
+    if (!allUnlocked(this.game.state)) add(t("Unlock all"), () => this.show("confirmUnlock"));
     add(t("Start over"), () => this.show("confirmReset"), "danger");
     add(t("Close"), () => this.close(), "primary");
     return items;
@@ -275,6 +276,14 @@ export class Menu implements PointerHandler {
           buttons: [
             { label: t("Keep town"), fn: () => this.show("menu"), style: "primary" },
             { label: t("Erase"), fn: () => void this.reset(), style: "danger" },
+          ],
+        };
+      case "confirmUnlock":
+        return {
+          text: t("Unlock everything? Every building is mended and fully upgraded for free. Your save will note it, and there is no way back. Puzzles stay as hard as they are: tap a trade's title to pick a harder stage."),
+          buttons: [
+            { label: t("Not now"), fn: () => this.show("menu"), style: "primary" },
+            { label: t("Unlock"), fn: () => this.unlockAll(), style: "danger" },
           ],
         };
       case "confirmImport":
@@ -447,6 +456,12 @@ export class Menu implements PointerHandler {
     await this.game.replaceState(s);
     noteBackup();
     this.game.toasts.show(t("Save imported"));
+  }
+
+  private unlockAll(): void {
+    this.close();
+    this.game.unlockAll();
+    this.game.toasts.show(t("Everything is unlocked"));
   }
 
   /** Play the trade at the stage picked: at once if it is open, else from the next visit on. */

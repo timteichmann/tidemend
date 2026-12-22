@@ -27,6 +27,12 @@ export const MENU: Record<string, string> = {
   "A fresh start": "Ein neuer Anfang",
   "Start over? This erases your whole town. Export a save first if you may want it back.":
     "Neu anfangen? Das löscht deine ganze Stadt. Sichere vorher deinen Spielstand, falls du ihn zurückhaben willst.",
+  "Unlock all": "Alles freischalten",
+  "Unlock everything? Every building is mended and fully upgraded for free. Your save will note it, and there is no way back. Puzzles stay as hard as they are: tap a trade's title to pick a harder stage.":
+    "Alles freischalten? Jedes Haus wird gratis geflickt und voll ausgebaut. Der Spielstand merkt es sich, und es gibt kein Zurück. Die Rätsel bleiben so schwer wie jetzt: Tippe auf den Titel eines Handwerks, um eine schwerere Stufe zu wählen.",
+  "Unlock": "Freischalten",
+  "Not now": "Lieber nicht",
+  "Everything is unlocked": "Alles ist freigeschaltet",
   "Play puzzles of stage:": "Rätsel spielen auf Stufe:",
   "Easier puzzles pay less. Another stage sets out a new puzzle in place of the one you're on.":
     "Leichtere Rätsel bringen weniger Lohn. Eine andere Stufe legt ein neues Rätsel anstelle des jetzigen aus.",

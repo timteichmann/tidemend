@@ -465,7 +465,7 @@ export async function scenes(): Promise<SceneDef[]> {
 function menuPages(c: Ctx, s: Stage, where: string): void {
   const menu = s.game.menu as unknown as { show(p: string): void; draw(g: unknown): void; open(): void };
   const stats = s.game.stats as unknown as { setTrade(id: string | null): void; payout(b: unknown, g: unknown): void };
-  for (const p of ["menu", "settings", "confirmReset", "confirmImport", "stage", "elsewhere", "unreadable", "about", "stats"]) {
+  for (const p of ["menu", "settings", "confirmReset", "confirmImport", "confirmUnlock", "stage", "elsewhere", "unreadable", "about", "stats"]) {
     if (p === "stats") {
       for (const id of ["workshop", "orchard", "garden", "tavern", "lighthouse"]) {
         stats.setTrade(id);

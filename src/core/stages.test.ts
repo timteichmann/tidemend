@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { BUILDINGS } from "./buildings";
 import {  } from "./economy";
 import { RESOURCE_IDS } from "./resources";
-import { STAGES, levelOf, nextUpgrade, savedFor, setLevel, stageOf, upgrade, upgradeRecipes } from "./stages";
+import { STAGES, allUnlocked, levelOf, nextUpgrade, savedFor, setLevel, stageOf, unlockAll, upgrade, upgradeRecipes } from "./stages";
 import { newGameState, parseState } from "./state";
 import { TRADES } from "../trades/registry";
 
@@ -75,15 +75,34 @@ describe("building stages", () => {
     expect(levelOf(st, "workshop")).toBe(5);
   });
 
-  it("keeps the picked stages through saving", () => {
+  it("unlocks everything at once, with the puzzles as hard as they were", () => {
     const st = newGameState();
+    st.restored.push("bakery", "garden");
+    Object.assign(st.stages, { bakery: 3, garden: 4 });
+    setLevel(st, "garden", 2);
+    expect(allUnlocked(st)).toBe(false);
+    unlockAll(st);
+    expect(allUnlocked(st)).toBe(true);
+    expect(new Set(st.restored).size).toBe(st.restored.length);
+    for (const b of BUILDINGS) {
+      expect(stageOf(st, b.id)).toBe(STAGES);
+      expect(levelOf(st, b.id), b.id).toBe(b.id === "bakery" ? 3 : b.id === "garden" ? 2 : 1);
+    }
+  });
+
+  it("keeps the picked stages and the use of Unlock all through saving", () => {
+    const st = newGameState();
+    expect(parseState(JSON.parse(JSON.stringify(st))).unlockedAll).toBe(0);
     st.stages.workshop = 3;
     setLevel(st, "workshop", 2);
+    st.unlockedAll = 1234;
     const got = parseState(JSON.parse(JSON.stringify(st)));
     expect(got.levels).toEqual({ workshop: 2 });
+    expect(got.unlockedAll).toBe(1234);
     const old = JSON.parse(JSON.stringify(st));
     delete old.levels;
-    expect(parseState(old)).toMatchObject({ levels: {} });
-    expect(parseState({ ...old, levels: { workshop: 9, nope: 1 } })).toMatchObject({ levels: { workshop: 5 } });
+    delete old.unlockedAll;
+    expect(parseState(old)).toMatchObject({ levels: {}, unlockedAll: 0 });
+    expect(parseState({ ...old, levels: { workshop: 9, nope: 1 }, unlockedAll: "yes" })).toMatchObject({ levels: { workshop: 5 }, unlockedAll: 0 });
   });
 });

@@ -193,13 +193,34 @@ describe("smoke", () => {
     });
   }
 
-  it("lets the stage be picked by the trade's title", () => {
-    const { game, frame, tap, tapLabel } = setup(320);
+  it("unlocks everything from the menu once confirmed, and lets the stage be picked", () => {
+    const { game, frame, tap, tapLabel, menuButtons, scenes } = setup(320);
     const st = game.state;
+    st.seenIntro = true;
+    st.works.seenLetter = true;
     st.seenGuides = TRADES.map((d) => d.id);
-    st.restored.push("garden");
-    st.stages.garden = 5;
-    st.levels.garden = 1;
+    game.goTown();
+    frame(2);
+    game.menu.open();
+    tapLabel("Unlock all");
+    tapLabel("Not now");
+    expect(st.restored).toEqual(["workshop"]);
+    expect(st.unlockedAll).toBe(0);
+    tapLabel("Unlock all");
+    tapLabel("Unlock");
+    expect(st.unlockedAll).toBeGreaterThan(0);
+    expect(game.menu.isOpen).toBe(false);
+    expect(scenes.current).toBeInstanceOf(TownScene);
+    for (const d of TRADES) {
+      game.openTrade(d.id);
+      frame();
+      expect((st.trades[d.id] as { stage: number }).stage, d.id).toBe(1);
+    }
+    // Nothing is left to unlock.
+    game.menu.open();
+    expect(menuButtons().map((b) => b.label)).not.toContain("Unlock all");
+    tapLabel("Close");
+
     // A tap on the trade's title: pick a stage, and only the button sets it.
     game.openTrade("garden");
     frame(5);
@@ -213,6 +234,19 @@ describe("smoke", () => {
     expect(game.menu.isOpen).toBe(false);
     expect((st.trades.garden as { stage: number }).stage).toBe(4);
     expect(st.stages.garden).toBe(5);
+  });
+
+  it("unlocks the real town, not a lesson's copy of it", () => {
+    const { game, frame } = setup(320);
+    const real = game.state;
+    game.openTrade("workshop");
+    frame();
+    expect(game.practice).toBe(true);
+    game.unlockAll();
+    expect(game.practice).toBe(false);
+    expect(game.state).toBe(real);
+    expect(real.unlockedAll).toBeGreaterThan(0);
+    expect(real.restored.length).toBeGreaterThan(10);
   });
 
   it("mends the second building for resources", () => {

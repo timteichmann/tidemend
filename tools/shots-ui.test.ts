@@ -23,7 +23,7 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
 
     // The menu's pages over a trade, side by side.
     {
-      const pages = ["menu", "settings", "confirmReset", "confirmImport", "stage", "elsewhere", "unreadable", "about", "stats"];
+      const pages = ["menu", "settings", "confirmReset", "confirmImport", "confirmUnlock", "stage", "elsewhere", "unreadable", "about", "stats"];
       const out = new FakeCanvas();
       out.width = 184 * pages.length;
       const s0 = setup();
@@ -44,7 +44,7 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
 
     // A stage picked below the building's: its sheet, the trade's top bar and the page to pick it on.
     {
-      const views = ["sheet", "trade", "stage"];
+      const views = ["sheet", "trade", "stage", "confirmUnlock"];
       const langs = ["en", "de"] as const;
       const out = new FakeCanvas();
       out.width = 184 * views.length * langs.length;
@@ -65,6 +65,10 @@ describe.runIf(process.env.SHOTS)("interface screenshots", () => {
         s.step(1);
         if (view === "sheet") (s.scenes.current as unknown as { setModal(m: unknown): void }).setModal({ kind: "building", id: "garden" });
         if (view === "stage") s.game.menu.openStage("garden");
+        if (view === "confirmUnlock") {
+          s.game.menu.open();
+          menu(s).show(view);
+        }
         s.render();
         menu(s).draw(s.g);
         out.getContext().drawImage(s.canvas, 0, 0, 180, s.canvas.height, (l * views.length + k) * 184, 0, 180, s.canvas.height);

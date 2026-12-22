@@ -24,6 +24,8 @@ export interface GameState {
   stages: Record<string, number>;
   /** The stage each building's puzzles are played at, where one was picked, see stages.ts. */
   levels: Record<string, number>;
+  /** When the menu's "Unlock all" was used (ms since 1970), or 0 if it never was. */
+  unlockedAll: number;
   seenIntro: boolean;
   /** Trades whose keeper has introduced them (see menu/guide.ts). */
   seenGuides: string[];
@@ -56,6 +58,7 @@ export function newGameState(now = Date.now()): GameState {
     restored: BUILDINGS.filter((b) => b.startsRestored).map((b) => b.id),
     stages: Object.fromEntries(BUILDINGS.filter((b) => b.startsRestored).map((b) => [b.id, 1])),
     levels: {},
+    unlockedAll: 0,
     seenIntro: false,
     seenGuides: [],
     trades: {},
@@ -117,6 +120,7 @@ export function parseState(raw: unknown): GameState {
     restored: [...restored],
     stages: parseStages(raw.stages, known),
     levels: parseStages(raw.levels, known),
+    unlockedAll: typeof raw.unlockedAll === "number" && Number.isFinite(raw.unlockedAll) && raw.unlockedAll > 0 ? raw.unlockedAll : 0,
     seenIntro: raw.seenIntro === true,
     seenGuides: parseSeenGuides(raw.seenGuides),
     trades: isObj(raw.trades) ? { ...raw.trades } : {},

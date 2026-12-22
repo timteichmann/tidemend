@@ -54,6 +54,11 @@ An upgrade never takes the easier puzzles away: tap a trade's title, or the
 stage pips on its building's sheet, to play at any stage the building has
 reached. Easier puzzles pay less, and changing the stage sets out a new one.
 
+**Menu, then Unlock all** mends every building and raises it to stage 5 for
+free, after asking once more. Puzzles stay as hard as they were until you pick
+another stage. Decorations, animals and the big town projects still have to be
+earned. The save notes when it was used (`unlockedAll`).
+
 Some trades hold something extra for those who go out of their way for it:
 
 - **Workshop:** broken crates leave salvage, a chain of its own that orders
