@@ -99,14 +99,14 @@ export class PyramidScene extends SlotTableScene<PyramidState, PyramidDeal, Pyra
   private took(parts: number[], cards: Card[]): void {
     const meet = this.meetPos(parts);
     const { deal, moves } = this.own;
-    if (deal.coin !== undefined && parts.includes(deal.coin)) {
-      if (coinState(deal, moves) === "won") audio.sfx("clang", 4);
-      else this.say(t("Paired on the table: the coin is gone"));
-    }
+    const coin = deal.coin !== undefined && parts.includes(deal.coin) ? coinState(deal, moves) : null;
+    if (coin === "won") audio.sfx("clang", 4);
     parts.forEach((at, k) => {
       this.flights.push({ card: cards[k]!, from: this.placePos(at), to: meet, t: 0, dur: FLY, delay: 0, arc: 6, flip: 0, dest: { kind: "gone" } });
     });
     this.played();
+    // After played(), which clears the line for the move.
+    if (coin === "lost") this.say(t("Paired on the table: the coin is gone"));
   }
 
   protected turned(): void {
