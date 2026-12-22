@@ -21,8 +21,10 @@ export interface Cue {
   tap?: Rect;
   /** Press inside the first, let go inside the second. */
   drag?: readonly [from: Rect, to: Rect];
-  /** Only look: lit up, nothing to do but read on. */
-  look?: Rect;
+  /** Lit up in place of the tap or drag spots, where those aren't what the player should see. */
+  show?: readonly Rect[];
+  /** Only look: lit up, with nothing to do there. */
+  look?: Rect | readonly Rect[];
 }
 
 export interface LessonStep<Sc> {
@@ -54,10 +56,23 @@ export function lesson<Sc>(l: Lesson<Sc>): Lesson {
   return l as unknown as Lesson;
 }
 
-/** Light up a scene's buttons with these labels (translated), as one. */
-export function buttonsCue(sc: { buttonRect(label: string): Rect | null }, labels: readonly string[]): Cue | null {
+/** Light up a scene's buttons with these labels (translated): as one, or each by itself if another button lies between them. */
+export function buttonsCue(sc: { buttonRect(label: string): Rect | null; lessonButtons(): Rect[] }, labels: readonly string[]): Cue | null {
   const rs = labels.map((l) => sc.buttonRect(l)).filter((r): r is Rect => !!r);
-  return rs.length ? { look: union(...rs) } : null;
+  if (!rs.length) return null;
+  const all = union(...rs);
+  const others = sc.lessonButtons().filter((b) => !rs.some((r) => r.x === b.x && r.y === b.y));
+  return { look: others.some((b) => overlaps(b, all)) ? rs : all };
+}
+
+/** One half of a two-way switch (0 left, 1 right): the setting to pick. */
+export function half(r: Rect, side: 0 | 1): Rect {
+  const w = Math.floor(r.w / 2);
+  return side === 0 ? { ...r, w } : { ...r, x: r.x + w, w: r.w - w };
+}
+
+export function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 /** `r` grown by `n` on every side. */

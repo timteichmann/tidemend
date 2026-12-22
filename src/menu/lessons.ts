@@ -31,7 +31,7 @@ import { getMotion } from "../engine/motion";
 import type { Scene } from "../engine/scene";
 import { defineSprite } from "../engine/sprites";
 import { Button, ButtonGroup, drawPaper } from "../engine/ui";
-import type { Cue, Lesson, LessonStep, Rect } from "../trades/lesson";
+import { grow, overlaps, type Cue, type Lesson, type LessonStep, type Rect } from "../trades/lesson";
 import { getTrade } from "../trades/registry";
 import { storeTrade } from "../trades/stage";
 import { idleFace } from "./dialog";
@@ -45,9 +45,14 @@ const DRAG_REST = 0.35;
 /** The box's padding. */
 const PAD = 5;
 const BTN_H = 13;
-/** The first line of words, under the name, from the box's top. */
+const NEXT_W = 50;
+/** The first line of words, under the name, from the box's top; upright, Skip beside the name needs a little more room. */
 const TEXT_Y = PAD + 11;
+const TEXT_Y_SKIP = PAD + 13;
+/** How far a cue's frame reaches past it (see drawRing). */
+const RING = 2;
 
+const HAND_H = 12;
 /** A hand pointing up, its fingertip at (3, 0). */
 defineSprite("lesson_hand", [
   "..00.....",
@@ -244,6 +249,10 @@ export class Lessons implements PointerHandler {
     return !!this.step?.done || !!this.step?.moves;
   }
 
+  private get textY(): number {
+    return this.frame() ? TEXT_Y : TEXT_Y_SKIP;
+  }
+
   /**
    * The words in lines for a box `w` wide: beside the portrait while they
    * are level with it, under it as wide as the box.
@@ -254,7 +263,7 @@ export class Lessons implements PointerHandler {
     const out: string[] = [];
     let line = "";
     for (const word of this.text().split(" ")) {
-      const room = TEXT_Y + out.length * LINE_H < PAD + PORTRAIT_H + 2 ? narrow : wide;
+      const room = this.textY + out.length * LINE_H < PAD + PORTRAIT_H + 2 ? narrow : wide;
       const next = line ? `${line} ${word}` : word;
       if (line && textWidth(next) > room) {
         out.push(line);
@@ -268,27 +277,53 @@ export class Lessons implements PointerHandler {
 
   /** Where line `i` starts, from the box's left. */
   private lineX(i: number): number {
-    return TEXT_Y + i * LINE_H < PAD + PORTRAIT_H + 2 ? PAD + PORTRAIT_W + 5 : PAD;
+    return this.textY + i * LINE_H < PAD + PORTRAIT_H + 2 ? PAD + PORTRAIT_W + 5 : PAD;
   }
 
-  /** The box: at the top, or at the foot if the cue is up there; in the side column on its side. */
+  /** Upright, the Next button fits beside the last line of words, `w` being the box's width. */
+  private nextBeside(lines: readonly string[], w: number): boolean {
+    const i = lines.length - 1;
+    return i > 0 && !this.frame() && this.lineX(i) + textWidth(lines[i]!) + 6 <= w - PAD - NEXT_W;
+  }
+
+  /** How tall a box `bw` wide is with the step's words. */
+  private boxH(bw: number): number {
+    const F = this.frame();
+    const lines = this.lines(bw);
+    const textH = this.textY + lines.length * LINE_H;
+    // On its side Skip is in the foot row (the keeper's name takes the top), with Next if there is one.
+    if (F || (!this.acts && !this.nextBeside(lines, bw))) {
+      return Math.max(F ? 66 : 0, PORTRAIT_H + 2 * PAD + (this.acts ? 0 : BTN_H - 4), textH + BTN_H + (F ? 3 : 1) + PAD - 2);
+    }
+    return Math.max(PORTRAIT_H + 2 * PAD, textH + (this.acts ? PAD - 2 : BTN_H + PAD - LINE_H - 1));
+  }
+
+  /**
+   * The box: at the top, or at the foot if the cue is up there; in the side
+   * column on its side, or over the play area if it can't keep off the cue there.
+   */
   private box(): Rect {
     const { w, h } = this.game.display;
     const F = this.frame();
     const x = F ? F.x : 4;
     const bw = F ? F.w : w - 8;
-    const lines = this.lines(bw).length;
-    const textH = TEXT_Y + lines * LINE_H;
-    // On its side, the box hides the order card under it altogether (SIDE_CARD_H, and its shadow).
-    // On its side Skip is in the foot row (the keeper's name takes the top), with Next if there is one.
-    const footRow = F || !this.acts ? BTN_H + 3 : 0;
-    const bh = Math.max(F ? 66 : 0, PORTRAIT_H + 2 * PAD + (this.acts ? 0 : BTN_H - 4), textH + footRow + PAD - 2);
+    const bh = this.boxH(bw);
     const top = F ? F.y : 19;
     const foot = F ? F.y + F.h - bh : h - bh - 2;
     const box = { x, y: top, w: bw, h: bh };
-    const cue = this.cueRects();
-    if (cue.some((c) => overlaps(c, box))) return { ...box, y: foot };
+    const cue = this.keepClear();
+    const free = (r: Rect) => !cue.some((c) => overlaps(c, r));
+    if (!free(box)) {
+      const low = { ...box, y: foot };
+      if (!F || free(low)) return low;
+      const px = F.x + F.w + 10;
+      const pw = Math.min(172, w - px - 4);
+      const ph = this.boxH(pw);
+      const over = { x: px + Math.floor((w - 4 - px - pw) / 2), y: h - ph - 6, w: pw, h: ph };
+      return free(over) ? over : low;
+    }
     if (F) {
+      // On its side, the box hides the order card under it altogether (SIDE_CARD_H, and its shadow).
       // Down to the next of the scene's buttons that it can stop above whole, with
       // whatever it reaches into (the hint line, the Tavern's signs) hidden whole rather than cut through.
       const column = (this.run?.scene.lessonButtons?.() ?? []).filter((r) => r.x < x + bw && r.x + r.w > x);
@@ -301,7 +336,7 @@ export class Lessons implements PointerHandler {
         bottom = Math.max(...cut.map((r) => r.y + r.h + 1));
       }
       const tall = { ...box, h: Math.max(bh, stop - top) };
-      if (!cue.some((c) => overlaps(c, tall))) return tall;
+      if (free(tall)) return tall;
     }
     return box;
   }
@@ -316,10 +351,17 @@ export class Lessons implements PointerHandler {
     return { x: 4, y: 21, w: sw - 10, h: h - 25 };
   }
 
-  private cueRects(): Rect[] {
+  /** What the cue lights up. */
+  private litRects(): Rect[] {
     const c = this.cue();
     if (!c) return [];
-    return [c.tap, c.look, ...(c.drag ?? [])].filter((r): r is Rect => !!r);
+    return [...(c.show ?? touchRects(c)), ...[c.look ?? []].flat()];
+  }
+
+  /** What the box must not cover: all that is lit, frames and all, and wherever the finger goes. */
+  private keepClear(): Rect[] {
+    const c = this.cue();
+    return c ? [...this.litRects().map((r) => grow(r, RING)), ...touchRects(c)] : [];
   }
 
   /** The box the buttons were laid out for, to lay them out again when it moves. */
@@ -338,8 +380,7 @@ export class Lessons implements PointerHandler {
     if (!this.acts) {
       const last = this.run.step + 1 >= this.run.lesson.steps.length;
       const label = last ? t("Let's go") : t("Next");
-      const nw = 50;
-      this.ui.add(new Button(b.x + b.w - PAD - nw, b.y + b.h - PAD - BTN_H, nw, BTN_H, label, () => this.next(), { style: "primary" }));
+      this.ui.add(new Button(b.x + b.w - PAD - NEXT_W, b.y + b.h - PAD - BTN_H, NEXT_W, BTN_H, label, () => this.next(), { style: "primary" }));
     }
   }
 
@@ -445,7 +486,7 @@ export class Lessons implements PointerHandler {
     const r = this.run;
     if (!r) return;
     const c = this.cue();
-    const holes = this.cueRects();
+    const holes = this.litRects();
     if (holes.length) dimExcept(g, holes, 0.3);
     for (const h of holes) this.drawRing(g, h);
     if (c) this.drawHand(g, c);
@@ -458,7 +499,7 @@ export class Lessons implements PointerHandler {
     let left = Math.floor(this.typed);
     this.lines(b.w).forEach((line, i) => {
       if (left <= 0) return;
-      g.text(line.slice(0, left), b.x + this.lineX(i), b.y + TEXT_Y + i * LINE_H, "a");
+      g.text(line.slice(0, left), b.x + this.lineX(i), b.y + this.textY + i * LINE_H, "a");
       left -= line.length + 1;
     });
     this.ui.draw(g);
@@ -471,32 +512,37 @@ export class Lessons implements PointerHandler {
     g.frame(h.x - 2, h.y - 2, h.w + 4, h.h + 4, on ? "g" : "h");
   }
 
-  /** The hand: pressing on a tap, gliding from one end of a drag to the other. */
+  /**
+   * The hand: pressing on a tap, gliding from one end of a drag to the other.
+   * It points a little right of and below the middle, so what it points at
+   * (a number, say) stays in sight.
+   */
   private drawHand(g: Gfx, c: Cue): void {
     const still = getMotion() === "off";
-    const mid = (r: Rect) => ({ x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2) });
+    const spot = (r: Rect) => ({ x: r.x + Math.floor(r.w * 0.75), y: Math.min(r.y + Math.floor(r.h * 0.75), g.h - HAND_H - 1) });
     let at: Point;
     if (c.drag) {
-      const a = mid(c.drag[0]);
-      const b = mid(c.drag[1]);
+      const a = spot(c.drag[0]);
+      const b = spot(c.drag[1]);
       const period = DRAG_GLIDE + 2 * DRAG_REST;
       const k = still ? 0 : Math.min(1, Math.max(0, ((this.stepT % period) - DRAG_REST) / DRAG_GLIDE));
       const e = k * k * (3 - 2 * k);
       at = { x: Math.round(a.x + (b.x - a.x) * e), y: Math.round(a.y + (b.y - a.y) * e) };
     } else if (c.tap) {
-      const m = mid(c.tap);
+      const m = spot(c.tap);
       at = { x: m.x, y: m.y + (still ? 0 : Math.floor(this.stepT * 2.5) % 2) };
     } else return;
     g.sprite("lesson_hand", at.x - 3, at.y);
   }
 }
 
-function inside(p: Point, r: Rect, slack = 0): boolean {
-  return p.x >= r.x - slack && p.x < r.x + r.w + slack && p.y >= r.y - slack && p.y < r.y + r.h + slack;
+/** Where a cue takes the finger. */
+function touchRects(c: Cue): Rect[] {
+  return [...(c.tap ? [c.tap] : []), ...(c.drag ?? [])];
 }
 
-function overlaps(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+function inside(p: Point, r: Rect, slack = 0): boolean {
+  return p.x >= r.x - slack && p.x < r.x + r.w + slack && p.y >= r.y - slack && p.y < r.y + r.h + slack;
 }
 
 /** Dim the screen but `holes`, in bands between the holes' top and bottom edges. */
