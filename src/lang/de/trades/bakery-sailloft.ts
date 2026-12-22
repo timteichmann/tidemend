@@ -45,7 +45,7 @@ export const BAKERY_SAILLOFT: Record<string, string> = {
   "Ahoy! Merryn, sailmaker. Every sailor wants an emblem on their sail!":
     "Ahoi! Merryn, Segelmacherin. Jeder Seemann will ein Wappen auf seinem Segel!",
   "The numbers by each row and column are the runs of stitches in that line, in order. 3 1 means three stitched, a gap, then one more.":
-    "Die Zahlen an jeder Zeile und Spalte sind die Stichfolgen darin, der Reihe nach. 3 1 heißt: drei gestickt, eine Lücke, dann noch einer.",
+    "Die Zahlen an Zeilen und Spalten sind die Stichfolgen darin, der Reihe nach. 3 1 heißt: drei Stiche, Lücke, noch einer.",
   "This row says 5, and it is five squares wide: every square is stitched. Drag across it.":
     "Diese Zeile sagt 5, und sie ist fünf Felder breit: Jedes Feld wird gestickt. Zieh einmal quer darüber.",
   "The middle column says 5 too. Drag down it.": "Die mittlere Spalte sagt auch 5. Zieh an ihr hinunter.",

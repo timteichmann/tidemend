@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** How to play, taught by Merryn, the sailmaker, on a little sail (see trades/lesson.ts). */
 import { msg } from "../../engine/i18n";
-import { lesson } from "../lesson";
+import { lesson, union } from "../lesson";
 import { BLANK, CROSS, FILL, type SailloftState } from "./logic";
 import type { SailloftScene } from "./scene";
 
@@ -34,18 +34,18 @@ export const LESSON = lesson<SailloftScene>({
     },
     {
       say: msg("This row says 5, and it is five squares wide: every square is stitched. Drag across it."),
-      cue: (sc) => ({ drag: [sc.lessonCell(2, 0), sc.lessonCell(2, N - 1)] }),
+      cue: (sc) => ({ drag: [sc.lessonCell(2, 0), sc.lessonCell(2, N - 1)], show: [sc.lessonClue("row", 2, true)] }),
       done: (sc) => filled(sc.lessonState, line(2, 0, 2, N - 1)),
     },
     {
       say: msg("The middle column says 5 too. Drag down it."),
-      cue: (sc) => ({ drag: [sc.lessonCell(0, 2), sc.lessonCell(N - 1, 2)] }),
+      cue: (sc) => ({ drag: [sc.lessonCell(0, 2), sc.lessonCell(N - 1, 2)], show: [sc.lessonClue("col", 2, true)] }),
       done: (sc) => filled(sc.lessonState, line(0, 2, N - 1, 2)),
     },
     {
       say: msg("The top row's one stitch is in already, so its other squares stay plain. Switch to marking to put an X there."),
       cue: (sc) => {
-        const r = sc.lessonToggle();
+        const r = sc.lessonToggle("mark");
         return r ? { tap: r } : null;
       },
       done: (sc) => sc.lessonMarking,
@@ -59,7 +59,7 @@ export const LESSON = lesson<SailloftScene>({
     {
       say: msg("Back to stitching."),
       cue: (sc) => {
-        const r = sc.lessonToggle();
+        const r = sc.lessonToggle("stitch");
         return r ? { tap: r } : null;
       },
       done: (sc) => !sc.lessonMarking,
@@ -67,7 +67,10 @@ export const LESSON = lesson<SailloftScene>({
     },
     {
       say: msg("This row wants three, around the middle one. Stitch them and the sail is done!"),
-      cue: (sc) => ({ drag: [sc.lessonCell(1, 1), sc.lessonCell(1, 3)] }),
+      cue: (sc) => ({
+        drag: [sc.lessonCell(1, 1), sc.lessonCell(1, 3)],
+        show: [sc.lessonClue("row", 1), union(sc.lessonCell(1, 1), sc.lessonCell(1, 3))],
+      }),
       done: (sc) => sc.lessonState.solved > 0,
       settle: 3,
     },

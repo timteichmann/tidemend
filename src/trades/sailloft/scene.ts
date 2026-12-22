@@ -39,6 +39,7 @@ import { FindLabel } from "../rewards";
 import { foundHeirlooms, takeHeirloom } from "../heirlooms";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
 import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, sideButtons, type Rect } from "../frame";
+import { half } from "../lesson";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
 /** Card at the top: position and height. */
@@ -337,16 +338,28 @@ export class SailloftScene extends TradeScene<SailloftState> {
     return this.screenRect({ x: g.gx + c * g.cell, y: g.gy + r * g.cell, w: g.cell, h: g.cell });
   }
 
-  /** The grid with its clues, left and above, on the screen. */
-  lessonClues(): Rect {
+  /** The strips of numbers, left of the grid and above it, on the screen. */
+  lessonClues(): Rect[] {
     const g = this.geo();
-    return this.screenRect({ x: g.gx - g.rowW, y: g.gy - g.colH, w: g.size + g.rowW, h: g.size + g.colH });
+    return [
+      this.screenRect({ x: g.gx - PAD - g.rowW - 1, y: g.gy, w: g.rowW + PAD, h: g.size }),
+      this.screenRect({ x: g.gx, y: g.gy - PAD - g.colH - 1, w: g.size, h: g.colH + PAD }),
+    ];
   }
 
-  /** The stitch / mark switch on the screen. */
-  lessonToggle(): Rect | null {
+  /** The numbers of row or column `k` on the screen; with `line`, the whole line they belong to too. */
+  lessonClue(kind: "row" | "col", k: number, line = false): Rect {
+    const g = this.geo();
+    const long = line ? g.size + 1 : 0;
+    return this.screenRect(kind === "row"
+      ? { x: g.gx - PAD - g.rowW - 1, y: g.gy + k * g.cell, w: g.rowW + PAD + long, h: g.cell + 1 }
+      : { x: g.gx + k * g.cell, y: g.gy - PAD - g.colH - 1, w: g.cell + 1, h: g.colH + PAD + long });
+  }
+
+  /** The stitching or the marking half of the switch on the screen. */
+  lessonToggle(to: "stitch" | "mark"): Rect | null {
     const b = this.ui.buttons.find((k) => k.label === "" && k.style !== "bare");
-    return b ? { x: b.x, y: b.y, w: b.w, h: b.h } : null;
+    return b ? half(b, to === "stitch" ? 0 : 1) : null;
   }
 
   /** Marking (crosses) rather than stitching. */
