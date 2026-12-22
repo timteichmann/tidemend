@@ -41,6 +41,8 @@ const SCREENS: Record<string, [number, number, number]> = {
   hdwin: [1920, 950, 1], // a browser window on it, its bars taken off
   qhdwin: [2560, 1310, 1],
   ultrawide: [3440, 1300, 1],
+  uhdwin: [3840, 2020, 1],
+  uhd150: [2560, 1310, 1.5], // the same monitor, everything drawn half as big again
   square: [1000, 950, 1], // a window barely wider than tall
   tallwin: [1000, 1200, 1],
 };
