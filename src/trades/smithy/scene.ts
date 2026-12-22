@@ -13,6 +13,8 @@
  * snapshot until it has slid away. Resource counters lag behind until the
  * reward icons arrive.
  */
+import { PALETTE, tone } from "../../engine/palette";
+import { toneMap } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
@@ -23,7 +25,7 @@ import type { Point } from "../../engine/display";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
-import { blockAt, ceilingShade, edgeShade, falloff, footShadow, lightMap, type Wash } from "../backdrop";
+import { blockAt, ceilingShade, edgeShade, falloff, footShadow, lightMap, type Wash, lightPool } from "../backdrop";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import { drawHintArrow } from "../../engine/ui";
@@ -717,10 +719,16 @@ export class SmithyScene extends TradeScene<SmithyState> {
     const reach = Math.max(120, (floor - top) * 0.8);
     lightMap(g, 0, top, w, floor - top, FORGE_LIGHT, (x, y) => {
       const b = blockAt(x, y, y0, 18, 8, 9);
-      return 0.4 + 4.2 * falloff(b.x, b.y, forge.x, forge.y, reach, 0.9) + ((b.hash % 100) / 100 - 0.5) * 0.6;
+      return 0.4 + 5.2 * falloff(b.x, b.y, forge.x, forge.y, reach, 0.9) + ((b.hash % 100) / 100 - 0.5) * 0.6;
     }, 0);
     ceilingShade(g, top, 8, 0, w, [0.4, 0.28, 0.16, 0.08]);
     edgeShade(g, top, floor - top);
+    // The fire's own glow round its mouth, and thrown out across the flags.
+    if (this.hearth) {
+      lightPool(g, forge.x, forge.y - 2, 48, "h", 0.05);
+      g.ellipse(forge.x, floor + 3, 58, 6, "h", 0.1);
+      g.ellipse(forge.x, floor + 3, 38, 4, "g", 0.12);
+    }
     // The peg rail above the plate, tools hanging from it with their shadows on the stone.
     if (this.rail !== null) {
       const y = this.rail;
@@ -875,7 +883,13 @@ export class SmithyScene extends TradeScene<SmithyState> {
         g.pixel(px, py, (hsh >>> 9) % 3 ? "9" : "u");
       }
       g.rect(x0 - 2, y0 - 2, bw + 4, bh + 4, "9");
-      g.rect(x0 - 1, y0 - 1, bw + 2, bh + 2, "2");
+      // Its face: brushed iron, catching the daylight high on the left and the forge's warmth along its foot.
+      toneMap(g, x0 - 1, y0 - 1, bw + 2, bh + 2, PLATE, (x, y) => 1 + 3.4 * falloff(x, y, x0, y0, Math.max(bw, bh) * 1.1), 0.5);
+      for (let k = 0; k < (bw * bh) / 130; k++) {
+        const hsh = hash2(k, 83);
+        g.fill(x0 + 2 + (hsh % Math.max(1, bw - 12)), y0 + 3 + ((hsh >>> 9) % Math.max(1, bh - 5)), 4 + ((hsh >>> 5) % 6), 1, hsh % 2 ? "#ffffff" : PALETTE["0"], 0.05);
+      }
+      for (let k = 0; k < 4; k++) g.rectA(x0 - 1, y0 + bh + 1 - (k + 1) * 4, bw + 2, 4, "h", 0.13 - k * 0.03);
       // Bolts in the corners.
       for (const [bx, by] of [[x0 - m + 1, y0 - m + 1], [x0 + bw + m - 4, y0 - m + 1], [x0 - m + 1, y0 + bh + m - 4], [x0 + bw + m - 4, y0 + bh + m - 4]] as const) {
         g.rect(bx, by, 3, 3, "9");
@@ -1021,8 +1035,10 @@ export class SmithyScene extends TradeScene<SmithyState> {
   }
 }
 
+/** The iron plate's face, from its dark foot up to where the light catches it. */
+const PLATE = [tone("2", "9", 0.25), tone("2", "9", 0.55), tone("9", "t", 0.35), tone("9", "t", 0.7), tone("t", "8", 0.15)];
 /** Forge light on the smithy wall: deep soot far from the fire, amber then gold close to it. */
-const FORGE_LIGHT: readonly Wash[] = [["0", 0.45], ["0", 0.3], ["0", 0.15], ["0", 0], ["h", 0.12], ["g", 0.14]];
+const FORGE_LIGHT: readonly Wash[] = [["0", 0.45], ["0", 0.3], ["0", 0.15], ["0", 0], ["h", 0.16], ["h", 0.26], ["g", 0.26]];
 
 /** A horseshoe nailed up points-up for luck, its shadow on the stone. */
 function horseshoe(g: Gfx, x: number, y: number): void {

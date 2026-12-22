@@ -10,6 +10,8 @@
  * the finished shelf is kept as a snapshot until it has slid away. Resource
  * counters lag behind until the reward icons arrive.
  */
+import { finish } from "../../engine/finish";
+import { glow } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -161,6 +163,8 @@ function mouthAt(a: number): Point {
 /** A bottle's pixel grid, with what drawGrid needs to draw it upright: made once per distinct content. */
 interface BottleArt {
   grid: Cell[];
+  /** The opaque cells' colours, lit and shaded. */
+  colors: (string | null)[];
   /** The opaque cells as one image (see opaqueImage). */
   opaque?: Baked;
   /** Runs of see-through glass, drawn live so they blend exactly: x, y, width, height, cell, repeated. */
@@ -176,7 +180,10 @@ function bottleOf(layers: readonly Layer[]): BottleArt {
   let b = bottleCache.get(key);
   if (!b) {
     if (bottleCache.size >= 64) bottleCache.clear();
-    b = { grid: bottleGrid(layers) };
+    const grid = bottleGrid(layers);
+    // Lit like every sprite (engine/finish.ts); the see-through glass stays as it is.
+    const px = grid.map((c) => (c === "~" || c === "=" ? null : c));
+    b = { grid, colors: finish({ name: "bottle", w: BW, h: BH, px }) };
     bottleCache.set(key, b);
   }
   return b;
@@ -186,7 +193,7 @@ function bottleOf(layers: readonly Layer[]): BottleArt {
 const opaqueCache = new Map<string, Baked>();
 
 /** The opaque cells of a grid as an image; built once per distinct content. */
-function opaqueImage(grid: readonly Cell[]): Baked {
+function opaqueImage(grid: readonly Cell[], colors: readonly (string | null)[]): Baked {
   const key = grid.map((c) => c ?? ".").join("");
   let img = opaqueCache.get(key);
   if (!img) {
@@ -197,9 +204,9 @@ function opaqueImage(grid: readonly Cell[]): Baked {
       for (let r = 0; r < BH; r++) {
         let start = 0;
         for (let c = 1; c <= BW; c++) {
-          if (c === BW || grid[r * BW + c] !== grid[r * BW + start]) {
-            const v = grid[r * BW + start];
-            if (v && v !== "~" && v !== "=") lg.rect(start, r, c - start, 1, v);
+          if (c === BW || colors[r * BW + c] !== colors[r * BW + start]) {
+            const v = colors[r * BW + start];
+            if (v) lg.fill(start, r, c - start, 1, v);
             start = c;
           }
         }
@@ -212,14 +219,15 @@ function opaqueImage(grid: readonly Cell[]): Baked {
 
 function drawGrid(g: Gfx, bottle: BottleArt, x: number, y: number, angle = 0): void {
   const grid = bottle.grid;
-  const cell = (c: Cell, px: number, py: number, w: number) => {
-    if (c === "~") g.rectA(px, py, w, 1, "5", 0.3);
-    else if (c === "=") g.rectA(px, py, w, 1, "0", 0.22);
-    else if (c) g.rect(px, py, w, 1, c);
+  const cell = (at: number, px: number, py: number) => {
+    const c = grid[at];
+    if (c === "~") g.rectA(px, py, 1, 1, "5", 0.3);
+    else if (c === "=") g.rectA(px, py, 1, 1, "0", 0.22);
+    else if (c) g.fill(px, py, 1, 1, bottle.colors[at]!);
   };
   if (angle === 0 && CachedLayer.enabled) {
     // Opaque cells from the cache in one copy; the see-through glass is drawn live so it blends exactly.
-    g.ctx.drawImage((bottle.opaque ??= opaqueImage(grid)), Math.round(x), Math.round(y));
+    g.ctx.drawImage((bottle.opaque ??= opaqueImage(grid, bottle.colors)), Math.round(x), Math.round(y));
     if (!bottle.glass) {
       const runs: (number | Cell)[] = (bottle.glass = []);
       // The same run on the next row down just grows taller: the runs never overlap, so one
@@ -257,16 +265,7 @@ function drawGrid(g: Gfx, bottle: BottleArt, x: number, y: number, angle = 0): v
     return;
   }
   if (angle === 0) {
-    // Horizontal runs keep the draw calls few.
-    for (let r = 0; r < BH; r++) {
-      let start = 0;
-      for (let c = 1; c <= BW; c++) {
-        if (c === BW || grid[r * BW + c] !== grid[r * BW + start]) {
-          cell(grid[r * BW + start]!, x + start, y + r, c - start);
-          start = c;
-        }
-      }
-    }
+    for (let at = 0; at < BW * BH; at++) cell(at, x + (at % BW), y + Math.floor(at / BW));
     return;
   }
   for (let r = 0; r < BH; r++) {
@@ -274,7 +273,7 @@ function drawGrid(g: Gfx, bottle: BottleArt, x: number, y: number, angle = 0): v
       const v = grid[r * BW + c];
       if (!v) continue;
       const [rx, ry] = shearRotate(c - PIVOT_X, r - PIVOT_Y, angle);
-      cell(v, x + PIVOT_X + rx, y + PIVOT_Y + ry, 1);
+      cell(r * BW + c, x + PIVOT_X + rx, y + PIVOT_Y + ry);
     }
   }
 }
@@ -940,7 +939,7 @@ export class ApothecaryScene extends TradeScene<ApothecaryState> {
   private drawCandlelight(g: Gfx, flick: number): void {
     const cx = this.board.play.x + 14;
     const cy = this.candleY();
-    for (const [r, al] of [[26, 0.04], [14, 0.05]] as const) g.ellipse(cx, cy, r + flick, r * 0.7 + flick, "g", al);
+    glow(g, cx, cy, 30 + flick, 22 + flick, "g", 0.32);
   }
 
   private candleY(): number {

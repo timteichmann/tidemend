@@ -23,12 +23,13 @@ export function ramp(stops: readonly PaletteKey[], per = 4): string[] {
 /**
  * Fill a rectangle with `tones`, picked by `level(x, y)` (0 the first). Where
  * two meet the edge breaks into short dashes, `dash` levels ragged, never a
- * checkerboard. Runs of one tone are filled together.
+ * checkerboard. Runs of one tone are filled together. The pattern goes by the
+ * rectangle's own corner, so it is the same wherever a stamp of it is painted.
  */
 export function toneMap(g: Gfx, x0: number, y0: number, w: number, h: number, tones: readonly string[], level: (x: number, y: number) => number, dash = 0.7): void {
   const top = tones.length - 1;
   const at = (x: number, y: number) =>
-    Math.max(0, Math.min(top, Math.floor(level(x, y) + ((hash2(x >> 2, y * 7 + 3) % 100) / 100 - 0.5) * dash)));
+    Math.max(0, Math.min(top, Math.floor(level(x, y) + ((hash2((x - x0) >> 2, (y - y0) * 7 + 3) % 100) / 100 - 0.5) * dash)));
   for (let y = y0; y < y0 + h; y++) {
     let run = x0;
     let k = at(x0, y);
@@ -45,6 +46,56 @@ export function toneMap(g: Gfx, x0: number, y0: number, w: number, h: number, to
 /** Slow rolling patches, about -1 to 1: sun and shade over a field, currents in water. */
 export function drifts(x: number, y: number, seed = 0): number {
   return Math.sin(x / 19 + y / 11 + seed) * 0.5 + Math.sin(x / 31 - y / 7 + seed * 2.3) * 0.3 + Math.sin(x / 8.3 + y / 17 + seed * 4.1) * 0.2;
+}
+
+/** Grass from deep shade to full sun; TURF_MID is its plain colour. */
+export const TURF = [tone("o", "n", 0.5), tone("o", "n", 0.3), tone("o", "n", 0.14), PALETTE.o, tone("o", "p", 0.14), tone("o", "p", 0.28), tone("o", "p", 0.45)];
+export const TURF_MID = 3;
+
+/** Grass rolling in patches of sun and shade round tone `mid` of TURF. */
+export function turf(g: Gfx, x: number, y: number, w: number, h: number, mid = TURF_MID, seed = 0): void {
+  toneMap(g, x, y, w, h, TURF, (px, py) => mid + 0.5 + 1.7 * drifts(px - x, (py - y) * 1.6, seed), 1);
+}
+
+/** Water from bright shallows down to the deep: five tones a step, for `water`. */
+export const SEA = ramp(["5", "4", "3", "2", "1", "0"], 5);
+
+/**
+ * Still water: `depth(x, y)` picks the tone of SEA (5 for every step of 5, 4, 3, 2, 1, 0: colour "3" is 10),
+ * streaked by its currents, with ripples on it, each a lit back over a dark
+ * hollow. `ripples` is the pixels to each (fewer, further apart); 0 for none.
+ */
+export function water(g: Gfx, x: number, y: number, w: number, h: number, depth: (x: number, y: number) => number, ripples = 150, seed = 2): void {
+  if (w <= 0 || h <= 0) return;
+  toneMap(g, x, y, w, h, SEA, (px, py) => depth(px, py) + 0.45 * drifts(px - x, (py - y) * 2.5, seed), 0.9);
+  if (!ripples) return;
+  for (let n = 0; n < Math.round((w * h) / ripples); n++) {
+    const len = 2 + (hash2(n, 63 + seed) % 4);
+    if (w <= len + 1 || h < 3) return;
+    const rx = x + (hash2(n, 62 + seed) % (w - len - 1));
+    const ry = y + (hash2(n, 61 + seed) % (h - 2));
+    const at = Math.floor(depth(rx, ry));
+    g.fill(rx, ry, len, 1, SEA[Math.max(0, Math.min(SEA.length - 1, at - 2))]!);
+    g.fill(rx + 1, ry + 1, len, 1, SEA[Math.max(0, Math.min(SEA.length - 1, at + 2))]!);
+  }
+}
+
+/**
+ * A square of a board to put things in, `S` px: a shallow hollow in `fill`,
+ * shaded under its top and left lip, the light pooling low on the right.
+ */
+export function hollow(g: Gfx, x: number, y: number, S: number, fill: PaletteKey, dark: PaletteKey, lit: PaletteKey): void {
+  g.rect(x, y, S, S, fill);
+  g.fill(x + 1, y + 1, S - 2, 2, tone(fill, dark, 0.4));
+  g.fill(x + 1, y + 3, 2, S - 4, tone(fill, dark, 0.4));
+  g.fill(x + 3, y + 3, S - 4, 1, tone(fill, dark, 0.18));
+  g.fill(x + 3, y + 4, 1, S - 5, tone(fill, dark, 0.18));
+  const pool = S >> 1;
+  for (let k = 0; k < pool - 1; k++) g.fill(x + S - 2 - k, y + S - pool + k, k + 1, 1, tone(fill, lit, 0.2));
+  g.rect(x, y, S, 1, dark);
+  g.rect(x, y, 1, S, dark);
+  g.rect(x + 1, y + S - 1, S - 1, 1, lit);
+  g.rect(x + S - 1, y + 1, 1, S - 1, lit);
 }
 
 const glows = new Map<string, Baked>();

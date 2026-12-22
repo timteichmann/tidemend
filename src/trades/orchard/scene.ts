@@ -11,6 +11,7 @@
  * behind until the flying icons arrive, so what you see always catches up
  * with the real state.
  */
+import { hollow, turf } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -869,12 +870,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
     const bh = ROWS * this.cell;
     this.backLayer.draw(g, `${this.bx},${this.by},${this.footTop},${this.cell}`, (lg) => {
       lg.clear("n");
-      for (let y = 18; y < lg.h; y += 24) lg.rectA(0, y, lg.w, 12, "o", 0.25);
-      // Patches of lusher and sunnier grass.
-      for (let n = 0; n < 14; n++) {
-        const hsh = hash2(n, 71);
-        lg.ellipse(hsh % lg.w, 18 + ((hsh >>> 8) % (lg.h - 18)), 12 + (hsh >>> 4) % 14, 5 + (hsh >>> 12) % 5, (hsh >>> 3) % 2 ? "p" : "1", 0.12);
-      }
+      // The orchard's grass, deep in the trees' shade.
+      turf(lg, 0, 18, lg.w, lg.h - 18, 1);
       // Windfalls and leaves the trees have dropped.
       for (let n = 0; n < 10; n++) {
         const hsh = hash2(n, 83);
@@ -1151,11 +1148,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
         const p = this.cellPos(i);
         const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
         // Each square a shallow straw-lined hollow: shade under its top and left lip, lit at its foot.
-        lg.rect(p.x, p.y, this.cell, this.cell, light ? "f" : "e");
-        lg.rect(p.x, p.y, this.cell, 1, light ? "e" : "d");
-        lg.rect(p.x, p.y, 1, this.cell, light ? "e" : "d");
-        lg.rect(p.x + 1, p.y + this.cell - 1, this.cell - 1, 1, light ? "6" : "f");
-        lg.rect(p.x + this.cell - 1, p.y + 1, 1, this.cell - 1, light ? "6" : "f");
+        hollow(lg, p.x, p.y, this.cell, light ? "f" : "e", light ? "e" : "d", light ? "6" : "f");
         // A wisp or two of straw.
         const hsh = hash2(i, 61);
         lg.rect(p.x + 3 + (hsh % 12), p.y + 4 + ((hsh >>> 5) % 13), 3, 1, light ? "e" : "d");

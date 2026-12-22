@@ -18,6 +18,7 @@
  * fruit glows, the card says thanks and the field slides away for the next.
  * Resource counters lag behind until the reward icons arrive.
  */
+import { water } from "../../engine/shade";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
@@ -30,7 +31,7 @@ import { msg, t } from "../../engine/i18n";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
+import { boardShadow, falloff, footShadow } from "../backdrop";
 import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard, signY } from "../card";
 import { drawInfo, drawSide, payFrom, type Rect } from "../frame";
 import { recordFind } from "../finds";
@@ -629,18 +630,12 @@ export class MooringsScene extends TradeScene<MooringsState> {
     // The play area's left edge (the side column covers what is left of it, on its side).
     const px = this.board.play.x;
     g.clear("3");
-    // Long low swells: short dashes of the next tone, in loose rows.
-    for (let y = 18, row = 0; y < foot; y += 6, row++) {
-      for (let x = (row * 13) % 23 - 23; x < w; x += 23) {
-        const len = 5 + (hash2(x, row) % 7);
-        g.rect(x, y + (hash2(row, x) % 3), len, 1, hash2(x, row * 3) % 4 === 0 ? "2" : "4");
-      }
-    }
     // Sun on the water to the upper left, the far side in shade.
     const sea = this.seaTop();
     // The sun's height and the light's top as upright (40 and 16 under a 60 px sea line).
     const sunY = sea - 20;
-    lightMap(g, 0, sea - 44, w, foot - sea + 44, BAY_LIGHT, (x, y) => 2 + 1.6 * falloff(x, y, px + (w - px) * 0.2, sunY, Math.max(w - px, 160), 0.7) - 1.2 * clamp01((y - sunY) / Math.max(1, foot - sunY)) * 0.6);
+    water(g, 0, 16, w, foot - 16, (x, y) =>
+      11.5 - 5.5 * falloff(x, y, px + (w - px) * 0.2, sunY, Math.max(w - px, 200), 0.9) + 3 * clamp01((y - sunY) / Math.max(1, foot - sunY)), 110);
     const above = top - sea;
     if (above >= 40 && !side) jetty(g, sea + Math.round(above * 0.45), w);
     if (foot - bottom >= 34) barge(g, Math.round((px + w) / 2) - 34, foot - 4);
@@ -683,7 +678,7 @@ export class MooringsScene extends TradeScene<MooringsState> {
     const fw = p.cols * S;
     const fh = p.rows * S;
     // Water inside the field, a shade calmer than the bay.
-    g.rect(x, y, fw, fh, "3");
+    water(g, x, y, fw, fh, (px, py) => 11.5 - 3.5 * falloff(px, py, x + fw * 0.2, y, Math.max(fw, fh) * 1.1), 0);
     for (let r = 0; r < p.rows; r++) {
       for (let c = 0; c < p.cols; c++) {
         const hsh = hash2(r * 31 + c, 17);
@@ -870,9 +865,6 @@ export class MooringsScene extends TradeScene<MooringsState> {
     if (text) drawInfo(g, this.frame, text, y, 3, undefined, color);
   }
 }
-
-/** Sun on the bay: a little shade far from it, a pale sheen near it. */
-const BAY_LIGHT: readonly Wash[] = [["0", 0.12], ["0", 0.05], ["0", 0], ["5", 0.06], ["5", 0.12]];
 
 /** A water mark: two short ripples, lit on top; paler while a drag is painting it. */
 function waterMark(g: Gfx, cx: number, cy: number, S: number, preview: boolean): void {

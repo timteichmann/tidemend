@@ -9,6 +9,7 @@
  * until they land, and resource counters lag behind until reward icons
  * arrive, so what you see always catches up with the real state.
  */
+import { hollow } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { entries } from "../../core/economy";
@@ -945,11 +946,7 @@ export class WorkshopScene extends TradeScene<WorkshopState> {
         const p = this.cellPos(i);
         const light = ((i % COLS) + Math.floor(i / COLS)) % 2 === 0;
         // Each square a shallow compartment: shade under its top and left lip, lit at its foot.
-        lg.rect(p.x, p.y, this.cell, this.cell, light ? "f" : "e");
-        lg.rect(p.x, p.y, this.cell, 1, light ? "e" : "d");
-        lg.rect(p.x, p.y, 1, this.cell, light ? "e" : "d");
-        lg.rect(p.x + 1, p.y + this.cell - 1, this.cell - 1, 1, light ? "6" : "f");
-        lg.rect(p.x + this.cell - 1, p.y + 1, 1, this.cell - 1, light ? "6" : "f");
+        hollow(lg, p.x, p.y, this.cell, light ? "f" : "e", light ? "e" : "d", light ? "6" : "f");
         if (dust[i] === "d") this.drawSheet(lg, p.x, p.y, i, 0);
       }
     });

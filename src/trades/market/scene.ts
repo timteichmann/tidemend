@@ -15,6 +15,7 @@
  * to the heap stay hidden until they land, and resource counters lag behind
  * until the reward icons arrive.
  */
+import { tone } from "../../engine/palette";
 import { t, tn } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -170,6 +171,13 @@ function paintTileBody(g: Gfx, X: number, Y: number, w: number, h: number, T: nu
     g.rect(X + 1, Y + 1, 1, h - 2, "6");
     g.rect(X + 2, Y + h - 2, w - 3, 1, "e");
     g.rect(X + w - 2, Y + 2, 1, h - 3, "e");
+    // Ivory: the light slides off the face towards the bottom right.
+    if (w > 10 && h > 10) {
+      g.fill(X + 2, Y + h - 5, w - 4, 3, tone("f", "e", 0.35));
+      g.fill(X + w - 5, Y + 2, 3, h - 7, tone("f", "e", 0.35));
+      g.fill(X + 2, Y + 2, w - 9, 2, tone("f", "6", 0.5));
+      g.fill(X + 2, Y + 4, 2, h - 11, tone("f", "6", 0.5));
+    }
   }
   if (w > 6) g.sprite(goodSprite(kind), X + w / 2, Y + h / 2, { center: true, sx: w / FW, sy: h / FH, variant: white ? "white" : "normal" });
 }

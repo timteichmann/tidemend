@@ -16,6 +16,8 @@
  * frame (logic.planCharter), so finishing never stalls on generating a hard
  * basin.
  */
+import { tone } from "../../engine/palette";
+import { water, toneMap, ramp } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -604,8 +606,13 @@ export class HarborScene extends TradeScene<HarborState> {
    */
   private paintSea(g: Gfx): void {
     const bottom = this.by + BOARD + 2;
-    g.rect(0, 18, g.w, bottom - 18, "3");
     const { bx, by } = this;
+    // Sun on the open water: a glitter of light up towards the far shore,
+    // the sea deepening as it comes in under the breakwater; the basin deeper still.
+    const sea = this.shoreY() ?? this.seaTop;
+    water(g, 0, 18, g.w, bottom - 18, (x, y) => y >= by - WALL
+      ? 12.5 - 2.5 * falloff(x, y, bx + BOARD * 0.3, by, BOARD)
+      : 12 - 7 * falloff(x, y, g.w * 0.62, sea + 8, Math.max(60, (by - sea) * 0.9), 0.6), 0);
     const inBasin = (x: number, y: number) => x >= bx && x < bx + BOARD && y >= by && y < by + BOARD;
     for (let y = 22, row = 0; y < bottom; y += 8, row++) {
       for (let x = (row * 17) % 41 - 41; x < g.w; x += 41) {
@@ -621,13 +628,7 @@ export class HarborScene extends TradeScene<HarborState> {
         }
       }
     }
-    // Sun on the open water: a glitter of light up towards the far shore,
-    // the sea darkening as it comes in under the breakwater.
-    const sea = this.shoreY() ?? this.seaTop;
-    lightMap(g, 0, sea, g.w, this.by - WALL - sea, OPEN_WATER, (x, y) =>
-      1.4 + 2.2 * falloff(x, y, g.w * 0.62, sea + 8, Math.max(60, (this.by - sea) * 0.9), 0.6) - 0.8 * ((y - sea) / Math.max(1, this.by - sea)));
     // The basin water is deeper and a little darker towards its walls.
-    g.rectA(bx, by, BOARD, BOARD, "2", 0.25);
     g.rectA(bx, by, BOARD, 6, "1", 0.15);
     g.rectA(bx, by, 6, BOARD, "1", 0.15);
   }
@@ -1095,11 +1096,11 @@ export class HarborScene extends TradeScene<HarborState> {
   }
 }
 
-/** Sun on the open water outside the basin: dark under the breakwater, glittering far out. */
-const OPEN_WATER: readonly Wash[] = [["0", 0.18], ["0", 0.08], ["0", 0], ["4", 0.14], ["5", 0.16]];
 /** Sun on the quay's paving: shade along its edges, warm in the open. */
 const YARD_LIGHT: readonly Wash[] = [["0", 0.24], ["0", 0.12], ["0", 0], ["f", 0.14]];
 
+/** The far shore's sky, from overhead down to the haze on the hills. */
+const SHORE_SKY = ramp(["4", "5", "6"], 5);
 /** How far above the shoreline the far shore's land reaches, at most (hills, trees, lighthouse). */
 const SHORE_RISE = 48;
 
@@ -1108,10 +1109,11 @@ const SHORE_RISE = 48;
  * deepening upwards and a haze over the hills. Drawn shifted by (dx, dy).
  */
 function paintShoreSky(g: Gfx, dx: number, dy: number, w: number, y: number): void {
-  g.rect(dx, 18 + dy, w, y - 18, "5");
-  const band = Math.max(6, Math.floor((y - 18) / 6));
-  for (let k = 0; k < 3; k++) g.rectA(dx, 18 + k * band + dy, w, band, "4", 0.45 - k * 0.15);
-  g.rectA(dx, y - 30 + dy, w, 12, "6", 0.18);
+  // Palest low over the hills, where the sun is.
+  toneMap(g, dx, 18 + dy, w, y - 18, SHORE_SKY, (px, py) => {
+    const t = (py - dy - 18) / Math.max(1, y - 18);
+    return t * 7 + 2.5 * falloff(px - dx, py - dy, w * 0.62, y - 8, 70);
+  }, 0.8);
 }
 
 /**
@@ -1128,12 +1130,16 @@ function paintShoreLand(g: Gfx, dx: number, dy: number, w: number, y0: number): 
     const back = Math.round((9 + Math.sin(x * 0.045 + 1) * 5 + Math.sin(x * 0.13) * 2) * tall);
     const front = Math.round((5 + Math.sin(x * 0.07 + 3) * 3) * tall);
     const px = x + dx;
-    g.rect(px, y - far, 1, far, "4");
+    g.fill(px, y - far, 1, far, tone("4", "5", 0.35));
     g.pixel(px, y - far, "5");
-    g.rect(px, y - back, 1, back, "n");
-    g.pixel(px, y - back, "o");
+    // Each row of hills paler with distance, sunlit along its crest and rolling into shade below.
+    g.fill(px, y - back, 1, back, tone("n", "4", 0.2));
+    g.fill(px, y - back, 1, 2, tone("o", "5", 0.2));
+    g.fill(px, y - back + 2, 1, 2, tone("n", "o", 0.5));
     g.rect(px, y - front, 1, front, "o");
     g.pixel(px, y - front, "p");
+    g.fill(px, y - front + 1, 1, 2, tone("o", "p", 0.4));
+    if (Math.sin(x * 0.11 + 1) > 0.2) g.fill(px, y - Math.max(1, front - 4), 1, Math.max(1, front - 4), tone("o", "n", 0.3));
     // Hedgerows dividing the fields on the back hills.
     if (x % 37 === 11) g.rect(px, y - back + 2, 1, back - front - 2, "n");
   }

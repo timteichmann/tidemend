@@ -17,6 +17,8 @@
  * too, the card says thanks and a fresh frame slides in.
  * Resource counters lag behind until the reward icons arrive.
  */
+import { PALETTE, tone } from "../../engine/palette";
+import { water } from "../../engine/shade";
 import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
@@ -657,10 +659,7 @@ export class CargoScene extends TradeScene<CargoState> {
     // The play area's left edge (the side column covers what is left of it, on its side).
     const px = this.board.play.x;
     // The water beyond the quay's edge.
-    g.rect(0, 0, w, edge, "3");
-    for (let y = side ? this.board.top + 2 : 20, row = 0; y < edge - 2; y += 5, row++) {
-      for (let x = (row * 13) % 21 - 21; x < w; x += 21) g.rect(x, y, 4 + (hash2(x, row) % 6), 1, hash2(row, x) % 3 ? "4" : "2");
-    }
+    water(g, 0, 0, w, edge, (x, y) => 11 - 5 * falloff(x, y, px + (w - px) * 0.25, 60, 140, 0.6) + 2 * (y / Math.max(1, edge)), 90);
     // The quay's edge: a course of big blocks, lit along the top.
     g.rect(0, edge, w, 6, "8");
     for (let x = -((edge * 7) % 13); x < w; x += 13) {
@@ -675,10 +674,12 @@ export class CargoScene extends TradeScene<CargoState> {
         const b = blockAt(x, y, y0, 22, 13, 11);
         const top = y - (b.y - 6.5);
         const left = x - (b.x - 11);
-        let k: PaletteKey = b.hash % 5 === 0 ? "7" : "8";
-        if (top < 1 || left < 1) k = "7";
-        if (top >= 12 || left >= 21) k = "9";
-        g.pixel(x, y, k);
+        // Worn smooth in the middle, its own grey from pale to damp.
+        let k = SLAB[b.hash % SLAB.length]!;
+        if (top < 1 || left < 1) k = SLAB_LIT;
+        else if (top >= 12 || left >= 21) k = PALETTE["9"];
+        else if (top >= 11 || left >= 20) k = SLAB_LOW;
+        g.fill(x, y, 1, 1, k);
       }
     }
     // Weed in a few joints, a puddle.
@@ -888,6 +889,9 @@ export class CargoScene extends TradeScene<CargoState> {
 }
 
 /** Light over the yard: shade far from the sun, a warm sheen near it. */
+const SLAB = [PALETTE["8"], tone("8", "7", 0.16), tone("8", "9", 0.16), tone("8", "7", 0.28), tone("8", "9", 0.3), tone("8", "4", 0.12), PALETTE["8"]];
+const SLAB_LIT = tone("8", "7", 0.7);
+const SLAB_LOW = tone("8", "9", 0.5);
 const YARD_LIGHT: readonly Wash[] = [["0", 0.14], ["0", 0.06], ["0", 0], ["f", 0.06], ["f", 0.12]];
 
 /** An empty bay: pallet slats, sunk a little, shaded along their top and left. */

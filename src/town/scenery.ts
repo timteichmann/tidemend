@@ -16,7 +16,7 @@ import type { Gfx } from "../engine/gfx";
 import { Layer, Stamps } from "../engine/layer";
 import { tone, type PaletteKey } from "../engine/palette";
 import { hash2 as hash } from "../engine/rng";
-import { drifts, glow, ramp, toneMap } from "../engine/shade";
+import { TURF, TURF_MID, drifts, glow, ramp, toneMap, water } from "../engine/shade";
 import { defineSprite, getSprite } from "../engine/sprites";
 import type { Daylight } from "./daylight";
 import { Flock } from "./flock";
@@ -35,10 +35,6 @@ const SKY_TONES: Record<Daylight["sky"], readonly string[]> = {
 };
 /** How far down its tones each sky has got at the horizon, and how much further the sun or moon takes it. */
 const SKY_REACH: Record<Daylight["sky"], [number, number]> = { day: [8.5, 3], dawn: [8.5, 4], dusk: [9.5, 5], night: [6.5, 2.5] };
-/** Grass from deep shade to full sun, and the sea from the shallows down to the deep. */
-const GRASS = [tone("o", "n", 0.5), tone("o", "n", 0.3), tone("o", "n", 0.14), "#4f8a4a", tone("o", "p", 0.14), tone("o", "p", 0.28), tone("o", "p", 0.45)];
-const GRASS_MID = 3;
-const SEA = ramp(["5", "4", "3", "2", "1"], 5);
 /** Sand from the bank's shade to dry and sunlit. */
 const SAND = [tone("d", "e", 0.35), tone("d", "e", 0.7), "#e0c08a", tone("e", "f", 0.35), tone("e", "f", 0.65)];
 
@@ -614,17 +610,7 @@ export class Scenery {
       g.pixel(left + p.x, ty(p.y), p.k);
     }
     // The water: from the bright shallows down to the deep, streaked by its currents.
-    toneMap(g, left, shore, span, g.h - shore, SEA, (x, y) => depthAt(y - shore) + 0.45 * drifts(x, y * 2.5, 2), 0.9);
-    // Still ripples, a lit back over a dark hollow, wider apart further out.
-    const ripples = Math.round((span * (g.h - shore)) / 150);
-    for (let n = 0; n < ripples; n++) {
-      const y = shore + 5 + (hash(n, 61) % Math.max(1, g.h - shore - 6));
-      const x = left + (hash(n, 62) % span);
-      const len = 2 + (hash(n, 63) % 4);
-      const at = Math.floor(depthAt(y - shore));
-      g.fill(x, y, len, 1, SEA[Math.max(0, at - 2)]!);
-      g.fill(x + 1, y + 1, len, 1, SEA[Math.min(SEA.length - 1, at + 2)]!);
-    }
+    water(g, left, shore, span, g.h - shore, (_, y) => depthAt(y - shore));
     // A few rocks out in the bay, with a ring of calm foam.
     for (const [rx, ry, r] of [[158, shore + 44, 3], [16, shore + 100, 4], [126, shore + 150, 2]] as const) {
       if (ry + r >= g.h) continue;
@@ -654,10 +640,10 @@ export class Scenery {
       for (let y = top; y < ends; y++) g.fill(x, y, 1, 1, y === top ? tone("p", "q", 0.25) : tone("o", "p", 0.62 - (y - top) * 0.06));
     }
     const from = 58 + oy;
-    toneMap(g, left, from, right - left, shore - from, GRASS, (x, y) => {
+    toneMap(g, left, from, right - left, shore - from, TURF, (x, y) => {
       const c = crest(x);
-      if (y < c + 9) return GRASS_MID + 3 - (y - c) * 0.3 + drifts(x, y) * 0.5;
-      return GRASS_MID + 0.5 + 1.7 * drifts(x, y * 1.6);
+      if (y < c + 9) return TURF_MID + 3 - (y - c) * 0.3 + drifts(x, y) * 0.5;
+      return TURF_MID + 0.5 + 1.7 * drifts(x, y * 1.6);
     }, 1);
   }
 

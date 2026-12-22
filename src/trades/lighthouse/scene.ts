@@ -11,6 +11,7 @@
  * them. When a puzzle is solved the finished bay is kept as a snapshot until
  * it has slid away. Resource counters lag behind until the reward icons arrive.
  */
+import { water } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -37,7 +38,7 @@ import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
 import { drawInfo, drawSide, payFrom } from "../frame";
-import { ceilingShade, falloff, lightMap, type Wash } from "../backdrop";
+import { ceilingShade, falloff } from "../backdrop";
 import { registerTownArt } from "../../town/layout";
 import { buildingSprite } from "../../town/buildingArt";
 import { stageOf } from "../../core/stages";
@@ -625,8 +626,8 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     const top = this.seaTop();
     const bottom = h - this.shore();
     g.clear("1");
-    lightMap(g, 0, top, w, bottom - top, SEA_LIGHT, (x, y) =>
-      1 + 1.6 * falloff(x, y, w - 34, top + (bottom - top) * 0.35, (bottom - top) * 0.6, 2.4) + 0.8 * ((y - top) / (bottom - top)));
+    water(g, 0, top, w, bottom - top, (x, y) =>
+      23 - 7 * falloff(x, y, w - 34, top + (bottom - top) * 0.35, (bottom - top) * 0.6, 2.4) - 2 * ((y - top) / (bottom - top)), 260);
     ceilingShade(g, top, 6, 0, w, [0.25, 0.15, 0.08]);
   }
 
@@ -1115,9 +1116,6 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   }
 }
 
-/** Light on the open water at night: dark far out, the moon's glow on the right. */
-const SEA_LIGHT: readonly Wash[] = [["0", 0.3], ["0", 0.15], ["0", 0], ["3", 0.12], ["4", 0.12]];
-
 /** A cluster of `n` dark sea rocks at (x, y), lit on their crowns, weed at the waterline. */
 function seaRocks(g: Gfx, x: number, y: number, n: number): void {
   for (let k = 0; k < n; k++) {
@@ -1167,5 +1165,6 @@ function paintQuay(g: Gfx, x0: number, y0: number, bw: number, bh: number): void
     stone(x0 + bw, sy, 4, h, k++);
   }
   g.rect(x0 - 1, y0 - 1, bw + 2, bh + 2, "0");
-  g.rect(x0, y0, bw, bh, "2");
+  // Sheltered water, palest where the moon reaches in over the stones.
+  water(g, x0, y0, bw, bh, (x, y) => 18.4 - 4 * falloff(x, y, x0 + bw, y0 + bh * 0.3, Math.max(bw, bh) * 1.1), 0);
 }

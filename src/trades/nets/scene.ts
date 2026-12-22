@@ -11,6 +11,7 @@
  * finished one is kept as a snapshot until it has slid away. Resource
  * counters lag behind until the reward icons arrive.
  */
+import { water } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -577,8 +578,7 @@ export class NetsScene extends TradeScene<NetsState> {
     // light are painted here, its moving swell in drawSea.
     const edge = geo.y - FRAME - 14;
     if (edge >= 76) {
-      g.rect(0, 18, g.w, edge - 18, "3");
-      lightMap(g, 0, 18, g.w, edge - 18, COVE_LIGHT, (x, y) => 1.2 + 2 * falloff(x, y, g.w * 0.7, 30, Math.max(60, edge - 18), 0.6) + 0.6 * ((y - 18) / (edge - 18)));
+      water(g, 0, 18, g.w, edge - 18, (x, y) => 12 - 6 * falloff(x, y, g.w * 0.7, 30, Math.max(60, edge - 18), 0.6) - 2 * ((y - 18) / (edge - 18)));
     }
     // Tarred timbers along the foot, dark enough for the status line to read on.
     g.rectA(0, foot - 3, g.w, 3, "0", 0.3);
@@ -724,7 +724,8 @@ export class NetsScene extends TradeScene<NetsState> {
 
     this.drawFrame(g, geo.x - FRAME, geo.y - FRAME, size + 2 * FRAME);
     // Sea under the net, with slow glints in the holes.
-    g.rect(geo.x, geo.y, size, size, "2");
+    this.stamps.draw(g, `sea${size}`, geo.x, geo.y, size, size, (g, x, y) =>
+      water(g, x, y, size, size, (px, py) => 16.5 - 4.5 * falloff(px - x, py - y, size * 0.2, size * 0.1, size * 1.2), 0));
     // The frame's shadow on the water inside it, along the top and left.
     g.rectA(geo.x, geo.y, size, 3, "0", 0.3);
     g.rectA(geo.x, geo.y + 3, 3, size - 3, "0", 0.3);
@@ -990,9 +991,6 @@ function twineStrip(look: number, half: number, horiz: boolean): Baked {
   strips.set(key, c);
   return c;
 }
-
-/** Sun on the cove: deeper water at the top, sun glitter off to the right. */
-const COVE_LIGHT: readonly Wash[] = [["0", 0.18], ["0", 0.08], ["0", 0], ["4", 0.14], ["5", 0.14]];
 
 /** Sun on the boardwalk: the loft's shadow, plain boards, warm sun in the open. */
 const BOARDWALK_LIGHT: readonly Wash[] = [["0", 0.36], ["0", 0.24], ["0", 0.12], ["0", 0], ["f", 0.1]];

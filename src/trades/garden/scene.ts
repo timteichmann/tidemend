@@ -12,6 +12,7 @@
  * plot is kept as a snapshot for the celebration until the player moves on.
  * Resource counters lag behind until the reward icons arrive.
  */
+import { turf } from "../../engine/shade";
 import { lower, msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { type Bundle, type ResourceId } from "../../core/resources";
@@ -821,13 +822,8 @@ export class GardenScene extends TradeScene<GardenState> {
     // On its side the lawn runs to the bottom edge; the seeds stand in a rack.
     const patio = side ? g.h : geo.ty - 4;
     g.clear("o");
-    // Soft patches of lusher and drier grass, so the lawn isn't one flat green.
-    for (let k = 0; k < 16; k++) {
-      const hsh = hash2(k, 19);
-      const x = hsh % g.w;
-      const y = 20 + ((hsh >>> 8) % Math.max(1, patio - 20));
-      g.ellipse(x, y, 14 + (hsh >>> 4) % 16, 6 + (hsh >>> 12) % 6, (hsh >>> 3) % 2 ? "n" : "p", 0.14);
-    }
+    // Lusher and drier, sunlit and shaded, so the lawn isn't one flat green.
+    turf(g, 0, 0, g.w, patio);
     // Tufts of grass, each a few blades lit at the tip, scattered the same way every time.
     for (let y = 20; y < patio; y += 5) {
       for (let x = -4; x < g.w; x += 7) {

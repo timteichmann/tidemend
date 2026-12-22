@@ -15,6 +15,8 @@
  * snapshot until it has slid away. Resource counters lag behind until the
  * reward icons arrive.
  */
+import { PALETTE, tone } from "../../engine/palette";
+import { toneMap } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
@@ -25,7 +27,7 @@ import type { Point } from "../../engine/display";
 import { textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
-import { Layer } from "../../engine/layer";
+import { Layer, Stamps } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
 import type { PaletteKey } from "../../engine/palette";
 import {
@@ -762,6 +764,8 @@ export class BellTowerScene extends TradeScene<BellState> {
   }
 
   /** The peal board: a dark wooden panel ruled like a ledger, one line per try, newest at the bottom. */
+  private panelStamps = new Stamps(4);
+
   private drawBoard(g: Gfx): void {
     const v = this.view();
     const x0 = this.boardX0;
@@ -781,7 +785,7 @@ export class BellTowerScene extends TradeScene<BellState> {
     g.rect(x0 + 1, bottom - 1, x1 - x0 - 1, 1, "b");
     g.rect(x1 - 1, top + 1, 1, bottom - top - 1, "b");
     g.rect(x0 + 3, top + 3, x1 - x0 - 6, bottom - top - 6, "0");
-    g.rect(x0 + 4, top + 4, x1 - x0 - 8, bottom - top - 8, "a");
+    this.panelStamps.draw(g, `${x1 - x0}x${bottom - top}`, x0 + 4, top + 4, x1 - x0 - 8, bottom - top - 8, (g, x, y) => paintPanel(g, x, y, x1 - x0 - 8, bottom - top - 8));
     // The panel is sunk in the frame: shade along its top and left, a lit lip at its foot.
     g.rectA(x0 + 4, top + 4, x1 - x0 - 8, 2, "0", 0.4);
     g.rectA(x0 + 4, top + 6, 2, bottom - top - 10, "0", 0.3);
@@ -1021,3 +1025,9 @@ function pealBoard(g: Gfx, x: number, y: number, w: number): void {
     }
   }
 }
+
+/** The peal board's panel: a dark walnut board, its grain running across, lit from the top left. */
+function paintPanel(g: Gfx, x: number, y: number, w: number, h: number): void {
+  toneMap(g, x, y, w, h, WALNUT, (px, py) => 0.8 + 3.2 * falloff(px, py, x + w * 0.2, y, Math.max(w, h) * 0.95) + 0.5 * Math.sin((py - y) / 3.1 + Math.sin((px - x) / 23) * 1.4), 0.4);
+}
+const WALNUT = [tone("a", "0", 0.3), tone("a", "0", 0.14), PALETTE.a, tone("a", "b", 0.2), tone("a", "b", 0.4)];

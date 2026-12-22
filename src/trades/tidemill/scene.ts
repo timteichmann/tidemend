@@ -15,6 +15,7 @@
  * flies, the card says thanks and the floor slides away for the next.
  * Resource counters lag behind until the reward icons arrive.
  */
+import { water } from "../../engine/shade";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import { Critters, isTap } from "../../art/critters";
@@ -778,12 +779,8 @@ export class TideMillScene extends TradeScene<TideMillState> {
     const py = geo.pondY;
     const ph = fy - FRAME - py;
     g.rect(left, py, width, ph, "0");
-    g.rect(left + 1, py + 1, width - 2, ph - 1, "3");
+    water(g, left + 1, py + 1, width - 2, ph - 1, (x, y) => 14.5 - 7 * ((y - py) / Math.max(1, ph)) - 2 * falloff(x, y, left + width * 0.3, py + ph * 0.6, width * 0.6), 100);
     g.rect(left + 1, py + 1, width - 2, 2, "2");
-    for (let k = 0; k < Math.floor(width * ph / 90); k++) {
-      const hsh = hash2(k, 77);
-      g.rect(left + 2 + (hsh % (width - 8)), py + 4 + ((hsh >>> 8) % Math.max(1, ph - 6)), 3 + ((hsh >>> 4) % 4), 1, "4");
-    }
     // The timber frame: beams along each side, lit along the top and left, and pegged.
     const beam = (x: number, y: number, bw: number, bh: number) => {
       g.rect(x, y, bw, bh, "0");
