@@ -6,6 +6,10 @@ import { buttonsCue, lesson } from "../lesson";
 import type { HarborState } from "./logic";
 import type { HarborScene } from "./scene";
 
+const BARGE = 0;
+const FISHING = 1;
+const DINGHY = 2;
+
 /**
  * The barge (0) down in the exit's column, a fishing boat (1) across its way
  * with a rock behind it, and a dinghy (2) moored where the fishing boat
@@ -36,22 +40,25 @@ export const LESSON = lesson<HarborScene>({
     { say: msg("Well done, love, the office is dry again. Now, the basin's a muddle. Boats moored every which way.") },
     {
       say: msg("Get the gold timber barge out through the harbor mouth at the top. Boats only move along their length, and the rocks never move at all."),
-      cue: (sc) => ({ look: sc.lessonCell(4, 3) }),
+      cue: (sc) => ({ look: sc.lessonBoat(BARGE) }),
     },
     {
       say: msg("The fishing boat's in the way, and the rock stops it going left. First drag the dinghy down, out of its road."),
-      cue: (sc) => ({ drag: [sc.lessonCell(0, 4), sc.lessonCell(2, 4)] }),
-      done: (sc) => sc.lessonState.pos[2]! >= 2,
+      cue: (sc) => ({ drag: [sc.lessonBoat(DINGHY), sc.lessonBoat(DINGHY, 2)] }),
+      done: (sc) => sc.lessonState.pos[DINGHY]! >= 2,
+      patience: 60,
     },
     {
       say: msg("Now slide the fishing boat right, clear of the barge's way."),
-      cue: (sc) => ({ drag: [sc.lessonCell(1, 2), sc.lessonCell(1, 4)] }),
-      done: (sc) => sc.lessonState.pos[1]! >= 4,
+      cue: (sc) => ({ drag: [sc.lessonBoat(FISHING), sc.lessonBoat(FISHING, 4)] }),
+      done: (sc) => sc.lessonState.pos[FISHING]! >= 4,
+      patience: 60,
     },
     {
       say: msg("And off goes the barge! Drag it up through the mouth."),
-      cue: (sc) => ({ drag: [sc.lessonCell(4, 3), sc.lessonCell(0, 3)] }),
+      cue: (sc) => ({ drag: [sc.lessonBoat(BARGE), sc.lessonBoat(BARGE, 0)] }),
       done: (sc) => sc.lessonState.solved > 0,
+      patience: 60,
       settle: 3,
     },
     {
