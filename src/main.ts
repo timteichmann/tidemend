@@ -3,6 +3,7 @@
 /** Entry point: wires display, input, saves and scenes together and runs the frame loop. */
 import "./art/icons";
 import "./lang";
+import { BackGesture } from "./core/back";
 import { Game } from "./core/game";
 import { SaveManager } from "./core/saves";
 import { openBestStore } from "./core/storage";
@@ -55,6 +56,12 @@ async function boot(): Promise<void> {
   window.addEventListener("pagehide", flush);
 
   game.goTown();
+  // Android's back gesture leads from a trade to town, with whatever is open over the trade closed.
+  const back = new BackGesture(window, () => game.trade !== null, () => {
+    if (game.menu.isOpen) game.menu.close();
+    game.goTown();
+  });
+  game.onTrade = () => back.sync();
   // Lets tools/bench.ts drive scenes directly; stripped from production builds
   // (a "tools" build keeps it, for tools/firstload.ts to open trades offline).
   if (TOOLED) (window as unknown as { __game: Game }).__game = game;
@@ -110,7 +117,7 @@ async function boot(): Promise<void> {
   loop.capped = batterySaverOn();
   onBatterySaver((on) => (loop.capped = on));
   const wake = () => loop.wake();
-  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "keydown", "wheel", "resize"]) {
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "keydown", "wheel", "resize", "popstate"]) {
     window.addEventListener(type, wake, { capture: true, passive: true });
   }
   document.addEventListener("visibilitychange", wake);

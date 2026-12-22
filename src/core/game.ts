@@ -39,6 +39,8 @@ export class Game {
    * towards nothing.
    */
   practice = false;
+  /** Called when a trade has been opened or left (see core/back.ts). */
+  onTrade: (() => void) | null = null;
   /** Active play time and payouts per trade, for balancing (see playstats.ts). */
   readonly stats = new PlayStats(__APP_VERSION__);
 
@@ -101,6 +103,7 @@ export class Game {
     this.guide.close(false);
     audio.setTheme("town");
     this.scenes.go(this.townFactory(this));
+    this.onTrade?.();
   }
 
   /** Open a trade; with `tide`, to play today's tide puzzle in it. */
@@ -126,6 +129,7 @@ export class Game {
     this.scenes.go(s);
     // The keeper teaches the trade the first time it is opened.
     this.guide.openFirstTime(id);
+    this.onTrade?.();
   }
 
   async replaceState(s: GameState): Promise<void> {
