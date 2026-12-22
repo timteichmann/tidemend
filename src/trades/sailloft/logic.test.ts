@@ -6,9 +6,9 @@ import { warnIfSlow } from "../../slow";
 import { isPaletteKey } from "../../engine/palette";
 import {
   BLANK, CROSS, FILL, MAX_SIZE, MIN_SIZE, clearAll, clothFor, cluesOf, colDone, finishPuzzle, flipRows, generateEmblem, hint, isLineSolvable, isSolved, newSailloft, paint,
-  TRICKY_EMBLEM_PASSES, TRICKY_PASSES, parseSailloft, passesOf, rowDone, runsOf, solveGrid, solveLine, strokeCells, strokeTarget, undo, type SailloftState,
+  TRICKY_EMBLEM_PASSES, TRICKY_PASSES, makePuzzle, parseSailloft, passesOf, rowDone, runsOf, solveGrid, solveLine, strokeCells, strokeTarget, undo, type SailloftState,
 } from "./logic";
-import { MOTIFS } from "./motifs";
+import { MOTIFS, RECENT, pickMotif, sizeAt } from "./motifs";
 import { isHeirloom } from "../heirlooms";
 
 /** A state with a hand-made picture. */
@@ -109,6 +109,42 @@ describe("sail loft motifs", () => {
     for (const m of MOTIFS) {
       expect(isLineSolvable(m.rows), m.id).toBe(true);
       expect(isLineSolvable(flipRows(m.rows)), `${m.id} mirrored`).toBe(true);
+    }
+  });
+
+  it("are many and hard at the last stage, and mostly lopsided", () => {
+    const big = MOTIFS.filter((m) => m.rows.length === MAX_SIZE);
+    const hard = big.filter((m) => passesOf(m.rows) >= TRICKY_PASSES[MAX_SIZE]!);
+    expect(hard.length).toBeGreaterThanOrEqual(650);
+    expect(hard.filter((m) => flipRows(m.rows).every((r, y) => r.replace(/[^.]/g, "#") === m.rows[y]!.replace(/[^.]/g, "#"))).length).toBeLessThan(hard.length / 10);
+  });
+
+  it("come in two neighbouring sizes at each building stage, only 10x10 at the last", () => {
+    for (const [stage, sizes] of [[1, [5, 6]], [2, [6, 7]], [3, [7, 8]], [4, [8, 9]], [5, [10]]] as const) {
+      const rng = { rngState: stage };
+      expect(sizeAt(rng, stage, true)).toBeLessThanOrEqual(sizes.at(-1)!);
+      expect([...new Set(Array.from({ length: 60 }, () => sizeAt(rng, stage)))].sort((a, b) => a - b)).toEqual(sizes);
+      const seen = new Set<number>();
+      for (let seed = 1; seed <= 40; seed++) {
+        const s = newSailloft(seed, stage);
+        seen.add(s.puzzle.rows.length);
+        s.solved = 1;
+        makePuzzle(s);
+        seen.add(s.puzzle.rows.length);
+      }
+      expect([...seen].sort((a, b) => a - b)).toEqual(sizes);
+    }
+    // The very first sail is a small one, to learn on.
+    for (let seed = 1; seed <= 20; seed++) expect(newSailloft(seed).puzzle.rows).toHaveLength(5);
+  });
+
+  it("stay away until many others have been set out", () => {
+    const rng = { rngState: 8 };
+    const recent: string[] = [];
+    for (let k = 0; k < 400; k++) {
+      const id = pickMotif(rng, MAX_SIZE, recent).id;
+      expect(recent.slice(-RECENT)).not.toContain(id);
+      recent.push(id);
     }
   });
 

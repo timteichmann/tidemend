@@ -41,7 +41,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
-import { MOTIFS, type Motif } from "../sailloft/motifs";
+import { RECENT, RECENT_HEIRLOOMS, pickMotif, sizeAt, type Motif } from "../sailloft/motifs";
 import { isHeirloom, maybeHeirloom } from "../heirlooms";
 import { countOf, savedState } from "../saved";
 import { payOf } from "../pay";
@@ -56,8 +56,6 @@ const MAX_COLUMNS = 4;
 export const VISIBLE = 3;
 /** Undos per picture; starting the picture again refills them. */
 export const UNDOS = 3;
-/** Motifs remembered to avoid repeating them too soon. */
-const RECENT = 10;
 
 /** Villagers whose old knits get unravelled. */
 export const PATRONS = ["Tove", "Nell", "Bram", "Pip", "Marisol", "Odalys", "Wynn", "Ada", "Kofi", "Ruth", "Ivo", "Saoirse"] as const;
@@ -349,8 +347,6 @@ export function restart(s: CroftState): Play {
 
 /** How one picture is made, from the player's progress. */
 export interface Stage {
-  /** Size (5..10) of the motif's drawing. */
-  motif: number;
   /** Stitches each way per square of the drawing (1 or 2): later motifs are knitted at double size. */
   scale: number;
   /** Stitches of ground and border around the motif. */
@@ -393,8 +389,7 @@ export interface Stage {
 export function stageFor(t: number): Stage {
   const at = <T>(ladder: readonly T[]) => ladder[Math.min(t, ladder.length - 1)]!;
   return {
-    // Pictures 10, 13, 16, 20 and 24 stitches across at the building stages (see STAGE_AT).
-    motif: at([6, 6, 7, 9, 9, 10, 6, 6, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10]),
+    // With the sizes `sizeAt` gives: pictures 9 to 10, 10 to 11, 18 to 20, 20 to 22 and 24 stitches across at the building stages (see STAGE_AT).
     scale: at([1, 1, 1, 1, 1, 1, 2]),
     pad: 2,
     grounds: at([["plain"], ["plain"], ["plain", "rows", "cols"], ["plain", "rows", "cols", "halves"], GROUNDS, GROUNDS, GROUNDS, GROUNDS.slice(1)]),
@@ -405,7 +400,7 @@ export function stageFor(t: number): Stage {
     columns: at([2, 2, 3]),
     slots: at([5, 5, 5, 4, 4, 4, 3]),
     // What spools held when pictures were smaller, so bigger pictures take more of them.
-    stitches: at([7, 6, 7, 10, 11, 10, 9, 10, 10, 12, 10, 9, 9, 10, 9, 9, 9, 8]),
+    stitches: at([7, 6, 7, 7, 11, 10, 11, 10, 10, 12, 10, 9, 9, 10, 9, 9, 9, 8]),
     // What the smaller pictures of earlier versions paid, so bigger ones do not change the economy.
     cloth: at([3, 3, 4, 7, 8, 8, 9, 10, 10, 12, 11, 11, 11, 12]),
     target: at([0, 0.03, 0.08, 0.12, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.6, 0.65, 0.7, 0.75]),
@@ -541,22 +536,15 @@ const nextToMotif = (m: readonly string[], r: number, c: number): boolean =>
     return ch !== undefined && ch !== ".";
   });
 
-function pickMotif(s: CroftState, size: number, found: readonly string[]): Motif {
-  // From the second stage on, now and then an heirloom of the cove's guilds.
-  const heirloom = maybeHeirloom(s, s.stage, size, found, s.recent);
-  if (heirloom) return heirloom;
-  const all = MOTIFS.filter((m) => m.rows.length === size);
-  const fresh = all.filter((m) => !s.recent.includes(m.id));
-  return pick(s, fresh.length > 0 ? fresh : all);
-}
-
 /** Rows knitted `k` stitches each way per square. */
 export const enlarge = (rows: readonly string[], k: number): string[] =>
   rows.flatMap((row) => Array<string>(k).fill([...row].map((ch) => ch.repeat(k)).join("")));
 
 /** A picture for this stage: rows plus which motif it shows. `found` lists the heirlooms in the logbook. */
 export function makePicture(s: CroftState, st: Stage, found: readonly string[] = []): { rows: string[]; motif: Motif } {
-  const motif = pickMotif(s, st.motif, found);
+  const size = sizeAt(s, s.stage, s.solved === 0);
+  // From the second stage on, now and then an heirloom of the cove's guilds.
+  const motif = maybeHeirloom(s, s.stage, size, found, s.recent.slice(-RECENT_HEIRLOOMS)) ?? pickMotif(s, size, s.recent);
   const flipped = motif.mirror !== false && nextRandom(s) < 0.5 ? flipRows(motif.rows) : [...motif.rows];
   const drawn = enlarge(flipped, st.scale);
   const used = new Set<string>();

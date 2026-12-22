@@ -1,12 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
+import { clampStage } from "../../core/stages";
 import { msg } from "../../engine/i18n";
+import { pick, type RngState } from "../../engine/rng";
 import { S5 } from "./pictures/s5";
 import { S6 } from "./pictures/s6";
 import { S7 } from "./pictures/s7";
 import { S8 } from "./pictures/s8";
 import { S9 } from "./pictures/s9";
 import { S10 } from "./pictures/s10";
+import { S10_ANIMALS } from "./pictures/s10/animals";
+import { S10_GARDEN } from "./pictures/s10/garden";
+import { S10_HOME } from "./pictures/s10/home";
+import { S10_PLACES } from "./pictures/s10/places";
+import { S10_SHORE } from "./pictures/s10/shore";
 
 /**
  * Hand-drawn sail emblems: the first set below, the rest in pictures/ by
@@ -281,4 +288,36 @@ export const CLASSIC: readonly Motif[] = [
   ], mirror: false },
 ];
 
-export const MOTIFS: readonly Motif[] = [...CLASSIC, ...S5, ...S6, ...S7, ...S8, ...S9, ...S10];
+export const MOTIFS: readonly Motif[] = [...CLASSIC, ...S5, ...S6, ...S7, ...S8, ...S9, ...S10, ...S10_SHORE, ...S10_ANIMALS, ...S10_GARDEN, ...S10_HOME, ...S10_PLACES];
+
+/** Sizes of picture each building stage draws from, in the Sail Loft and the Wool Croft alike. */
+const STAGE_SIZES: readonly (readonly number[])[] = [[5, 6], [6, 7], [7, 8], [8, 9], [10]];
+
+/** The size of the next picture at `stage`. The very first (`fresh`) is the smallest, to learn on. */
+export function sizeAt(rng: RngState, stage: number | undefined, fresh = false): number {
+  const sizes = STAGE_SIZES[clampStage(stage) - 1]!;
+  return sizes.length === 1 || (fresh && sizes === STAGE_SIZES[0]) ? sizes[0]! : pick(rng, sizes);
+}
+
+/** How many past pictures a trade remembers, for `pickMotif`. */
+export const RECENT = 200;
+/** How many of those keep an heirloom away (heirlooms.ts): there are few, and they should be found. */
+export const RECENT_HEIRLOOMS = 10;
+
+/**
+ * A picture `size` squares across that `fits` allows and that has not been
+ * set out lately: `recent` lists the last ones, newest last. The bigger the
+ * choice, the longer a picture stays away: up to half of them. `fits` may be
+ * slow, so it is asked only about pictures drawn, not all of them.
+ */
+export function pickMotif(rng: RngState, size: number, recent: readonly string[], fits: (m: Motif) => boolean = () => true): Motif {
+  const all = MOTIFS.filter((m) => m.rows.length === size);
+  const late = new Set(recent.slice(-(all.length >> 1)));
+  let left = all.filter((m) => !late.has(m.id));
+  while (left.length) {
+    const m = pick(rng, left);
+    if (fits(m)) return m;
+    left = left.filter((x) => x !== m);
+  }
+  return pick(rng, all.filter(fits));
+}

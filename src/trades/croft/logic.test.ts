@@ -219,6 +219,8 @@ describe("croft generation", () => {
       const st = stageFor(rampFor(s));
       expect(p.rows.length).toBeGreaterThanOrEqual(MIN_SIZE);
       expect(p.rows.length).toBeLessThanOrEqual(MAX_SIZE);
+      // The drawing, at the stage's scale and with its ground around it; at the last stage always 10x10.
+      if (s.stage === 5) expect(p.rows).toHaveLength(MAX_SIZE);
       expect(p.columns).toHaveLength(st.columns);
       expect(p.slots).toBe(st.slots);
       // The spools hold exactly the picture, colour by colour.

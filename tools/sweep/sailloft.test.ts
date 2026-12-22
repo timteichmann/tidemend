@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
-import { FILL, MAX_SIZE, STAGE_AT, cluesOf, flipRows, isLineSolvable, isSolved, newSailloft, paint, widthOf, type SailloftState } from "../../src/trades/sailloft/logic";
+import { FILL, cluesOf, flipRows, isLineSolvable, isSolved, newSailloft, paint, widthOf, type SailloftState } from "../../src/trades/sailloft/logic";
 import { MOTIFS } from "../../src/trades/sailloft/motifs";
 import { HEIRLOOMS } from "../../src/trades/heirlooms";
-import { rampAt } from "../../src/trades/stage";
 import { problems, sweep } from "./kit";
 
 /** Every way to lay out the runs `clue` in a line of `n` squares, as bit masks. */
@@ -92,19 +91,19 @@ function stitch(s: SailloftState): boolean {
 
 sweep<SailloftState>({
   id: "sailloft",
-  rule: "The sail is square and has something to stitch in every row and column (or an empty one only where the picture is drawn so); its clues allow exactly one picture (counted independently by brute force) and line logic alone reaches it, so it never needs a guess; stitching it (through `paint`) finishes the sail; it is the size of its building stage (or two smaller, for a breather).",
+  rule: "The sail is square and has something to stitch in every row and column (or an empty one only where the picture is drawn so); its clues allow exactly one picture (counted independently by brute force) and line logic alone reaches it, so it never needs a guess; stitching it (through `paint`) finishes the sail; it is one of the sizes of its building stage.",
   make: newSailloft,
   check: (s, stage) => {
     const rows = s.puzzle.rows;
     const size = rows.length;
-    const want = Math.min(MAX_SIZE, [5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9][rampAt(STAGE_AT, stage)] ?? MAX_SIZE);
+    const want = [[5, 6], [6, 7], [7, 8], [8, 9], [10]][stage - 1]!;
     return problems(
       rows.some((r) => r.length !== size) && "the sail is not square",
       !rows.some((r) => /[^.]/.test(r)) && "nothing to stitch",
       countPictures(rows) !== 1 && "the clues allow more than one picture",
       !isLineSolvable(rows) && "line logic alone doesn't finish it",
       !stitch(s) && "stitching the picture doesn't finish the sail",
-      size !== want && !(want >= 8 && size === want - 2) && `a ${size}x${size} sail at stage ${stage}`,
+      !want.includes(size) && `a ${size}x${size} sail at stage ${stage}`,
     );
   },
   stats: (s) => ({ size: s.puzzle.rows.length, heirloom: HEIRLOOMS.some((h) => h.id === s.puzzle.motif) ? 1 : 0 }),

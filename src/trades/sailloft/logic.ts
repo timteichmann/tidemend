@@ -18,8 +18,7 @@ import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
 import { isPaletteKey } from "../../engine/palette";
 import { nextRandom, pick, type RngState } from "../../engine/rng";
-import { rampAt } from "../stage";
-import { MOTIFS, type Motif } from "./motifs";
+import { RECENT, RECENT_HEIRLOOMS, pickMotif, sizeAt } from "./motifs";
 import { maybeHeirloom } from "../heirlooms";
 import { countOf, savedState } from "../saved";
 import { payOf } from "../pay";
@@ -35,8 +34,6 @@ export const MIN_SIZE = 5;
 export const MAX_SIZE = 10;
 /** Strokes kept for undo; older ones are forgotten so saves stay small. */
 export const HISTORY_LIMIT = 120;
-/** Motifs remembered to avoid repeating them too soon. */
-const RECENT = 10;
 
 /** Sailors and fishers who order sails. */
 export const PATRONS = ["Nell", "Bram", "Pip", "Marisol", "Odalys", "Tove", "Wynn", "Ada", "Kofi", "Ruth", "Ivo", "Saoirse"] as const;
@@ -378,19 +375,8 @@ export function hint(s: SailloftState): Hint | null {
 
 // ---- generation ----
 
-/** Where on the old progress ramp (sails finished) each building stage plays: 5x5, 7x7, 8x8, 9x9 and 10x10. */
+/** Where on the old progress ramp (sails finished) each building stage plays; the sizes are in motifs.ts (`sizeAt`). */
 export const STAGE_AT: readonly number[] = [0, 5, 9, 13, 17];
-
-/**
- * Size of the next sail at the sail loft's stage. Bigger sails now and then
- * give way to a smaller one for a breather.
- */
-function sizeFor(s: SailloftState): number {
-  const LADDER = [5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9];
-  const base = LADDER[rampAt(STAGE_AT, s.stage)] ?? MAX_SIZE;
-  if (base >= 8 && nextRandom(s) < 0.15) return base - 2;
-  return base;
-}
 
 /** Canvas paid for a sail of `size` squares across: 15 for 5x5 up to 40 for 10x10. */
 export function clothFor(size: number): number {
@@ -400,16 +386,15 @@ export function clothFor(size: number): number {
 export const flipRows = (rows: readonly string[]): string[] => rows.map((r) => [...r].reverse().join(""));
 
 /**
- * The largest sails (9x9 at stage 4, 10x10 at stage 5; their smaller
- * breathers excepted) are the tricky ones: pictures there must take at least
- * this many passes of line logic (see passesOf). Heirlooms are exempt, so
- * every one can still be found.
+ * The largest sails (9x9 and 10x10) are the tricky ones: pictures there must
+ * take at least this many passes of line logic (see passesOf). Heirlooms are
+ * exempt, so every one can still be found.
  */
 export const TRICKY_PASSES: Readonly<Record<number, number>> = { 9: 5, 10: 5 };
 /** Passes a generated emblem on the largest sails takes at least: they can be made much trickier than the pictures. */
 export const TRICKY_EMBLEM_PASSES: Readonly<Record<number, number>> = { 9: 6, 10: 8 };
-/** Chance of a generated emblem instead of a picture, by size: more of them on the 10x10 sails, as few pictures there are tricky. */
-const EMBLEM_CHANCE = (size: number) => (size >= MAX_SIZE ? 0.4 : 0.2);
+/** Chance of a generated emblem instead of a picture, by size: fewer on the 10x10 sails, where they are always symmetric and there are plenty of pictures. */
+const EMBLEM_CHANCE = (size: number) => (size >= MAX_SIZE ? 0.1 : 0.2);
 
 /** Two-tone looks for generated emblems: [outer, inner]. */
 const EMBLEM_TONES: readonly [string, string][] = [["3", "4"], ["i", "k"], ["n", "o"], ["m", "l"], ["h", "g"], ["2", "5"]];
@@ -456,29 +441,14 @@ export function generateEmblem(rng: RngState, size: number, tries?: number): str
   return null;
 }
 
-/** The motifs each size draws from (only tricky ones on the largest sails), worked out once. */
-const motifPool = new Map<number, Motif[]>();
-
-/** Pick a motif of the given size that was not used lately (or any, if all were). */
-function pickMotif(s: SailloftState, size: number): Motif {
-  const tricky = TRICKY_PASSES[size] ?? 0;
-  let all = motifPool.get(size);
-  if (!all) {
-    all = MOTIFS.filter((m) => m.rows.length === size && (!tricky || passesOf(m.rows) >= tricky));
-    motifPool.set(size, all);
-  }
-  const fresh = all.filter((m) => !s.recent.includes(m.id));
-  return pick(s, fresh.length > 0 ? fresh : all);
-}
-
 /** Set out the next sail. `found` lists the heirlooms already in the logbook (see maybeHeirloom). */
 export function makePuzzle(s: SailloftState, found: readonly string[] = []): void {
-  const size = sizeFor(s);
+  const size = sizeAt(s, s.stage, s.solved === 0);
   let motif = "";
   let name = "";
   let rows: string[] | null = null;
   // From the second stage on, now and then an heirloom of the cove's guilds.
-  const heirloom = maybeHeirloom(s, s.stage, size, found, s.recent);
+  const heirloom = maybeHeirloom(s, s.stage, size, found, s.recent.slice(-RECENT_HEIRLOOMS));
   if (heirloom) {
     rows = [...heirloom.rows];
     motif = heirloom.id;
@@ -491,7 +461,8 @@ export function makePuzzle(s: SailloftState, found: readonly string[] = []): voi
     name = msg("a sailmaker's knot");
   }
   if (!rows) {
-    const m = pickMotif(s, size);
+    const least = TRICKY_PASSES[size] ?? 0;
+    const m = pickMotif(s, size, s.recent, (x) => !least || passesOf(x.rows) >= least);
     motif = m.id;
     name = m.name;
     // Mirrored pictures read just as well and are just as solvable, and double the variety.
