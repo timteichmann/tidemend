@@ -162,7 +162,7 @@ describe("smoke", () => {
       drag(center(item), { x: bx + 15, y: h - FOOT_H + 6 + 14 });
       expect(ws.cells[item]).toBeNull();
 
-      // Cheat items onto the board and deliver orders through the UI until we can afford the net loft.
+      // Cheat items onto the board and deliver orders through the UI.
       for (let n = 0; n < 40 && (game.state.resources.timber < 8 || game.state.resources.iron < 3); n++) {
         const o = ws.orders[0]!;
         if (!findOrderItems(ws, o)) {
@@ -171,8 +171,6 @@ describe("smoke", () => {
         tap(4 + 28, 19 + 26);
       }
       expect(ws.delivered).toBeGreaterThan(0);
-      game.state.resources.timber = Math.max(game.state.resources.timber, 8);
-      game.state.resources.iron = Math.max(game.state.resources.iron, 3);
 
       tap(10, 8); // < TOWN
       frame(5);
@@ -180,8 +178,10 @@ describe("smoke", () => {
 
       tap(114, f.y(200)); // the net loft, in the old harbor house
       const sheetY = h - 136;
-      tap(180 - 42 + 18, sheetY + 61 + 6); // Mend (first recipe)
+      const wallet = { ...game.state.resources };
+      tap(180 - 42 + 18, sheetY + 61 + 6); // Mend, with Auntie Marrow's gift
       expect(game.state.restored).toContain("netloft");
+      expect(game.state.resources).toEqual(wallet);
       frame(20);
 
       // Menu opens and closes; about renders.
@@ -205,6 +205,25 @@ describe("smoke", () => {
       expect(scenes.current).toBeInstanceOf(TownScene);
     });
   }
+
+  it("mends the second building for resources", () => {
+    const { game, frame, tap, tapTown } = setup(320);
+    const st = game.state;
+    st.seenIntro = true;
+    st.restored.push("orchard");
+    game.goTown();
+    frame(3);
+    tap(114, new TownFrame(180, 320).y(200)); // the net loft
+    tapTown("Mend"); // can't be paid for yet
+    expect(st.restored).not.toContain("netloft");
+    st.resources.timber = 9;
+    st.resources.iron = 3;
+    tap(180 - 10, 320 - 136 + 9); // X, and open it again for the new wallet
+    tap(114, new TownFrame(180, 320).y(200));
+    tapTown("Mend");
+    expect(st.restored).toContain("netloft");
+    expect(st.resources).toMatchObject({ timber: 1, iron: 0 });
+  });
 
   {
     const h = 320;

@@ -9,7 +9,8 @@ import type { Toasts } from "../engine/ui";
 import { Guide } from "../menu/guide";
 import { celebrateMastery } from "../menu/mastery";
 import { Menu } from "../menu/menu";
-import { grant, addBundle } from "./economy";
+import { addBundle, bundleSize, grant } from "./economy";
+import { giftHelp } from "./gift";
 import { countSolve } from "./mastery";
 import { PlayStats } from "./playstats";
 import type { Bundle } from "./resources";
@@ -77,6 +78,14 @@ export class Game {
     if (finished && this.tideTrade && this.stats.trade === this.tideTrade && solveTide(this.state.daily.tide)) {
       addBundle(got, b);
       this.toasts.show(t("Tide puzzle solved: double pay!"));
+    }
+    // After the first mend, a little of what the next one lacks.
+    if (finished && this.stats.trade) {
+      const help = giftHelp(this.state, this.stats.trade, got);
+      if (bundleSize(help)) {
+        addBundle(got, help);
+        this.toasts.show(t("A little extra from Auntie Marrow"));
+      }
     }
     grant(this.state.resources, got);
     this.stats.payout(b, got);

@@ -15,6 +15,7 @@ import { Critters } from "../art/critters";
 import { PORTRAIT_H, PORTRAIT_W, drawPortrait } from "../art/portraits";
 import { getCharacter, keeperOf } from "../core/characters";
 import { MAX_HEARTS, askText, canGive, giveFavour, offerFavour, type OpenTrade } from "../core/favours";
+import { GIFT_IDEAS, giftOpen, useGift } from "../core/gift";
 import { BUILDINGS, getBuilding, type BuildingDef } from "../core/buildings";
 import { canAfford, entries, spend } from "../core/economy";
 import type { Game } from "../core/game";
@@ -85,7 +86,7 @@ const NIGHT = "#141c48";
 /** The buildings back to front, by the row their walls stand on. */
 const BY_DEPTH = [...PLACEMENTS].sort((a, b) => a.y + a.art.h - (b.y + b.art.h));
 
-const INTRO = msg("Welcome to {town}! Our old trades have gone quiet, but the cove still has a kind heart. Start at the Workshop: fill the neighbours' requests, then spend what you earn to mend the town, one building at a time. There is no rush.");
+const INTRO = msg("Welcome to {town}! Our old trades have gone quiet, but the cove still has a kind heart. Old Hobb's Workshop is open, and I've put a little aside to mend one more building: whichever you like. Tap one to see its puzzle. What you earn mends the rest. There is no rush.");
 
 const LETTER = msg("The cove is waking up! The neighbours have pinned bigger plans to the notice board by the Workshop. Each one needs a bit of everything, so bring what you can, a little at a time. Short of something? Traders at the board swap goods, at a price.");
 
@@ -278,7 +279,9 @@ export class TownScene implements Scene {
     return RESOURCE_IDS.every((id) => st.resources[id] >= stillNeeded(st.works, id));
   }
 
-  private affordable(b: BuildingDef): boolean {
+  /** The building can be mended now: paid for, or while Auntie Marrow's gift waits, one of those she points out. */
+  private mendable(b: BuildingDef): boolean {
+    if (giftOpen(this.game.state)) return GIFT_IDEAS.includes(b.id);
     return !this.isRestored(b.id) && b.recipes.some((r) => canAfford(this.game.state.resources, r));
   }
 
@@ -440,6 +443,10 @@ export class TownScene implements Scene {
       });
       return;
     }
+    if (giftOpen(this.game.state)) {
+      this.ui.add(new Button(w - 42, y + 61, 36, 13, t("Mend"), () => this.mendWithGift(b), { style: "primary" }));
+      return;
+    }
     b.recipes.forEach((r, i) => {
       this.ui.add(new Button(w - 42, y + 61 + i * 18, 36, 13, t("Mend"), () => this.restore(b, i), { style: "primary", enabled: canAfford(this.game.state.resources, r) }));
     });
@@ -452,6 +459,16 @@ export class TownScene implements Scene {
     if (!cost || this.isRestored(b.id) || !spend(this.game.state.resources, cost)) return;
     this.game.state.restored.push(b.id);
     this.game.state.stages[b.id] = 1;
+    this.mended(b);
+  }
+
+  /** Mend the first building with Auntie Marrow's gift. */
+  private mendWithGift(b: BuildingDef): void {
+    if (useGift(this.game.state, b.id)) this.mended(b);
+  }
+
+  /** Building `b` has just been mended: save, celebrate and tell what it opens. */
+  private mended(b: BuildingDef): void {
     this.game.save();
     this.celebrate(b.id);
     audio.sfx("restore");
@@ -1051,7 +1068,7 @@ export class TownScene implements Scene {
       // Signs bob slowly, a pixel at most.
       const bob = Math.round(Math.sin(this.time * 1.6));
       const bx = p.x + p.art.w / 2;
-      if (this.affordable(b)) {
+      if (this.mendable(b)) {
         g.rectA(bx - 2, y - 2 + bob, 8, 1, "0", 0.25);
         g.panel(bx - 4, y - 12 + bob, 9, 10, "g", "a", "f");
         g.text("!", bx - 1, y - 10 + bob, "a");
@@ -1193,8 +1210,13 @@ export class TownScene implements Scene {
     if (restored) return this.drawStageSheet(g, b, y);
     g.text(t("Needs mending"), 6, y + 15, "8");
     upTo(wrapText(t(b.blurb), g.w - 12), 2).forEach((l, i) => g.text(l, 6, y + 27 + i * LINE_H, "a"));
-    g.text(t("Mend with any one of:"), 6, y + 50, "b");
-    b.recipes.forEach((r, i) => {
+    const gift = giftOpen(this.game.state);
+    g.text(gift ? t("Auntie Marrow's gift:") : t("Mend with any one of:"), 6, y + 50, "b");
+    if (gift) {
+      drawSunk(g, 4, y + 61, g.w - 50, 13);
+      g.text(t("Your first mend is free"), 7, y + 64, "n");
+      upTo(wrapText(t("Pick the puzzle you like best. The others can follow later."), g.w - 12), 2).forEach((l, i) => g.text(l, 6, y + 80 + i * LINE_H, "a"));
+    } else b.recipes.forEach((r, i) => {
       let x = 6;
       const ry = y + 64 + i * 18;
       drawSunk(g, 4, ry - 3, g.w - 50, 13);

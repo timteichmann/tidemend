@@ -5,8 +5,8 @@ export const TOWN: Record<string, string> = {
   // Auntie Marrow's letters
   "A letter": "Ein Brief",
   "from Auntie Marrow": "von Tante Marrow",
-  "Welcome to {town}! Our old trades have gone quiet, but the cove still has a kind heart. Start at the Workshop: fill the neighbours' requests, then spend what you earn to mend the town, one building at a time. There is no rush.":
-    "Willkommen in {town}! Unsere alten Handwerke sind verstummt, aber die Bucht hat noch immer ein gutes Herz. Fang in der Werkstatt an: Erfülle die Wünsche der Nachbarn und flicke mit dem Lohn die Stadt, ein Haus nach dem anderen. Es eilt nicht.",
+  "Welcome to {town}! Our old trades have gone quiet, but the cove still has a kind heart. Old Hobb's Workshop is open, and I've put a little aside to mend one more building: whichever you like. Tap one to see its puzzle. What you earn mends the rest. There is no rush.":
+    "Willkommen in {town}! Unsere alten Handwerke sind verstummt, aber die Bucht hat noch immer ein gutes Herz. Hobbs Werkstatt ist offen, und ich habe etwas zurückgelegt, um ein weiteres Haus zu flicken: welches du magst. Tippe eins an und sieh dir sein Rätsel an. Dein Lohn flickt den Rest. Es eilt nicht.",
   "The cove is waking up! The neighbours have pinned bigger plans to the notice board by the Workshop. Each one needs a bit of everything, so bring what you can, a little at a time. Short of something? Traders at the board swap goods, at a price.":
     "Die Bucht erwacht! Die Nachbarn haben größere Pläne ans Schwarze Brett bei der Werkstatt gehängt. Jeder braucht ein bisschen von allem, also bring, was du kannst, nach und nach. Fehlt dir etwas? Händler am Brett tauschen Waren, gegen einen Aufpreis.",
   "Let's begin": "Los geht's",
@@ -17,6 +17,10 @@ export const TOWN: Record<string, string> = {
   "Needs mending": "Muss geflickt werden",
   "Mend with any one of:": "Flicken mit einem davon:",
   "Mend": "Flicken",
+  "Auntie Marrow's gift:": "Tante Marrows Geschenk:",
+  "Your first mend is free": "Das erste Haus ist gratis",
+  "Pick the puzzle you like best. The others can follow later.": "Nimm das Rätsel, das dir am besten gefällt. Die anderen folgen später.",
+  "A little extra from Auntie Marrow": "Eine Zugabe von Tante Marrow",
   "Opens: {trade} ({kind})": "Öffnet: {trade} ({kind})",
   "Open {trade}": "{trade} öffnen",
   "Stage {stage} of {stages}": "Stufe {stage} von {stages}",

@@ -38,7 +38,10 @@ inside a trade tells it again. The Tavern has
 three tables to choose from with the signs under the patron's order; each keeps
 its own deal. Every building can
 be reached through more than one combination of trades, so you never have to
-play a game you don't enjoy.
+play a game you don't enjoy. That goes for the first one too: the Workshop is
+open from the start, and Auntie Marrow pays to mend one more building of your
+choice. Until a second one is mended, that trade's puzzles also bring a little
+of what the next needs.
 
 Every restored building can then be upgraded four times, up to stage 5. Each
 upgrade costs resources, makes its trade's puzzles harder and better paid, and

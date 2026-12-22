@@ -355,6 +355,15 @@ export async function scenes(): Promise<SceneDef[]> {
         s.game.goTown();
         s.step(0.2);
         town(s).setModal({ kind: "building", id: b.id });
+        c.shot(s, `${b.id} derelict, gift`);
+      }
+      // ... and once the gift is used, with its recipes.
+      if (!b.startsRestored) {
+        const s = c.setup({ restored: "none" });
+        s.state.restored.push(BUILDINGS.find((x) => !x.startsRestored && x !== b)!.id);
+        s.game.goTown();
+        s.step(0.2);
+        town(s).setModal({ kind: "building", id: b.id });
         c.shot(s, `${b.id} derelict`);
       }
       for (const stage of [1, 5]) {
