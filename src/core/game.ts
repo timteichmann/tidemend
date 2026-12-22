@@ -28,7 +28,7 @@ export class Game {
   trade: string | null = null;
   /**
    * The part of the trade on show, for trades made of several (the Tavern's
-   * tables): its own introduction is told (see TradeDef.topics). Set by the
+   * tables): its own introduction is told (see TradeDef.lessons). Set by the
    * trade's scene; null for the trade as a whole.
    */
   tradeTopic: string | null = null;

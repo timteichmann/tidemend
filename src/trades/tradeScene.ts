@@ -42,10 +42,10 @@ export abstract class TradeScene<S> implements Scene {
   private zoomY = 0;
   protected board: TradeFrame;
 
-  /** `s`: the trade's state (see loadTrade); `shown`: the resources the top bar counts. */
   /** Made for a lesson (see menu/lessons.ts): never saved, even after the lesson is over. */
   protected readonly practice: boolean;
 
+  /** `s`: the trade's state (see loadTrade); `shown`: the resources the top bar counts. */
   constructor(protected game: Game, protected readonly tradeId: string, protected s: S, shown: readonly ResourceId[], style?: RewardStyle) {
     this.practice = game.practice;
     this.rewards = new Rewards(game, tradeId, shown, style);

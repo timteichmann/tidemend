@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The townsfolk who keep the cove's buildings. Each building's keeper
- * introduces its trade the first time it is opened (see guide/guide.ts) and
+ * introduces its trade the first time it is opened (see menu/guide.ts) and
  * greets the player on the building's sheet in town. Their portraits are
  * drawn in art/portraits.ts.
  */

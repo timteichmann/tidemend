@@ -167,7 +167,6 @@ export function clampX(x: number): number {
 }
 
 type Action =
-  /** Walk (or run) along a path of corners. */
   /**
    * Walk (or run) along a path of corners; with `streets`, to its last corner
    * along the streets. Either way it is set (routed) as the walk begins.

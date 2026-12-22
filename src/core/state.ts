@@ -23,7 +23,7 @@ export interface GameState {
   /** Stage of each restored building, see stages.ts. */
   stages: Record<string, number>;
   seenIntro: boolean;
-  /** Trades whose keeper has introduced them (see guide/guide.ts). */
+  /** Trades whose keeper has introduced them (see menu/guide.ts). */
   seenGuides: string[];
   /** Per-trade state, owned and validated by each trade. */
   trades: Record<string, unknown>;
@@ -67,8 +67,7 @@ export function newGameState(now = Date.now()): GameState {
   };
 }
 
-/** The trades in `raw` that some building unlocks, each once. */
-/** Introductions heard: trade ids, and "trade:topic" for a part of a trade (see TradeDef.topics). */
+/** Introductions heard: trade ids, and "trade:topic" for a part of a trade (see TradeDef.lessons). */
 function parseSeenGuides(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const trades = new Set(BUILDINGS.map((b) => b.unlocksTrade));

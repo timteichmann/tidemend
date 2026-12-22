@@ -237,8 +237,10 @@ export class MarketScene extends TradeScene<MarketState> {
   private uid = 0;
   /** Per heap item (tile i, crate ~k) from here on. Darkness shown (0 free .. 1 blocked); eases toward the truth. */
   private dark = new Map<number, number>();
-  /** Shine sweeping across a tile: time since start (negative = waiting) and strength. */
-  /** Light sweeping across tiles: freed ones every frame, the idle glints (`beat`) on the beat. */
+  /**
+   * Light sweeping across tiles: time since start (negative = waiting) and
+   * strength; freed ones every frame, the idle glints (`beat`) on the beat.
+   */
   private shine = new Map<number, { t: number; a: number; beat?: boolean }>();
   /** Drop-in time per heap tile (negative = waiting above the screen). */
   private drops = new Map<number, number>();

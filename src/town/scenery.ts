@@ -227,8 +227,7 @@ export class Scenery {
   private smokeT = 0;
   private calm = new CalmClock(true);
   private leafT = 0;
-  /** Static parts, painted once (see engine/layer.ts): the sky, and the land with the season's snow, blossom or leaves on it. */
-  /** Tufts and trees in each of their sways, painted once. */
+  /** Tufts and trees in each of their sways, painted once (see engine/layer.ts). */
   private stamps = new Stamps();
   /** The season shown (look.ts): the calendar's, or the player's pick. Summer is the town as it always was. */
   season: Season = "summer";

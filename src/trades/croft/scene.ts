@@ -194,16 +194,16 @@ function stitchImage(c: PaletteKey, s: number, mark: number | null): Baked {
   return img;
 }
 
+/** Spools in each of their looks (see drawSpool): with the rows' phase, sliding spools pass through many. */
+const spoolStamps = new Stamps(1024);
+
 /**
  * A wooden spool: flanges top and bottom, yarn of colour `c` round the core.
  * `fill` 0..1 is how much is wound; an empty spool shows a first band of its
  * colour so it can be told apart. `label` is printed on the yarn, and under it
  * the colour's `mark` in colour-blind mode.
+ * Opaque, so each look is painted once (a margin left for a wide label).
  */
-/** Spools in each of their looks (see drawSpool): with the rows' phase, sliding spools pass through many. */
-const spoolStamps = new Stamps(1024);
-
-/** A spool of yarn: opaque, so each look is painted once (a margin left for a wide label). */
 function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null, mark: number | null = null): void {
   const yw = 8 + Math.round(clamp01(fill) * 4);
   // The yarn's flecks follow the screen rows, repeating every 2 * (yw - 2) rows.
