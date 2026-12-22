@@ -70,6 +70,7 @@ const MENUS: Record<string, string> = {
   "menu-about": `"about"`,
   "menu-reset": `"confirmReset"`,
   "menu-elsewhere": `"elsewhere"`,
+  "menu-unreadable": `"unreadable"`,
   "menu-stats": `(${JSON.stringify(TRADES)}.forEach((id, i) => g.stats.data.trades[id] = { ms: 60000 * (90 - i * 4), openMs: 0, payouts: 3, base: {}, got: { wood: 40 + i } }), "stats")`,
 };
 const SCENES = ["town", ...TRADES, ...TABLES, "guide", ...Object.keys(OVERLAYS), ...Object.keys(MENUS)];

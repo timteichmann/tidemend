@@ -84,6 +84,7 @@ async function boot(): Promise<void> {
   });
   game.onTrade = () => back.sync();
   playing = game;
+  if (saves.unreadable !== null) game.menu.tellUnreadable();
   if (!store.open) game.menu.lock();
   // Lets tools/bench.ts drive scenes directly; stripped from production builds
   // (a "tools" build keeps it, for tools/firstload.ts to open trades offline).

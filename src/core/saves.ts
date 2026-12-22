@@ -14,6 +14,8 @@ export class SaveManager {
   /** Counts the writes, to tell whether a newer one has started. */
   private writes = 0;
   private failing = false;
+  /** The stored save's text if `load` could not read it and started a new town. */
+  unreadable: string | null = null;
   /** Called when saving starts to fail; it is tried again until it works. */
   onProblem: (() => void) | null = null;
   /** Called after each save that worked. */
@@ -33,6 +35,7 @@ export class SaveManager {
     } catch (e) {
       // Keep the unreadable save around instead of silently destroying it.
       console.warn("Could not read save, starting fresh", e);
+      this.unreadable = text;
       await this.store.set(`${KEY}-unreadable-${Date.now()}`, text);
       return newGameState();
     }
@@ -78,6 +81,19 @@ export class SaveManager {
 
 export function exportSave(state: GameState, now = Date.now()): string {
   return JSON.stringify({ format: EXPORT_TAG, exportedAt: new Date(now).toISOString(), state }, null, 2);
+}
+
+/**
+ * An unreadable save as a file to keep. As long as it is JSON at all it is a
+ * proper save file, so a version of the game that can read it can import it.
+ */
+export function exportUnreadable(text: string, now = Date.now()): string {
+  try {
+    const state: unknown = JSON.parse(text);
+    return JSON.stringify({ format: EXPORT_TAG, exportedAt: new Date(now).toISOString(), state }, null, 2);
+  } catch {
+    return text;
+  }
 }
 
 /** Parses an exported save file. Throws with a player-readable message on failure. */

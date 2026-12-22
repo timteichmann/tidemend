@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { canAfford, grant, spend } from "./economy";
 import { emptyWallet } from "./resources";
-import { SaveManager, exportSave, importSave } from "./saves";
+import { SaveManager, exportSave, exportUnreadable, importSave } from "./saves";
 import { newGameState, parseState, SAVE_VERSION } from "./state";
 import { MemoryStore } from "./storage";
 
@@ -69,6 +69,14 @@ describe("save files", () => {
     const fresh = await m.load();
     expect(fresh.resources.herbs).toBe(0);
     expect([...store.data.keys()].some((k) => k.startsWith("save-unreadable-"))).toBe(true);
+    expect(m.unreadable).toBe("{broken");
+  });
+
+  it("exports an unreadable save as a file a version that knows it can import", () => {
+    expect(exportUnreadable("{broken")).toBe("{broken");
+    const newer = JSON.stringify({ ...newGameState(), version: SAVE_VERSION + 1 });
+    expect(() => importSave(exportUnreadable(newer))).toThrow(/newer/);
+    expect(importSave(exportUnreadable(JSON.stringify(newGameState(5)))).createdAt).toBe(5);
   });
 
   it("tries a failed save again, and says so once", async () => {

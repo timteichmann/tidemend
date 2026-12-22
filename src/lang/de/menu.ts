@@ -31,6 +31,10 @@ export const MENU: Record<string, string> = {
   "Erase": "Löschen",
   "Tidemend is open in another tab or window. Your town is saved and goes on there.":
     "Tidemend ist in einem anderen Tab oder Fenster offen. Deine Stadt ist gespeichert und geht dort weiter.",
+  "Your saved town could not be read, so this is a new one. Export the old save to keep it: a newer version may be able to read it.":
+    "Deine gespeicherte Stadt ließ sich nicht lesen, darum ist dies eine neue. Sichere den alten Spielstand: Eine neuere Version kann ihn vielleicht lesen.",
+  "Export old": "Alten sichern",
+  "Go on": "Weiter",
   "Play here": "Hier spielen",
 
   // Settings

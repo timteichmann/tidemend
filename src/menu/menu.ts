@@ -10,7 +10,7 @@ import { addBundle } from "../core/economy";
 import { downloadText, pickTextFile } from "../core/files";
 import type { Game } from "../core/game";
 import { perMinute, type TradeTotals } from "../core/playstats";
-import { exportSave, importSave } from "../core/saves";
+import { exportSave, exportUnreadable, importSave } from "../core/saves";
 import { newGameState } from "../core/state";
 import { VOLUME_STEPS, audio, nextVolume } from "../engine/audio";
 import { isLandscape, type Point } from "../engine/display";
@@ -32,7 +32,7 @@ import {
 } from "../town/look";
 import { TRADES } from "../trades/registry";
 
-type Page = "closed" | "menu" | "settings" | "confirmReset" | "elsewhere" | "about" | "stats";
+type Page = "closed" | "menu" | "settings" | "confirmReset" | "elsewhere" | "unreadable" | "about" | "stats";
 
 interface ListItem {
   label: string;
@@ -78,6 +78,12 @@ export class Menu implements PointerHandler {
     this.open();
     this.show("elsewhere");
     this.locked = true;
+  }
+
+  /** The stored save could not be read and a new town was started: say so, and offer the old save as a file. */
+  tellUnreadable(): void {
+    this.open();
+    this.show("unreadable");
   }
 
   close(): void {
@@ -238,6 +244,14 @@ export class Menu implements PointerHandler {
           text: t("Tidemend is open in another tab or window. Your town is saved and goes on there."),
           buttons: [{ label: t("Play here"), fn: () => location.reload(), style: "primary" }],
         };
+      case "unreadable":
+        return {
+          text: t("Your saved town could not be read, so this is a new one. Export the old save to keep it: a newer version may be able to read it."),
+          buttons: [
+            { label: t("Export old"), fn: () => this.exportOld(), style: "primary" },
+            { label: t("Go on"), fn: () => this.close() },
+          ],
+        };
       default:
         return null;
     }
@@ -304,6 +318,13 @@ export class Menu implements PointerHandler {
   private exportSave(): void {
     const date = new Date().toISOString().slice(0, 10);
     downloadText(`tidemend-save-${date}.json`, exportSave(this.game.state));
+    this.game.toasts.show(t("Save exported"));
+  }
+
+  private exportOld(): void {
+    const date = new Date().toISOString().slice(0, 10);
+    downloadText(`tidemend-old-save-${date}.json`, exportUnreadable(this.game.saves.unreadable ?? ""));
+    this.close();
     this.game.toasts.show(t("Save exported"));
   }
 
