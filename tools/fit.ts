@@ -29,6 +29,8 @@ const SCREENS: Record<string, [number, number, number]> = {
   promax: [430, 932, 3],
   pixel: [412, 915, 2.625],
   ipad: [820, 1180, 2],
+  ipadpro: [1024, 1366, 2],
+  tallmon: [1440, 2560, 1], // a monitor on its side
   desktop: [1440, 860, 1],
   smallland: [640, 360, 2], // 320 x 180: the smallest on its side
   phoneland: [844, 390, 3],
