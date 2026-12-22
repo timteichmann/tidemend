@@ -18,7 +18,7 @@ import { Gfx } from "../engine/gfx";
 import { setLanguage, t } from "../engine/i18n";
 import { SceneManager } from "../engine/scene";
 import { Toasts } from "../engine/ui";
-import type { Rect } from "./frame";
+import type { Rect } from "../engine/display";
 import { overlaps } from "./lesson";
 import { TRADES, getTrade } from "./registry";
 import { TownScene } from "../town/scene";

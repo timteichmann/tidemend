@@ -17,7 +17,7 @@ import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -35,7 +35,7 @@ import {
 import { pastrySprite } from "./pastry";
 import { loadTrade } from "../stage";
 import { TradeScene } from "../tradeScene";
-import { MIN_PLAY, drawInfo, drawSide, payFrom, type Rect } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, signY, cardAsk } from "../card";

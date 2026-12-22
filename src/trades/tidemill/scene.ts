@@ -22,7 +22,7 @@ import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -246,7 +246,7 @@ export class TideMillScene extends TradeScene<TideMillState> {
   }
 
   /** Square `i` of the mill floor on the screen, for the lesson (see lesson.ts). */
-  lessonCell(i: number): { x: number; y: number; w: number; h: number } {
+  lessonCell(i: number): Rect {
     const v = this.view();
     const g = this.geo(v);
     const at = this.cellXY(i, g, v.puzzle.cols);

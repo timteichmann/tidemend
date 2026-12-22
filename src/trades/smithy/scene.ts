@@ -19,7 +19,7 @@ import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
@@ -229,7 +229,7 @@ export class SmithyScene extends TradeScene<SmithyState> {
   }
 
   /** Plate cell (`x`, `y`) on the screen, a rivet's or a gap's, for the lesson (see lesson.ts). */
-  lessonCell(x: number, y: number): { x: number; y: number; w: number; h: number } {
+  lessonCell(x: number, y: number): Rect {
     return this.screenRect({ x: this.bx + x * this.cell, y: this.by + y * this.cell, w: this.cell, h: this.cell });
   }
 

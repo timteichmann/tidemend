@@ -14,7 +14,7 @@ import { msg, t, tn } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { textWidth } from "../../engine/font";
 import { clamp01, shakeOffset, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -31,7 +31,7 @@ import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { CH, CW, RANK_LABELS } from "./sprites";
 import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
-import { drawInfo, footLabels, type Rect } from "../frame";
+import { drawInfo, footLabels } from "../frame";
 
 /** Horizontal step per half card and vertical step per row (as at Tideturn). */
 const STEP_X = (CW + 1) / 2;
@@ -140,7 +140,7 @@ export class PyramidScene extends TableScene {
   }
 
   /** Where the layout is centred: above the stock, or on its side right of it, above the figures. */
-  private tabArea(): { x: number; y: number; w: number; h: number } {
+  private tabArea(): Rect {
     if (this.frame.side) {
       const f = this.felt();
       const x = f.x + DECK_X + CW + 6;

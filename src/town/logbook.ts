@@ -8,6 +8,7 @@
  * what does not fit (the list of friends, say) scrolls under its tabs, by
  * dragging or with the mouse wheel.
  */
+import type { Rect } from "../engine/display";
 import { SEASON_NAMES, type Season } from "../core/seasons";
 import { lower, t, tn } from "../engine/i18n";
 import "../art/keepsakes";
@@ -50,13 +51,6 @@ const RARITY_COLOR: readonly PaletteKey[] = ["8", "3", "h"];
 const VIEW_TOP = 36;
 /** How far a press moves before it scrolls instead of tapping. */
 const DRAG_SLOP = 4;
-
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 export class Logbook {
   tab: LogTab = "keepsakes";

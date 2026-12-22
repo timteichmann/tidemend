@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Where each building sits on the town map (180x320 base frame) and how it is drawn. */
-import { contentX } from "../engine/display";
+import { contentX, type Rect } from "../engine/display";
 import { registerBuildingArt, type BuildingArt } from "./buildingArt";
 import { OFFICE, PIER_TOP, STEM_W, officeX, pierTop, stemX } from "./dressing";
 
@@ -116,13 +116,6 @@ export const PLACEMENTS: Placement[] = [
   { id: "moorings", x: 56, y: 252, art: { style: "moorings", w: 32, h: 28 } },
   { id: "cargo", x: 96, y: 252, art: { style: "cargo", w: 32, h: 26 } },
 ];
-
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 /**
  * The ground a building covers, in base-frame rows: its box, except for a

@@ -17,7 +17,7 @@ import { msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { capitalize, textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, shakeOffset } from "../../engine/fx";
@@ -39,7 +39,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { foundHeirlooms, takeHeirloom } from "../heirlooms";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
-import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, sideButtons, type Rect } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, sideButtons } from "../frame";
 import { half } from "../lesson";
 
 const TOP_RESOURCES: ResourceId[] = ["cloth"];
@@ -716,7 +716,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
    * knots and nails, in shade under the roof and towards the floor; dark
    * floorboards under the buttons; and the band of light from the window.
    */
-  private paintLoft(g: Gfx, win: { x: number; y: number; w: number; h: number } | null): void {
+  private paintLoft(g: Gfx, win: Rect | null): void {
     g.clear("b");
     const fy = this.floorY();
     boards(g, 6 - 19, 18, g.w + 13, fy - 18, { wood: PINE, size: 19, upright: true, seed: 57 });
@@ -757,7 +757,7 @@ export class SailloftScene extends TradeScene<SailloftState> {
   }
 
   /** Where the loft window goes, when tall screens leave room above the board. */
-  private windowRect(g: Gfx): { x: number; y: number; w: number; h: number } | null {
+  private windowRect(g: Gfx): Rect | null {
     const geo = this.geo();
     const top = CARD_Y + CARD_H + 18;
     const room = geo.fy - 10 - top;

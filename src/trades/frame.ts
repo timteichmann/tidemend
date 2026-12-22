@@ -13,18 +13,11 @@
  * area and the hint's place from here instead of fixed numbers. Portrait
  * values are exactly the numbers the trades always used.
  */
-import { contentX, isLandscape, type Point } from "../engine/display";
+import { contentX, isLandscape, type Point, type Rect } from "../engine/display";
 import { LINE_H, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { t } from "../engine/i18n";
 import type { PaletteKey } from "../engine/palette";
-
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 /** The top bar's height (see topbar.ts); its shadow reaches two rows further. */
 const BAR_H = 17;

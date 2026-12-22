@@ -16,7 +16,7 @@ import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { capitalize } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
@@ -270,7 +270,7 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
   }
 
   /** Bay cell `i` on the screen, for the lesson (see lesson.ts). */
-  lessonCell(i: number): { x: number; y: number; w: number; h: number } {
+  lessonCell(i: number): Rect {
     const c = this.cellPos(i);
     return this.screenRect({ x: c.x, y: c.y, w: this.cell, h: this.cell });
   }

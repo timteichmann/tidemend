@@ -21,7 +21,7 @@ import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { RESOURCES, type Bundle, type ResourceId } from "../../core/resources";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { textWidth } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
@@ -203,7 +203,7 @@ export class HarborScene extends TradeScene<HarborState> {
   }
 
   /** Boat `i` on the screen, where it lies or with its first cell at `q`, for the lesson (see lesson.ts). */
-  lessonBoat(i: number, q = this.s.pos[i]!): { x: number; y: number; w: number; h: number } {
+  lessonBoat(i: number, q = this.s.pos[i]!): Rect {
     const b = this.s.charter.boats[i]!;
     const long = b.len * CELL;
     return this.screenRect(b.v

@@ -21,7 +21,7 @@ import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -42,7 +42,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardHeart, cardPanel, cardPay, cardThanks, isTallCard } from "../card";
-import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom, type Rect } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, footButtons, payFrom } from "../frame";
 
 /** Tile face size (including the ink outline) and grid step; outlines of neighbours overlap. */
 const FW = 21;

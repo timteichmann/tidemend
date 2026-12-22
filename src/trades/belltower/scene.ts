@@ -22,7 +22,7 @@ import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -39,7 +39,7 @@ import { TradeScene } from "../tradeScene";
 import { ceilingShade, edgeShade, falloff, floorShade, lightMap, lightPool, sunbeam, type Wash } from "../backdrop";
 import { timber } from "../props";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
-import { drawInfo, drawSide, payFrom, type Rect } from "../frame";
+import { drawInfo, drawSide, payFrom } from "../frame";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 
@@ -667,7 +667,7 @@ export class BellTowerScene extends TradeScene<BellState> {
   }
 
   /** The lancet window's box: centred in the room above the board. */
-  private windowRect(w: number, above: number): { x: number; y: number; w: number; h: number } {
+  private windowRect(w: number, above: number): Rect {
     const wh = Math.min(150, above - 26);
     const ww = Math.min(64, Math.round(wh * 0.5) + 10);
     return { x: Math.round((w - ww) / 2), y: CARD_Y + CARD_H + 6 + Math.round((above - wh) / 2) - 2, w: ww, h: wh };
@@ -677,7 +677,7 @@ export class BellTowerScene extends TradeScene<BellState> {
    * A tall pointed window with wooden louvres: sky between the slats, a
    * deep stone reveal, and a ledge under it where two pigeons sit.
    */
-  private paintLancet(g: Gfx, r: { x: number; y: number; w: number; h: number }): void {
+  private paintLancet(g: Gfx, r: Rect): void {
     const { x, y, w: ww, h: wh } = r;
     const arch = Math.round(ww / 2);
     /** Half the opening's width at row `t` from the top: a pointed arch, then straight sides. */

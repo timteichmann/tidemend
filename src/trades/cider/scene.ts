@@ -20,7 +20,7 @@ import { Critters, isTap } from "../../art/critters";
 import type { Game } from "../../core/game";
 import type { ResourceId } from "../../core/resources";
 import { audio } from "../../engine/audio";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, pickOne, rand } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import { Layer } from "../../engine/layer";
@@ -71,13 +71,6 @@ const SIDE_FOOT = 8;
 const PRESS_ROOM = 76;
 
 /** What the cellar shows: the live order, or the finished one while it celebrates. */
-interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 interface View {
   puzzle: Puzzle;
   worker: number;

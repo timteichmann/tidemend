@@ -12,7 +12,7 @@ import type { Game } from "../../core/game";
 import type { Bundle, ResourceId } from "../../core/resources";
 import { tideSeed } from "../../core/tide";
 import { Critters, isTap } from "../../art/critters";
-import { MIN_H, type Point } from "../../engine/display";
+import { MIN_H, type Point, type Rect } from "../../engine/display";
 import { Particles, clamp01, easeOutQuad, lerp, rand, pickOne } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
@@ -25,7 +25,7 @@ import { TradeScene } from "../tradeScene";
 import { loadTrade } from "../stage";
 import { TABLES, TABLE_INFO, newHouse, openTable, parseHouse, tideTable, type HouseState, type TableId } from "./house";
 import { Room, SIGN_H, WALL_TOP, sideSigns, wallSigns } from "./room";
-import { MIN_PLAY, drawSide, payFrom, type Rect } from "../frame";
+import { MIN_PLAY, drawSide, payFrom } from "../frame";
 import type { Card } from "./logic";
 import { CH, CW, cardSprite } from "./sprites";
 import { RESOURCES } from "../../core/resources";
@@ -318,7 +318,7 @@ export abstract class TableScene extends TradeScene<HouseState> {
   }
 
   /** The panel over the table when a deal ends short: what it came to, and what it pays or else `none`. */
-  protected drawShort(g: Gfx, p: { x: number; y: number; w: number; h: number }, title: string, line: string, pay: number, none: string): void {
+  protected drawShort(g: Gfx, p: Rect, title: string, line: string, pay: number, none: string): void {
     g.dim(0.25);
     drawPaper(g, p.x, p.y, p.w, p.h);
     g.text(title, p.x + p.w / 2, p.y + 6, "a", { align: "center" });

@@ -6,6 +6,7 @@
  * draws them among the buildings, back to front, so the animals walk behind
  * and in front of them (see TownScene.drawBuildings).
  */
+import type { Rect } from "../engine/display";
 import { glow } from "../engine/shade";
 import { DECOR_H, DECOR_SPOTS, DECOR_W, type DecorSpot } from "../core/decor";
 import type { Gfx } from "../engine/gfx";
@@ -14,13 +15,6 @@ import { getSprite } from "../engine/sprites";
 import { DECOR_GLOW } from "./decorArt";
 import type { TownFrame } from "./layout";
 import { snowCap } from "./seasonArt";
-
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 /** A decoration standing in a spot, as the town draws it. */
 export interface Standing {

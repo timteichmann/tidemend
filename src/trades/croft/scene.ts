@@ -20,7 +20,7 @@ import { type Bundle, type ResourceId } from "../../core/resources";
 import { Critters, isTap } from "../../art/critters";
 import { audio } from "../../engine/audio";
 import { bake, type Baked } from "../../engine/bake";
-import { contentX, type Point } from "../../engine/display";
+import { contentX, type Point, type Rect } from "../../engine/display";
 import { capitalize, textWidth, upTo, wrapText } from "../../engine/font";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import { Gfx } from "../../engine/gfx";
@@ -535,13 +535,13 @@ export class CroftScene extends TradeScene<CroftState> {
   }
 
   /** The front spool of column `col` on the screen, for the lesson (see lesson.ts). */
-  lessonColumn(col: number): { x: number; y: number; w: number; h: number } {
+  lessonColumn(col: number): Rect {
     const geo = this.geo();
     return this.screenRect({ x: geo.colX[col]!, y: geo.colY - 2, w: COL_W, h: SPOOL_H + 4 });
   }
 
   /** The picture on the screen. */
-  lessonPicture(): { x: number; y: number; w: number; h: number } {
+  lessonPicture(): Rect {
     const geo = this.geo();
     return this.screenRect({ x: geo.px, y: geo.py, w: geo.n * geo.cell, h: geo.n * geo.cell });
   }
@@ -948,7 +948,7 @@ export class CroftScene extends TradeScene<CroftState> {
   }
 
   /** Where the croft window goes, if tall screens leave room for it above the picture. */
-  private windowRect(g: Gfx): { x: number; y: number; w: number; h: number } | null {
+  private windowRect(g: Gfx): Rect | null {
     const geo = this.geo();
     const top = CARD_Y + CARD_H + 14;
     const room = geo.fy - 10 - top;
@@ -965,7 +965,7 @@ export class CroftScene extends TradeScene<CroftState> {
    * and dark floorboards under it all. The fire and the window light the
    * room; the far corner sinks into shade.
    */
-  private paintCroft(g: Gfx, geo: Geo, win: { x: number; y: number; w: number; h: number } | null): void {
+  private paintCroft(g: Gfx, geo: Geo, win: Rect | null): void {
     const { w, h } = g;
     const fy = this.board.landscape ? h - SIDE_FLOOR : h - BOTTOM - 4;
     const top = 22;
@@ -1081,7 +1081,7 @@ export class CroftScene extends TradeScene<CroftState> {
   }
 
   /** The croft window, looking out on the headland and its sheep, where tall screens leave room. */
-  private drawWindow(g: Gfx, r: { x: number; y: number; w: number; h: number }): void {
+  private drawWindow(g: Gfx, r: Rect): void {
     const { x, y, w, h } = r;
     // Deep stone reveal and a wooden frame.
     g.rectA(x + w + 4, y - 1, 3, h + 8, "0", 0.25);

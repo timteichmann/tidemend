@@ -17,7 +17,7 @@ import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, sway, chance, clamp01, easeInOut, easeInQuad, easeOutQuad, lerp, pickOne, rand, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -38,7 +38,7 @@ import { TradeScene } from "../tradeScene";
 import { FindLabel } from "../rewards";
 import { recordFind } from "../finds";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
-import { MIN_PLAY, drawInfo, drawSide, payFrom, type Rect } from "../frame";
+import { MIN_PLAY, drawInfo, drawSide, payFrom } from "../frame";
 
 // ---- bottle geometry ----
 

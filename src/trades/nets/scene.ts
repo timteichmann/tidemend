@@ -17,7 +17,7 @@ import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import { type Bundle, type ResourceId } from "../../core/resources";
-import { MAX_W, type Point } from "../../engine/display";
+import { MAX_W, type Point, type Rect } from "../../engine/display";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutQuad, lerp, pickOne, rand, sway, wobble, shakeOffset } from "../../engine/fx";
 import { bake, type Baked } from "../../engine/bake";
@@ -196,7 +196,7 @@ export class NetsScene extends TradeScene<NetsState> {
   }
 
   /** Cell `c` on the screen, for the lesson (see lesson.ts). */
-  lessonCell(c: number): { x: number; y: number; w: number; h: number } {
+  lessonCell(c: number): Rect {
     const geo = this.geo();
     return this.screenRect({ x: geo.x + (c % geo.n) * geo.cell, y: geo.y + Math.floor(c / geo.n) * geo.cell, w: geo.cell, h: geo.cell });
   }

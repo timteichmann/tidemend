@@ -7,6 +7,7 @@
  * patron's order card across the top. The tables (Tideturn, Pyramid, Poker
  * Squares) draw their cards on top.
  */
+import type { Rect } from "../../engine/display";
 import { boards, LAMPLIGHT, OAK } from "../boards";
 import { PALETTE, tone } from "../../engine/palette";
 import { t } from "../../engine/i18n";
@@ -17,7 +18,6 @@ import { Layer } from "../../engine/layer";
 import { edgeShade, falloff, lightMap } from "../backdrop";
 import { toneMap } from "../../engine/shade";
 import { cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, cardAsk, signY } from "../card";
-import type { Rect } from "../frame";
 
 /** Where the back wall starts, under the order card. */
 export const WALL_TOP = 58;

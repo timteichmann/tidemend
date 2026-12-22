@@ -11,8 +11,8 @@
  * Cues are in screen pixels, as the scene's input gets them: a scene that
  * zooms its board (see TradeScene.zoom) converts with `screenRect`.
  */
+import type { Rect } from "../engine/display";
 import type { Game } from "../core/game";
-import type { Rect } from "./frame";
 
 export type { Rect };
 

@@ -17,7 +17,7 @@ import { msg } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { textWidth } from "../../engine/font";
 import { shakeOffset, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -33,7 +33,7 @@ import { CH, CW } from "./sprites";
 import type { HouseState } from "./house";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
-import { drawInfo, footLabels, type Rect } from "../frame";
+import { drawInfo, footLabels } from "../frame";
 
 // ---- geometry ----
 
@@ -154,7 +154,7 @@ export class KlondikeScene extends TableScene {
   }
 
   /** The cloth the cards are laid out on: upright from the table's top down to the status line, on its side inside the rim. */
-  private area(): { x: number; y: number; w: number; h: number } {
+  private area(): Rect {
     if (this.frame.side) {
       const f = this.felt();
       return { x: f.x, y: f.y + 2, w: f.w, h: f.h - 2 };

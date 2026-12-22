@@ -8,7 +8,7 @@
  */
 import { t } from "../engine/i18n";
 import type { Game } from "../core/game";
-import type { Point } from "../engine/display";
+import type { Point, Rect } from "../engine/display";
 import { RESOURCE_IDS, RESOURCES, type ResourceId } from "../core/resources";
 import {
   WORKS, contribute, contributeAll, currentWork, exchange, exchangeRate, finishProject, isFunded, projectCost,
@@ -21,7 +21,7 @@ import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { Button, drawSunk, type ButtonGroup } from "../engine/ui";
 import { AnimalsTab } from "./animalsTab";
-import { Logbook, type Rect } from "./logbook";
+import { Logbook } from "./logbook";
 
 type BoardTab = "logbook" | "works" | "exchange" | "animals";
 
@@ -83,7 +83,7 @@ export class BoardSheet {
    * page beside it, centred over the town; as big as the screen where that
    * is no bigger. Upright null.
    */
-  private box(): { x: number; y: number; w: number; h: number } | null {
+  private box(): Rect | null {
     const sw = this.side();
     if (sw === null) return null;
     const { w, h } = this.game.display;

@@ -18,7 +18,7 @@ import type { Game } from "../../core/game";
 import { type Bundle, type ResourceId } from "../../core/resources";
 import { Critters, isTap } from "../../art/critters";
 import { audio } from "../../engine/audio";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { CAP_H, textWidth } from "../../engine/font";
 import { CalmClock, Particles, clamp01, easeInQuad, easeOutBack, easeOutQuad, pickOne, rand, wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -101,7 +101,7 @@ export interface Geo {
 }
 
 /** The seed packet for herb `v` (1..n): along a row, or down the rack's columns. */
-function packetRect(g: Geo, v: number): { x: number; y: number; w: number; h: number } {
+function packetRect(g: Geo, v: number): Rect {
   const col = Math.floor((v - 1) / g.down);
   const row = (v - 1) % g.down;
   return { x: g.tx + col * g.tw, y: g.ty + row * TRAY_H, w: g.tw - 1, h: g.down > 1 ? TRAY_H - 1 : TRAY_H };
@@ -408,19 +408,19 @@ export class GardenScene extends TradeScene<GardenState> {
   // ---- for the lesson (see lesson.ts) ----
 
   /** Patch `i` on the screen. */
-  lessonPatch(i: number): { x: number; y: number; w: number; h: number } {
+  lessonPatch(i: number): Rect {
     const g = this.geo();
     return this.screenRect({ x: g.xs[i % g.n]!, y: g.ys[Math.floor(i / g.n)]!, w: g.cell, h: g.cell });
   }
 
   /** The whole plot on the screen. */
-  lessonPlot(): { x: number; y: number; w: number; h: number } {
+  lessonPlot(): Rect {
     const g = this.geo();
     return this.screenRect({ x: g.px, y: g.py, w: g.pw, h: g.ph });
   }
 
   /** The seed packet of herb `v` on the screen. */
-  lessonPacket(v: number): { x: number; y: number; w: number; h: number } {
+  lessonPacket(v: number): Rect {
     return this.screenRect(packetRect(this.geo(), v));
   }
 

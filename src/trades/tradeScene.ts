@@ -9,7 +9,7 @@ import type { Game } from "../core/game";
 import type { Bundle, ResourceId } from "../core/resources";
 import { audio } from "../engine/audio";
 import { Gfx } from "../engine/gfx";
-import { LOGICAL_W, MIN_H, boardZoom, type Point } from "../engine/display";
+import { LOGICAL_W, MIN_H, boardZoom, type Point, type Rect } from "../engine/display";
 import type { PaletteKey } from "../engine/palette";
 import type { Scene } from "../engine/scene";
 import { t } from "../engine/i18n";
@@ -193,24 +193,24 @@ export abstract class TradeScene<S> implements Scene {
   }
 
   /** A rect in the (zoomed) play area on the screen, for a lesson's cues. */
-  screenRect(r: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } {
+  screenRect(r: Rect): Rect {
     const z = this.zoom;
     return z === 1 ? r : { x: r.x * z, y: r.y * z + this.zoomY, w: r.w * z, h: r.h * z };
   }
 
   /** On its side, the room in the side column for a lesson's box (see menu/lessons.ts); null upright. */
-  lessonSide(): { x: number; y: number; w: number; h: number } | null {
+  lessonSide(): Rect | null {
     const s = this.frame.side;
     return s ? { x: s.x + 4, y: s.y + 3, w: s.w - 9, h: s.h - 7 } : null;
   }
 
   /** All its buttons, for a lesson's box to keep clear of (see menu/lessons.ts). */
-  lessonButtons(): { x: number; y: number; w: number; h: number }[] {
+  lessonButtons(): Rect[] {
     return this.ui.buttons.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
   }
 
   /** The buttons by label, for a lesson's cues. */
-  buttonRect(label: string): { x: number; y: number; w: number; h: number } | null {
+  buttonRect(label: string): Rect | null {
     const b = this.ui.buttons.find((k) => k.label === label);
     return b ? { x: b.x, y: b.y, w: b.w, h: b.h } : null;
   }

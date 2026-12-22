@@ -99,6 +99,13 @@ export interface Point {
   y: number;
 }
 
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** A logical size is laid out on its side: wider than tall. */
 export function isLandscape(w: number, h: number): boolean {
   return w > h;

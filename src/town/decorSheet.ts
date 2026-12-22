@@ -16,7 +16,7 @@ import type { Game } from "../core/game";
 import { masteryAt } from "../core/mastery";
 import { RESOURCES } from "../core/resources";
 import { audio } from "../engine/audio";
-import { LOGICAL_W, contentX, isLandscape, type Point } from "../engine/display";
+import { LOGICAL_W, contentX, isLandscape, type Point, type Rect } from "../engine/display";
 import { LINE_H, shortCount, textWidth, upTo, wrapText } from "../engine/font";
 import type { Gfx } from "../engine/gfx";
 import { getSprite } from "../engine/sprites";
@@ -74,7 +74,7 @@ export class DecorSheet {
    * On a screen on its side the tray is a panel as wide as upright, down
    * the side away from the spot, from the header to the foot.
    */
-  rect(f: TownFrame): { x: number; y: number; w: number; h: number } {
+  rect(f: TownFrame): Rect {
     const { w, h } = this.game.display;
     if (!this.spot) return { x: 0, y: h - HINT_H, w, h: HINT_H };
     const spot = getSpot(this.spot)!;

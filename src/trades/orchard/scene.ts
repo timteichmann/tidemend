@@ -17,7 +17,7 @@ import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
 import type { Bundle, ResourceId } from "../../core/resources";
-import { contentX, type Point } from "../../engine/display";
+import { contentX, type Point, type Rect } from "../../engine/display";
 import { LINE_H, upTo, wrapText } from "../../engine/font";
 import { Critters, isTap } from "../../art/critters";
 import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBack, lerp, pickOne, rand, sway, wind, wobble, shakeOffset } from "../../engine/fx";
@@ -38,7 +38,7 @@ import { loadTrade } from "../stage";
 import { recordFind } from "../finds";
 import { FindLabel, LIVELY, flyerPos, stepFlyers, type Flyer } from "../rewards";
 import { payRow, slipHead, slipSlide, slipThanks, SLIP_WANTS } from "../card";
-import { MIN_PLAY, drawSide, drawSideNote, sideSlips, type Rect } from "../frame";
+import { MIN_PLAY, drawSide, drawSideNote, sideSlips } from "../frame";
 import { TradeScene } from "../tradeScene";
 
 const CELL = 22;

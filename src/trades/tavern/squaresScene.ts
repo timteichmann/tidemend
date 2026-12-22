@@ -14,7 +14,7 @@ import { msg, t, tn } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { shakeOffset, wobble } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
 import type { PaletteKey } from "../../engine/palette";
@@ -29,7 +29,7 @@ import {
 } from "./squares";
 import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
-import { drawInfo, type Rect } from "../frame";
+import { drawInfo } from "../frame";
 
 const GAP_X = 3;
 const GAP_Y = 2;

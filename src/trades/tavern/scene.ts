@@ -16,7 +16,7 @@ import { msg } from "../../engine/i18n";
 import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import type { Point } from "../../engine/display";
+import type { Point, Rect } from "../../engine/display";
 import { textWidth } from "../../engine/font";
 import { wobble, shakeOffset } from "../../engine/fx";
 import type { Gfx } from "../../engine/gfx";
@@ -32,7 +32,7 @@ import type { HouseState } from "./house";
 import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
 import { recordFind } from "../finds";
 import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
-import { drawInfo, footLabels, type Rect } from "../frame";
+import { drawInfo, footLabels } from "../frame";
 
 // ---- table geometry ----
 
@@ -151,7 +151,7 @@ export class TavernScene extends TableScene {
   }
 
   /** The part of the cloth above the stock (on its side: right of it, above the figures) where the layout is centred. */
-  private tabArea(): { x: number; y: number; w: number; h: number } {
+  private tabArea(): Rect {
     if (this.frame.side) {
       const f = this.felt();
       const x = f.x + DECK_X + CW + 6;
