@@ -45,14 +45,16 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
      which sets it from the building's stage. Export a `STAGE_AT` table and read the
      difficulty from `rampAt(STAGE_AT, s.stage)`, so the first stage is gentle
      and the last one is the hardest the trade gets.
-   - `intro.ts`: how to play, as a few short pages (`INTRO`) told by the
-     keeper of the trade's building the first time the trade is opened, and
-     again from the menu's "How to play" (`src/menu/guide.ts`). Say what the
-     goal is, which gestures and buttons do what, and what it pays.
-     `src/trades/registry.test.ts` checks every page fits the dialog box
-     (at most 7 lines on the narrowest screen).
+   - `lesson.ts`: how to play, taught live by the keeper of the trade's
+     building on a small practice board (`LESSON`, see `src/trades/lesson.ts`)
+     the first time the trade is opened, and again from the "?" in the top
+     bar (`src/menu/lessons.ts`). Say what the goal is, which gestures and
+     buttons do what, and what it pays, in 3 to 12 steps.
+     `src/trades/registry.test.ts` checks every step fits the dialog box
+     (at most 6 lines on the narrowest screen), and
+     `src/trades/lessons.test.ts` plays each lesson by its cues.
    - `index.ts`: exports the `TradeDef` (`id`, `name`, `kind`, `produces`,
-     `icon`, `intro`, `createScene`).
+     `icon`, `lesson`, `createScene`).
    - `logic.test.ts`: rules tests. Speed budgets only warn (`warnIfSlow` in
      `src/slow.ts`); a test must never fail because code is slow.
    - **Sweep:** add `tools/sweep/<id>.test.ts` (see `tools/sweep/kit.ts`):
@@ -80,8 +82,7 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
    - **Critters:** keep a `Critters` (`src/art/critters.ts`) and play one
      when a tap (`isTap`) lands on bare scenery: water, grass, sand, wall or
      floor. Check it with `npm run taps -- <id> x,y ...`.
-2. **Register it** in `src/trades/registry.ts`, replacing the "coming soon"
-   stub if there is one.
+2. **Register it** in `src/trades/registry.ts`.
 3. **Building:** add or reuse a building in `src/core/buildings.ts` with
    `unlocksTrade: "<id>"`, and place it with its art spec in
    `src/town/layout.ts`. Its mending recipes, scaled up, also pay for its
@@ -89,9 +90,9 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
    `src/town/dressing.ts` (check new styles there and in `npm run shots`).
    Give the building a keeper in `src/core/characters.ts` and a look made
    of parts in `LOOKS` (`src/art/portraits.ts`, drawn small for the town and
-   large by `src/art/bigPortraits.ts` for the introduction); check both in
-   `shots/portraits.png` and `shots/portraits_big.png`, and the introduction
-   in `shots/guide_<id>.png`.
+   large by `src/art/bigPortraits.ts` for the lesson); check both in
+   `shots/portraits.png` and `shots/portraits_big.png`, and the lesson
+   in `shots/lesson_<id>.png`.
 4. **Keep it optional.** Each trade should also pay out a small trickle of
    other trades' resources. `src/trades/registry.test.ts` checks that every
    building can still be restored when any single trade is skipped.
@@ -110,7 +111,7 @@ how a trade plays; it only needs a `TradeDef` (see `src/trades/types.ts`).
 Write text in English and pass it through `t()` (src/engine/i18n.ts) where
 it is shown: `t("Nothing to undo")`, with placeholders for anything that
 changes, `t("Batch {n}", { n })`, and `tn(n, one, other)` for plurals. Text
-kept in data (names, orders, intros) is marked with `msg("...")` and
+kept in data (names, orders, lessons) is marked with `msg("...")` and
 translated with `t()` when drawn. Every marked text needs its German in
 `src/lang/de/`; `tools/i18n.test.ts` lists anything missing, and
 `tools/german.test.ts` fails if a German button label doesn't fit

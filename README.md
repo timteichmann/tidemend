@@ -21,7 +21,7 @@ import it whenever you like. No account needed.
 | Wool Croft   | Unravelling         | Canvas                         |
 | Harbor       | Sliding blocks      | Timber                         |
 | Kitchen Garden | Sudoku            | Herbs                          |
-| Tavern       | Card games: Tideturn, Pyramid, Poker Squares | Tinctures   |
+| Tavern       | Card games: Klondike, Tideturn, Pyramid, Poker Squares | Tinctures |
 | Lamp Room    | Light beams         | Ironwork                       |
 | Smithy       | Chain links         | Ironwork                       |
 | Bell Tower   | Code breaking       | Goods                          |
@@ -33,9 +33,9 @@ import it whenever you like. No account needed.
 
 Restored buildings unlock new trades, characters and items. Every building
 has a keeper, from Old Hobb the carpenter to Wenna the clam digger, who
-explains their trade the first time you open it; **Menu, then How to play**
-inside a trade tells it again. The Tavern has
-three tables to choose from with the signs under the patron's order; each keeps
+teaches their trade on a small practice board the first time you open it; the
+**?** in the trade's top bar plays the lesson again. The Tavern has
+four tables to choose from with the signs under the patron's order; each keeps
 its own deal. Every building can
 be reached through more than one combination of trades, so you never have to
 play a game you don't enjoy. That goes for the first one too: the Workshop is
@@ -98,7 +98,8 @@ Some trades hold something extra for those who go out of their way for it:
   bed of a bigger plot. Finish that bed before any row, column or other bed
   and the bees bring honey, for extra herbs.
 - **Tavern:** from stage 2, the patron's lucky coin now and then turns up
-  at each table, for extra tinctures. At Tideturn it lies on a card: play
+  at each table, for extra tinctures. At Klondike it lies on a card: get that
+  card home before turning the waste over. At Tideturn, too: play
   that card before turning the stock again once it is free. At Pyramid, pair
   its card with a card from the stock. At Poker Squares it rides on a card:
   get that card scoring in both its row and its column.
@@ -187,7 +188,7 @@ log, and what each trade's extras have brought in.
 
 ## Playing
 
-Tidemend runs in any modern mobile or desktop browser, in portrait. Progress
+Tidemend runs in any modern mobile or desktop browser, upright or on its side. Progress
 is stored in the browser (IndexedDB). Use **Menu, then Export save** now and
 then to keep a backup file, and **Import save** to restore it or move to
 another device.
@@ -218,6 +219,12 @@ npm run bench      # profile scene switches and puzzle celebrations at phone spe
 npm run redraws    # wakeups and redraws a second in every scene, left idle
 npm run audiobench # how much faster than real time live-synthesised audio renders
 npm run audiolive  # how busy the game's real-time audio thread is, while playing
+npm run fit        # screenshots of every scene at real screen sizes
+npm run firstload  # what a first visit downloads, and that offline play and updates work
+npm run sweep      # deal hundreds of puzzles per trade and check each one is fair
+npm run hints      # follow every trade's hints from thousands of positions
+npm run textfit    # check all text fits at every size, in both languages
+npm run pacing     # simulate the economy from a fresh save to a finished town
 npm run icon       # rebuild the favicons from assets-src/branding/icon.txt
 ```
 
