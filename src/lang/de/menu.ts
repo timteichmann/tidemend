@@ -19,6 +19,8 @@ export const MENU: Record<string, string> = {
   "Back": "Zurück",
   "Save exported": "Spielstand gesichert",
   "Save imported": "Spielstand geladen",
+  "Your town can't be saved right now. Export a save to keep it.":
+    "Deine Stadt kann gerade nicht gespeichert werden. Sichere den Spielstand, um sie zu behalten.",
   "Import failed": "Laden fehlgeschlagen",
   "That file isn't a save file": "Das ist keine Spielstand-Datei",
   "That file isn't a Tidemend save": "Das ist kein Tidemend-Spielstand",

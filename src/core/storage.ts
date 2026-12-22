@@ -16,19 +16,34 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
+function openDb(): Promise<IDBDatabase> {
+  const r = indexedDB.open(DB_NAME, 1);
+  r.onupgradeneeded = () => {
+    if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE);
+  };
+  return req(r);
+}
+
 class IdbStore implements KeyValueStore {
   private constructor(private db: IDBDatabase) {}
 
   static async open(): Promise<IdbStore> {
-    const r = indexedDB.open(DB_NAME, 1);
-    r.onupgradeneeded = () => {
-      if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE);
-    };
-    return new IdbStore(await req(r));
+    return new IdbStore(await openDb());
   }
 
   private tx(mode: IDBTransactionMode): IDBObjectStore {
     return this.db.transaction(STORE, mode).objectStore(STORE);
+  }
+
+  /** Resolves once the value is really kept: a full disk may only show when the transaction ends. */
+  private put(key: string, value: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const store = this.tx("readwrite");
+      const tx = store.transaction;
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error("The write was aborted"));
+      store.put(value, key);
+    });
   }
 
   async get(key: string): Promise<string | undefined> {
@@ -37,7 +52,17 @@ class IdbStore implements KeyValueStore {
   }
 
   async set(key: string, value: string): Promise<void> {
-    await req(this.tx("readwrite").put(value, key));
+    try {
+      await this.put(key, value);
+    } catch (e) {
+      // Browsers may drop the connection of a page left in the background: once more on a new one.
+      const old = this.db;
+      this.db = await openDb().catch(() => {
+        throw e;
+      });
+      old.close();
+      await this.put(key, value);
+    }
   }
 }
 

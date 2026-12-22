@@ -11,10 +11,16 @@ const EXPORT_TAG = "tidemend-save";
 export class SaveManager {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private latest: GameState | null = null;
+  /** Counts the writes, to tell whether a newer one has started. */
+  private writes = 0;
+  private failing = false;
+  /** Called when saving starts to fail; it is tried again until it works. */
+  onProblem: (() => void) | null = null;
 
   constructor(
     private store: KeyValueStore,
     private debounceMs = 400,
+    private retryMs = 5000,
   ) {}
 
   async load(): Promise<GameState> {
@@ -37,6 +43,7 @@ export class SaveManager {
     this.timer = setTimeout(() => void this.flush(), this.debounceMs);
   }
 
+  /** Save what is queued now. Never rejects: a failed write is queued again. */
   async flush(): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -44,7 +51,20 @@ export class SaveManager {
     this.latest = null;
     if (!s) return;
     s.updatedAt = Date.now();
-    await this.store.set(KEY, JSON.stringify(s));
+    const write = ++this.writes;
+    try {
+      await this.store.set(KEY, JSON.stringify(s));
+      this.failing = false;
+    } catch (e) {
+      console.warn("Could not save, trying again", e);
+      // A newer write has a newer state, maybe another town's: leave it to that one.
+      if (write === this.writes) {
+        this.latest ??= s;
+        this.timer ??= setTimeout(() => void this.flush(), this.retryMs);
+      }
+      if (!this.failing) this.onProblem?.();
+      this.failing = true;
+    }
   }
 
   async replace(state: GameState): Promise<void> {

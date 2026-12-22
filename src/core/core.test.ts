@@ -70,4 +70,41 @@ describe("save files", () => {
     expect(fresh.resources.herbs).toBe(0);
     expect([...store.data.keys()].some((k) => k.startsWith("save-unreadable-"))).toBe(true);
   });
+
+  it("tries a failed save again, and says so once", async () => {
+    const store = new MemoryStore();
+    const write = store.set.bind(store);
+    store.set = () => Promise.reject(new Error("full"));
+    const m = new SaveManager(store, 0, 1e9);
+    let told = 0;
+    m.onProblem = () => told++;
+    const s = newGameState();
+    s.resources.herbs = 4;
+    m.queue(s);
+    await m.flush();
+    await m.flush();
+    expect(told).toBe(1);
+    expect(store.data.size).toBe(0);
+    store.set = write;
+    await m.flush();
+    expect((await m.load()).resources.herbs).toBe(4);
+  });
+
+  it("never lets a late failure bring the replaced town back", async () => {
+    const store = new MemoryStore();
+    const write = store.set.bind(store);
+    let fail = (_: Error) => {};
+    store.set = () => new Promise((_, reject) => (fail = reject));
+    const m = new SaveManager(store, 0, 1e9);
+    m.queue(newGameState());
+    const first = m.flush();
+    store.set = write;
+    const other = newGameState();
+    other.resources.herbs = 9;
+    await m.replace(other);
+    fail(new Error("full"));
+    await first;
+    await m.flush();
+    expect((await m.load()).resources.herbs).toBe(9);
+  });
 });

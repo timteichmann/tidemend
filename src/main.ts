@@ -6,12 +6,13 @@ import "./lang";
 import { BackGesture } from "./core/back";
 import { Game } from "./core/game";
 import { SaveManager } from "./core/saves";
-import { openBestStore } from "./core/storage";
+import { MemoryStore, openBestStore } from "./core/storage";
 import { Display } from "./engine/display";
 import { audio } from "./engine/audio";
 import { batterySaverOn, onBatterySaver } from "./engine/battery";
 import { experiments } from "./engine/experiments";
 import { Gfx } from "./engine/gfx";
+import { t } from "./engine/i18n";
 import { attachInput } from "./engine/input";
 import { PerfHud } from "./engine/perfhud";
 import { FrameLoop } from "./engine/loop";
@@ -56,6 +57,10 @@ async function boot(): Promise<void> {
   window.addEventListener("pagehide", flush);
 
   game.goTown();
+  // Told, not hidden: the player can still export the save.
+  const notSaving = () => toasts.show(t("Your town can't be saved right now. Export a save to keep it."));
+  saves.onProblem = notSaving;
+  if (store instanceof MemoryStore) notSaving();
   // Android's back gesture leads from a trade to town, with whatever is open over the trade closed.
   const back = new BackGesture(window, () => game.trade !== null, () => {
     if (game.menu.isOpen) game.menu.close();
