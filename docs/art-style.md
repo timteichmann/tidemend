@@ -80,6 +80,8 @@ right.
   - **Boards and planks:** each board a slightly different tone, dark gaps
     between them, a few lit grain streaks, knots drawn long along the grain
     (round knots read as holes), and nails in pairs at the joists.
+    `boards` (`src/trades/boards.ts`) paints them so, in one of its wood
+    ranges; `floorboards` is the dark floor under a status line.
   - **Stone and brick:** bevelled blocks, lit along the top and left edges,
     shaded along the bottom and right. Vary them with soot, weed, chips or
     the odd darker block.
@@ -93,6 +95,13 @@ right.
   joints. `ceilingShade`, `floorShade`, `edgeShade`, `lightPool`,
   `sunbeam`, `boardShadow` and `footShadow` cover the rest. Paint the light
   map into a Layer over an opaque base.
+- **Paint the material plain, then light it strongly:** the wood or stone in
+  its own even tones first, then a wide range over it, from violet dusk in
+  the corners to amber or pale sun (`LAMPLIGHT` and `DAYLIGHT` in
+  `boards.ts`, or a range of the screen's own). A screen whose light can't be
+  seen looks flat however good its texture. Show where it comes from: a lamp
+  or hearth, a window's panes lying across a wall or bench (`panes`), leaves
+  overhead (`dapple`), sun or moon on the water.
 - **Clutter that belongs there:** fill the room the board leaves with props
   of the trade (shared ones in `src/trades/props.ts`), placed from the
   board's actual rectangle and keyed into the Layer, each with its shadow.
