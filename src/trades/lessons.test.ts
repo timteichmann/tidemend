@@ -5,8 +5,9 @@
  * just what its cues show, upright and on its side, and leaves the real
  * game state as it was, but for the lesson counted as seen.
  */
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import "../art/icons";
+import "../lang";
 import { BUILDINGS } from "../core/buildings";
 import { Game } from "../core/game";
 import { SaveManager } from "../core/saves";
@@ -14,9 +15,11 @@ import { newGameState } from "../core/state";
 import { MemoryStore } from "../core/storage";
 import type { Display, Point } from "../engine/display";
 import { Gfx } from "../engine/gfx";
+import { setLanguage, t } from "../engine/i18n";
 import { SceneManager } from "../engine/scene";
 import { Toasts } from "../engine/ui";
 import type { Rect } from "./frame";
+import { overlaps } from "./lesson";
 import { TRADES, getTrade } from "./registry";
 import { TownScene } from "../town/scene";
 
@@ -73,15 +76,28 @@ function setup(w: number, h: number) {
     input.pointerUp(b);
   };
   const lessonButton = (label: string) =>
-    (game.guide.lessons as unknown as { ui: { buttons: { label: string; x: number; y: number; w: number; h: number }[] } }).ui.buttons.find((b) => b.label === label);
+    (game.guide.lessons as unknown as { ui: { buttons: { label: string; x: number; y: number; w: number; h: number }[] } }).ui.buttons.find((b) => b.label === t(label));
   return { game, frame, tap, drag, mid, lessonButton };
 }
 
 /** Each lesson: the trade, and the part of it (a Tavern table) to open first. */
-const LESSONS = TRADES.flatMap((t) => [
-  ...(t.lesson ? [{ trade: t.id, topic: null as string | null }] : []),
-  ...Object.keys(t.lessons ?? {}).map((topic) => ({ trade: t.id, topic: topic as string | null })),
+const LESSONS = TRADES.flatMap((tr) => [
+  ...(tr.lesson ? [{ trade: tr.id, topic: null as string | null }] : []),
+  ...Object.keys(tr.lessons ?? {}).map((topic) => ({ trade: tr.id, topic: topic as string | null })),
 ]);
+
+/** What is lit, where the finger goes, and the keeper's box, as the lesson has them now. */
+function overlay(s: ReturnType<typeof setup>): { clear: Rect[]; lit: Rect[]; boxes: Rect[] } {
+  const L = s.game.guide.lessons as unknown as { run: { oops: boolean }; acts: boolean; keepClear(): Rect[]; litRects(): Rect[]; box(): Rect };
+  // The box as it is, and (where there is a move to get wrong) with the "Not quite" before the words.
+  const was = L.run.oops;
+  const boxes = (L.acts ? [false, true] : [false]).map((oops) => {
+    L.run.oops = oops;
+    return L.box();
+  });
+  L.run.oops = was;
+  return { clear: L.keepClear(), lit: L.litRects(), boxes };
+}
 
 /** Play the lesson running now to its end by following its cues; returns the steps taken. */
 function playThrough(s: ReturnType<typeof setup>): number {
@@ -94,7 +110,14 @@ function playThrough(s: ReturnType<typeof setup>): number {
     // A step may take a few moves (filling places one by one): follow its cue until it is done.
     let c = L.cue();
     for (let move = 0; move < 8 && L.active && L.stepIndex === k; move++) {
+      // The lesson sees what the last move did before the next is made.
+      if (move > 0) s.frame();
+      if (!L.active || L.stepIndex !== k) break;
       c = L.cue();
+      const { clear, lit, boxes } = overlay(s);
+      const { w, h } = s.game.display;
+      if (clear.some((r) => boxes.some((b) => overlaps(r, b)))) throw new Error(`step ${k}: the keeper's box covers the cue (${JSON.stringify({ clear, boxes })})`);
+      if (lit.some((r) => r.x < 0 || r.y < 0 || r.x + r.w > w || r.y + r.h > h)) throw new Error(`step ${k}: lit off the screen (${JSON.stringify(lit)})`);
       const next = s.lessonButton("Next") ?? s.lessonButton("Let's go");
       if (c?.tap) s.tap(s.mid(c.tap));
       else if (c?.drag) s.drag(s.mid(c.drag[0]), s.mid(c.drag[1]));
@@ -115,7 +138,7 @@ function playThrough(s: ReturnType<typeof setup>): number {
 }
 
 describe("lessons", () => {
-  for (const [w, h, stage] of [[180, 320, 1], [180, 400, 5], [400, 225, 1]] as const) {
+  for (const [w, h, stage] of [[180, 320, 1], [180, 400, 5], [400, 225, 1], [320, 180, 1], [273, 393, 1]] as const) {
     for (const { trade, topic } of LESSONS) {
       it(`${trade}${topic ? `:${topic}` : ""} plays through at ${w}x${h}, stage ${stage}`, () => {
         const s = setup(w, h);
@@ -168,6 +191,27 @@ describe("lessons", () => {
         expect(s.game.guide.lessons.active).toBe(false);
         s.frame(10);
         expect(JSON.parse(JSON.stringify({ ...s.game.state, seenGuides: [] }))).toEqual(JSON.parse(before));
+      });
+    }
+  }
+});
+
+// German runs longer, so the keeper's box is taller.
+describe("lessons in German", () => {
+  afterEach(() => setLanguage("en"));
+  for (const [w, h] of [[180, 320], [320, 180]] as const) {
+    for (const { trade, topic } of LESSONS) {
+      it(`${trade}${topic ? `:${topic}` : ""} shows its cues at ${w}x${h}`, () => {
+        setLanguage("de");
+        const s = setup(w, h);
+        if (topic) {
+          s.game.state.seenGuides.push(trade);
+          (s.game.state.trades as Record<string, unknown>)[trade] = { table: topic };
+        }
+        s.game.openTrade(trade);
+        s.frame(10);
+        expect(playThrough(s)).toBeGreaterThan(1);
+        expect(s.game.guide.lessons.active).toBe(false);
       });
     }
   }
