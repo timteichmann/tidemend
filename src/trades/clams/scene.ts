@@ -26,9 +26,9 @@ import { CalmClock, Particles, clamp01, easeInOut, easeInQuad, easeOutBack, pick
 import type { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { boardShadow, falloff, footShadow, lightMap, type Wash } from "../backdrop";
-import type { PaletteKey } from "../../engine/palette";
+import { PALETTE, tone, type PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import { face } from "../../engine/shade";
+import { drifts, face, toneMap } from "../../engine/shade";
 import { Button } from "../../engine/ui";
 import {
   clamsLeft, counts, dig, digAround, finishPuzzle, hint, isSolved, newClams, parseClams, payFor, pearlWaiting, takePearl, toggleMark,
@@ -555,14 +555,16 @@ export class ClamsScene extends TradeScene<ClamState> {
     const fw = geo.cs * geo.cols + 2 * ROPE;
     const fh = geo.cs * geo.rows + 2 * ROPE;
     g.clear("d");
+    // Sand in low swells, wetter in its hollows.
+    toneMap(g, 0, 16, w, foot - 16, SAND, (x, y) => 2.6 + 2.2 * drifts(x, y * 1.7, 4), 1);
     // Ripples left by the tide: short wavy dashes in loose rows, lit on their crest.
     for (let y = 22, row = 0; y < foot; y += 7, row++) {
       for (let x = (row * 11) % 19 - 19; x < w; x += 19) {
         const len = 4 + ((x * 3 + row * 7) >>> 0) % 6;
         for (let k = 0; k < len; k++) {
           const yy = y + Math.round(Math.sin((x + k) / 4 + row) * 0.8);
-          g.pixel(x + k, yy, "c");
-          if (k > 0 && k < len - 1) g.pixel(x + k, yy - 1, "e");
+          g.fill(x + k, yy, 1, 1, tone("d", "c", 0.55));
+          if (k > 0 && k < len - 1) g.fill(x + k, yy - 1, 1, 1, tone("d", "e", 0.75));
         }
       }
     }
@@ -958,7 +960,9 @@ export class ClamsScene extends TradeScene<ClamState> {
 }
 
 /** Light on the beach: wet sand by the sea holding the sky, drying paler up the beach. */
-const BEACH_LIGHT: readonly Wash[] = [["3", 0.2], ["0", 0.12], ["0", 0.05], ["0", 0], ["e", 0.18]];
+const BEACH_LIGHT: readonly Wash[] = [["3", 0.34], ["0", 0.26], ["0", 0.14], ["0", 0], ["f", 0.18], ["f", 0.32]];
+/** Sand from damp to dry. */
+const SAND = [tone("d", "c", 0.35), tone("d", "c", 0.16), PALETTE.d, tone("d", "e", 0.16), tone("d", "e", 0.34), tone("d", "e", 0.52)];
 
 /** A dinghy hauled up on the sand, leaning a little, oars shipped and its painter trailing. */
 function dinghy(g: Gfx, x: number, y: number): void {

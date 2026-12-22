@@ -687,7 +687,14 @@ export class CargoScene extends TradeScene<CargoState> {
       g.pixel(hsh % w, y0 + ((hsh >>> 8) % Math.max(1, foot - y0)), (hsh >>> 4) % 3 ? "o" : "n");
     }
     const pw = w - px;
-    lightMap(g, px, y0, pw, foot - y0, YARD_LIGHT, (x, y) => 2 + 1.4 * falloff(x, y, px + pw * 0.15, y0, Math.max(pw, 200), 0.8) - 0.9 * clamp01((y - y0) / Math.max(1, foot - y0)), 0);
+    lightMap(g, px, y0, pw, foot - y0, YARD_LIGHT, (x, y) => {
+      // Slab by slab; across them the long shadows of a ship's mast and yard, lying at the quay.
+      const b = blockAt(x, y, y0, 22, 13, 11);
+      const u = x - px;
+      const v = y - y0;
+      const mast = Math.abs(u - pw * 0.62 - v * 0.42) < 4 || Math.abs(v - 26 + (u - pw * 0.62) * 0.3) < 2 && u > pw * 0.4;
+      return 2.9 + 2.2 * falloff(b.x, b.y, px + pw * 0.15, y0, Math.max(pw, 200), 0.8) - 1.6 * clamp01((b.y - y0) / Math.max(1, foot - y0)) + ((b.hash % 100) / 100 - 0.5) * 0.5 - (mast ? 1.7 : 0);
+    }, 0);
     const b = geo.bed;
     const left = geo.x - FRAME - px;
     const right = w - (side ? b.x + b.w : geo.x + COLS * geo.S + FRAME);
@@ -765,7 +772,13 @@ export class CargoScene extends TradeScene<CargoState> {
       const by = y + Math.floor(i / COLS) * S;
       const val = v.grid[i]!;
       if (val === EMPTY) {
-        this.stamps.draw(g, `bed${S}:${i % 3}`, bx, by, S, S, (sg, sx, sy) => slats(sg, sx, sy, S, i));
+        // The empty bays lie in the frame's shade at the top, and darken away from the light.
+        const row = Math.floor(i / COLS);
+        const dusk = Math.min(3, Math.floor(((i % COLS) / COLS + row / ROWS) * 2)) + (row === 0 ? 2 : 0);
+        this.stamps.draw(g, `bed${S}:${i % 3}:${dusk}`, bx, by, S, S, (sg, sx, sy) => {
+          slats(sg, sx, sy, S, i);
+          if (dusk) sg.rectA(sx, sy, S, S, "0", dusk * 0.075);
+        });
         if (lit.has(i)) g.rectA(bx + 1, by + 1, S - 2, S - 2, "f", 0.35);
         continue;
       }
@@ -891,7 +904,7 @@ export class CargoScene extends TradeScene<CargoState> {
 const SLAB = [PALETTE["8"], tone("8", "7", 0.16), tone("8", "9", 0.16), tone("8", "7", 0.28), tone("8", "9", 0.3), tone("8", "4", 0.12), PALETTE["8"]];
 const SLAB_LIT = tone("8", "7", 0.7);
 const SLAB_LOW = tone("8", "9", 0.5);
-const YARD_LIGHT: readonly Wash[] = [["0", 0.14], ["0", 0.06], ["0", 0], ["f", 0.06], ["f", 0.12]];
+const YARD_LIGHT: readonly Wash[] = [["0", 0.42], ["0", 0.28], ["0", 0.14], ["0", 0], ["f", 0.12], ["f", 0.24]];
 
 /** An empty bay: pallet slats, sunk a little, shaded along their top and left. */
 function slats(g: Gfx, x: number, y: number, S: number, seed: number): void {

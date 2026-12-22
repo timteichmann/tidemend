@@ -12,6 +12,7 @@
  * plot is kept as a snapshot for the celebration until the player moves on.
  * Resource counters lag behind until the reward icons arrive.
  */
+import { dapple } from "../boards";
 import { lower, msg, t } from "../../engine/i18n";
 import type { Game } from "../../core/game";
 import { type Bundle, type ResourceId } from "../../core/resources";
@@ -873,11 +874,14 @@ export class GardenScene extends TradeScene<GardenState> {
       return { x: hsh % g.w, y: 60 + ((hsh >>> 8) % Math.max(1, patio - 80)), r: 34 + ((hsh >>> 4) % 20) };
     });
     lightMap(g, 0, 18, g.w, patio - 18, LAWN_LIGHT, (x, y) => {
-      let l = 1.7 + 0.5 * (1 - Math.abs(x - g.w / 2) / (g.w / 2));
+      let l = 2.7 + 0.5 * (1 - Math.abs(x - g.w / 2) / (g.w / 2));
       for (const p of sun) l += 1.6 * falloff(x, y, p.x, p.y, p.r, 0.6);
       for (const c of cloud) l -= 1.5 * falloff(x, y, c.x, c.y, c.r, 0.5);
       if (y < fenceY + 10) l -= 1.2 * (1 - Math.max(0, y - fenceY) / 10);
-      return l;
+      // A tree over the fence on either side, sun coming down between its leaves.
+      const shade = 2.8 * falloff(x, y, g.w + 4, fenceY + 26, 84, 0.8) + 2.4 * falloff(x, y, -6, patio - 24, 66, 0.8);
+      l -= shade;
+      return shade > 0.7 && dapple(x, y, 3) ? l + 1.8 : l;
     });
     // A gravel path from the plot down to the paving.
     const pathX = side ? geo.px + Math.floor(geo.pw / 2) - 12 : Math.round(g.w / 2) - 12;
@@ -1364,7 +1368,7 @@ export class GardenScene extends TradeScene<GardenState> {
 }
 
 /** Sun and shade on the lawn. */
-const LAWN_LIGHT: readonly Wash[] = [["0", 0.28], ["0", 0.14], ["0", 0], ["p", 0.16], ["q", 0.18]];
+const LAWN_LIGHT: readonly Wash[] = [["0", 0.44], ["0", 0.3], ["0", 0.15], ["0", 0], ["q", 0.12], ["g", 0.2]];
 
 /** The garden shed: a house's walls and roof (see buildingArt.ts), painted blue, with a plank door. */
 const SHED: Extract<BuildingArt, { style: "house" }> = { style: "house", w: 36, h: 34, roofH: 12, wall: "4", wallDark: "3", roof: "j", roofDark: "a", windows: 0, shed: true };

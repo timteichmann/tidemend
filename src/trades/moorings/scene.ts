@@ -30,7 +30,7 @@ import { msg, t } from "../../engine/i18n";
 import { Layer } from "../../engine/layer";
 import type { PaletteKey } from "../../engine/palette";
 import { hash2 } from "../../engine/rng";
-import { water } from "../../engine/shade";
+import { drifts, water } from "../../engine/shade";
 import { boardShadow, falloff, footShadow } from "../backdrop";
 import { cardAsk, cardAway, cardDrop, cardHeart, cardHop, cardPanel, cardPay, cardThanks, isTallCard, signY } from "../card";
 import { drawInfo, drawSide, payFrom, type Rect } from "../frame";
@@ -635,7 +635,9 @@ export class MooringsScene extends TradeScene<MooringsState> {
     // The sun's height and the light's top as upright (40 and 16 under a 60 px sea line).
     const sunY = sea - 20;
     water(g, 0, 16, w, foot - 16, (x, y) =>
-      11.5 - 5.5 * falloff(x, y, px + (w - px) * 0.2, sunY, Math.max(w - px, 200), 0.9) + 3 * clamp01((y - sunY) / Math.max(1, foot - sunY)), 110);
+      11.5 - 5.5 * falloff(x, y, px + (w - px) * 0.2, sunY, Math.max(w - px, 200), 0.9) + 3 * clamp01((y - sunY) / Math.max(1, foot - sunY))
+      // Clouds passing over, and the sun's own glitter coming down the bay.
+      + 2.4 * Math.max(0, drifts(x / 2.4, y / 1.8, 7)) - 3 * Math.exp(-(((x - px - (w - px) * 0.2) / 16) ** 2)), 110);
     const above = top - sea;
     if (above >= 40 && !side) jetty(g, sea + Math.round(above * 0.45), w);
     if (foot - bottom >= 34) barge(g, Math.round((px + w) / 2) - 34, foot - 4);

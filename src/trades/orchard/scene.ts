@@ -11,6 +11,7 @@
  * behind until the flying icons arrive, so what you see always catches up
  * with the real state.
  */
+import { dapple } from "../boards";
 import { t } from "../../engine/i18n";
 import { msg } from "../../engine/i18n";
 import type { Game } from "../../core/game";
@@ -921,10 +922,11 @@ export class OrchardScene extends TradeScene<OrchardState> {
         return { x: hsh % lg.w, y: 18 + ((hsh >>> 8) % (lg.h - 18)), r: 10 + ((hsh >>> 4) % 14) };
       });
       lightMap(lg, 0, 18, lg.w, lg.h - 18, DAPPLE, (x, y) => {
-        let l = 1.9;
-        for (const p of sun) l += 1.3 * falloff(x, y, p.x, p.y, p.r, 0.6);
-        for (const t of shade) l -= 2.2 * falloff(x, y, t.x, t.y, t.r, 0.5);
-        return l;
+        let l = 2.8;
+        for (const p of sun) l += 1.5 * falloff(x, y, p.x, p.y, p.r, 0.6);
+        for (const t of shade) l -= 2.8 * falloff(x, y, t.x, t.y, t.r * 1.15, 0.6);
+        // Flecks of sun coming down between the leaves.
+        return l < 2.4 && dapple(x, y) ? l + 1.7 : l;
       });
       for (const [base, seed] of rows) this.paintTrees(lg, base, seed);
       if (above >= 18 && above < 56) this.paintClutter(lg, this.by - 6, 1);
@@ -1330,7 +1332,7 @@ function treeSpots(w: number, seed: number): { x: number; r: number }[] {
 }
 
 /** Dappled light on the orchard grass: leaf shade, plain grass, and sun breaking through. */
-const DAPPLE: readonly Wash[] = [["0", 0.3], ["0", 0.16], ["0", 0], ["p", 0.1], ["q", 0.12]];
+const DAPPLE: readonly Wash[] = [["0", 0.46], ["0", 0.32], ["0", 0.17], ["0", 0], ["q", 0.12], ["g", 0.2]];
 
 /** A straw bee skep on a little wooden stand, three bees about its door. */
 function beeSkep(g: Gfx, x: number, base: number): void {

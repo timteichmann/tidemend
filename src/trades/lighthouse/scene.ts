@@ -627,7 +627,9 @@ export class LighthouseScene extends TradeScene<LighthouseState> {
     const bottom = h - this.shore();
     g.clear("1");
     water(g, 0, top, w, bottom - top, (x, y) =>
-      23 - 7 * falloff(x, y, w - 34, top + (bottom - top) * 0.35, (bottom - top) * 0.6, 2.4) - 2 * ((y - top) / (bottom - top)), 260);
+      23 - 7 * falloff(x, y, w - 34, top + (bottom - top) * 0.35, (bottom - top) * 0.6, 2.4) - 2 * ((y - top) / (bottom - top))
+      // The moon's road over the water, wider as it comes nearer.
+      - 6.5 * Math.exp(-(((x - (w - 34)) / (7 + 13 * ((y - top) / (bottom - top)))) ** 2)), 260);
     ceilingShade(g, top, 6, 0, w, [0.25, 0.15, 0.08]);
   }
 
