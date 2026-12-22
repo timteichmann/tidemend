@@ -38,6 +38,10 @@ export const MENU: Record<string, string> = {
   "Load the save of {date}? It replaces the town you have now. Export that first if you may want it back.":
     "Den Spielstand vom {date} laden? Er ersetzt deine jetzige Stadt. Sichere sie vorher, falls du sie zurückhaben willst.",
   "Replace": "Ersetzen",
+  "Backup: none yet": "Backup: noch keins",
+  "Backup: today": "Backup: heute",
+  "Backup: yesterday": "Backup: gestern",
+  "Backup: {n} days ago": "Backup: vor {n} Tagen",
   "Play here": "Hier spielen",
 
   // Settings

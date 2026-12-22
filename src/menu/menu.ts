@@ -6,6 +6,7 @@
  * is open it takes all input and the scene underneath keeps running.
  */
 import { COPYRIGHT, SOURCE_URL, aboutText } from "../core/about";
+import { backupLabel, forgetBackup, noteBackup } from "../core/backup";
 import { addBundle } from "../core/economy";
 import { downloadText, pickTextFile } from "../core/files";
 import { dayKey } from "../core/days";
@@ -225,11 +226,16 @@ export class Menu implements PointerHandler {
     const n = this.listItems().length;
     if (this.wide()) {
       const w = 2 * 90 + LIST_GAP + 20;
-      const h = (this.listRows(n) + 1) * 17 + 19;
+      const h = (this.listRows(n) + 1) * 17 + 19 + this.listFoot();
       return { x: Math.floor(sw / 2 - w / 2), y: Math.floor(sh / 2 - h / 2), w, h };
     }
-    const h = n * 17 + 19;
+    const h = n * 17 + 19 + this.listFoot();
     return { x: sw / 2 - 55, y: Math.floor(sh / 2 - 58 - (h - 104) / 2), w: 110, h };
+  }
+
+  /** Room under the menu's buttons for the line on the last backup. */
+  private listFoot(): number {
+    return this.page === "menu" ? LINE_H : 0;
   }
 
   /** What the page says and asks, if it is a notice. */
@@ -332,6 +338,7 @@ export class Menu implements PointerHandler {
   private exportSave(): void {
     const date = new Date().toISOString().slice(0, 10);
     downloadText(`tidemend-save-${date}.json`, exportSave(this.game.state));
+    noteBackup();
     this.game.toasts.show(t("Save exported"));
   }
 
@@ -377,12 +384,14 @@ export class Menu implements PointerHandler {
     if (!s) return;
     this.close();
     await this.game.replaceState(s);
+    noteBackup();
     this.game.toasts.show(t("Save imported"));
   }
 
   private async reset(): Promise<void> {
     this.close();
     await this.game.replaceState(newGameState());
+    forgetBackup();
     this.game.toasts.show(t("A fresh start"));
   }
 
@@ -428,6 +437,7 @@ export class Menu implements PointerHandler {
       const gap = Math.max(12, Math.ceil(textWidth(title) / 2) + 4);
       drawRule(g, r.x + 10, r.y + 7, cx - gap - r.x - 10);
       drawRule(g, cx + gap, r.y + 7, r.x + r.w - cx - gap - 10);
+      if (this.page === "menu") g.text(backupLabel(), cx, r.y + r.h - LINE_H - 3, "8", { align: "center" });
     } else if (notice) {
       const r = this.noticeBox(notice);
       drawPaper(g, Math.floor(g.w / 2) - 76, r.y, 152, r.h);

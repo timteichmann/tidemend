@@ -191,7 +191,8 @@ log, and what each trade's extras have brought in.
 Tidemend runs in any modern mobile or desktop browser, upright or on its side. Progress
 is stored in the browser (IndexedDB). Use **Menu, then Export save** now and
 then to keep a backup file, and **Import save** to restore it or move to
-another device.
+another device; the menu's last line tells how old your backup is. The game
+plays in one tab at a time: opening it in a second one moves it there.
 
 Tidemend speaks English and German. It starts in your browser's language;
 **Menu, then Settings** switches it. **Menu, then Settings** also sets the music and sound volume, how much the
