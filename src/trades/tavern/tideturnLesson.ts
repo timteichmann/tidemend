@@ -39,7 +39,7 @@ const tb = (s: HouseState) => board(s.tideturn!);
 function next(sc: TavernScene, slots: readonly number[]): Cue | null {
   const b = tb(sc.lessonState);
   const i = slots.find((k) => !b.removed[k]);
-  return i === undefined ? null : { tap: sc.lessonSlot(i) };
+  return i === undefined ? null : { tap: sc.lessonPlace(i) };
 }
 
 const gone = (s: HouseState, slots: readonly number[]) => slots.every((k) => tb(s).removed[k]);

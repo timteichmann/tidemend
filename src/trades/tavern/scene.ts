@@ -1,654 +1,110 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tavern screen: the patron's order on top, the back wall with lanterns and
- * the house rules on a chalkboard, then the card table: the layout of cards,
- * the stock and the discard pile, and undo / restart / hint along the edge.
+ * The Tideturn table: the layout of cards on the baize, the stock and the
+ * discard pile. A tap plays a free card one rank up or down from the pile's.
  *
- * The rules live in logic.ts and change instantly; everything here only
- * animates the result. Cards in flight hide the spot they are heading for
- * until they land, and when a table is cleared the old deal is kept as a
- * snapshot until the thanks are over. Resource counters lag behind until the
- * reward icons arrive.
+ * The rules live in logic.ts; what the table shares with Pyramid's is in
+ * slotTable.ts.
  */
 import { t, tn } from "../../engine/i18n";
-import { msg } from "../../engine/i18n";
-import { entries } from "../../core/economy";
 import type { Game } from "../../core/game";
 import { audio } from "../../engine/audio";
-import type { Point, Rect } from "../../engine/display";
-import { textWidth } from "../../engine/font";
-import { wobble, shakeOffset } from "../../engine/fx";
-import type { Gfx } from "../../engine/gfx";
+import type { Point } from "../../engine/display";
 import type { PaletteKey } from "../../engine/palette";
-import { Button, undoIcon, drawHintArrow, drawHintArrowRight } from "../../engine/ui";
-import {
-  DRAW, LAYOUTS, adjacent, board, clearedCount, coinState, collectRound, draw, finishDeal, hint, isCleared, isOut, isUncovered, takeCoin,
-  partialReward, play, playable, rankOf, restart, topOf, undo,
-  type Board, type Deal, type TavernState,
-} from "./logic";
-import { CH, CW, RANK_LABELS } from "./sprites";
 import type { HouseState } from "./house";
-import { AT, SLIDE_OUT, THANKS, drawOrder } from "./room";
-import { recordFind } from "../finds";
-import { TableScene, loadHouse, tableState, type Flight as CardFlight } from "./table";
-import { drawInfo, footLabels } from "../frame";
-
-// ---- table geometry ----
-
-/** Horizontal step per half card and vertical step per row. */
-const STEP_X = (CW + 1) / 2;
-const STEP_Y = 13;
-/** Height of the tallest layout (seven rows). */
-const MAX_TAB_H = 6 * STEP_Y + CH;
-/** Where the back wall starts, under the order card. */
-const STOCK_X = 20;
-const PILE_X = 60;
-/** On its side: the stock over the pile at the cloth's left, and the line of figures under the cards. */
-const DECK_X = 6;
-const DECK_GAP = 10;
-const DECK_H = 2 * CH + DECK_GAP;
-const STATS_H = 14;
-
-// ---- animation records ----
-
-type Dest = { kind: "pile" } | { kind: "slot"; i: number } | { kind: "stock" };
-
-/** A card moving between table, stock and pile. `flip` turns it over on the way. */
-type Flight = CardFlight<Dest>;
-
-/** A cleared table on its way out. `t` counts from the last card played. */
-interface Celebration {
-  t: number;
-  deal: Deal;
-  board: Board;
-  burst: boolean;
-  /** The lucky coin was won. */
-  won: boolean;
-}
-
-const FLY = 0.24;
+import * as rules from "./logic";
+import { DRAW, LAYOUTS, adjacent, board, clearedCount, coinState, isUncovered, play, playable, rankOf, topOf, type Board, type Card, type Deal, type TavernState } from "./logic";
+import { FLY, SlotTableScene, type Flight } from "./slotTable";
+import { CW, RANK_LABELS } from "./sprites";
+import { loadHouse } from "./table";
 
 /** The ranks that fit on `rank`, lowest first, for messages. */
 const neighbours = (rank: number): string[] => RANK_LABELS.filter((_, k) => adjacent(k + 1, rank));
 
-export class TavernScene extends TableScene {
-  private tv: TavernState;
-  private down: number | "stock" | null = null;
-  private outShown = false;
-
-  // ---- visual-only state ----
-  private flights: Flight[] = [];
-  private shakes = new Map<number, number>();
-  private landT = new Map<number | "pile", number>();
-  private stockHop = 10;
-  private party: Celebration | null = null;
-  private hintMove: number | null = null;
-
+export class TavernScene extends SlotTableScene<TavernState, Deal, Board> {
   constructor(game: Game, house: HouseState = loadHouse(game)) {
-    super(game, house, "tideturn");
-    this.tv = tableState<TavernState>(game, house, "tideturn");
-    // A table saved already cleared is handed in right away, with a coin won on it.
-    const coin = isCleared(board(this.tv)) ? takeCoin(this.tv) : null;
-    const r = finishDeal(this.tv);
-    if (r) this.game.grant(r);
-    if (r && coin) {
-      recordFind(this.game, "coin");
-      this.game.grant(coin, false);
-    }
-    this.persist();
+    super(game, house, "tideturn", rules);
   }
 
-  protected entered(): void {
-    this.dealIn(0.15);
+  protected pileOf(b: Board): readonly Card[] {
+    return b.pile;
   }
 
-  protected tableHeight(): number {
-    return MAX_TAB_H + (this.frame.side ? STATS_H : 0);
-  }
-
-  protected layout(): void {
-    this.outShown = !this.party && isOut(this.tv);
-    this.layoutRoom();
-    if (this.frame.side) {
-      // The stock over the pile, in the middle of the cloth's height.
-      const a = this.tabArea();
-      this.deckY = a.y + Math.floor((a.h - DECK_H) / 2);
-    }
-    this.addFootButtons([
-      [t("Undo"), () => this.doUndo(), { icon: undoIcon }],
-      [t("Restart"), () => this.doRestart()],
-      [t("Hint"), () => this.doHint(), { style: "primary", enabled: !this.outShown }],
-    ]);
-    if (this.outShown) {
-      const p = this.outPanel();
-      const cleared = clearedCount(board(this.tv));
-      const pay = partialReward(this.tv.deal, cleared).tincture ?? 0;
-      this.ui.add(new Button(p.x + 8, p.y + p.h - 20, 62, 14, t("Try again"), () => this.doRestart()));
-      this.ui.add(new Button(p.x + p.w - 70, p.y + p.h - 20, 62, 14, pay > 0 ? t("Collect") : t("Next deal"), () => this.doCollect(), { style: "primary" }));
-    }
-  }
-
-  // ---- geometry ----
-
-  /** The deal and board being shown: the cleared one while it is still celebrating, otherwise the live one. */
-  private view(): { deal: Deal; board: Board } {
-    const p = this.party;
-    if (p && p.t < AT + THANKS + SLIDE_OUT) return { deal: p.deal, board: p.board };
-    return { deal: this.tv.deal, board: board(this.tv) };
-  }
-
-  private tabBox(deal: Deal = this.view().deal): { x: number; y: number } {
-    const l = LAYOUTS[deal.layout]!;
-    const cols = Math.max(...l.slots.map((s) => s.col)) + 2;
-    const rows = Math.max(...l.slots.map((s) => s.row)) + 1;
-    const tabH = (rows - 1) * STEP_Y + CH;
-    const area = this.tabArea();
-    return {
-      x: area.x + Math.round((area.w - (cols * STEP_X - 1)) / 2),
-      y: area.y + Math.floor((area.h - tabH) / 2),
-    };
-  }
-
-  /** The part of the cloth above the stock (on its side: right of it, above the figures) where the layout is centred. */
-  private tabArea(): Rect {
-    if (this.frame.side) {
-      const f = this.felt();
-      const x = f.x + DECK_X + CW + 6;
-      return { x, y: f.y, w: f.x + f.w - x, h: f.h - STATS_H };
-    }
-    const y = this.room.feltTop + 8;
-    return { x: 0, y, w: this.board.w, h: this.deckY - 16 - y };
-  }
-
-  /** Top-left of the card in table slot `i`. */
-  private home(i: number, deal: Deal = this.view().deal): Point {
-    const s = LAYOUTS[deal.layout]!.slots[i]!;
-    const b = this.tabBox(deal);
-    return { x: b.x + s.col * STEP_X, y: b.y + s.row * STEP_Y };
-  }
-
-  private stockPos(left: number): Point {
-    // The pile of backs grows a pixel taller every four cards.
-    const x = this.frame.side ? this.felt().x + DECK_X : STOCK_X;
-    return { x, y: this.deckY - Math.min(3, Math.floor(left / 4)) };
-  }
-
-  private pilePos(): Point {
-    if (this.frame.side) return { x: this.felt().x + DECK_X, y: this.deckY + CH + DECK_GAP };
-    return { x: PILE_X, y: this.deckY };
-  }
-
-  private outPanel() {
-    const w = 150;
-    const h = 68;
-    return this.panelOver(this.tabArea(), w, h);
-  }
-
-  // ---- for the lesson (see tideturnLesson.ts) ----
-
-  /** The card in table slot `i`, on the screen. */
-  lessonSlot(i: number): Rect {
-    const h = this.home(i);
-    return this.screenRect({ x: h.x, y: h.y, w: CW, h: CH });
-  }
-
-  /** The stock, on the screen. */
-  lessonStock(): Rect {
-    const s = this.stockPos(0);
-    return this.screenRect({ x: s.x, y: s.y, w: CW, h: CH });
-  }
-
-  /** The stock with the tag that counts its cards, on the screen. */
-  lessonStockLit(): Rect {
-    const s = this.stockPos(0);
-    return this.screenRect({ x: s.x, y: s.y, w: CW, h: CH + 6 });
-  }
-
-  private slotAt(p: Point): number | null {
-    const { deal, board: b } = this.view();
-    for (let i = deal.table.length - 1; i >= 0; i--) {
-      if (b.removed[i] || this.slotHidden(i)) continue;
-      const h = this.home(i);
-      if (p.x >= h.x - 1 && p.x < h.x + CW + 1 && p.y >= h.y - 1 && p.y < h.y + CH) return i;
-    }
-    return null;
-  }
-
-  private onStock(p: Point): boolean {
-    const s = this.stockPos(0);
-    return p.x >= s.x - 4 && p.x < s.x + CW + 4 && p.y >= s.y - 6 && p.y < s.y + CH + 4;
-  }
-
-  private slotHidden(i: number): boolean {
-    return this.flights.some((f) => f.dest.kind === "slot" && f.dest.i === i);
-  }
-
-  protected busy(): boolean {
-    return this.party !== null;
-  }
-
-  // ---- input ----
-
-  pointerDown(p: Point): void {
-    this.downAt = null;
-    if (this.ui.down(p)) return;
-    p = this.toBoard(p);
-    this.downAt = p;
-    if (this.busy() || this.outShown) {
-      this.down = null;
-      return;
-    }
-    this.down = this.onStock(p) ? "stock" : this.slotAt(p);
-  }
-
-  pointerMove(p: Point): void {
-    this.ui.move(p);
-  }
-
-  pointerUp(p: Point): void {
-    if (this.ui.up(p)) return;
-    p = this.toBoard(p);
-    const d = this.down;
-    this.down = null;
-    if (d === null && !this.outShown && this.isBackdropTap(p) && this.slotAt(p) === null && !this.onStock(p)) return this.tapBackdrop(p);
-    if (d === null || this.busy() || this.outShown) return;
-    if (d === "stock" && this.onStock(p)) this.tapStock();
-    else if (typeof d === "number" && this.slotAt(p) === d) this.tapCard(d);
-  }
-
-  pointerCancel(): void {
-    this.ui.cancel();
-    this.down = null;
-  }
-
-  private tapCard(i: number): void {
-    this.landAll();
-    this.hintMove = null;
-    const before = board(this.tv);
-    const l = LAYOUTS[this.tv.deal.layout]!;
-    if (!play(this.tv, i)) {
+  protected tapCard(i: number): void {
+    this.beginMove();
+    const before = board(this.own);
+    const { deal } = this.own;
+    if (!play(this.own, i)) {
       // A soft "no", with the reason underneath.
       this.shakes.set(i, 0);
       audio.sfx("invalid");
-      if (!isUncovered(l, before, i)) this.say(t("Clear the cards on top first"));
-      else {
-        this.say(t("Needs {cards}", { cards: neighbours(rankOf(topOf(before))).join(t(" or ")) }));
-      }
+      if (!isUncovered(LAYOUTS[deal.layout]!, before, i)) this.say(t("Clear the cards on top first"));
+      else this.say(t("Needs {cards}", { cards: neighbours(rankOf(topOf(before))).join(t(" or ")) }));
       return;
     }
-    const card = this.tv.deal.table[i]!;
-    this.flights.push({ card, from: this.home(i), to: this.pilePos(), t: 0, dur: FLY, delay: 0, arc: 10, flip: 0, dest: { kind: "pile" } });
-    if (i === this.tv.deal.coin && coinState(this.tv.deal, this.tv.moves) === "won") audio.sfx("clang", 4);
-    // Each card in a run chimes a step higher.
-    audio.sfx("match", Math.min(6, this.chain() - 1));
-    this.note = "";
-    const b = board(this.tv);
-    if (isCleared(b)) this.cleared(b);
-    else this.afterMove();
-    this.persist();
+    this.flights.push({ card: deal.table[i]!, from: this.home(i), to: this.pilePos(), t: 0, dur: FLY, delay: 0, arc: 10, flip: 0, dest: { kind: "pile" } });
+    if (i === deal.coin && coinState(deal, this.own.moves) === "won") audio.sfx("clang", 4);
+    this.played();
   }
 
-  private tapStock(): void {
-    this.landAll();
-    this.hintMove = null;
-    const left = this.tv.deal.stock.length - board(this.tv).drawn;
-    const coin = coinState(this.tv.deal, this.tv.moves);
-    if (!draw(this.tv)) {
-      this.stockHop = 0;
-      audio.sfx("invalid");
-      return;
-    }
-    audio.sfx("card");
-    const b = board(this.tv);
-    this.flights.push({ card: topOf(b), from: this.stockPos(left), to: this.pilePos(), t: 0, dur: FLY + 0.04, delay: 0, arc: 8, flip: 1, dest: { kind: "pile" } });
-    this.note = "";
-    if (coin === "open" && coinState(this.tv.deal, this.tv.moves) === "lost") this.say(t("The stock was turned: the coin is gone"));
-    this.afterMove();
-    this.persist();
+  protected turned(coin: ReturnType<typeof coinState>): void {
+    if (coin === "open" && coinState(this.own.deal, this.own.moves) === "lost") this.say(t("The stock was turned: the coin is gone"));
   }
 
-  /** Cards played since the stock was last turned (visual only: the "run" shown as you go). */
-  private chain(): number {
-    let n = 0;
-    for (let k = this.tv.moves.length - 1; k >= 0 && this.tv.moves[k] !== DRAW; k--) n++;
-    return n;
+  protected undone(m: number, before: Board): void {
+    const pile = this.pilePos();
+    if (m !== DRAW) this.flights.push({ card: topOf(before), from: pile, to: this.home(m), t: 0, dur: FLY, delay: 0, arc: 10, flip: 0, dest: { kind: "slot", i: m } });
+    this.fx.puff(pile.x + CW / 2, pile.y, ["6", "5"], 4);
   }
 
-  private afterMove(): void {
-    if (isOut(this.tv) !== this.outShown) this.layout();
+  /** The table, and then the first card turned onto the pile. */
+  protected dealIn(delay: number): void {
+    super.dealIn(delay);
+    const { deal, moves } = this.own;
+    if (moves.length > 0) return;
+    this.flights.push({ card: deal.start, from: this.stockPos(deal.stock.length), to: this.pilePos(), t: 0, dur: 0.22, delay: delay + deal.table.length * 0.03 + 0.1, arc: 8, flip: 1, dest: { kind: "pile" } });
   }
 
-  /** Land every card in flight at once (when the player is quicker than the animation). */
-  private landAll(): void {
-    if (this.party) return;
-    for (const f of this.flights) this.land(f);
-    this.flights = [];
+  protected hintPlaces(m: number): readonly number[] {
+    return [m];
   }
 
-  private land(f: Flight): void {
-    if (f.dest.kind === "slot") this.landT.set(f.dest.i, 0);
-    if (f.dest.kind === "pile") this.landT.set("pile", 0);
+  protected glowing(): Set<number> {
+    return this.own.solved < 3 && !this.party && !this.outShown ? new Set(playable(this.own)) : new Set();
   }
 
-  private cleared(b: Board): void {
-    const deal = this.tv.deal;
-    const coin = takeCoin(this.tv);
-    const won = coin !== null;
-    const reward = finishDeal(this.tv)!;
-    this.party = { t: 0, deal, board: b, burst: false, won };
-    this.outShown = false;
-    // Pay now; the counters wait for the icons.
-    const from = this.payFrom();
-    this.rewards.pay(reward, from.x, from.y, AT + 0.35);
-    if (deal.coin !== undefined) {
-      const h = this.home(deal.coin, deal);
-      this.payCoin(coin, h.x + CW / 2, h.y + CH / 2, AT + 0.55);
-    }
+  protected coinShows(state: "won" | "lost" | "open", removed: boolean): boolean {
+    return !removed || state === "won";
   }
 
-  private doUndo(): void {
-    if (this.busy()) return;
-    this.landAll();
-    this.hintMove = null;
-    const before = board(this.tv);
-    const m = undo(this.tv);
-    if (m === null) return this.refuse(t("Nothing to undo"));
-    audio.sfx("undo");
-    const card = topOf(before);
-    const after = board(this.tv);
-    if (m === DRAW) {
-      const left = this.tv.deal.stock.length - after.drawn;
-      this.flights.push({ card, from: this.pilePos(), to: this.stockPos(left), t: 0, dur: FLY, delay: 0, arc: 8, flip: -1, dest: { kind: "stock" } });
-    } else {
-      this.flights.push({ card, from: this.pilePos(), to: this.home(m), t: 0, dur: FLY, delay: 0, arc: 10, flip: 0, dest: { kind: "slot", i: m } });
-    }
-    this.note = "";
-    this.fx.puff(this.pilePos().x + CW / 2, this.pilePos().y, ["6", "5"], 4);
-    this.afterMove();
-    this.persist();
+  protected landFx(f: Flight): void {
+    super.landFx(f);
+    if (f.dest.kind === "pile" && this.chain() >= 3 && !f.flip) this.fx.burst(f.to.x + CW / 2, f.to.y + 4, 6, 30, { life: 0.4, twinkle: true, drag: 0.05 }, ["6", "g", "f"]);
   }
 
-  private doRestart(): void {
-    if (this.busy()) return;
-    this.hintMove = null;
-    if (this.tv.moves.length === 0) return;
-    restart(this.tv);
-    this.flights = [];
-    this.note = "";
-    this.layout();
-    this.dealIn(0);
-    this.persist();
-  }
-
-  private doHint(): void {
-    if (this.busy() || this.outShown) return;
-    this.landAll();
-    const m = hint(this.tv);
-    if (m === null) return this.refuse(t("No clear from here - try undo"));
-    audio.sfx("ping", 2);
-    this.hintMove = m;
-  }
-
-  private doCollect(): void {
-    if (this.busy()) return;
-    const p = this.outPanel();
-    const deal = this.tv.deal;
-    const coin = isOut(this.tv) ? takeCoin(this.tv) : null;
-    const r = collectRound(this.tv);
-    if (!r) return;
-    if (deal.coin !== undefined) {
-      const h = this.home(deal.coin, deal);
-      this.payCoin(coin, h.x + CW / 2, h.y + CH / 2, 0.2);
-    }
-    this.flights = [];
-    this.note = "";
-    this.layout();
-    if (entries(r).length) {
-      audio.sfx("reward");
-      // A share for the cards cleared: the deal isn't finished, so it is no tide puzzle solved.
-      this.rewards.pay(r, p.x + p.w / 2, p.y + 20, 0, false);
-    }
-    this.cardT = 0;
-    this.dealIn(0.2);
-    this.persist();
-  }
-
-  /** Deal the live table out from the stock, card by card, and turn the first card onto the pile. */
-  private dealIn(delay: number): void {
-    const s = this.tv;
-    const b = board(s);
-    const from = this.stockPos(s.deal.stock.length);
-    audio.sfx("card");
-    s.deal.table.forEach((card, i) => {
-      if (b.removed[i]) return;
-      this.flights.push({ card, from, to: this.home(i, s.deal), t: 0, dur: 0.22, delay: delay + i * 0.03, arc: 6, flip: 1, dest: { kind: "slot", i } });
-    });
-    if (s.moves.length === 0) {
-      this.flights.push({ card: s.deal.start, from, to: this.pilePos(), t: 0, dur: 0.22, delay: delay + s.deal.table.length * 0.03 + 0.1, arc: 8, flip: 1, dest: { kind: "pile" } });
-    }
-  }
-
-  // ---- effects ----
-
-  private landFx(f: Flight): void {
-    const x = f.to.x + CW / 2;
-    const y = f.to.y + CH;
-    if (f.dest.kind === "pile") {
-      this.fx.add({ x: x - 9, y: y - 1, vx: -18, vy: -6, drag: 0.02, life: 0.25, color: "o" });
-      this.fx.add({ x: x + 9, y: y - 1, vx: 18, vy: -6, drag: 0.02, life: 0.25, color: "o" });
-      if (this.chain() >= 3 && !f.flip) this.fx.burst(x, f.to.y + 4, 6, 30, { life: 0.4, twinkle: true, drag: 0.05 }, ["6", "g", "f"]);
-    }
-  }
-
-  private celebrate(): void {
-    audio.sfx("win");
-    const pp = this.pilePos();
-    this.fx.burst(pp.x + CW / 2, pp.y + 8, 14, 50, { g: 40, life: 0.7, drag: 0.1 }, ["6", "g", "k", "5"]);
-    this.confetti();
-    this.shake = 0.06;
-  }
-
-  // ---- frame ----
-
-  update(dt: number): void {
-    // Background animation steps on the calm clock (see engine/fx.ts).
-    const calmStep = this.beginUpdate(dt);
-    this.stockHop += dt;
-    for (const [k, v] of this.shakes) (v + dt > 0.3 ? this.shakes.delete(k) : this.shakes.set(k, v + dt));
-    for (const [k, v] of this.landT) (v + dt > 0.4 ? this.landT.delete(k) : this.landT.set(k, v + dt));
-
-    const done: Flight[] = [];
-    for (const f of this.flights) {
-      if (f.delay > 0) f.delay -= dt;
-      else f.t += dt / f.dur;
-      if (f.t >= 1) done.push(f);
-    }
-    this.flights = this.flights.filter((f) => f.t < 1);
-    for (const f of done) {
-      this.land(f);
-      this.landFx(f);
-    }
-
-    const p = this.party;
-    if (p) {
-      const before = p.t;
-      p.t += dt;
-      if (!p.burst && p.t >= AT) {
-        p.burst = true;
-        this.celebrate();
-      }
-      if (before < AT + THANKS + SLIDE_OUT && p.t >= AT + THANKS + SLIDE_OUT) {
-        // The next patron sits down and the next table is dealt.
-        this.party = null;
-        this.cardT = 0;
-        this.layout();
-        this.dealIn(0.2);
-      }
-    }
-
-    this.endUpdate(dt, calmStep);
-  }
-
-  // ---- drawing ----
-
-  draw(g: Gfx): void {
-    const sh = shakeOffset(this.shake, 8);
-    if (sh) {
-      g.ctx.save();
-      g.ctx.translate(sh, 0);
-    }
-    this.drawRoom(g);
-    this.zoomed(g, (bg) => {
-      this.critters.draw(bg);
-      this.drawCards(bg);
-      this.drawDeck(bg);
-      for (const f of this.flights) this.drawFlight(bg, f);
-      if (this.hintMove !== null && this.flights.length === 0) this.drawHint(bg, this.hintMove);
-      this.fx.draw(bg);
-      if (this.frame.side) this.drawFigures(bg);
-    });
-    this.rewards.drawIcons(g);
-    if (sh) g.ctx.restore();
-    this.drawOrder(g);
-    this.drawTopBar(g);
-    this.drawInfo(g);
-    if (this.outShown) this.drawOut(g);
-    this.rewards.drawFloaters(g);
-    this.findLabel.draw(g, this.frame.play.x + 2, g.w - 2);
-    this.ui.draw(g);
-  }
-
-  private drawCards(g: Gfx): void {
-    const { deal, board: b } = this.view();
-    const l = LAYOUTS[deal.layout]!;
-    const glow = this.tv.solved < 3 && !this.party && !this.outShown ? new Set(playable(this.tv)) : new Set<number>();
-    deal.table.forEach((card, i) => {
-      if (b.removed[i] || this.slotHidden(i)) return;
-      const h = this.home(i);
-      let x = h.x;
-      const shake = this.shakes.get(i);
-      if (shake !== undefined) x += Math.round(Math.sin(shake * 45) * 1.5 * (1 - shake / 0.3));
-      const land = this.landT.get(i);
-      const [sx, sy] = land !== undefined ? wobble(land / 0.4, 0.12) : [1, 1];
-      g.rectA(x + 2, h.y + 2, CW, CH, "0", 0.3);
-      if (glow.has(i)) {
-        const pulse = 0.35 + Math.sin(this.room.time * 3) * 0.15;
-        g.rectA(x - 1, h.y - 1, CW + 2, CH + 2, "g", pulse);
-      }
-      this.drawCard(g, card, x, h.y, { sx, sy });
-      // Covered cards sit in the shade of the ones on top.
-      if (!isUncovered(l, b, i)) g.rectA(x, h.y, CW, CH, "0", 0.22);
-    });
-    // The lucky coin: on its card's free top corner, or left on the cloth once its card is played to win it.
-    if (deal.coin !== undefined) {
-      const st = this.party ? (this.party.won ? "won" : null) : coinState(deal, this.tv.moves);
-      const h = this.home(deal.coin, deal);
-      if (st && (!b.removed[deal.coin] || st === "won") && !(this.party && this.party.t >= AT + 0.55)) this.drawCardCoin(g, h.x, h.y, st);
-    }
-  }
-
-  private drawDeck(g: Gfx): void {
-    const { deal, board: b } = this.view();
-    // Stock: a pile of backs, or an empty outline once it is used up.
-    const toStock = this.flights.filter((f) => f.dest.kind === "stock").length;
-    const dealing = this.flights.some((f) => f.flip === 1 && f.dest.kind !== "pile" && f.delay > 0);
-    const left = deal.stock.length - b.drawn - toStock;
-    const s = this.stockPos(left);
-    const hop = this.stockHop < 0.3 ? Math.round(Math.sin((this.stockHop / 0.3) * Math.PI * 3) * 1.5) : 0;
-    if (left > 0 || dealing) {
-      g.ellipse(s.x + CW / 2, this.deckY + CH, CW / 2 + 1, 2, "0", 0.25);
-      for (let k = Math.min(3, Math.floor(left / 4)); k > 0; k--) g.sprite("tv_back", s.x, s.y + k);
-      this.drawCard(g, 0, s.x + hop, s.y, { back: true });
-    } else {
-      g.frame(s.x + 1, this.deckY + 1, CW - 2, CH - 2, "o");
-      g.text("0", s.x + CW / 2, this.deckY + 9, "o", { align: "center" });
-    }
-    if (left > 0) {
-      // How many are left, on a brass tag.
-      const tag = String(left);
-      // A pixel clear of the lit edge on the left and of the border on the right.
-      const tw = textWidth(tag, true) + 5;
-      const tx = s.x + Math.floor((CW - tw) / 2);
-      g.panel(tx, this.deckY + CH - 3, tw, 9, "g", "a", "f");
-      g.text(tag, tx + 3, this.deckY + CH - 1, "a", { small: true });
-    }
-    // Discard pile: the top card and the edges of the two before it.
-    const hidden = this.flights.filter((f) => f.dest.kind === "pile").length;
-    const pile = b.pile.slice(0, b.pile.length - hidden);
+  protected burstFrom(): Point {
     const p = this.pilePos();
-    g.frame(p.x + 1, p.y + 1, CW - 2, CH - 2, "o");
-    const shown = pile.slice(-3);
-    shown.forEach((c, k) => {
-      const off = (shown.length - 1 - k) * 3;
-      const top = k === shown.length - 1;
-      const land = top ? this.landT.get("pile") : undefined;
-      const [sx, sy] = land !== undefined ? wobble(land / 0.4, 0.15) : [1, 1];
-      if (top) g.rectA(p.x + 1, p.y + CH, CW - 2, 1, "0", 0.35);
-      this.drawCard(g, c, p.x - off, p.y, { sx, sy, white: land !== undefined && land < 0.035 });
-    });
+    return { x: p.x + CW / 2, y: p.y + 8 };
   }
 
-  private drawHint(g: Gfx, m: number): void {
-    const bob = Math.round(Math.sin(this.room.time * 3));
-    const p = m === DRAW ? this.stockPos(this.tv.deal.stock.length - board(this.tv).drawn) : this.home(m);
-    // The stock is pointed at from the left: the status line sits right above it.
-    if (m === DRAW) drawHintArrowRight(g, p.x - 8 + bob, p.y + Math.floor(CH / 2), "6");
-    else drawHintArrow(g, p.x + CW / 2, p.y - 8 + bob, "g");
+  protected clearedText(): string {
+    return t("Table cleared!");
   }
 
-  private drawOrder(g: Gfx): void {
-    const p = this.party;
-    if (p) drawOrder(g, p.deal, p.t >= AT ? p.t - AT : null, Infinity, this.room.time, this.frame.card);
-    else drawOrder(g, this.tv.deal, null, this.cardT, this.room.time, this.frame.card);
+  protected statusText(deal: Deal, b: Board): string {
+    const { moves, solved } = this.own;
+    if (moves.length === 0 && solved < 2) return t("Tap a card one up or down");
+    if (moves.length < 2 && coinState(deal, moves) === "open") return t("Lucky coin! Play its card before the stock");
+    if (playable(this.own).length === 0 && b.drawn < deal.stock.length) return t("Nothing fits - turn the stock");
+    return tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
   }
 
-  private drawTopBar(g: Gfx): void {
-    this.rewards.drawTopBar(g, msg("Tavern"), "g");
-  }
-
-  private drawInfo(g: Gfx): void {
-    const y = this.deckY - 11;
-    const { deal, board: b } = this.view();
-    let text: string;
-    let c: PaletteKey = "f";
-    if (this.party) text = this.party.t >= AT ? t("Table cleared!") : "";
-    else if (this.outShown) text = "";
-    else if (this.note && this.noteT < 2.2) {
-      text = this.note;
-      c = "e";
-    } else if (this.flights.some((f) => f.delay > 0)) text = "";
-    else if (this.tv.moves.length === 0 && this.tv.solved < 2) text = t("Tap a card one up or down");
-    else if (this.tv.moves.length < 2 && coinState(deal, this.tv.moves) === "open") text = t("Lucky coin! Play its card before the stock");
-    else if (playable(this.tv).length === 0 && b.drawn < deal.stock.length) text = t("Nothing fits - turn the stock");
-    else text = tn(deal.table.length - clearedCount(b), "{n} card left on the table", "{n} cards left on the table");
+  /** With the run of cards played, once there is one. */
+  protected figures(): [string, PaletteKey][] {
     const run = this.party ? 0 : this.chain();
-    // On its side in the side column under the signs (the figures go under the cards: drawFigures).
-    if (this.frame.side) return drawInfo(g, this.frame, text, y, footLabels(), this.signsBottom(), c);
-    if (text) g.text(text, g.w / 2, Math.round(this.toScreen({ x: 0, y }).y), c, { align: "center", shadow: "0" });
-    // Numbers beside the pile.
-    const at = this.toScreen({ x: PILE_X + CW, y: this.deckY });
-    const ix = Math.round(at.x) + 12;
-    const dy = Math.round(at.y);
-    g.text(t(LAYOUTS[deal.layout]!.name), ix, dy + 1, "e", { shadow: "0" });
-    g.text(t("Deal {n}", { n: this.tv.rounds + (this.party ? 0 : 1) }), ix, dy + 11, "p", { shadow: "0" });
-    if (run >= 2) g.text(t("Run {n}", { n: run }), ix, dy + 21, run >= 6 ? "g" : "f", { shadow: "0" });
-  }
-
-  /** On its side: the layout's name, the deal and the run in a line under the cards. */
-  private drawFigures(g: Gfx): void {
-    const { deal } = this.view();
-    const run = this.party ? 0 : this.chain();
-    const a = this.tabArea();
-    const stats: [string, PaletteKey][] = [[t(LAYOUTS[deal.layout]!.name), "e"], [t("Deal {n}", { n: this.tv.rounds + (this.party ? 0 : 1) }), "p"]];
-    if (run >= 2) stats.push([t("Run {n}", { n: run }), run >= 6 ? "g" : "f"]);
-    this.drawStats(g, stats, a.x + a.w / 2, a.y + a.h + 4);
-  }
-
-  private drawOut(g: Gfx): void {
-    const b = board(this.tv);
-    const cleared = clearedCount(b);
-    this.drawShort(g, this.outPanel(), t("Out of cards"), t("Cleared {n} of {all}", { n: cleared, all: b.removed.length }), partialReward(this.tv.deal, cleared).tincture ?? 0, t("Undo or try again?"));
+    const out = super.figures();
+    if (run >= 2) out.push([t("Run {n}", { n: run }), run >= 6 ? "g" : "f"]);
+    return out;
   }
 }
-

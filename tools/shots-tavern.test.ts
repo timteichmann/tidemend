@@ -23,7 +23,7 @@ describe.runIf(process.env.SHOTS)("tavern screenshots", () => {
       const { game, scenes, canvas, step, render } = kit.stage({ h, trades: { tavern: { table: "tideturn", tideturn: tv } } });
       const scene = new TavernScene(game);
       scenes.go(scene);
-      const internals = scene as unknown as { home(i: number): { x: number; y: number }; stockPos(n: number): { x: number; y: number }; tv: State; deckY: number };
+      const internals = scene as unknown as { home(i: number): { x: number; y: number }; stockPos(n: number): { x: number; y: number }; own: State; deckY: number };
       const tapAt = (x: number, y: number) => { scenes.pointerDown({ x, y }); scenes.pointerUp({ x, y }); };
       const tap = (i: number) => {
         const p = internals.home(i);
@@ -34,7 +34,7 @@ describe.runIf(process.env.SHOTS)("tavern screenshots", () => {
         tapAt(p.x + CW / 2, p.y + CH / 2);
       };
       const move = (m: number) => (m === logic.DRAW ? tapStock() : tap(m));
-      const live = () => internals.tv;
+      const live = () => internals.own;
       return { game, scenes, canvas, step, render, tap, tapAt, tapStock, move, live, h, deckY: () => internals.deckY };
     }
 

@@ -46,10 +46,10 @@ describe.runIf(process.env.SHOTS)("tavern tables screenshots", () => {
       const s = kit.stage({ h, trades: { tavern: { table: "pyramid", pyramid: ps } } });
       const scene = new PyramidScene(s.game);
       s.scenes.go(scene);
-      const internals = scene as unknown as { home(i: number): { x: number; y: number }; stockPos(n: number): { x: number; y: number }; wastePos(): { x: number; y: number }; ps: PState; deckY: number };
+      const internals = scene as unknown as { home(i: number): { x: number; y: number }; stockPos(n: number): { x: number; y: number }; pilePos(): { x: number; y: number }; own: PState; deckY: number };
       const tapAt = tapper(s);
       const tapPlace = (at: number) => {
-        const p = at === py.WASTE ? internals.wastePos() : internals.home(at);
+        const p = at === py.WASTE ? internals.pilePos() : internals.home(at);
         tapAt(p.x + CW / 2, p.y + 4);
       };
       const move = (m: number) => {
@@ -59,7 +59,7 @@ describe.runIf(process.env.SHOTS)("tavern tables screenshots", () => {
         }
         for (const at of py.partsOf(m)) tapPlace(at);
       };
-      return { ...s, tapAt, tapPlace, move, live: () => internals.ps, deckY: () => internals.deckY };
+      return { ...s, tapAt, tapPlace, move, live: () => internals.own, deckY: () => internals.deckY };
     }
 
     {
