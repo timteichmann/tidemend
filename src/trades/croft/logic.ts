@@ -541,7 +541,7 @@ export const enlarge = (rows: readonly string[], k: number): string[] =>
   rows.flatMap((row) => Array<string>(k).fill([...row].map((ch) => ch.repeat(k)).join("")));
 
 /** A picture for this stage: rows plus which motif it shows. `found` lists the heirlooms in the logbook. */
-export function makePicture(s: CroftState, st: Stage, found: readonly string[] = []): { rows: string[]; motif: Motif } {
+function makePicture(s: CroftState, st: Stage, found: readonly string[] = []): { rows: string[]; motif: Motif } {
   const size = sizeAt(s, s.stage, s.solved === 0);
   // From the second stage on, now and then an heirloom of the cove's guilds.
   const motif = maybeHeirloom(s, s.stage, size, found, s.recent.slice(-RECENT_HEIRLOOMS)) ?? pickMotif(s, size, s.recent);
@@ -654,7 +654,7 @@ function stuckRate(rng: RngState, p: Puzzle, tries = 24): number {
 }
 
 /** Share of `tries` thinking-ahead playouts that get stuck. */
-export function trapRate(rng: RngState, p: Puzzle, tries = 8): number {
+function trapRate(rng: RngState, p: Puzzle, tries = 8): number {
   let stuck = 0;
   for (let k = 0; k < tries; k++) if (!lookahead(rng, p)) stuck++;
   return stuck / tries;
@@ -756,7 +756,7 @@ const PLAYOUTS = 32;
 const LOOKAHEADS = 6;
 
 /** Whether a puzzle can be unravelled with one slot fewer (unknown counts as no). */
-export const fitsFewerSlots = (p: Puzzle, budget = SEARCH): boolean => solve({ ...p, slots: p.slots - 1 }, undefined, budget) !== null;
+const fitsFewerSlots = (p: Puzzle, budget = SEARCH): boolean => solve({ ...p, slots: p.slots - 1 }, undefined, budget) !== null;
 
 /**
  * The basket for a picture: random deals that the solver can unravel (and,

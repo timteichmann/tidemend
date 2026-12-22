@@ -4,7 +4,7 @@ import {  } from "../stage";
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
 import {
-  BEE_STAGE, beeUnit, honeyPay, honeyed, takeHoney, SIZES, TARGET_GIVENS, bitOf, candidates, clearPatch, conflicts, countSolutions, finishPuzzle, generate, hint, isSolved, isValidSolution, makePuzzle, newGarden, parseGarden, plant,
+  BEE_STAGE, beeUnit, honeyPay, honeyed, takeHoney, SIZES, TARGET_GIVENS, bitOf, candidates, conflicts, countSolutions, finishPuzzle, generate, hint, isSolved, isValidSolution, makePuzzle, newGarden, parseGarden, plant,
   shapeOf, solveLogic, toggleNote, undo, type GardenState, type Size,
 } from "./logic";
 
@@ -141,7 +141,6 @@ describe("garden play", () => {
     expect(s.cells[i]).toBe(0);
     const given = s.puzzle.givens.findIndex((x) => x > 0);
     expect(plant(s, given, 1)).toBe(false);
-    expect(clearPatch(s, given)).toBe(false);
     // Seed markers go on bare soil only.
     plant(s, i, v);
     expect(toggleNote(s, i, 2)).toBe(false);

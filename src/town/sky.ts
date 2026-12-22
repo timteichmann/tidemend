@@ -104,6 +104,6 @@ export function pinMoon(phase: number | null): void {
 }
 
 /** Today's moon phase, unless pinned. */
-export function phaseNow(now = Date.now()): number {
+function phaseNow(now = Date.now()): number {
   return pinned ?? moonPhase(now);
 }

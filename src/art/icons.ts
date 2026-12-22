@@ -82,23 +82,6 @@ defineSprite("ui_check", [
   "oooo  ",
   " oo   ",
 ]);
-defineSprite("ui_lock", [
-  " 000 ",
-  "0   0",
-  "0   0",
-  "00000",
-  "0ggg0",
-  "0gag0",
-  "0ggg0",
-  "00000",
-]);
-defineSprite("ui_spark", [
-  "  g  ",
-  "  f  ",
-  "gf6fg",
-  "  f  ",
-  "  g  ",
-]);
 defineSprite("ui_heart", [
   ".00.00.",
   "0kk0ik0",

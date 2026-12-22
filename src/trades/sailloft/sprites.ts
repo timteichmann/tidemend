@@ -70,16 +70,3 @@ defineSprite("sl_pins", [
   ".0dddddc0",
   ".00000000",
 ]);
-
-/** Shears for cutting canvas. */
-defineSprite("sl_shears", [
-  "00.....00.",
-  "0v0...0u0.",
-  ".0v0.0u0..",
-  "..0vvu0...",
-  "...0t0....",
-  "..0i0i0...",
-  ".0i0.0i0..",
-  ".0j0.0j0..",
-  "..00..00..",
-]);

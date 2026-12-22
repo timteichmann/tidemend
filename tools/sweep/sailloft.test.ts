@@ -30,7 +30,7 @@ function lineFits(clue: readonly number[], n: number): number[] {
  * that fits its clue, top to bottom, and dropping any choice a column's clue
  * already rules out. Independent of the game's line solver.
  */
-export function countPictures(rows: readonly string[], limit = 2): number {
+function countPictures(rows: readonly string[], limit = 2): number {
   const clues = cluesOf(rows);
   const h = clues.rows.length;
   const w = clues.cols.length;

@@ -149,18 +149,9 @@ export class Composer {
     return arr[Math.floor(this.rand() * arr.length)]!;
   }
 
-  get beatsPerBar(): number {
-    return this.theme.beatsPerBar;
-  }
-
   /** Seconds per bar. */
   get barSeconds(): number {
     return (60 / this.theme.bpm) * this.theme.beatsPerBar;
-  }
-
-  /** Which part of the form the *next* bar belongs to. */
-  get section(): Section {
-    return this.plan[0]?.section ?? "rest";
   }
 
   private newCycle(): void {

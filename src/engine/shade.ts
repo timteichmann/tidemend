@@ -62,7 +62,7 @@ export function turf(g: Gfx, x: number, y: number, w: number, h: number, mid = T
 }
 
 /** Water from bright shallows down to the deep: five tones a step, for `water`. */
-export const SEA = ramp(["5", "4", "3", "2", "1", "0"], 5);
+const SEA = ramp(["5", "4", "3", "2", "1", "0"], 5);
 
 /**
  * Still water: `depth(x, y)` picks the tone of SEA (5 for every step of 5, 4, 3, 2, 1, 0: colour "3" is 10),

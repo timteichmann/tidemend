@@ -69,7 +69,7 @@ export const SHUFFLES = 1;
 export const FINAL_UNDOS = 1;
 
 /** Undos and shuffles per order at the market's stage. */
-export function helpers(stage: number | undefined): { undos: number; shuffles: number } {
+function helpers(stage: number | undefined): { undos: number; shuffles: number } {
   return clampStage(stage) === STAGES ? { undos: FINAL_UNDOS, shuffles: 0 } : { undos: UNDOS, shuffles: SHUFFLES };
 }
 
@@ -240,12 +240,12 @@ function roundSize(stocked: number, s: RngState): number {
 }
 
 /** Crates in a heap: one at first, one more every second order, up to MAX_CRATES. */
-export function crateCount(stocked: number): number {
+function crateCount(stocked: number): number {
   return Math.min(MAX_CRATES, 2 + Math.floor(stocked / 2));
 }
 
 /** Most hits a crate may need: one for the first three orders, then two, then three from the seventh on. */
-export function maxHits(stocked: number): number {
+function maxHits(stocked: number): number {
   return stocked < 2 ? 1 : stocked < 4 ? 2 : MAX_HITS;
 }
 
@@ -262,7 +262,7 @@ function kindCount(stocked: number): number {
 /** Building stage from which orders may ask for a tidy stall. */
 export const TIDY_STAGE = 2;
 /** Chance that an order does. */
-export const TIDY_CHANCE = 0.4;
+const TIDY_CHANCE = 0.4;
 /** Most tiles a tidy tray holds at once. */
 export const TIDY = 3;
 

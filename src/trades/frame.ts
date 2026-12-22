@@ -27,13 +27,13 @@ export interface Rect {
 }
 
 /** The top bar's height (see topbar.ts); its shadow reaches two rows further. */
-export const BAR_H = 17;
+const BAR_H = 17;
 
 /** Side column: about a third of the screen, within these widths. */
 const SIDE_MIN = 112;
 const SIDE_MAX = 148;
 /** The order card in the side column: tall enough for the name, three lines of ask and the payment. */
-export const SIDE_CARD_H = 62;
+const SIDE_CARD_H = 62;
 /** Buttons stacked at the side column's foot. */
 const SIDE_BTN_H = 14;
 const SIDE_BTN_STEP = 17;

@@ -480,7 +480,7 @@ export function hint(s: SmithyState): Hint | null {
 /** Building stage from which plates may have a brass rivet. */
 export const BRASS_STAGE = 2;
 /** Chance that a plate has one. */
-export const BRASS_CHANCE = 0.4;
+const BRASS_CHANCE = 0.4;
 
 const touches = (sp: Span, rivet: number | undefined): boolean => rivet !== undefined && (sp.a === rivet || sp.b === rivet);
 

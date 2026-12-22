@@ -18,7 +18,7 @@ import type { Gfx } from "./gfx";
 import type { PaletteKey } from "./palette";
 
 /** 3x3 marks, the most distinct first. */
-export const MARKS: readonly (readonly string[])[] = [
+const MARKS: readonly (readonly string[])[] = [
   [".x.", "xxx", ".x."], // plus
   ["xxx", "x.x", "xxx"], // ring
   ["x.x", ".x.", "x.x"], // cross

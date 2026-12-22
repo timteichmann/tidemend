@@ -13,7 +13,7 @@ import { msg } from "./i18n";
 
 type Motion = "normal" | "reduced" | "off";
 
-export const MOTIONS: readonly Motion[] = ["normal", "reduced", "off"];
+const MOTIONS: readonly Motion[] = ["normal", "reduced", "off"];
 
 /** Each setting's name on the menu button (translated there). */
 export const MOTION_NAMES: Record<Motion, string> = { normal: msg("normal"), reduced: msg("reduced"), off: msg("off") };

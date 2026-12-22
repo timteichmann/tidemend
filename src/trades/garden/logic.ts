@@ -410,7 +410,7 @@ export function countSolutions(size: Size, start: readonly number[], limit = 2):
 // ---- generation ----
 
 /** A random finished plot. */
-export function fullGrid(rng: RngState, size: Size): number[] {
+function fullGrid(rng: RngState, size: Size): number[] {
   const shape = shapeOf(size);
   const grid = new Array<number>(size * size).fill(0);
   const rec = (): boolean => {
@@ -507,7 +507,7 @@ export const STAGE_AT: readonly number[] = [0, 2, 5, 9, 16];
  * Size and tier of the next plot at the garden's stage. A hard plot now and
  * then gives way to an easier one for a breather.
  */
-export function levelFor(s: GardenState): { size: Size; tier: Tier } {
+function levelFor(s: GardenState): { size: Size; tier: Tier } {
   const k = rampAt(STAGE_AT, s.stage);
   if (k < 2) return { size: 4, tier: 0 };
   if (k < 4) return { size: 6, tier: 0 };
@@ -604,12 +604,6 @@ export function toggleNote(s: GardenState, i: number, v: number): boolean {
   return commit(s, [[i, 0, s.notes[i]! ^ bitOf(v)]]);
 }
 
-/** Clear a patch: the planted herb, or else its seed markers. */
-export function clearPatch(s: GardenState, i: number): boolean {
-  if (isGiven(s, i)) return false;
-  return commit(s, [[i, 0, 0]]);
-}
-
 /** Take back the last step. Returns the patches it touched, or null if there is nothing to undo. */
 export function undo(s: GardenState): number[] | null {
   const rec = s.history.pop();
@@ -632,7 +626,7 @@ export function undo(s: GardenState): number[] | null {
 /** Building stage from which plots may have a bee skep. */
 export const BEE_STAGE = 2;
 /** Chance that a 6x6 or 9x9 plot has one. */
-export const BEE_CHANCE = 0.4;
+const BEE_CHANCE = 0.4;
 /** `first` when one step finished several units at once. */
 export const FIRST_TIE = -1;
 

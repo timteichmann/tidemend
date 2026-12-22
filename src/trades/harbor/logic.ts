@@ -537,7 +537,7 @@ const bonusFor = (optimal: number): number => payOf("harbor", (optimal >= 12 ? 2
 /** Building stage from which charters may have a log raft. */
 export const RAFT_STAGE = 2;
 /** Chance that a charter has one. */
-export const RAFT_CHANCE = 0.4;
+const RAFT_CHANCE = 0.4;
 /** Moves that landing the raft may add to the shortest way out. */
 const RAFT_EXTRA: readonly [number, number] = [1, 6];
 
@@ -547,7 +547,7 @@ export function raftPay(optimal: number): Bundle {
 }
 
 /** Slipway positions for boat `i`: the side walls at either end of an east-west line, the quay below a north-south one. */
-export function berths(boats: readonly Boat[], i: number): number[] {
+function berths(boats: readonly Boat[], i: number): number[] {
   const b = boats[i]!;
   return b.v ? [span(b)] : [0, span(b)];
 }

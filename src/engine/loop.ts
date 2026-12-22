@@ -26,9 +26,7 @@ export const SLEEP_AFTER_FRAMES = 30;
 /** Milliseconds after the last input before the loop may sleep. */
 export const INPUT_AWAKE_MS = 2000;
 /** The longest sleep, in milliseconds, even with the calm clocks stopped (timers still run). */
-export const MAX_SLEEP_MS = 1000 / 15;
-/** Seconds before something starts moving on its own that a scene should say it animates (Scene.animating). */
-export const WAKE_LEAD = MAX_SLEEP_MS / 1000 + 0.05;
+const MAX_SLEEP_MS = 1000 / 15;
 /** With the frame cap on (battery saver): frames this far apart, in milliseconds, at the closest. */
 const CAP_MS = 1000 / 60;
 /** How early a refresh may come and still count as due under the cap: refreshes jitter. */

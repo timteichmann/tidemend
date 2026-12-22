@@ -128,7 +128,7 @@ export function pour(s: ApothecaryState, from: number, to: number): number {
 /** Building stage from which brews may have moonwater. */
 export const MOON_STAGE = 2;
 /** Chance that a brew has a drop of moonwater. */
-export const MOON_CHANCE = 0.4;
+const MOON_CHANCE = 0.4;
 
 /** What a bottled drop of moonwater pays: a rare tincture, worth more at later stages. */
 export function moonPay(s: ApothecaryState): Bundle {
@@ -367,7 +367,7 @@ export function playout(bottles: readonly Bottle[], rng: RngState): boolean {
 const PLAYOUTS = 24;
 
 /** Share of careless playouts that get stuck on this shelf. */
-export function stuckShare(bottles: readonly Bottle[], rng: RngState): number {
+function stuckShare(bottles: readonly Bottle[], rng: RngState): number {
   let stuck = 0;
   for (let k = 0; k < PLAYOUTS; k++) if (!playout(bottles, rng)) stuck++;
   return stuck / PLAYOUTS;

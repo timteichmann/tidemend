@@ -101,7 +101,7 @@ export function timber(g: Gfx, x: number, y: number, bw: number, bh: number, see
 }
 
 /** A patch of bare brick where the limewash has flaked off: ragged edge, a lit lip along the bottom. */
-export function brickPatch(g: Gfx, x: number, y: number, pw: number, ph: number): void {
+function brickPatch(g: Gfx, x: number, y: number, pw: number, ph: number): void {
   for (let r = 0; r < ph; r++) {
     // Ragged ends: each row a little shorter or longer.
     const cut = hash2(x + r, y) % 4;

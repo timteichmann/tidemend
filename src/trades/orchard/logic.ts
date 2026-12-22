@@ -183,7 +183,7 @@ const matchable = (t: Tile | null | undefined): t is Tile => !!t && t.special !=
 /** Ramp point (baskets delivered on the old ramp) from which golden apples come: the second stage. */
 export const GOLDEN_AT = 3;
 /** Chance that a delivered basket shakes a golden apple loose (when none is on the board or due). */
-export const GOLDEN_CHANCE = 0.35;
+const GOLDEN_CHANCE = 0.35;
 
 /** What a picked golden apple pays: a good basket's worth of fruit, more at later stages. */
 export function goldenPay(s: OrchardState): Bundle {
@@ -299,7 +299,7 @@ export const rampOf = (s: OrchardState): number => rampAt(STAGE_AT, s.stage);
  * Kinds in play after `delivered` baskets: 4 at first (lots of easy matches
  * and cascades), 5 from the third basket, all 6 from the sixth.
  */
-export function kindsInPlay(delivered: number): readonly Kind[] {
+function kindsInPlay(delivered: number): readonly Kind[] {
   return KIND_ORDER.slice(0, delivered < 2 ? 4 : delivered < 5 ? 5 : 6);
 }
 

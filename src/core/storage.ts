@@ -4,7 +4,6 @@
 export interface KeyValueStore {
   get(key: string): Promise<string | undefined>;
   set(key: string, value: string): Promise<void>;
-  delete(key: string): Promise<void>;
 }
 
 const DB_NAME = "tidemend";
@@ -40,10 +39,6 @@ class IdbStore implements KeyValueStore {
   async set(key: string, value: string): Promise<void> {
     await req(this.tx("readwrite").put(value, key));
   }
-
-  async delete(key: string): Promise<void> {
-    await req(this.tx("readwrite").delete(key));
-  }
 }
 
 class LocalStore implements KeyValueStore {
@@ -52,9 +47,6 @@ class LocalStore implements KeyValueStore {
   }
   async set(key: string, value: string) {
     localStorage.setItem(`${DB_NAME}:${key}`, value);
-  }
-  async delete(key: string) {
-    localStorage.removeItem(`${DB_NAME}:${key}`);
   }
 }
 
@@ -65,9 +57,6 @@ export class MemoryStore implements KeyValueStore {
   }
   async set(key: string, value: string) {
     this.data.set(key, value);
-  }
-  async delete(key: string) {
-    this.data.delete(key);
   }
 }
 

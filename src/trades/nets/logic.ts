@@ -414,7 +414,7 @@ export function touchesItself(size: number, p: Path): boolean {
  * next to it and one half joins it. Too few lines are fixed by splitting a
  * long one. Null if this random walk takes too long (the caller retries).
  */
-export function coverGrid(rng: RngState, size: number, pairs: number): Path[] | null {
+function coverGrid(rng: RngState, size: number, pairs: number): Path[] | null {
   const N = size * size;
   const id = new Int16Array(N);
   const lines = new Map<number, Path>();

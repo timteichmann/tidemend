@@ -12,7 +12,7 @@ import { problems, sweep } from "./kit";
  * earlier try could lay them. Returns the best grid found: grid[cell] = the
  * card's place in the deck.
  */
-export function arrange(s: SquaresState, want: number, ok: (g: number[]) => boolean = () => true, restarts = 6, steps = 60_000): number[] {
+function arrange(s: SquaresState, want: number, ok: (g: number[]) => boolean = () => true, restarts = 6, steps = 60_000): number[] {
   const deck = s.deal.deck;
   const cards = new Array<number>(CELLS).fill(-1);
   for (const c of deck) cards[bestCell(cards, c)] = c;

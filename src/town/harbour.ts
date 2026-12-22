@@ -128,11 +128,11 @@ const BERTH: Pt = { x: 92, y: SHORE_Y + 76 };
 const blockKey = (b: Block) => `${b.x0},${b.y0},${b.x1},${b.y1}`;
 
 /** Hours the boats put out and come in, a little apart. */
-export function boatHours(i: number): [number, number] {
+function boatHours(i: number): [number, number] {
   return [6 + i * 0.3, 19 + i * 0.3];
 }
 /** The trader's stay. */
-export const TRADER_HOURS = [9, 18] as const;
+const TRADER_HOURS = [9, 18] as const;
 
 /** Sailing speed, pixels a second. */
 const SPEED = 9;

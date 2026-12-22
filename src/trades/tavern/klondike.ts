@@ -507,7 +507,7 @@ function shuffled(rng: RngState): Card[] {
 }
 
 /** Shuffle until the solver wins a deal within the tier's budget (the cheapest found, should none). */
-export function buildKlondike(rng: RngState, tier: number): { deck: Card[]; solution: number[] } {
+function buildKlondike(rng: RngState, tier: number): { deck: Card[]; solution: number[] } {
   for (let tries = 0; ; tries++) {
     const deck = shuffled(rng);
     // Later tries get a little more room, so a run of hard shuffles still ends.

@@ -39,9 +39,9 @@ export const CATCHES: readonly Catch[] = [
 ];
 
 /** Building stage from which nets may hide a catch. */
-export const CATCH_STAGE = 2;
+const CATCH_STAGE = 2;
 /** Chance that a net does. */
-export const CATCH_CHANCE = 0.3;
+const CATCH_CHANCE = 0.3;
 /** How often each rarity is drawn, relatively. */
 const WEIGHT: Record<Rarity, number> = { 0: 6, 1: 3, 2: 1 };
 

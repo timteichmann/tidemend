@@ -473,7 +473,7 @@ export function timberFor(tier: number): number {
 /** Building stage from which orders may bring a sealed crate. */
 export const SEALED_STAGE = 2;
 /** Chance that an order brings one. */
-export const SEALED_CHANCE = 0.4;
+const SEALED_CHANCE = 0.4;
 
 /** What loading the sealed crate pays: half an order's timber or so, more on harder orders. */
 export function sealedPay(tier: number): Bundle {

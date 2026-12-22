@@ -303,7 +303,7 @@ export function makeDeal(s: SquaresState): void {
 // ---- the lucky coin ----
 
 /** The row and column (indices into LINES) through the coin card's square, or null if it is not placed yet. */
-export function coinLines(s: SquaresState): [number, number] | null {
+function coinLines(s: SquaresState): [number, number] | null {
   const k = s.deal.coin;
   const cell = k === undefined ? undefined : s.moves[k];
   return cell === undefined ? null : [Math.floor(cell / SIZE), SIZE + (cell % SIZE)];

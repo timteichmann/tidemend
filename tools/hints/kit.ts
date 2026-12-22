@@ -25,7 +25,7 @@ import { STAGES } from "../../src/core/stages";
 import { hash2, nextRandom, type RngState } from "../../src/engine/rng";
 
 /** Positions a few random moves into each deal. */
-export const MID = 5;
+const MID = 5;
 
 export interface HintGame<S> {
   id: string;

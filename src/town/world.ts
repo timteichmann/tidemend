@@ -23,9 +23,9 @@ import { laneH, laneTop } from "./scenery";
 import { snowOn } from "./seasonArt";
 
 /** The woods' edge wanders about this column (they lie left of it). */
-export const WOODS_X = -30;
+const WOODS_X = -30;
 /** The cliff starts about this column (the headland lies right of it). */
-export const CLIFF_X = 208;
+const CLIFF_X = 208;
 
 /** The woods' edge on screen row `y`. */
 function woodsEdge(y: number): number {

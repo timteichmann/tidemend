@@ -20,7 +20,7 @@ import { RESOURCE_IDS, type Bundle, type Wallet } from "./resources";
 export const STAGES = 5;
 
 /** How many times its base recipe the upgrade to stage 2, 3, 4 and 5 costs. */
-export const UPGRADE_SCALE: readonly number[] = [5, 10, 20, 35];
+const UPGRADE_SCALE: readonly number[] = [5, 10, 20, 35];
 
 /** The state stages live in: which buildings are restored and their stages. */
 export interface StageHost {

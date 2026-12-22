@@ -133,11 +133,6 @@ export class Display {
     screen.orientation?.addEventListener?.("change", () => this.resize());
   }
 
-  /** Wider than tall: scenes use their landscape layouts. */
-  get landscape(): boolean {
-    return isLandscape(this.w, this.h);
-  }
-
   /**
    * The UI size setting changes something on this screen: the scale the
    * smallest size allows is below the one that fits. Phones never get there.

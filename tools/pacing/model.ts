@@ -98,7 +98,7 @@ export interface TradeModel {
 }
 
 /** Sample `seeds` deals of `trade` at every stage. Throws if a trade's deal holds no reward. */
-export function modelTrade(trade: string, seeds: number): TradeModel {
+function modelTrade(trade: string, seeds: number): TradeModel {
   const makers = MAKERS[trade];
   if (!makers) throw new Error(`No deal for trade ${trade}`);
   const stages: StageModel[] = [];

@@ -17,7 +17,7 @@ export const WEATHERS = ["clear", "cloudy", "rain", "fog", "storm"] as const;
 export type Weather = (typeof WEATHERS)[number];
 
 /** Hours in one spell of weather. */
-export const SPELL_HOURS = 3;
+const SPELL_HOURS = 3;
 
 /** How likely each weather is to set in, out of 100, by season. */
 const ODDS: Record<Season, Record<Weather, number>> = {

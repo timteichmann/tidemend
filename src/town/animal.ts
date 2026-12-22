@@ -292,16 +292,6 @@ export class Animal {
     this.acts.push({ do: "go", path: [to], speed, streets: true });
   }
 
-  /** Where the queued actions leave the animal. */
-  last(): Pt {
-    for (let i = this.acts.length - 1; i >= 0; i--) {
-      const a = this.acts[i]!;
-      if (a.do === "go" && a.path.length) return a.path[a.path.length - 1]!;
-      if (a.do === "leap") return a.to;
-    }
-    return { x: this.x, y: this.y };
-  }
-
   pose(pose: string, secs: number, wag?: number): void {
     this.acts.push({ do: "pose", pose, secs, wag });
   }

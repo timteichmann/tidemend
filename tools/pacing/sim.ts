@@ -37,7 +37,7 @@ export type Profile =
   | { kind: "avoider"; avoid: string }
   | { kind: "pair"; pair: readonly [string, string] };
 
-export function profileName(p: Profile): string {
+function profileName(p: Profile): string {
   switch (p.kind) {
     case "balanced": return "balanced";
     case "greedy": return "greedy";

@@ -432,7 +432,7 @@ function makeRoom(rng: RngState, t: Tier): { cols: number; rows: number; map: st
  * and its pulls taken back in reverse that solution. Returns null if no pose
  * needs at least `minPushes`.
  */
-export function pullApart(
+function pullApart(
   room: { cols: number; rows: number; map: string }, goals: readonly number[], minPushes: number, limit = 60_000,
 ): { crates: number[]; worker: number; pushes: number; solution: Push[] } | null {
   const p = { ...room, goals: [...goals] };
@@ -500,7 +500,7 @@ function onBeds(n: { crates: number[] }, p: { goals: number[] }): number {
 /** Building stage from which cellars may hold russets. */
 export const RUSSET_STAGE = 2;
 /** Chance that a cellar holds russets. */
-export const RUSSET_CHANCE = 0.4;
+const RUSSET_CHANCE = 0.4;
 /** Fewest pushes it should take to get the russets to the hatch. */
 const RUSSET_PUSHES = 3;
 /** Searches (and poses each) allowed for a finish around the russets when the known solution is blocked by them. */

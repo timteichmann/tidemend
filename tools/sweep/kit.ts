@@ -40,7 +40,7 @@ export interface SweepGame<S> {
 }
 
 /** Seeds per stage: SWEEP=n, or 300 for SWEEP=1. */
-export function seedCount(): number {
+function seedCount(): number {
   const n = Number(process.env.SWEEP);
   return Number.isFinite(n) && n > 1 ? Math.floor(n) : 300;
 }
@@ -49,10 +49,10 @@ export function seedCount(): number {
 export const seedOf = (i: number, stage: number): number => hash2(i, 0x5eed + stage) | 0;
 
 /** The last day the sweep checks tide puzzles for. */
-export const LAST_TIDE_DAY = "2027-12-31";
+const LAST_TIDE_DAY = "2027-12-31";
 
 /** Every day from today to LAST_TIDE_DAY. */
-export function tideDays(): string[] {
+function tideDays(): string[] {
   const out: string[] = [];
   for (let n = dayNumber(dayKey()); n <= dayNumber(LAST_TIDE_DAY); n++) out.push(dayFromNumber(n));
   return out;

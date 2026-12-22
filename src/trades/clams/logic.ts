@@ -359,9 +359,9 @@ export function payFor(p: Pick<Puzzle, "reward">, escaped: number): Bundle {
 // ---- the pearl ----
 
 /** Building stage from which flats may hold a pearl. */
-export const PEARL_STAGE = 2;
+const PEARL_STAGE = 2;
 /** Chance that a flat holds a pearl. */
-export const PEARL_CHANCE = 0.5;
+const PEARL_CHANCE = 0.5;
 
 /** What a found pearl pays: half an order's fish or so, more on harder flats. */
 export function pearlPay(tier: number): Bundle {

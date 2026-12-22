@@ -220,7 +220,7 @@ function addInto(into: Raw, from: Raw): void {
   }
 }
 
-export const STATS_MIGRATIONS: readonly StatsMigration[] = [
+const STATS_MIGRATIONS: readonly StatsMigration[] = [
   {
     added: "2026-12-09",
     what: "The Stone Quay became the Cargo Dock (quay to cargo): its play time and pay join the Cargo Dock's, and its payouts are logged under it.",

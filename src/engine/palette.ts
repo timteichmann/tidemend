@@ -49,10 +49,6 @@ export function isPaletteKey(k: string): k is PaletteKey {
   return Object.prototype.hasOwnProperty.call(PALETTE, k);
 }
 
-export function color(k: PaletteKey): string {
-  return PALETTE[k];
-}
-
 /** The colour of cast shadows, laid on see-through (Gfx.rectA and ellipse in "0"): a violet night blue, so what lies in shade stays colourful. */
 export const SHADOW = "#130e2e";
 

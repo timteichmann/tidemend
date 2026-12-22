@@ -38,9 +38,9 @@ import { rampAt } from "../stage";
 export const COLS = 6;
 export const ROWS = 7;
 /** Chance that pulling off a dust sheet reveals an item. */
-export const FIND_CHANCE = 0.3;
+const FIND_CHANCE = 0.3;
 /** Chance that a generator drops a beach find instead of its own item (about one in twenty). */
-export const RARE_CHANCE = 0.05;
+const RARE_CHANCE = 0.05;
 /** Levels of the generator chains. */
 export const MAX_LEVEL = 8;
 export const ORDER_SLOTS = 3;
@@ -77,7 +77,7 @@ export const CHAIN_DEFS: Record<ChainId, ChainDef> = {
 };
 
 /** Chains with a generator (the rest come from finds: beach finds and salvage). */
-export function hasGenerator(chain: ChainId): chain is GenChainId {
+function hasGenerator(chain: ChainId): chain is GenChainId {
   return CHAIN_DEFS[chain].generator !== null;
 }
 
@@ -114,23 +114,23 @@ export type Cell = Item | Generator | Flotsam | null;
 /** Orders delivered before the tide starts bringing crates. */
 export const FLOTSAM_AT = 3;
 /** Orders delivered before iron-banded crates (two knocks) turn up. */
-export const BANDED_AT = 10;
+const BANDED_AT = 10;
 const BANDED_CHANCE = 0.35;
 /** Most crates on the board at once. */
 export const MAX_FLOTSAM = 4;
 /** Chance that a broken plain crate holds salvage; a banded one always does. */
-export const SALVAGE_CHANCE = 0.7;
+const SALVAGE_CHANCE = 0.7;
 /** Chance that a banded crate's salvage is a level 2 piece. */
 const BANDED_LEVEL2 = 0.5;
 /** Orders delivered before orders may ask for salvage. */
 export const SALVAGE_ORDERS_AT = 6;
 /** Chance that a new order also wants a piece of salvage (one such order at a time). */
-export const SALVAGE_ORDER_CHANCE = 0.15;
+const SALVAGE_ORDER_CHANCE = 0.15;
 /** What a piece of salvage pays in an order, by level; packed in the crate it pays SALVAGE_HAUL. */
-export const SALVAGE_PAY = [0, 4, 9, 20, 42, 88, 180] as const;
+const SALVAGE_PAY = [0, 4, 9, 20, 42, 88, 180] as const;
 export const SALVAGE_HAUL = [0, 1, 3, 7, 15, 32, 66] as const;
 /** Chance that a salvage order at the last stage asks for the top piece, a figurehead. */
-export const FIGUREHEAD_CHANCE = 0.2;
+const FIGUREHEAD_CHANCE = 0.2;
 
 /** Orders delivered before barnacles start crusting onto items. */
 export const BARNACLE_AT = 6;
@@ -335,7 +335,7 @@ export function encrust(s: WorkshopState, except: number | null = null): number 
 }
 
 /** Knock the crates next to `i`; returns the cells knocked. A crate that breaks may leave salvage. */
-export function knockAround(s: WorkshopState, i: number): number[] {
+function knockAround(s: WorkshopState, i: number): number[] {
   const out: number[] = [];
   for (const n of neighbours(i)) {
     const c = s.cells[n];
@@ -429,7 +429,7 @@ const LEVEL7_AT = 12;
 const LEVEL8_AT = 24;
 
 /** Highest level an order may ask for at point `delivered` of the old progress ramp. */
-export function topLevel(delivered: number): number {
+function topLevel(delivered: number): number {
   // One step every two orders, starting at 3, up to 6; the last two take longer.
   if (delivered >= LEVEL8_AT) return 8;
   if (delivered >= LEVEL7_AT) return 7;

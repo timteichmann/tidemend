@@ -22,7 +22,7 @@ import type { Rect } from "../frame";
 /** Where the back wall starts, under the order card. */
 export const WALL_TOP = 58;
 /** The signs to switch tables hang just under the order card, this tall; the wall's things move down below them. */
-export const SIGN_Y = WALL_TOP;
+const SIGN_Y = WALL_TOP;
 export const SIGN_H = 12;
 
 /** The signs' boxes upright: in a row across the wall under the order card, or two rows if one is too wide. */
@@ -47,7 +47,7 @@ export function sideSigns(s: Rect, top: number, n: number, w: number): Rect[] {
 }
 
 /** Where each of `n` signs `w` wide hangs on a screen `screenW` wide. */
-export function signXs(screenW: number, n: number, w: number): number[] {
+function signXs(screenW: number, n: number, w: number): number[] {
   const gap = 3;
   const x0 = Math.round((screenW - (n * w + (n - 1) * gap)) / 2);
   return Array.from({ length: n }, (_, k) => x0 + k * (w + gap));

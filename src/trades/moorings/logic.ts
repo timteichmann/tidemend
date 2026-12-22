@@ -544,7 +544,7 @@ export function fruitFor(tier: number): number {
 /** Building stage from which fields may have the barge's buoy. */
 export const BARGE_STAGE = 2;
 /** Chance that a field has it. */
-export const BARGE_CHANCE = 0.4;
+const BARGE_CHANCE = 0.4;
 
 /** What landing the barge first pays: half an order's fruit or so, more on harder fields. */
 export function bargePay(tier: number): Bundle {
@@ -575,7 +575,7 @@ export function takeBarge(s: MooringsState): Bundle | null {
 // ---- generation ----
 
 /** Boats laid out at random, none touching, each with its own buoy beside it. Null if they didn't all fit. */
-export function layBoats(rng: RngState, t: Pick<Tier, "cols" | "rows" | "boats">): { boats: number[]; buoys: number[] } | null {
+function layBoats(rng: RngState, t: Pick<Tier, "cols" | "rows" | "boats">): { boats: number[]; buoys: number[] } | null {
   const n = t.cols * t.rows;
   const shape = { cols: t.cols, rows: t.rows };
   const order = Array.from({ length: n }, (_, i) => i);

@@ -432,9 +432,9 @@ export function hint(s: BakeryState): Hint | null {
 // ---- the cherry tart ----
 
 /** Building stage from which batches may have a cherry tart. */
-export const TART_STAGE = 2;
+const TART_STAGE = 2;
 /** Chance that a batch has one. */
-export const TART_CHANCE = 0.4;
+const TART_CHANCE = 0.4;
 
 /** What a tart baked golden pays: half a batch's goods or so, more for bigger trays. */
 export function tartPay(tier: number): Bundle {
@@ -546,7 +546,7 @@ function neighbours(i: number, cols: number, rows: number): number[] {
  * this attempt painted itself into a corner. Grows each piece from the
  * tightest free cell, preferring tight cells as it grows, so few gaps are left.
  */
-export function cutTray(rng: RngState, cols: number, rows: number, blocked: readonly number[], min: number, max: number): Cell[][] | null {
+function cutTray(rng: RngState, cols: number, rows: number, blocked: readonly number[], min: number, max: number): Cell[][] | null {
   const owner = new Array<number>(cols * rows).fill(-1);
   for (const i of blocked) owner[i] = -2;
   const freeN = (c: number) => neighbours(c, cols, rows).filter((n) => owner[n] === -1).length;

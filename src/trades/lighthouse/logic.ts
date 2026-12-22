@@ -632,7 +632,7 @@ function attempt(rng: RngState, t: Tier, strict: boolean): { bay: Bay; nodes: nu
 /** Building stage from which nights may have a bell buoy. */
 export const BUOY_STAGE = 2;
 /** Chance that a night has one. */
-export const BUOY_CHANCE = 0.4;
+const BUOY_CHANCE = 0.4;
 /** Bays tried for one with a spot for the buoy before the night goes without. */
 const BUOY_TRIES = 200;
 

@@ -47,11 +47,6 @@ export function turnCW(m: number): number {
   return ((m << 1) | (m >> 3)) & 15;
 }
 
-/** The side facing `side` (bit). */
-export function opposite(side: number): number {
-  return turnCW(turnCW(side));
-}
-
 /** Number of open sides. */
 export function ends(m: number): number {
   return (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
@@ -340,7 +335,7 @@ export function hint(s: TideMillState): Hint | null {
 /** Building stage from which mills may have a grindstone. */
 export const STONE_STAGE = 2;
 /** Chance that a mill has one. */
-export const STONE_CHANCE = 0.4;
+const STONE_CHANCE = 0.4;
 /** `first` when the water reached several wheels at once. */
 export const FIRST_TIE = -1;
 

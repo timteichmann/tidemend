@@ -11,7 +11,7 @@ const MIDDLE_ROW = 110;
 const BOTTOM_ROW = 175;
 
 /** The town's height: the base frame's. A screen shorter than this scrolls it (see TownFrame.camY). */
-export const TOWN_H = 320;
+const TOWN_H = 320;
 
 /** The frame for a w x h screen: the map as tall as the screen, or as the town where the screen is shorter. */
 export function townFrame(w: number, h: number): TownFrame {

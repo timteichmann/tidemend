@@ -357,7 +357,7 @@ export function coinState(d: Deal, moves: readonly number[]): "won" | "lost" | "
 }
 
 /** Whether `moves` won the coin. */
-export const coinWon = (d: Deal, moves: readonly number[]): boolean => coinState(d, moves) === "won";
+const coinWon = (d: Deal, moves: readonly number[]): boolean => coinState(d, moves) === "won";
 
 /** The coin's pay if this round won it, or null. Call once, before the deal is handed in. */
 export function takeCoin(s: TavernState): Bundle | null {
@@ -444,7 +444,7 @@ export function hint(s: TavernState): number | null {
  * order, or the one that uncovers most when `smart`), else the stock. True if
  * that clears the table, i.e. the deal needs no planning.
  */
-export function greedyClears(d: Deal, smart = false): boolean {
+function greedyClears(d: Deal, smart = false): boolean {
   const l = LAYOUTS[d.layout]!;
   const b = replay(d, [])!;
   for (;;) {
