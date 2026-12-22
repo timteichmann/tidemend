@@ -7,7 +7,10 @@
  * no text may run past its box, the screen or other text, be covered or cut
  * short. The full sweep over every size and data state is `npm run textfit`.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pinDay } from "../../src/core/days";
+import { nextRandom } from "../../src/engine/rng";
+import { pinHour } from "../../src/town/daylight";
 import { shotKit } from "../shotkit";
 import { describeFinding, type Finding } from "../textfit";
 import { WORST, runAll } from "./scenes";
@@ -23,8 +26,6 @@ const WAITING: readonly [Finding["kind"], string][] = [
   ["offscreen", "999K"], ["nobox", "999K"], ["covered", "Workshop"], ["covered", "Werkstatt"], ["covered", "Obstgarten"],
   // German lines longer than their room.
   ["overflow", "Gezeitenrätsel: doppelter Lohn"], ["covered", "Gezeitenrätsel: doppelter Lohn"],
-  ["overflow", "Motiv: die Laterne der Lampenanzünder"], ["offscreen", "Motiv: die Laterne der Lampenanzünder"],
-  ["overlap", "Motiv: die Laterne der Lampenanzünder"], ["covered", "Motiv: die Laterne der Lampenanzünder"],
   ["truncated", "Nerven"], ["truncated", "Landspitze"], ["truncated", "Mittagessen der Netzflicker"], ["truncated", "zu füllen. Körbe: 0"],
   // The Lamp Room's status line stands on its shore of foam and sand, drawn a column at a time: no box to judge it by.
   ["nobox", "Tap a mirror to turn it"], ["nobox", "Spiegel antippen zum Drehen"],
@@ -39,6 +40,18 @@ const waiting = (f: Finding) => WAITING.some(([k, s]) => f.kind === k && f.text 
  */
 const SCROLLED: readonly [Finding["kind"], string][] = [["offscreen", "!"], ["covered", "!"]];
 const scrolled = (f: Finding) => f.scene.startsWith("town") || f.scene.startsWith("building") ? SCROLLED.some(([k, s]) => f.kind === k && f.text === s) : false;
+
+// The same day, the same deals and the same drifting leaves every run: a failure is the change's, not the dice's.
+// (The full sweep deals afresh each time.)
+beforeEach(() => {
+  pinDay("2026-06-15");
+  pinHour(12);
+  const dice = { rngState: 1 };
+  vi.spyOn(Math, "random").mockImplementation(() => nextRandom(dice));
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("text fit", () => {
   for (const lang of ["en", "de"]) {
