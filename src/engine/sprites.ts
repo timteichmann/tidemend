@@ -5,7 +5,8 @@
  * (see palette.ts), so the art lives in the source and is easy to edit and diff.
  * Space or "." mean transparent. Rows are right-padded with transparency to the widest row.
  */
-import { DERELICT, PALETTE, TRANSPARENT, isPaletteKey, type PaletteKey } from "./palette";
+import { DERELICT, PALETTE, SHADOW, TRANSPARENT, isPaletteKey, type PaletteKey } from "./palette";
+import { finish } from "./finish";
 import { bake, type Baked } from "./bake";
 
 export interface SpriteDef {
@@ -106,7 +107,7 @@ function variantColor(k: PaletteKey, v: Variant): string {
     case "derelict":
       return PALETTE[DERELICT[k]];
     case "shadow":
-      return PALETTE["0"];
+      return SHADOW;
     case "white":
       return PALETTE["6"];
   }
@@ -121,21 +122,22 @@ export function spriteImage(name: string, variant: Variant = "normal"): Baked {
   let img = byVariant.get(variant);
   if (img) return img;
   const def = getSprite(name);
+  // A bare shape has one colour; everything else gets its light and shade (finish.ts).
+  const shape = variant === "shadow" || variant === "white";
+  const look = (k: PaletteKey) => variantColor(k, variant);
+  const colors = shape ? def.px.map((k) => (k ? look(k) : null)) : finish(def, look);
   img = bake(def.w, def.h, (ctx) => {
     // Opaque pixels side by side in one colour are filled as one run.
     for (let y = 0; y < def.h; y++) {
       const row = y * def.w;
       for (let x = 0; x < def.w; ) {
-        const k = def.px[row + x];
-        if (!k) {
-          x++;
-          continue;
-        }
-        const c = variantColor(k, variant);
+        const c = colors[row + x];
         let n = 1;
-        while (x + n < def.w && def.px[row + x + n] && variantColor(def.px[row + x + n]!, variant) === c) n++;
-        ctx.fillStyle = c;
-        ctx.fillRect(x, y, n, 1);
+        while (x + n < def.w && colors[row + x + n] === c) n++;
+        if (c) {
+          ctx.fillStyle = c;
+          ctx.fillRect(x, y, n, 1);
+        }
         x += n;
       }
     }

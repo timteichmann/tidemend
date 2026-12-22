@@ -53,16 +53,41 @@ export function color(k: PaletteKey): string {
   return PALETTE[k];
 }
 
-function rgb(hex: string): [number, number, number] {
+/** The colour of cast shadows, laid on see-through (Gfx.rectA and ellipse in "0"): a violet night blue, so what lies in shade stays colourful. */
+export const SHADOW = "#130e2e";
+
+export type Rgb = readonly [number, number, number];
+
+export function rgbOf(hex: string): Rgb {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function nearestKey(target: [number, number, number]): PaletteKey {
+export function hexOf(c: Rgb): string {
+  const n = (Math.round(c[0]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[2]);
+  return `#${n.toString(16).padStart(6, "0")}`;
+}
+
+/** `a` turned `t` of the way to `b`. */
+export function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+const tones = new Map<string, string>();
+
+/** A tone between two palette colours, `t` of the way from `a` to `b`: for skies, water and other wide stretches (Gfx.fill). */
+export function tone(a: PaletteKey, b: PaletteKey, t: number): string {
+  const key = `${a}${b}${t}`;
+  let hex = tones.get(key);
+  if (!hex) tones.set(key, (hex = hexOf(mixRgb(rgbOf(PALETTE[a]), rgbOf(PALETTE[b]), t))));
+  return hex;
+}
+
+function nearestKey(target: Rgb): PaletteKey {
   let best: PaletteKey = "0";
   let bestD = Infinity;
   for (const k of Object.keys(PALETTE) as PaletteKey[]) {
-    const [r, g, b] = rgb(PALETTE[k]);
+    const [r, g, b] = rgbOf(PALETTE[k]);
     const d = (r - target[0]) ** 2 + (g - target[1]) ** 2 + (b - target[2]) ** 2;
     if (d < bestD) {
       bestD = d;
@@ -79,7 +104,7 @@ function nearestKey(target: [number, number, number]): PaletteKey {
 export const DERELICT: Record<PaletteKey, PaletteKey> = (() => {
   const out = {} as Record<PaletteKey, PaletteKey>;
   for (const k of Object.keys(PALETTE) as PaletteKey[]) {
-    const [r, g, b] = rgb(PALETTE[k]);
+    const [r, g, b] = rgbOf(PALETTE[k]);
     const lum = 0.3 * r + 0.59 * g + 0.11 * b;
     const mix = 0.8;
     // Desaturate, darken slightly, nudge toward a cold blue-grey.
