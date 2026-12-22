@@ -152,6 +152,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
   /** "Golden apple!", rising from where one was picked. */
   private findLabel = new FindLabel();
   private fx = new Particles();
+  /** Leaves and petals on the wind: behind the sign, the baskets and the words. */
+  private petals = new Particles();
   /** Hares and butterflies in the meadow, when it is tapped (art/critters.ts). */
   private critters = new Critters(() => ({ left: this.board.play.x, right: this.board.w }));
   private flyers: OrchardFlyer[] = [];
@@ -796,6 +798,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
       this.fx.add({ x: p.x + rand(-1, 1), y: p.y + rand(-1, 1), vy: rand(-4, 4), life: 0.3, color: pickOne(f.trail), twinkle: chance(0.3) });
     });
     this.fx.update(dt, this.time);
+    this.petals.update(dt, this.time);
     this.critters.update(dt);
     this.ambient(dt);
     this.findLabel.update(dt);
@@ -818,7 +821,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     if (chance(dt * (0.15 + wind(this.time) * 0.3))) {
       const { h } = this.board;
       const petal = chance(0.35);
-      this.fx.add({
+      this.petals.add({
         x: this.board.play.x - 2, y: rand(20, h - 10), vx: rand(10, 18), vy: rand(-2, 3), g: 1.5, windy: 22, life: 14,
         color: petal ? pickOne<PaletteKey>(["k", "6"]) : pickOne<PaletteKey>(["p", "o", "q"]), size: petal ? 1 : 2, calm: true,
       });
@@ -835,6 +838,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     this.zoomed(g, (bg) => {
       this.drawBackdrop(bg);
       this.drawBoard(bg);
+      this.petals.draw(bg);
     });
     if (!this.board.landscape) this.drawSign(g);
     this.zoomed(g, (bg) => this.critters.draw(bg));
@@ -844,7 +848,7 @@ export class OrchardScene extends TradeScene<OrchardState> {
     this.drawInfo(g);
     this.zoomed(g, (bg) => {
       this.fx.draw(bg);
-      // Beside the board the sign stands in the way of the petals on the wind: over them, to keep its words clear.
+      // Beside the board the sign stands over the bursts, to keep its words clear.
       if (this.board.landscape) this.drawSign(bg);
       for (const f of this.flyers) this.drawFlyer(bg, f);
     });
