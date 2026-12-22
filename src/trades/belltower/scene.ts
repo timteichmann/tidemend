@@ -276,9 +276,23 @@ export class BellTowerScene extends TradeScene<BellState> {
     return this.screenRect({ x: this.socketXs()[k]!, y: this.draftY, w: SOCKET, h: SOCKET });
   }
 
-  /** The peal board: the tries and their answers, and the key. */
-  lessonBoard(): Rect {
-    return this.screenRect({ x: this.boardX0, y: this.boardTop, w: this.boardX1 - this.boardX0, h: this.boardBottom - this.boardTop });
+  /** The board's first line: the first try and its answer. */
+  lessonTry(): Rect {
+    return this.screenRect({ x: this.boardX0 + 6, y: this.boardTop + 5, w: this.boardX1 - this.boardX0 - 12, h: ROW_H });
+  }
+
+  /** The key along the foot of the board. */
+  lessonKey(): Rect {
+    const y = this.keyRow().ky - 1;
+    return this.screenRect({ x: this.boardX0 + 6, y, w: this.boardX1 - this.boardX0 - 12, h: this.boardBottom - 3 - y });
+  }
+
+  /** How wide the board's key is on one line, whether it takes two, and its top. */
+  private keyRow(): { keyW: number; stacked: boolean; ky: number } {
+    const keyW = 6 + (textWidth(t("Right place")) + 1) + 8 + 6 + (textWidth(t("Wrong place")) + 1);
+    // On a narrow board (on its side) the two halves of the key go one over the other.
+    const stacked = keyW > this.boardX1 - this.boardX0 - 12;
+    return { keyW, stacked, ky: this.boardBottom - 15 - (stacked ? KEY_LINE : 0) };
   }
 
   private bellAt(p: Point): number | null {
@@ -781,10 +795,7 @@ export class BellTowerScene extends TradeScene<BellState> {
     // High enough that the descenders of "Right place" stay off the lit lip under it.
     const legend = t("Right place");
     const other = t("Wrong place");
-    const keyW = 6 + (textWidth(legend) + 1) + 8 + 6 + (textWidth(other) + 1);
-    // On a narrow board (on its side) the two halves of the key go one over the other.
-    const stacked = keyW > x1 - x0 - 12;
-    const ky = bottom - 15 - (stacked ? KEY_LINE : 0);
+    const { keyW, stacked, ky } = this.keyRow();
     g.rect(x0 + 4, ky - 2, x1 - x0 - 8, 1, "b");
     if (stacked) {
       for (const [k, text, kind] of [[0, legend, "gold"], [1, other, "white"]] as const) {

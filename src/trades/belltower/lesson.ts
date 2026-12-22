@@ -52,13 +52,13 @@ export const LESSON = lesson<BellTowerScene>({
     },
     {
       say: msg("Each try gets an answer: gold for a right bell in the right place, white for a right bell in the wrong place."),
-      cue: (sc) => ({ look: sc.lessonBoard() }),
+      cue: (sc) => ({ look: [sc.lessonTry(), sc.lessonKey()] }),
     },
     {
       say: msg("So the 1 is right, and the 2 and 3 want swapping. Tap a place to empty it again."),
       cue: (sc) => {
         const k = [1, 2].find((i) => sc.lessonState.draft[i]! >= 0);
-        return k === undefined ? null : { tap: sc.lessonSocket(k) };
+        return k === undefined ? null : { tap: sc.lessonSocket(k), look: sc.lessonTry() };
       },
       done: (sc) => sc.lessonState.draft[1] === -1 && sc.lessonState.draft[2] === -1,
       patience: 60,
