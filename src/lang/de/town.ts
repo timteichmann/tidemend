@@ -32,7 +32,7 @@ export const TOWN: Record<string, string> = {
   "The hardest {kind} puzzles": "Die schwersten Rätsel: {kind}",
   "and the best pay in the cove": "und der beste Lohn der Bucht",
   "Tide puzzle solved. More tomorrow.": "Gezeitenrätsel gelöst. Morgen mehr.",
-  "Tide puzzle: pays double": "Gezeitenrätsel: doppelter Lohn",
+  "Tide puzzle: pays double": "Gezeitenrätsel: 2x Lohn",
 
   // Toasts
   "{name} restored!": "{name} geflickt!",

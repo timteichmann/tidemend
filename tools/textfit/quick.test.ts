@@ -25,7 +25,6 @@ const WAITING: readonly [Finding["kind"], string][] = [
   // nor two beside the Orchard's German one now that "?" sits left of MENU.
   ["offscreen", "999K"], ["nobox", "999K"], ["covered", "Workshop"], ["covered", "Werkstatt"], ["covered", "Obstgarten"],
   // German lines longer than their room.
-  ["overflow", "Gezeitenrätsel: doppelter Lohn"], ["covered", "Gezeitenrätsel: doppelter Lohn"],
   ["truncated", "Nerven"], ["truncated", "Landspitze"], ["truncated", "Mittagessen der Netzflicker"], ["truncated", "zu füllen. Körbe: 0"],
   // The Lamp Room's status line stands on its shore of foam and sand, drawn a column at a time: no box to judge it by.
   ["nobox", "Tap a mirror to turn it"], ["nobox", "Spiegel antippen zum Drehen"],
