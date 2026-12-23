@@ -351,7 +351,7 @@ export class CroftScene extends TradeScene<CroftState> {
     this.geoCache = null;
     this.ui.clear();
     this.stuckUi.clear();
-    topBar.addButtons(this.ui, this.game, "croft");
+    this.rewards.buttons = topBar.addButtons(this.ui, this.game, "croft");
     const by = h - 19;
     const p = this.party;
     const F = this.frame;

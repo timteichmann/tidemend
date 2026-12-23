@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
-import { GLYPH_H, GLYPH_ORDER, glyph, textWidth, wrapText } from "./font";
+import { shortCount, GLYPH_H, GLYPH_ORDER, glyph, textWidth, wrapText } from "./font";
 
 describe("font", () => {
   it("has rectangular glyphs that fit the glyph height", () => {
@@ -24,5 +24,10 @@ describe("font", () => {
     }
     expect(wrapText("Mmmmmmmmmm", 20).every((l) => textWidth(l) <= 20)).toBe(true);
     expect(wrapText("a\nb", 100)).toEqual(["a", "b"]);
+  });
+
+  it("shortens counts, to three characters where it is tight", () => {
+    expect([999, 12_345, 123_456, 3_400_000].map((n) => shortCount(n))).toEqual(["999", "12K", "123K", "3M"]);
+    expect([999, 99_999, 100_000, 999_999, 1_000_000].map((n) => shortCount(n, true))).toEqual(["999", "99K", ".1M", ".9M", "1M"]);
   });
 });

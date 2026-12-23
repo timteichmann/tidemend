@@ -23,6 +23,8 @@ import type { PaletteKey } from "../engine/palette";
 import { Button, type ButtonGroup } from "../engine/ui";
 
 const TOWN_RIGHT = 37;
+/** Where it ends as just "<", when the title needs the room. */
+const TOWN_RIGHT_SMALL = 16;
 /** Where the counters end: left of the "?" button. */
 const COUNTERS_RIGHT_GAP = 50;
 
@@ -50,25 +52,44 @@ export function menuButton(game: Game, y: number, h: number): Button {
   return new Button(game.display.w - 31, y, 28, h, t("Menu"), () => game.menu.open(), { style: "quiet" });
 }
 
-export function addButtons(ui: ButtonGroup, game: Game, tradeId: string): void {
+/** The bar's buttons that make room for the title (see fitButtons). */
+export interface BarButtons {
+  title: Button;
+  town: Button;
+}
+
+export function addButtons(ui: ButtonGroup, game: Game, tradeId: string): BarButtons {
   // Added first, so the buttons on either side win where their slack overlaps it.
-  ui.add(new Button(TOWN_RIGHT + 3, 1, game.display.w - COUNTERS_RIGHT_GAP - TOWN_RIGHT - 6, 15, "", () => game.menu.openStage(tradeId), { style: "bare" }));
-  ui.add(new Button(3, 2, 34, 13, t("< Town"), () => game.goTown(), { style: "quiet" }));
+  const title = ui.add(new Button(TOWN_RIGHT + 3, 1, game.display.w - COUNTERS_RIGHT_GAP - TOWN_RIGHT - 6, 15, "", () => game.menu.openStage(tradeId), { style: "bare" }));
+  const town = ui.add(new Button(3, 2, TOWN_RIGHT - 3, 13, t("< Town"), () => game.goTown(), { style: "quiet" }));
   ui.add(menuButton(game, 2, 13));
   if (game.guide.has(tradeId)) ui.add(new Button(game.display.w - 46, 2, 13, 13, "?", () => game.guide.open(tradeId), { style: "quiet" }));
+  return { title, town };
+}
+
+/** Set "< Town" as wide as the bar was drawn with it (see draw), and the title's tap area beside it. */
+export function fitButtons(b: BarButtons, townRight: number): void {
+  if (b.town.x + b.town.w === townRight) return;
+  b.town.w = townRight - b.town.x;
+  b.town.label = townRight === TOWN_RIGHT ? t("< Town") : "<";
+  const end = b.title.x + b.title.w;
+  b.title.x = townRight + 3;
+  b.title.w = end - b.title.x;
 }
 
 /**
  * How the counters are set, roomiest first: icon to number, counter to
  * counter, the compact numerals, and every count of a thousand or more
- * shortened (10,000 and up always are). The bar takes the first that leaves
- * the title room between "< Town" and the counters.
+ * shortened (10,000 and up always are), then kept to three characters. The
+ * bar takes the first that leaves the title room between "< Town" and the
+ * counters, or if none does, the first that does once "< Town" is just "<".
  */
-const LOOKS: readonly { icon: number; gap: number; small: boolean; short: boolean; right: number }[] = [
+const LOOKS: readonly { icon: number; gap: number; small: boolean; short: boolean; tight?: boolean; right: number }[] = [
   { icon: 9, gap: 4, small: false, short: false, right: COUNTERS_RIGHT_GAP },
   { icon: 8, gap: 2, small: false, short: false, right: COUNTERS_RIGHT_GAP },
   { icon: 8, gap: 2, small: true, short: false, right: COUNTERS_RIGHT_GAP - 2 },
   { icon: 8, gap: 2, small: true, short: true, right: COUNTERS_RIGHT_GAP - 2 },
+  { icon: 8, gap: 2, small: true, short: true, tight: true, right: COUNTERS_RIGHT_GAP - 2 },
 ];
 
 interface Layout {
@@ -77,10 +98,12 @@ interface Layout {
   texts: string[];
   /** Left edges of the counters' icons, in the order given. */
   xs: number[];
+  /** Right edge of the "< Town" button. */
+  townRight: number;
 }
 
-function layOut(w: number, counters: readonly Counter[], look: Layout["look"]): Layout {
-  const texts = counters.map((c) => (look.short || c.amount >= 10000 ? shortCount(c.amount) : String(c.amount)));
+function layOut(w: number, counters: readonly Counter[], look: Layout["look"], townRight = TOWN_RIGHT): Layout {
+  const texts = counters.map((c) => (look.short || c.amount >= 10000 ? shortCount(c.amount, look.tight) : String(c.amount)));
   const xs: number[] = [];
   let x = w - look.right;
   for (let i = counters.length - 1; i >= 0; i--) {
@@ -88,7 +111,7 @@ function layOut(w: number, counters: readonly Counter[], look: Layout["look"]): 
     xs[i] = x;
     x -= look.gap;
   }
-  return { look, texts, xs };
+  return { look, texts, xs, townRight };
 }
 
 /** The counters laid out so `title` fits beside them (any title, when none is given). */
@@ -96,10 +119,12 @@ function layout(w: number, counters: readonly Counter[], title?: string): Layout
   let l = layOut(w, counters, LOOKS[0]!);
   if (title === undefined) return l;
   const need = textWidth(title) + 2;
-  for (const look of LOOKS) {
-    l = layOut(w, counters, look);
-    const left = counters.length ? l.xs[0]! - 3 : w - COUNTERS_RIGHT_GAP;
-    if (left - TOWN_RIGHT >= need) return l;
+  for (const townRight of [TOWN_RIGHT, TOWN_RIGHT_SMALL]) {
+    for (const look of LOOKS) {
+      l = layOut(w, counters, look, townRight);
+      const left = counters.length ? l.xs[0]! - 3 : w - COUNTERS_RIGHT_GAP;
+      if (left - townRight >= need) return l;
+    }
   }
   return l;
 }
@@ -107,7 +132,7 @@ function layout(w: number, counters: readonly Counter[], title?: string): Layout
 /** The title's centre: midway between "< Town" and the counters' well. */
 function titleX(w: number, l: Layout): number {
   const left = l.xs.length ? l.xs[0]! - 3 : w - COUNTERS_RIGHT_GAP;
-  return Math.round((TOWN_RIGHT + left) / 2);
+  return Math.round((l.townRight + left) / 2);
 }
 
 const PIP_W = 5;
@@ -133,7 +158,8 @@ function drawPips(g: Gfx, cx: number, y: number, b: StageBadge): void {
   }
 }
 
-export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonly Counter[], stage: StageBadge): void {
+/** Draws the bar. Returns where its "< Town" button has to end (see fitButtons). */
+export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonly Counter[], stage: StageBadge): number {
   drawBar(g, 17);
   const l = layout(g.w, counters, title);
   const tx = titleX(g.w, l);
@@ -152,6 +178,7 @@ export function draw(g: Gfx, title: string, color: PaletteKey, counters: readonl
     // The compact numerals are two rows shorter: a row lower, they sit in the middle of the icon.
     g.text(texts[i]!, x + look.icon, (look.small ? 6 : 5) + bump, bump ? "g" : "6", { small: look.small });
   });
+  return l.townRight;
 }
 
 /**

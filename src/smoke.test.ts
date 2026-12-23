@@ -249,6 +249,29 @@ describe("smoke", () => {
     expect(real.restored.length).toBeGreaterThan(10);
   });
 
+  it("shrinks < Town to < while the Workshop's title needs the room", () => {
+    const { game, frame, tap, scenes } = setup(320);
+    game.state.seenGuides = TRADES.map((d) => d.id);
+    game.openTrade("workshop");
+    frame(5);
+    const town = () => (scenes.current as unknown as { ui: { buttons: { x: number; label: string }[] } }).ui.buttons.find((b) => b.x === 3)!.label;
+    expect(town()).toBe("< Town");
+    Object.assign(game.state.resources, { timber: 999999, iron: 999999, cloth: 999999 });
+    frame();
+    expect(town()).toBe("<");
+    tap(26, 8); // the title now, no longer < Town
+    expect(game.menu.isOpen).toBe(true);
+    game.menu.close();
+    Object.assign(game.state.resources, { timber: 9, iron: 9, cloth: 9 });
+    frame();
+    expect(town()).toBe("< Town");
+    Object.assign(game.state.resources, { timber: 999, iron: 999, cloth: 999 });
+    frame();
+    tap(9, 8);
+    frame(5);
+    expect(scenes.current).toBeInstanceOf(TownScene);
+  });
+
   it("mends the second building for resources", () => {
     const { game, frame, tap, tapTown } = setup(320);
     const st = game.state;

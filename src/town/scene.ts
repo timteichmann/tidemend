@@ -92,14 +92,15 @@ const LETTER = msg("The cove is waking up! The neighbours have pinned bigger pla
 
 /**
  * How the town bar's counters are spaced, roomiest first: icon to number,
- * counter to counter, and whether the digits are the compact ones. The bar
+ * counter to counter, whether the digits are the compact ones, and 123K told as .1M. The bar
  * takes the first that fits all eight.
  */
-const HEADER_LOOKS: readonly { icon: number; gap: number; small: boolean }[] = [
+const HEADER_LOOKS: readonly { icon: number; gap: number; small: boolean; tight?: boolean }[] = [
   { icon: 9, gap: 3, small: false },
   { icon: 8, gap: 2, small: false },
   { icon: 9, gap: 2, small: true },
   { icon: 8, gap: 1, small: true },
+  { icon: 8, gap: 1, small: true, tight: true },
 ];
 
 export class TownScene implements Scene {
@@ -1143,10 +1144,11 @@ export class TownScene implements Scene {
     // count pushes the counters after it along, and if that runs off the
     // right edge they close up from there, so icons and numbers never touch.
     // When eight counts can't all fit (three digits each on a phone already),
-    // the counters close up a pixel, then print their digits in the compact numerals.
-    const texts = RESOURCE_IDS.map((id) => shortCount(this.game.state.resources[id]));
-    const look = HEADER_LOOKS.find((l) => texts.reduce((s, x) => s + l.icon + textWidth(x, l.small), 0) + l.gap * (texts.length - 1) <= g.w - 5)
+    // the counters close up a pixel, then print their digits in the compact numerals, then shorten them further.
+    const textsOf = (tight?: boolean) => RESOURCE_IDS.map((id) => shortCount(this.game.state.resources[id], tight));
+    const look = HEADER_LOOKS.find((l) => textsOf(l.tight).reduce((s, x) => s + l.icon + textWidth(x, l.small) + l.gap, -l.gap) <= g.w - 5)
       ?? HEADER_LOOKS[HEADER_LOOKS.length - 1]!;
+    const texts = textsOf(look.tight);
     const step = Math.floor((g.w - 4) / RESOURCE_IDS.length);
     const widths = texts.map((x) => look.icon + textWidth(x, look.small));
     const xs = RESOURCE_IDS.map((_, i) => 3 + i * step);

@@ -21,9 +21,6 @@ import { WORST, runAll } from "./scenes";
  * else that turns up fails the test.
  */
 const WAITING: readonly [Finding["kind"], string][] = [
-  // 999,999 of all eight resources can't fit the town bar at 180 px, nor three of them beside the Workshop's title,
-  // nor two beside the Orchard's German one now that "?" sits left of MENU.
-  ["offscreen", "999K"], ["nobox", "999K"], ["covered", "Workshop"], ["covered", "Werkstatt"], ["covered", "Obstgarten"],
   // German lines longer than their room.
   ["truncated", "Nerven"], ["truncated", "Landspitze"], ["truncated", "Mittagessen der Netzflicker"], ["truncated", "zu füllen. Körbe: 0"],
   // The Lamp Room's status line stands on its shore of foam and sand, drawn a column at a time: no box to judge it by.

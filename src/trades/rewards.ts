@@ -209,6 +209,8 @@ export class Rewards {
   /** Counters lit up by a landing icon, with the time left. */
   private bumps = new Map<ResourceId, number>();
   private building: string;
+  /** The top bar's buttons, kept clear of the title as it is drawn. */
+  buttons: topBar.BarButtons | null = null;
   private stage: topBar.StageBadge = { stage: 1, level: 1, saved: 0, lit: false };
   /** The wallet as the counters show it: without what is still in the air. Reused every frame. */
   private landed = {} as Wallet;
@@ -323,6 +325,7 @@ export class Rewards {
   drawTopBar(g: Gfx, title: string, color: PaletteKey): void {
     const tide = this.game.tideTrade === this.tradeId && !this.game.state.daily.tide.solved;
     this.title = tide ? t("Tide puzzle") : t(title);
-    topBar.draw(g, this.title, tide ? "5" : color, this.counters(), this.stage);
+    const townRight = topBar.draw(g, this.title, tide ? "5" : color, this.counters(), this.stage);
+    if (this.buttons) topBar.fitButtons(this.buttons, townRight);
   }
 }

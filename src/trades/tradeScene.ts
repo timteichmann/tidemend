@@ -160,7 +160,7 @@ export abstract class TradeScene<S> implements Scene {
   /** Take the buttons away but the top bar's: call first when laying out. */
   protected resetButtons(): void {
     this.ui.clear();
-    topBar.addButtons(this.ui, this.game, this.tradeId);
+    this.rewards.buttons = topBar.addButtons(this.ui, this.game, this.tradeId);
   }
 
   /** The foot buttons, where every trade has them (see footButtons). */

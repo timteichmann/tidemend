@@ -174,9 +174,10 @@ export function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** A count in at most 3 characters, for tight spots: 999, 12K, 3M. */
-export function shortCount(n: number): string {
+/** A count for tight spots: 999, 12K, 123K, 3M. `tight` keeps it to 3 characters: .1M for 123K. */
+export function shortCount(n: number, tight = false): string {
   if (n < 1000) return String(n);
+  if (tight && n >= 1e5 && n < 1e6) return `.${Math.floor(n / 1e5)}M`;
   if (n < 1e6) return `${Math.floor(n / 1000)}K`;
   return `${Math.min(999, Math.floor(n / 1e6))}M`;
 }
