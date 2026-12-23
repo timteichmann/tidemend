@@ -14,7 +14,7 @@ export const BAKERY_SAILLOFT: Record<string, string> = {
   "Later on, a cherry tart may come with a warm spot on the tray. Fill the tray with the tart over it and it bakes golden: that pays extra.":
     "Später kommt manchmal eine Kirschtarte mit einer warmen Stelle auf dem Blech. Füll das Blech mit der Tarte darüber, dann backt sie golden: Das zahlt extra.",
   "the ferry crossing": "die Fährüberfahrt",
-  "the net-menders' lunch": "das Mittagessen der Netzflicker",
+  "the net-menders' lunch": "das Essen der Netzflicker",
   "a picnic on the dunes": "ein Picknick in den Dünen",
   "the lighthouse tea": "den Tee im Leuchtturm",
   "a wedding on the quay": "eine Hochzeit am Kai",
@@ -24,7 +24,7 @@ export const BAKERY_SAILLOFT: Record<string, string> = {
   "the harbor fair": "das Hafenfest",
   "the school bake sale": "den Kuchenbasar der Schule",
   "the night watch": "die Nachtwache",
-  "a walk to the point": "einen Spaziergang zur Landspitze",
+  "a walk to the point": "den Weg zur Landspitze",
   "the choir practice": "die Chorprobe",
   "a supper for two": "ein Abendessen zu zweit",
   "Lift this one off": "Nimm dieses herunter",

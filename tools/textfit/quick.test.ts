@@ -21,8 +21,6 @@ import { WORST, runAll } from "./scenes";
  * else that turns up fails the test.
  */
 const WAITING: readonly [Finding["kind"], string][] = [
-  // German lines longer than their room.
-  ["truncated", "Nerven"], ["truncated", "Landspitze"], ["truncated", "Mittagessen der Netzflicker"], ["truncated", "zu füllen. Körbe: 0"],
   // The Lamp Room's status line stands on its shore of foam and sand, drawn a column at a time: no box to judge it by.
   ["nobox", "Tap a mirror to turn it"], ["nobox", "Spiegel antippen zum Drehen"],
 ];

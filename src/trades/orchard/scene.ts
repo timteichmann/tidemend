@@ -1298,7 +1298,8 @@ export class OrchardScene extends TradeScene<OrchardState> {
     const F = this.frame;
     const { x: x0, y: y0 } = this.sign;
     const tx = x0 + 70;
-    const tw = F.side ? F.side.w - 10 : Math.round(this.toScreen({ x: this.bx + COLS * this.cell, y: 0 }).x) - tx;
+    // Upright a little past the board's right edge: the foot is free there.
+    const tw = F.side ? F.side.w - 10 : Math.round(this.toScreen({ x: this.bx + COLS * this.cell, y: 0 }).x) + 4 - tx;
     const ty = y0 - 1;
     const sel = this.selected !== null ? this.s.tiles[this.selected] : null;
     let lines: string[];

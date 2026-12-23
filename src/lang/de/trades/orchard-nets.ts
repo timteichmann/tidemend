@@ -46,8 +46,8 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   "Herb": "Kraut",
   "Bee: clears its row": "Biene: räumt ihre Zeile ab",
   "Bee: clears its column": "Biene: räumt ihre Spalte ab",
-  "Swap neighbours to line up 3 or more.": "Tausche Nachbarn, um 3 oder mehr zu reihen.",
-  "Tap a basket to fill it first.": "Tippe einen Korb an, um ihn zuerst zu füllen.",
+  "Swap neighbours to line up 3 or more.": "Tausche Nachbarn: 3 in einer Reihe.",
+  "Tap a basket to fill it first.": "Tippe einen Korb: er kommt zuerst dran.",
   "Baskets: {n}": "Körbe: {n}",
 
   // Apothecary
@@ -72,7 +72,7 @@ export const ORCHARD_TO_NETS: Record<string, string> = {
   "a sleeping draught": "einen Schlaftrunk",
   "a salve for sore hands": "eine Salbe für raue Hände",
   "a warming cordial": "einen wärmenden Likör",
-  "a tonic for the nerves": "ein Stärkungsmittel für die Nerven",
+  "a tonic for the nerves": "ein Nerventonikum",
   "a remedy for chills": "ein Mittel gegen Schüttelfrost",
   "a soothing balm": "einen lindernden Balsam",
   "a fever tea": "einen Fiebertee",
