@@ -6,8 +6,15 @@
  * Style (see docs/art-style.md): ink ("0") outline, light from the top left,
  * three tones per material.
  */
-import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
+import { DARK, LIGHT, tone, type PaletteKey } from "../../engine/palette";
 import { defineSprite, defineSpriteFromGrid, hasSprite } from "../../engine/sprites";
+
+/** Highlight and shade of a yarn: tones of its own, not other palette colours, which may be wools of the same picture. */
+export function yarnTones(c: PaletteKey): { hi: string; dark: string } {
+  // Next to black there is no darker shade to see: there the gaps are a little lighter.
+  const deep = c === "0" || c === "1";
+  return { hi: tone(c, "6", deep ? 0.18 : 0.3), dark: deep ? tone(c, "6", 0.1) : tone(c, "0", 0.28) };
+}
 
 /** A ball of yarn, `r` pixels in radius, wound in diagonal strands; light from the top left. */
 function yarnBall(r: number, hi: PaletteKey, base: PaletteKey, dark: PaletteKey): { w: number; px: (PaletteKey | null)[] } {

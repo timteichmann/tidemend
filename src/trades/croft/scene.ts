@@ -26,7 +26,7 @@ import { CalmClock, Particles, chance, clamp01, easeInOut, easeInQuad, easeOutBa
 import { Gfx } from "../../engine/gfx";
 import { Layer, Stamps } from "../../engine/layer";
 import { hash2 } from "../../engine/rng";
-import { DARK, LIGHT, type PaletteKey } from "../../engine/palette";
+import { LIGHT, type PaletteKey } from "../../engine/palette";
 import { Button, ButtonGroup, drawPaper, undoIcon } from "../../engine/ui";
 import { assignMarks, colourBlindOn, drawMark } from "../../engine/colourblind";
 import {
@@ -34,7 +34,7 @@ import {
   undo, type CroftState, type Play, type Prepared, type Puzzle, type WindStep, type Wound,
 } from "./logic";
 import { prepare, preparedFor } from "./nextPicture";
-import { ballSprite } from "./sprites";
+import { ballSprite, yarnTones } from "./sprites";
 import { loadTrade } from "../stage";
 import * as topBar from "../topbar";
 import { CALM } from "../rewards";
@@ -165,9 +165,8 @@ const markScale = (s: number): number => (s >= 10 ? 2 : 1);
  * catches the light.
  */
 function paintStitch(g: Gfx, x: number, y: number, s: number, c: PaletteKey, mark: number | null = null): void {
-  const hi = LIGHT[c];
-  const dark = DARK[c];
-  g.rect(x, y, s, s, dark);
+  const { hi, dark } = yarnTones(c);
+  g.fill(x, y, s, s, dark);
   const half = Math.floor(s / 2);
   const lw = Math.max(2, Math.round(s * 0.34));
   const lean = Math.max(0, half - lw);
@@ -175,7 +174,7 @@ function paintStitch(g: Gfx, x: number, y: number, s: number, c: PaletteKey, mar
     const a = Math.round((j * lean) / Math.max(1, s - 2));
     g.rect(x + a, y + j, lw, 1, c);
     g.rect(x + s - a - lw, y + j, lw, 1, c);
-    if (s >= 8) g.pixel(x + a, y + j, hi);
+    if (s >= 8) g.fill(x + a, y + j, 1, 1, hi);
   }
   if (mark !== null && s >= 4) {
     const k = markScale(s);
@@ -201,38 +200,44 @@ const spoolStamps = new Stamps(1024);
  * A wooden spool: flanges top and bottom, yarn of colour `c` round the core.
  * `fill` 0..1 is how much is wound; an empty spool shows a first band of its
  * colour so it can be told apart. `label` is printed on the yarn, and under it
- * the colour's `mark` in colour-blind mode.
+ * the colour's `mark` in colour-blind mode. The wood of a spool `behind` others
+ * is in shade; its yarn never is, so it always matches its stitches.
  * Opaque, so each look is painted once (a margin left for a wide label).
  */
-function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null, mark: number | null = null): void {
+function drawSpool(g: Gfx, x: number, y: number, c: PaletteKey, fill: number, label: string | null, mark: number | null = null, behind = 0): void {
   const yw = 8 + Math.round(clamp01(fill) * 4);
   // The yarn's flecks follow the screen rows, repeating every 2 * (yw - 2) rows.
   const period = 2 * (yw - 2);
   const phase = ((Math.round(y) % period) + period) % period;
-  spoolStamps.draw(g, `${c}:${yw}:${label}:${mark}:${phase}`, x - 8, y, SPOOL_W + 16, SPOOL_H, (g, l, t) => paintSpool(g, l + 8, t, c, yw, label, mark, Math.round(y) - t));
+  spoolStamps.draw(g, `${c}:${yw}:${label}:${mark}:${phase}:${behind}`, x - 8, y, SPOOL_W + 16, SPOOL_H, (g, l, t) => paintSpool(g, l + 8, t, c, yw, label, mark, Math.round(y) - t, behind));
 }
 
+/** A spool's wood by how many are in front of it: the flanges' top and bottom, the latter for the core too. */
+const SPOOL_WOOD: readonly (readonly [PaletteKey, PaletteKey])[] = [["e", "d"], ["c", "b"], ["b", "a"]];
+
 /** `rows` is how far the screen's rows are from those painted on (0 straight on screen). */
-function paintSpool(g: Gfx, x: number, y: number, c: PaletteKey, yw: number, label: string | null, mark: number | null, rows: number): void {
+function paintSpool(g: Gfx, x: number, y: number, c: PaletteKey, yw: number, label: string | null, mark: number | null, rows: number, behind: number): void {
   const w = SPOOL_W;
   const h = SPOOL_H;
+  const [lit, wood] = SPOOL_WOOD[Math.min(behind, SPOOL_WOOD.length - 1)]!;
   // Flanges.
   for (const fy of [y, y + h - 3]) {
     g.rect(x, fy, w, 3, "0");
-    g.rect(x + 1, fy + 1, w - 2, 1, fy === y ? "e" : "d");
+    g.rect(x + 1, fy + 1, w - 2, 1, fy === y ? lit : wood);
   }
   // The core between them.
   const top = y + 3;
   const ch = h - 6;
   g.rect(x + 3, top, w - 6, ch, "0");
-  g.rect(x + 4, top, w - 8, ch, "d");
+  g.rect(x + 4, top, w - 8, ch, wood);
   // Yarn: from a thin band to the full width as it fills.
   const yx = x + Math.floor((w - yw) / 2);
   g.rect(yx - 1, top, yw + 2, ch, "0");
   g.rect(yx, top, yw, ch, c);
-  g.rect(yx, top, 1, ch, LIGHT[c]);
-  g.rect(yx + yw - 1, top, 1, ch, DARK[c]);
-  for (let r = top + 1; r < top + ch; r += 2) g.pixel(yx + 1 + (((r + rows) >> 1) % (yw - 2)), r, DARK[c]);
+  const { hi, dark } = yarnTones(c);
+  g.fill(yx, top, 1, ch, hi);
+  g.fill(yx + yw - 1, top, 1, ch, dark);
+  for (let r = top + 1; r < top + ch; r += 2) g.fill(yx + 1 + (((r + rows) >> 1) % (yw - 2)), r, 1, 1, dark);
   if (mark === null) {
     if (label !== null) g.text(label, x + w / 2, top + Math.floor((ch - 5) / 2), inkOn(c), { align: "center", small: true });
     return;
@@ -1356,9 +1361,7 @@ export class CroftScene extends TradeScene<CroftState> {
         const pos = this.colSpool(k, d, geo);
         // The spool coming into view from the back pops in once there is room.
         if (pos.y + lift + SPOOL_H > geo.colY + PITCH * VISIBLE - 1) continue;
-        drawSpool(g, pos.x + dx, pos.y + lift, sp.c, 0, String(sp.n), this.markOf(sp.c));
-        // Spools behind the front one are in shadow.
-        if (d > 0) g.rectA(pos.x + dx, pos.y + lift, SPOOL_W, SPOOL_H, "0", 0.18 * d);
+        drawSpool(g, pos.x + dx, pos.y + lift, sp.c, 0, String(sp.n), this.markOf(sp.c), d);
       }
       // More hidden at the back.
       const hidden = left - VISIBLE;
