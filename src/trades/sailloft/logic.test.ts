@@ -296,6 +296,18 @@ describe("sail loft orders", () => {
     for (const m of big.slice(0, 100)) expect(readsOf(flipRows(m.rows)), m.id).toBeCloseTo(readsOf(m.rows), 6);
   });
 
+  it("pays the harder 10x10 sails two and four times as much", () => {
+    const s = newSailloft(5, 5);
+    const seen = new Set<number>();
+    for (let k = 0; k < 80; k++) {
+      makePuzzle(s);
+      const pay = GRADES.find((g) => inGrade(s.puzzle.rows, g))?.pay ?? 1;
+      expect(s.puzzle.reward.cloth, s.puzzle.motif).toBe(payOf("sailloft", clothFor(MAX_SIZE) * pay));
+      seen.add(s.puzzle.reward.cloth!);
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual([125, 250, 495]);
+  });
+
   it("sets out the grades of 10x10 sails in their shares", () => {
     const s = newSailloft(5, 5);
     const n = GRADES.map(() => 0);

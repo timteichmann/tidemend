@@ -435,7 +435,7 @@ export function hint(s: SailloftState): Hint | null {
 /** Where on the old progress ramp (sails finished) each building stage plays; the sizes are in motifs.ts (`sizeAt`). */
 export const STAGE_AT: readonly number[] = [0, 5, 9, 13, 17];
 
-/** Canvas paid for a sail of `size` squares across: 15 for 5x5 up to 40 for 10x10. */
+/** Canvas paid for a sail of `size` squares across, before its grade: 15 for 5x5 up to 40 for 10x10. */
 export function clothFor(size: number): number {
   return Math.round(3 + ((size - MIN_SIZE) * 5) / (MAX_SIZE - MIN_SIZE)) * REWARD_SCALE;
 }
@@ -454,14 +454,16 @@ export const TRICKY_EMBLEM_PASSES: Readonly<Record<number, number>> = { 9: 6 };
 /**
  * The 10x10 sails come in three grades by how much reading they take (see
  * readsOf): plain ones (about 40 in the middle), ones twice as hard and ones
- * four times as hard. `share` is how often each is set out. The gaps between
- * them keep the grades apart; a 10x10 picture that is in none is too easy for
- * a sail and only knitted in the Wool Croft (logic.test.ts checks).
+ * four times as hard. `share` is how often each is set out, and `pay` how many
+ * times the usual canvas it earns, so that every grade pays about the same for
+ * the time it takes. The gaps between them keep the grades apart; a 10x10
+ * picture that is in none is too easy for a sail and only knitted in the Wool
+ * Croft (logic.test.ts checks).
  */
 export const GRADES = [
-  { share: 0.3, least: 30, most: 75 },
-  { share: 0.5, least: 80, most: 110 },
-  { share: 0.2, least: 160, most: Infinity },
+  { share: 0.3, least: 30, most: 75, pay: 1 },
+  { share: 0.5, least: 80, most: 110, pay: 2 },
+  { share: 0.2, least: 160, most: Infinity, pay: 4 },
 ] as const;
 export type Grade = (typeof GRADES)[number];
 /** The grade of the generated 10x10 emblems: harder ones take too many tries to find. */
@@ -471,6 +473,12 @@ export const EMBLEM_GRADE = GRADES[1];
 export function inGrade(rows: readonly string[], grade: Grade): boolean {
   const reads = readsOf(rows);
   return reads >= grade.least && reads <= grade.most;
+}
+
+/** Canvas paid for the sail with this picture: by its size, and for a 10x10 by its grade too (see GRADES). */
+export function clothForSail(rows: readonly string[]): number {
+  const grade = rows.length >= MAX_SIZE ? GRADES.find((g) => inGrade(rows, g)) : undefined;
+  return clothFor(rows.length) * (grade?.pay ?? 1);
 }
 
 function pickGrade(rng: RngState): Grade {
@@ -557,7 +565,7 @@ export function makePuzzle(s: SailloftState, found: readonly string[] = []): voi
     // Mirrored pictures read just as well and are just as solvable, and double the variety.
     rows = m.mirror !== false && nextRandom(s) < 0.5 ? flipRows(m.rows) : [...m.rows];
   }
-  const reward = orderReward(s, "sailloft", { cloth: clothFor(size) }, TRICKLE, size >= 8 ? 2 : 1);
+  const reward = orderReward(s, "sailloft", { cloth: clothForSail(rows) }, TRICKLE, size >= 8 ? 2 : 1);
   const patron = pickOther(s, PATRONS, s.puzzle?.patron);
   const boat = pick(s, BOATS);
   s.puzzle = { motif, name, patron, boat, rows, reward };
@@ -637,7 +645,7 @@ export function parseSailloft(raw: unknown, stage = 1, found: readonly string[] 
     rows,
     reward: parseBundle(p.reward),
   };
-  if (!s.puzzle.reward.cloth) s.puzzle.reward.cloth = payOf("sailloft", clothFor(size));
+  if (!s.puzzle.reward.cloth) s.puzzle.reward.cloth = payOf("sailloft", clothForSail(rows));
   const cells = r.cells;
   if (Array.isArray(cells) && cells.length === size * size && cells.every((m) => m === BLANK || m === FILL || m === CROSS)) {
     s.cells = [...(cells as number[])];
