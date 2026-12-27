@@ -183,6 +183,62 @@ function freeAmong(t: Spot, others: readonly Spot[]): boolean {
   return !(left && right);
 }
 
+/**
+ * The spots of a heap being taken apart, and which of them are free (as
+ * freeAmong has it). Who covers and wedges whom is worked out once and then
+ * counted down: planning a way through a big heap asks after every take, and
+ * comparing all spots with each other each time held up the winning tap.
+ */
+class Pile {
+  private left: boolean[];
+  /** How many spots still there cover each, and sit at its left and at its right. */
+  private over: number[];
+  private west: number[];
+  private east: number[];
+  /** What each spot covers, and its neighbours to the left and to the right. */
+  private under: number[][];
+  private toWest: number[][];
+  private toEast: number[][];
+
+  constructor(spots: readonly Spot[]) {
+    const none = () => spots.map(() => 0);
+    const lists = () => spots.map((): number[] => []);
+    this.left = spots.map(() => true);
+    [this.over, this.west, this.east] = [none(), none(), none()];
+    [this.under, this.toWest, this.toEast] = [lists(), lists(), lists()];
+    spots.forEach((t, i) => spots.forEach((o, j) => {
+      if (o.z > t.z && overlaps(o, t)) {
+        this.over[i]!++;
+        this.under[j]!.push(i);
+      }
+      if (besideOf(o, t, -1)) {
+        this.west[i]!++;
+        this.toEast[j]!.push(i);
+      }
+      if (besideOf(o, t, 1)) {
+        this.east[i]!++;
+        this.toWest[j]!.push(i);
+      }
+    }));
+  }
+
+  /** The free spots, in the order of the list. */
+  free(): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < this.left.length; i++) {
+      if (this.left[i] && !this.over[i] && !(this.west[i] && this.east[i])) out.push(i);
+    }
+    return out;
+  }
+
+  take(i: number): void {
+    this.left[i] = false;
+    for (const k of this.under[i]!) this.over[k]!--;
+    for (const k of this.toEast[i]!) this.west[k]!--;
+    for (const k of this.toWest[i]!) this.east[k]!--;
+  }
+}
+
 /** Everything still on the heap: tiles and crates. */
 function heapSpots(s: MarketState): Spot[] {
   const out: Spot[] = s.tiles.filter((o) => o.at === "heap");
@@ -325,20 +381,22 @@ function baseLayer(s: RngState, target: number): Spot[] {
   return out;
 }
 
-function supported(below: Spot[], x: number, y: number): boolean {
-  for (const [cx, cy] of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]] as const) {
-    if (!below.some((b) => cx >= b.x && cx < b.x + 2 && cy >= b.y && cy < b.y + 2)) return false;
-  }
-  return true;
+/** Whether a layer holds up all four cells of a tile at (x, y). */
+function supportBy(below: readonly Spot[]): (x: number, y: number) => boolean {
+  const cells = new Set<number>();
+  const id = (x: number, y: number) => y * (GW + 2) + x;
+  for (const b of below) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) cells.add(id(b.x + dx, b.y + dy));
+  return (x, y) => cells.has(id(x, y)) && cells.has(id(x + 1, y)) && cells.has(id(x, y + 1)) && cells.has(id(x + 1, y + 1));
 }
 
 function upperLayer(s: RngState, below: Spot[], z: number, want: number): Spot[] {
   // Each layer either stacks squarely on the one below or bridges across it.
   const bridge = nextRandom(s) < 0.7;
+  const supported = supportBy(below);
   const cands: { x: number; y: number; key: number }[] = [];
   for (let y = 0; y <= GH - 2; y++) {
     for (let x = 0; x <= GW / 2 - 1; x++) {
-      if (!supported(below, x, y)) continue;
+      if (!supported(x, y)) continue;
       const square = below.some((b) => b.x === x && b.y === y);
       const d = Math.abs(x + 1 - GW / 2) + Math.abs(y + 1 - GH / 2) * 0.8;
       cands.push({ x, y, key: (square === bridge ? 6 : 0) + d + nextRandom(s) * 3 });
@@ -346,7 +404,7 @@ function upperLayer(s: RngState, below: Spot[], z: number, want: number): Spot[]
   }
   cands.sort((a, b) => a.key - b.key);
   const out: Spot[] = [];
-  const fits = (p: Spot) => p.x >= 0 && p.x <= GW - 2 && supported(below, p.x, p.y) && !out.some((o) => overlaps(o, p));
+  const fits = (p: Spot) => p.x >= 0 && p.x <= GW - 2 && supported(p.x, p.y) && !out.some((o) => overlaps(o, p));
   for (const c of cands) {
     if (out.length >= want) break;
     const a: Spot = { x: c.x, y: c.y, z };
@@ -403,13 +461,11 @@ export function makeLayout(s: RngState, n: number): Spot[] {
  * leftmost tile of the highest layer has nothing above and nothing to its left.
  */
 function removalOrder(s: RngState, spots: Spot[]): number[] {
-  const left = new Set(spots.map((_, i) => i));
+  const pile = new Pile(spots);
   const order: number[] = [];
-  while (left.size) {
-    const rest = [...left].map((j) => spots[j]!);
-    const free = [...left].filter((i) => freeAmong(spots[i]!, rest));
-    const i = pick(s, free);
-    left.delete(i);
+  while (order.length < spots.length) {
+    const i = pick(s, pile.free());
+    pile.take(i);
     order.push(i);
   }
   return order;
@@ -442,27 +498,26 @@ interface PlanRules {
  * plan got stuck.
  */
 function planOrder(s: RngState, spots: readonly Spot[], lids: readonly number[], rules: PlanRules): Plan | null {
-  const left = new Set(spots.map((_, i) => i));
+  const pile = new Pile(spots);
   const tiles = spots.length - lids.filter((h) => h > 0).length;
   let inTray = rules.inTray.slice();
   const plan: Plan = { order: [], entries: [], squeezed: [] };
   let taken = 0;
   while (taken < tiles) {
-    const rest = [...left].map((j) => spots[j]!);
-    const free = [...left].filter((i) => freeAmong(spots[i]!, rest));
+    const free = pile.free();
     const freeT = free.filter((i) => !lids[i]);
     const freeC = rules.room(taken, inTray.length) ? free.filter((i) => lids[i]) : [];
     if (freeT.length === 0 && freeC.length === 0) return null;
     if (freeC.length && (freeT.length === 0 || nextRandom(s) < 0.2)) {
       const k = pick(s, freeC);
-      left.delete(k);
+      pile.take(k);
       inTray.push(lids[k]!);
       plan.order.push(k);
       plan.entries.push(taken);
       continue;
     }
     const i = pick(s, freeT);
-    left.delete(i);
+    pile.take(i);
     plan.order.push(i);
     plan.squeezed.push(inTray.length > 0);
     taken++;
