@@ -6,7 +6,7 @@ import { warnIfSlow } from "../../slow";
 import { isPaletteKey } from "../../engine/palette";
 import {
   BLANK, CROSS, FILL, MAX_SIZE, MIN_SIZE, clearAll, clothFor, cluesOf, colDone, finishPuzzle, flipRows, generateEmblem, hint, isLineSolvable, isSolved, newSailloft, paint,
-  TRICKY_EMBLEM_PASSES, TRICKY_PASSES, makePuzzle, parseSailloft, passesOf, rowDone, runsOf, solveGrid, solveLine, strokeCells, strokeTarget, undo, type SailloftState,
+  EMBLEM_GRADE, GRADES, TRICKY_EMBLEM_PASSES, TRICKY_PASSES, inGrade, makePuzzle, parseSailloft, passesOf, readsOf, rowDone, runsOf, solveGrid, solveLine, strokeCells, strokeTarget, undo, type SailloftState,
 } from "./logic";
 import { MOTIFS, RECENT, pickMotif, sizeAt } from "./motifs";
 import { isHeirloom } from "../heirlooms";
@@ -267,12 +267,47 @@ describe("sail loft orders", () => {
   });
 
   it("makes generated emblems on the largest sails tricky", () => {
-    for (const n of [9, 10]) {
-      for (let seed = 1; seed <= 30; seed++) {
-        const rows = generateEmblem({ rngState: seed * 31 + n }, n)!;
-        expect(passesOf(rows)).toBeGreaterThanOrEqual(TRICKY_EMBLEM_PASSES[n]!);
-      }
+    for (let seed = 1; seed <= 30; seed++) {
+      expect(passesOf(generateEmblem({ rngState: seed * 31 + 9 }, 9)!)).toBeGreaterThanOrEqual(TRICKY_EMBLEM_PASSES[9]!);
+      expect(inGrade(generateEmblem({ rngState: seed * 31 + 10 }, 10)!, EMBLEM_GRADE)).toBe(true);
     }
+  });
+
+  it("counts how much reading a picture takes", () => {
+    // Every line of a full sail tells all, so each of the six is read once, equal ones together.
+    expect(readsOf(["iii", "iii", "iii"])).toBe(6);
+    expect(readsOf(["i....", ".i...", "..i..", "...i.", "....i"])).toBe(0);
+  });
+
+  it("has enough 10x10 pictures of every grade: twice and four times as hard as the plain ones", () => {
+    const big = MOTIFS.filter((m) => m.rows.length === MAX_SIZE && passesOf(m.rows) >= TRICKY_PASSES[MAX_SIZE]!);
+    const reads = GRADES.map((g) => big.filter((m) => inGrade(m.rows, g)).map((m) => readsOf(m.rows)).sort((a, b) => a - b));
+    for (const r of reads) expect(r.length).toBeGreaterThanOrEqual(120);
+    // The rest are too easy, not between two grades.
+    const easy = big.filter((m) => readsOf(m.rows) < GRADES[0].least);
+    expect(easy.length + reads.flat().length).toBe(big.length);
+    expect(easy.length).toBeLessThan(big.length / 20);
+    // Before there were grades, the 10x10 sails took 44.5 in the middle.
+    const [plain, twice, four] = reads.map((r) => r[r.length >> 1]! / 44.5);
+    expect(Math.abs(plain! - 1)).toBeLessThan(0.15);
+    expect(Math.abs(twice! - 2)).toBeLessThan(0.15);
+    expect(Math.abs(four! - 4)).toBeLessThan(0.3);
+    // A mirrored picture takes just as much.
+    for (const m of big.slice(0, 100)) expect(readsOf(flipRows(m.rows)), m.id).toBeCloseTo(readsOf(m.rows), 6);
+  });
+
+  it("sets out the grades of 10x10 sails in their shares", () => {
+    const s = newSailloft(5, 5);
+    const n = GRADES.map(() => 0);
+    let all = 0;
+    for (let k = 0; k < 600; k++) {
+      solveIt(s);
+      finishPuzzle(s);
+      if (isHeirloom(s.puzzle.motif)) continue;
+      all++;
+      n[GRADES.findIndex((g) => inGrade(s.puzzle.rows, g))]!++;
+    }
+    GRADES.forEach((g, i) => expect(Math.abs(n[i]! / all - g.share)).toBeLessThan(0.05));
   });
 
   it("sets out only tricky pictures on the largest sails, with enough of them to go round", () => {

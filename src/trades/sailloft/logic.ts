@@ -257,6 +257,63 @@ export function passesOf(rows: readonly string[]): number {
   return grid.every((v, i) => v === (rows[Math.floor(i / w)]![i % w] !== "." ? 1 : 0)) ? passes : 0;
 }
 
+/**
+ * How much reading a picture takes: how many rows and columns a player looks
+ * at, in no particular order, before one tells them something new, added up
+ * over every step of the way. Unlike passesOf it also counts how well the
+ * next step hides, so twice the number is about twice the work. The lines
+ * that tell most are taken first, equal ones together, so a mirrored picture
+ * takes just as much. 0 if line logic alone does not solve it.
+ */
+export function readsOf(rows: readonly string[]): number {
+  const clues = cluesOf(rows);
+  const h = clues.rows.length;
+  const w = clues.cols.length;
+  const grid = new Array<Known>(w * h).fill(-1);
+  const at = (k: number, i: number) => (k < h ? k * w + i : i * w + k - h);
+  /** What each line says now, how many squares of it are new and whether any are unknown; null when it has to be read again. */
+  const says = new Array<{ out: Known[]; fresh: number; open: boolean } | null>(h + w).fill(null);
+  let reads = 0;
+  for (;;) {
+    let open = 0;
+    let telling = 0;
+    let most = 0;
+    let best: number[] = [];
+    for (let k = 0; k < h + w; k++) {
+      if (!says[k]) {
+        const line = Array.from({ length: k < h ? w : h }, (_, i) => grid[at(k, i)]!);
+        const open = line.includes(-1);
+        const out = open ? solveLine(k < h ? clues.rows[k]! : clues.cols[k - h]!, line) : line;
+        if (!out) return 0;
+        says[k] = { out, fresh: out.filter((v, i) => v !== line[i]).length, open };
+      }
+      if (!says[k]!.open) continue;
+      open++;
+      const { fresh } = says[k]!;
+      if (fresh === 0) continue;
+      telling++;
+      if (fresh > most) {
+        most = fresh;
+        best = [];
+      }
+      if (fresh === most) best.push(k);
+    }
+    if (open === 0) return reads;
+    if (telling === 0) return 0;
+    // Looking through `open` lines in random order, the first of the `telling` ones comes up after this many on average.
+    reads += (best.length * (open + 1)) / (telling + 1);
+    const news = best.map((k) => says[k]!.out);
+    best.forEach((k, n) => {
+      news[n]!.forEach((v, i) => {
+        if (v === -1 || grid[at(k, i)] === v) return;
+        grid[at(k, i)] = v;
+        says[k < h ? h + i : i] = null;
+      });
+      says[k] = null;
+    });
+  }
+}
+
 // ---- input ----
 
 /** What a stroke starting on a cell in this state does in the given mode: toggles it, and paints the same onto like cells. */
@@ -391,10 +448,38 @@ export const flipRows = (rows: readonly string[]): string[] => rows.map((r) => [
  * exempt, so every one can still be found.
  */
 export const TRICKY_PASSES: Readonly<Record<number, number>> = { 9: 5, 10: 5 };
-/** Passes a generated emblem on the largest sails takes at least: they can be made much trickier than the pictures. */
-export const TRICKY_EMBLEM_PASSES: Readonly<Record<number, number>> = { 9: 6, 10: 8 };
-/** Chance of a generated emblem instead of a picture, by size: fewer on the 10x10 sails, where they are always symmetric and there are plenty of pictures. */
-const EMBLEM_CHANCE = (size: number) => (size >= MAX_SIZE ? 0.1 : 0.2);
+/** Passes a generated emblem on a 9x9 sail takes at least: they can be made trickier than the pictures. The 10x10 ones go by EMBLEM_GRADE. */
+export const TRICKY_EMBLEM_PASSES: Readonly<Record<number, number>> = { 9: 6 };
+
+/**
+ * The 10x10 sails come in three grades by how much reading they take (see
+ * readsOf): plain ones (about 40 in the middle), ones twice as hard and ones
+ * four times as hard. `share` is how often each is set out. The gaps between
+ * them keep the grades apart; a 10x10 picture that is in none is too easy for
+ * a sail and only knitted in the Wool Croft (logic.test.ts checks).
+ */
+export const GRADES = [
+  { share: 0.3, least: 30, most: 75 },
+  { share: 0.5, least: 80, most: 110 },
+  { share: 0.2, least: 160, most: Infinity },
+] as const;
+export type Grade = (typeof GRADES)[number];
+/** The grade of the generated 10x10 emblems: harder ones take too many tries to find. */
+export const EMBLEM_GRADE = GRADES[1];
+
+/** The picture takes the reading its grade asks for. */
+export function inGrade(rows: readonly string[], grade: Grade): boolean {
+  const reads = readsOf(rows);
+  return reads >= grade.least && reads <= grade.most;
+}
+
+function pickGrade(rng: RngState): Grade {
+  let x = nextRandom(rng);
+  return GRADES.find((g) => (x -= g.share) < 0) ?? GRADES[0];
+}
+
+/** Chance of a generated emblem instead of a picture. On the 10x10 sails only one grade has them, so they make up a tenth: they are always symmetric and there are plenty of pictures. */
+const EMBLEM_CHANCE = 0.2;
 
 /** Two-tone looks for generated emblems: [outer, inner]. */
 const EMBLEM_TONES: readonly [string, string][] = [["3", "4"], ["i", "k"], ["n", "o"], ["m", "l"], ["h", "g"], ["2", "5"]];
@@ -404,16 +489,19 @@ const EMBLEM_TONES: readonly [string, string][] = [["3", "4"], ["i", "k"], ["n",
  * and star patches sailmakers stitch, kept only if it is line-solvable and
  * not mostly empty or mostly full. On the largest sails it is mirrored only
  * left to right, which gives far trickier clues, and kept only if it takes
- * TRICKY_EMBLEM_PASSES. Returns null if no try works out.
+ * TRICKY_EMBLEM_PASSES (9x9) or is of EMBLEM_GRADE (10x10). Returns null if
+ * no try works out.
  */
 export function generateEmblem(rng: RngState, size: number, tries?: number): string[] | null {
   const half = Math.ceil(size / 2);
-  const tricky = TRICKY_EMBLEM_PASSES[size] ?? 0;
-  // About 1 in 25 tries makes a tricky 10x10 emblem; a try is a fraction of a millisecond.
+  const graded = size >= MAX_SIZE;
+  const passes = TRICKY_EMBLEM_PASSES[size] ?? 0;
+  const tricky = graded || passes > 0;
   tries ??= tricky ? 600 : 60;
   const [outer, inner] = pick(rng, EMBLEM_TONES);
   for (let t = 0; t < tries; t++) {
-    const density = tricky ? 0.45 + nextRandom(rng) * 0.15 : 0.45 + nextRandom(rng) * 0.2;
+    // Looser patterns are of EMBLEM_GRADE more often: about 1 try in 40.
+    const density = graded ? 0.42 + nextRandom(rng) * 0.08 : tricky ? 0.45 + nextRandom(rng) * 0.15 : 0.45 + nextRandom(rng) * 0.2;
     const q: boolean[][] = [];
     for (let r = 0; r < (tricky ? size : half); r++) q.push(Array.from({ length: half }, () => nextRandom(rng) < density));
     const rows: string[] = [];
@@ -436,7 +524,7 @@ export function generateEmblem(rng: RngState, size: number, tries?: number): str
     // Every row and column has something: empty lines make dull, giveaway clues.
     const cl = cluesOf(rows);
     if (cl.rows.some((c) => c.length === 0) || cl.cols.some((c) => c.length === 0)) continue;
-    if (tricky ? passesOf(rows) >= tricky : isLineSolvable(rows)) return rows;
+    if (graded ? inGrade(rows, EMBLEM_GRADE) : passes ? passesOf(rows) >= passes : isLineSolvable(rows)) return rows;
   }
   return null;
 }
@@ -454,15 +542,16 @@ export function makePuzzle(s: SailloftState, found: readonly string[] = []): voi
     motif = heirloom.id;
     name = heirloom.name;
   }
+  const grade = size >= MAX_SIZE ? pickGrade(s) : null;
   // Once the player knows the craft (a few sails in, or any later stage), now and then a generated emblem instead of a picture.
-  if (!rows && ((s.stage ?? 1) >= 2 || s.solved >= 6) && nextRandom(s) < EMBLEM_CHANCE(size)) {
+  if (!rows && (!grade || grade === EMBLEM_GRADE) && ((s.stage ?? 1) >= 2 || s.solved >= 6) && nextRandom(s) < EMBLEM_CHANCE) {
     rows = generateEmblem(s, size);
     motif = "emblem";
     name = msg("a sailmaker's knot");
   }
   if (!rows) {
     const least = TRICKY_PASSES[size] ?? 0;
-    const m = pickMotif(s, size, s.recent, (x) => !least || passesOf(x.rows) >= least);
+    const m = pickMotif(s, size, s.recent, (x) => (!least || passesOf(x.rows) >= least) && (!grade || inGrade(x.rows, grade)));
     motif = m.id;
     name = m.name;
     // Mirrored pictures read just as well and are just as solvable, and double the variety.
