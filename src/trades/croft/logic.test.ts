@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import { warnIfSlow } from "../../slow";
-import type { PaletteKey } from "../../engine/palette";
+import { colorDistance, type PaletteKey } from "../../engine/palette";
+import { HEIRLOOMS } from "../heirlooms";
+import { MOTIFS } from "../sailloft/motifs";
 import {
-  MAX_SIZE, MIN_SIZE, UNDOS, colorCounts, enlarge, currentPlay, cutSpools, finishPuzzle, groundAt, isDone, isFree, isStuck, knit, makePuzzle, newCroft, nextInput, parseCroft,
-  prepareNext, randomDeal, replay, restart, solve, stageFor, rampFor, twoTone, startPlay, take, tapColumn, undo, type CroftState, type Ground, type Puzzle, type Spool,
+  APART, MAX_SIZE, MAX_WOOLS, MIN_SIZE, UNDOS, WOOLS, colorCounts, enlarge, currentPlay, cutSpools, finishPuzzle, groundAt, isDone, isFree, isStuck, knit, makePuzzle, newCroft, nextInput, parseCroft,
+  prepareNext, randomDeal, replay, restart, solve, stageFor, rampFor, spreadColors, twoTone, startPlay, take, tapColumn, undo, type CroftState, type Ground, type Puzzle, type Spool,
 } from "./logic";
 
 /** A cream square with a red stitch in the middle. */
@@ -13,6 +15,12 @@ const DOT = ["fff", "fif", "fff"];
 
 function puzzle(rows: string[], columns: Spool[][], slots: number): Puzzle {
   return { motif: "test", name: "a test", patron: "Tove", garment: "SCARF", rows, columns, slots, solution: [], reward: { cloth: 3 } };
+}
+
+/** How far apart the two most similar wools of a picture are. */
+function closest(rows: readonly string[]): number {
+  const wools = [...new Set(rows.join("").replaceAll(".", ""))] as PaletteKey[];
+  return Math.min(...wools.flatMap((a, k) => wools.slice(k + 1).map((b) => colorDistance(a, b))));
 }
 
 describe("croft pictures", () => {
@@ -47,17 +55,26 @@ describe("croft pictures", () => {
     expect(more("dots", 0)).toEqual(["ffffff", "fifnfi", "ffffff", "fnfifn", "ffffff", "fifnfi"]);
   });
 
-  it("knits the biggest motif colours two-tone, in a free shade of them where there is one", () => {
-    const used = new Set(["i", "f"]);
+  it("knits the biggest motif colours two-tone, in a similar wool that is still easy to tell from all others", () => {
+    const used = new Set<PaletteKey>(["i", "f"]);
     const rows = twoTone(newCroft(1), ["iiii", "iiii", "iiii", "iiii", ".ff."], 2, used);
     const counts = colorCounts(rows.map((r) => r.replaceAll(".", "")));
     expect(counts.get("i")).toBe(8);
-    const shade = [...counts.keys()].find((c) => c !== "i" && c !== "f")!;
-    expect(["k", "j"]).toContain(shade);
-    expect(counts.get(shade)).toBe(8);
-    expect(used.has(shade)).toBe(true);
+    const second = [...counts.keys()].find((c) => c !== "i" && c !== "f")!;
+    expect(counts.get(second)).toBe(8);
+    expect(used.has(second)).toBe(true);
+    expect(closest(rows)).toBeGreaterThanOrEqual(APART);
     // Too few stitches of cream to split.
     expect(counts.get("f")).toBe(2);
+  });
+
+  it("every drawing's own colours end up easy to tell apart, without merging any, and leave a wool for the ground", () => {
+    for (const m of [...MOTIFS, ...HEIRLOOMS]) {
+      const rows = spreadColors(m.rows);
+      expect(closest(rows), m.id).toBeGreaterThanOrEqual(APART);
+      expect(new Set(rows.join("")).size, m.id).toBe(new Set(m.rows.join("")).size);
+      expect(WOOLS.some((w) => closest([...rows, w.repeat(2)]) >= APART && !rows.join("").includes(w)), m.id).toBe(true);
+    }
   });
 
   it("cuts each colour into even spools that hold exactly its stitches", () => {
@@ -223,6 +240,8 @@ describe("croft generation", () => {
       if (s.stage === 5) expect(p.rows).toHaveLength(MAX_SIZE);
       expect(p.columns).toHaveLength(st.columns);
       expect(p.slots).toBe(st.slots);
+      expect(closest(p.rows)).toBeGreaterThanOrEqual(APART);
+      expect(colorCounts(p.rows).size).toBeLessThanOrEqual(MAX_WOOLS);
       // The spools hold exactly the picture, colour by colour.
       const held = new Map<string, number>();
       for (const sp of p.columns.flat()) held.set(sp.c, (held.get(sp.c) ?? 0) + sp.n);

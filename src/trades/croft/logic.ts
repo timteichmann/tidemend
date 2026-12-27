@@ -9,7 +9,8 @@
  * by two stitches per square of its drawing. Around the motif the ground is
  * plain or woven from two or more wools (stripes, checks, dots...), sometimes
  * inside a border. Later motifs are outlined in a wool of their own, and their
- * biggest colours knitted two-tone in a second wool. Below it is a basket of
+ * biggest colours knitted two-tone in a second wool. All wools of a picture
+ * are easy to tell apart (see APART). Below it is a basket of
  * spools in a few columns; only the front spool of a column can be taken. Each spool has one
  * colour and holds a fixed number of stitches.
  *
@@ -38,7 +39,7 @@
  */
 import { msg } from "../../engine/i18n";
 import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../core/resources";
-import { DARK, LIGHT, isPaletteKey, type PaletteKey } from "../../engine/palette";
+import { PALETTE, colorDistance, isPaletteKey, type PaletteKey } from "../../engine/palette";
 import { nextRandom, pick, randInt, type RngState } from "../../engine/rng";
 import { rampAt, rampBelow } from "../stage";
 import { RECENT, RECENT_HEIRLOOMS, pickMotif, sizeAt, type Motif } from "../sailloft/motifs";
@@ -65,7 +66,14 @@ export const GARMENTS = [msg("jumper"), msg("scarf"), msg("tea cosy"), msg("cush
 export const TRICKLE: readonly ResourceId[] = ["herbs", "goods"];
 
 /** Wool shades a picture's background and border can be knitted in. */
-const WOOLS: readonly PaletteKey[] = ["f", "s", "6", "5", "4", "3", "2", "p", "o", "n", "k", "i", "j", "l", "m", "g", "h", "e", "7", "u"];
+export const WOOLS: readonly PaletteKey[] = ["f", "s", "6", "5", "4", "3", "2", "p", "o", "n", "k", "i", "j", "l", "m", "g", "h", "e", "7", "u"];
+
+/** How far apart any two wools of a picture are at least (see colorDistance), so they are easy to tell apart. */
+export const APART = 12;
+/** The same for the two wools of a two-tone colour, which lie stitch by stitch, wherever the palette allows. */
+const TONES_APART = 16;
+/** Wools in a picture at most: the palette has only 13 colours that are all APART. */
+export const MAX_WOOLS = 10;
 
 export interface Spool {
   /** Palette key of the yarn. */
@@ -403,7 +411,7 @@ export function stageFor(t: number): Stage {
     stitches: at([7, 6, 7, 7, 11, 10, 11, 10, 10, 12, 10, 9, 9, 10, 9, 9, 9, 8]),
     // What the smaller pictures of earlier versions paid, so bigger ones do not change the economy.
     cloth: at([3, 3, 4, 7, 8, 8, 9, 10, 10, 12, 11, 11, 11, 12]),
-    target: at([0, 0.03, 0.08, 0.12, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.6, 0.65, 0.7, 0.75]),
+    target: at([0, 0.03, 0.08, 0.12, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.6, 0.65, 0.7, 0.8]),
     tight: at([0, 0, 0, 0.3, 0.4, 0.5, 0.5, 0.6, 0.6, 0.7, 0.7, 0.8]),
     trap: at([0, 0, 0, 0.2, 0.2, 0.25, 0.3, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5]),
   };
@@ -479,21 +487,45 @@ export function groundAt(g: Ground, wools: readonly PaletteKey[], v: number, r: 
 /** Border rings a border style takes. */
 const borderRings = (b: Border): number => (b === "none" ? 0 : b === "double" ? 2 : 1);
 
-/** Wool that reads apart from all of `taken`: not the same colour, nor one ramp step away. */
-function pickWool(rng: RngState, taken: Set<string>): PaletteKey {
-  const clash = new Set<string>();
-  for (const k of taken) {
-    clash.add(k);
-    if (isPaletteKey(k)) {
-      clash.add(LIGHT[k]);
-      clash.add(DARK[k]);
-    }
-  }
-  const ok = WOOLS.filter((k) => !clash.has(k));
-  const fallback = WOOLS.filter((k) => !taken.has(k));
-  const w = pick(rng, ok.length > 0 ? ok : fallback);
+/** Whether wool `k` is easy to tell from all of `taken`. */
+const isApart = (k: PaletteKey, taken: Iterable<PaletteKey>): boolean => [...taken].every((t) => colorDistance(k, t) >= APART);
+
+/** The colours of `from` that can join `taken`, or none if the picture has all the wools it may. */
+const freeWools = (from: readonly PaletteKey[], taken: ReadonlySet<PaletteKey>): PaletteKey[] =>
+  taken.size >= MAX_WOOLS ? [] : from.filter((k) => isApart(k, taken));
+
+/** How unlike two colours are to someone naming them: a lighter or darker green is still a green, so mostly hue. */
+const unlike = (a: PaletteKey, b: PaletteKey): number => colorDistance(a, b, 0.4);
+
+/** The one of `keys` that looks most like `c`, or null if there are none. */
+const nearestTo = (c: PaletteKey, keys: readonly PaletteKey[]): PaletteKey | null =>
+  keys.reduce<PaletteKey | null>((best, k) => (best === null || unlike(k, c) < unlike(best, c) ? k : best), null);
+
+/** A random wool that is easy to tell from all of `taken`, which it joins; null if there is none left. */
+function pickWool(rng: RngState, taken: Set<PaletteKey>): PaletteKey | null {
+  const free = freeWools(WOOLS, taken);
+  if (free.length === 0) return null;
+  const w = pick(rng, free);
   taken.add(w);
   return w;
+}
+
+const ALL_COLORS = Object.keys(PALETTE) as PaletteKey[];
+
+/**
+ * Motif `m` with its colours easy to tell apart: from the biggest colour down,
+ * one too close to those before it becomes the most similar colour that is not.
+ */
+export function spreadColors(m: readonly string[]): string[] {
+  const counts = colorCounts(m.map((row) => row.replaceAll(".", "")));
+  const to = new Map<string, PaletteKey>();
+  const taken = new Set<PaletteKey>();
+  for (const [c] of [...counts].sort((a, b) => b[1] - a[1])) {
+    const w = nearestTo(c, freeWools(ALL_COLORS, taken)) ?? c;
+    to.set(c, w);
+    taken.add(w);
+  }
+  return m.map((row) => [...row].map((ch) => to.get(ch) ?? ch).join(""));
 }
 
 export const flipRows = (rows: readonly string[]): string[] => rows.map((r) => [...r].reverse().join(""));
@@ -508,21 +540,22 @@ const TWO_TONES: readonly ((r: number, c: number) => boolean)[] = [
 
 /**
  * Knit the `n` biggest colours of motif `m` two-tone: every other stitch of
- * a pattern in a second wool, a shade lighter or darker if that is free (so
- * the picture still reads), else one that reads apart. Colours are only
- * split if both wools keep stitches. Adds the new wools to `used`.
+ * a pattern in a second wool, the most similar one that is still easy to tell
+ * from all others (so the picture still reads). Colours are only split if
+ * there is such a wool and both keep stitches. Adds the new wools to `used`.
  */
-export function twoTone(rng: RngState, m: readonly string[], n: number, used: Set<string>): string[] {
+export function twoTone(rng: RngState, m: readonly string[], n: number, used: Set<PaletteKey>): string[] {
   const counts = colorCounts(m.map((row) => row.replaceAll(".", "")));
-  const big = [...counts.entries()].filter(([, k]) => k >= 4).sort((a, b) => b[1] - a[1]).slice(0, n);
+  const big = [...counts.entries()].filter(([, k]) => k >= 4).sort((a, b) => b[1] - a[1]).slice(0, Math.max(0, n));
   let rows = [...m];
   for (const [c] of big) {
     const tone = pick(rng, TWO_TONES);
     const out = rows.map((row, r) => [...row].map((ch, x) => (ch === c && tone(r, x) ? "*" : ch)).join(""));
     const stars = out.join("").split("*").length - 1;
     if (stars === 0 || stars === counts.get(c)) continue;
-    const shades = [LIGHT[c], DARK[c]].filter((k) => k !== c && !used.has(k));
-    const w = shades.length > 0 ? pick(rng, shades) : pickWool(rng, used);
+    const free = freeWools(ALL_COLORS, used);
+    const w = nearestTo(c, free.filter((k) => colorDistance(k, c) >= TONES_APART)) ?? nearestTo(c, free);
+    if (w === null) break;
     used.add(w);
     rows = out.map((row) => row.replaceAll("*", w));
   }
@@ -546,19 +579,33 @@ function makePicture(s: CroftState, st: Stage, found: readonly string[] = []): {
   // From the second stage on, now and then an heirloom of the cove's guilds.
   const motif = maybeHeirloom(s, s.stage, size, found, s.recent.slice(-RECENT_HEIRLOOMS)) ?? pickMotif(s, size, s.recent);
   const flipped = motif.mirror !== false && nextRandom(s) < 0.5 ? flipRows(motif.rows) : [...motif.rows];
-  const drawn = enlarge(flipped, st.scale);
-  const used = new Set<string>();
-  for (const row of drawn) for (const ch of row) if (ch !== ".") used.add(ch);
-  const m = twoTone(s, drawn, st.split, used);
+  const drawn = enlarge(spreadColors(flipped), st.scale);
+  const used = new Set<PaletteKey>();
+  for (const row of drawn) for (const ch of row) if (ch !== ".") used.add(ch as PaletteKey);
+  // The motif's second wools come first, to be as like its own as can be, but leave room for the ground's:
+  // it always has at least one, and what finds no wool any more is left out.
+  const toned = new Set(used);
+  let m = twoTone(s, drawn, Math.min(st.split, MAX_WOOLS - 2 - used.size), toned);
+  if (freeWools(WOOLS, toned).length > 0) for (const w of toned) used.add(w);
+  else m = drawn;
+  const ground = pick(s, st.grounds);
+  const wools: PaletteKey[] = [];
+  const weave = (n: number): void => {
+    while (wools.length < n) {
+      const w = pickWool(s, used);
+      if (!w) return;
+      wools.push(w);
+    }
+  };
+  weave(ground === "plain" ? 1 : 2);
   const line = nextRandom(s) < st.outline ? pickWool(s, used) : null;
   const pad = Math.min(st.pad, Math.floor((MAX_SIZE - drawn.length) / 2));
-  const ground = pick(s, st.grounds);
   // At least one ring of ground stays around the motif.
   const border = pick(s, st.borders.filter((b) => borderRings(b) < pad));
   const v = randInt(s, 0, 1);
-  const wools = Array.from({ length: ground === "plain" ? 1 : st.weave }, () => pickWool(s, used));
-  const x = border === "none" ? wools[0]! : pickWool(s, used);
-  const y = border === "double" || border === "stripes" ? pickWool(s, used) : x;
+  const x = (border === "none" ? null : pickWool(s, used)) ?? wools[0]!;
+  const y = (border === "double" || border === "stripes" ? pickWool(s, used) : null) ?? x;
+  if (ground !== "plain") weave(st.weave);
   const around = (r: number, c: number, size: number): PaletteKey => {
     const d = Math.min(r, c, size - 1 - r, size - 1 - c);
     if (d < borderRings(border)) return border === "stripes" ? ((r + c) % 2 === 0 ? x : y) : d === 0 ? x : y;
