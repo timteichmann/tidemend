@@ -181,14 +181,20 @@ function paintTileBody(g: Gfx, X: number, Y: number, w: number, h: number, T: nu
   if (w > 6) g.sprite(goodSprite(kind), X + w / 2, Y + h / 2, { center: true, sx: w / FW, sy: h / FH, variant: white ? "white" : "normal" });
 }
 
-/** Tile bodies, cached per look (see drawTile). Squash animations pass through many sizes; keep it small. */
+/**
+ * Tile bodies, cached per look (see drawTile). Every good and crate at each
+ * size a landing passes through comes to a few hundred small images; with
+ * room for fewer, each new heap painted them all again as it dropped in.
+ */
 const tileCache = new Map<string, Baked>();
 
 function tileImage(kind: number, w: number, h: number, T: number, side: boolean, face: boolean, white: boolean): Baked {
+  // Without its face a tile shows no good: one edge for them all, and one for crates.
+  if (!face) kind = kind < 0 ? ~0 : 0;
   const key = `${kind}|${w}|${h}|${T}|${side}|${face}|${white}`;
   let img = tileCache.get(key);
   if (!img) {
-    if (tileCache.size >= 96) tileCache.clear();
+    if (tileCache.size >= 512) tileCache.clear();
     const iw = w + T + 1;
     const ih = h + T + 1;
     img = bake(iw, ih, (ctx) => {
@@ -1097,6 +1103,9 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   private backLayer = new Layer();
+  /** The wall without its clutter, lit and with the counter; and its bare boards before the light. */
+  private bareLayer = new Layer();
+  private woodLayer = new Layer();
   /** The heap's top and bottom on screen, so the wall's clutter goes where it shows. */
   private heapTop = 0;
   private heapBottom = 0;
@@ -1106,35 +1115,74 @@ export class MarketScene extends TradeScene<MarketState> {
   }
 
   /**
-   * The stall's back wall: upright boards in slightly different tones with
-   * grain, knots and nails, in shade under the awning; and the counter the
-   * tray stands on. Painted once.
+   * The stall's back wall with its clutter where the heap leaves room: a shelf
+   * of the stall's own goods above it, and below it a chalk slate of prices
+   * and a brass scale. They move with every heap's height, so only the wall
+   * right around them is painted anew: lighting all of it held up a new order.
    */
   private paintStall(g: Gfx): void {
-    const { w, h } = g;
-    // In landscape the tray is in the side column: the wall runs to the foot, no counter.
-    const cy = this.frame.landscape ? h : this.trayInBoard() + 14;
-    g.clear("b");
-    boards(g, 0, 0, w, cy, { wood: PINE, size: 15, upright: true, seed: 43 });
-    // On the wall where the heap leaves room: a shelf of the stall's own
-    // goods above it, and below it a chalk slate of prices and a brass scale.
+    const key = `${this.trayY},${this.cardY},${this.board.h}`;
+    this.bareLayer.draw(g, key, (lg) => this.paintBare(lg, key));
     const above = this.heapTop - 8 - (this.areaTop - 2);
-    if (above >= 34) goodsShelf(g, this.heapTop - 10 - Math.round((above - 34) / 2));
+    if (above >= 34) {
+      const y = this.heapTop - 10 - Math.round((above - 34) / 2);
+      this.hang(g, key, 0, y - 16, g.w, 28, () => goodsShelf(g, y));
+    }
     const below = (this.frame.landscape ? 0 : this.trayInBoard()) - 8 - (this.heapBottom + 6);
     if (below >= 34 && !this.frame.landscape) {
-      priceSlate(g, 14, this.heapBottom + 8 + Math.round((below - 34) / 2));
-      hangingScale(g, w - 34, this.heapBottom + 6 + Math.round((below - 34) / 2));
+      const y = this.heapBottom + 6 + Math.round((below - 34) / 2);
+      this.hang(g, key, 0, y - 4, g.w, 34, () => {
+        priceSlate(g, 14, y + 2);
+        hangingScale(g, g.w - 34, y);
+      });
     }
-    // The light: the awning's shade at the top fading down the wall, the
-    // morning sun reaching in low over the counter, the corners darker.
-    // Its scallops throw their shape on the boards, a stripe to each.
+  }
+
+  /** Paint something onto the bare wall within a rectangle, under the wall's light. x and w in fours, or w to the screen's edge (see lightMap's dashes). */
+  private hang(g: Gfx, key: string, x: number, y: number, w: number, h: number, paint: () => void): void {
+    g.clip(x, y, w, h, () => {
+      this.woodLayer.draw(g, key, (lg) => this.paintWood(lg));
+      paint();
+      this.lightWall(g, x, y, w, h);
+    });
+  }
+
+  /** Where the wall ends: at the counter, or in landscape, where the tray is in the side column, at the screen's foot. */
+  private wallFoot(g: Gfx): number {
+    return this.frame.landscape ? g.h : this.trayInBoard() + 14;
+  }
+
+  /** Upright boards in slightly different tones with grain, knots and nails. */
+  private paintWood(g: Gfx): void {
+    g.clear("b");
+    boards(g, 0, 0, g.w, this.wallFoot(g), { wood: PINE, size: 15, upright: true, seed: 43 });
+  }
+
+  /**
+   * The light on the wall within a rectangle: the awning's shade at the top
+   * fading down the wall, the morning sun reaching in low over the counter,
+   * the corners darker. The awning's scallops throw their shape on the
+   * boards, a stripe to each.
+   */
+  private lightWall(g: Gfx, x0: number, y0: number, w0: number, h0: number): void {
+    const { w } = g;
+    const cy = this.wallFoot(g);
+    const top = Math.max(17, y0);
     const eave = this.cardY + (this.frame.landscape ? 14 : 52);
-    lightMap(g, 0, 17, w, cy - 17, DAYLIGHT, (x, y) => {
+    lightMap(g, x0, top, w0, Math.min(cy, y0 + h0) - top, DAYLIGHT, (x, y) => {
       const line = eave + x * 0.22 + Math.abs(Math.sin((x * Math.PI) / 20)) * 7;
       const low = Math.min(1, (y - 17) / Math.max(80, (cy - 17) * 0.7));
       return y < line ? 0.7 + 1.1 * low : 3.2 + 1.9 * falloff(x, y, w * 0.3, eave + 30, Math.max(120, (cy - 17) * 0.8), 1) - 0.8 * low - 1.2 * Math.max(0, 1 - Math.min(x, w - x) / 22);
     }, 0.4);
     edgeShade(g, 17, cy - 17);
+  }
+
+  /** The lit wall, and the counter the tray stands on. */
+  private paintBare(g: Gfx, key: string): void {
+    const { w, h } = g;
+    const cy = this.wallFoot(g);
+    this.woodLayer.draw(g, key, (lg) => this.paintWood(lg));
+    this.lightWall(g, 0, 0, w, h);
     if (this.frame.landscape) return;
     // The counter: a worn, lit front edge, then planks running across it.
     g.rectA(0, cy - 3, w, 3, "0", 0.3);
