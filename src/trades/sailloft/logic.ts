@@ -19,6 +19,7 @@ import { REWARD_SCALE, type Bundle, type ResourceId, parseBundle } from "../../c
 import { isPaletteKey } from "../../engine/palette";
 import { nextRandom, pick, type RngState } from "../../engine/rng";
 import { RECENT, RECENT_HEIRLOOMS, pickMotif, sizeAt } from "./motifs";
+import { KNOTS } from "./knots";
 import { maybeHeirloom } from "../heirlooms";
 import { countOf, savedState } from "../saved";
 import { payOf } from "../pay";
@@ -452,22 +453,25 @@ export const TRICKY_PASSES: Readonly<Record<number, number>> = { 9: 5, 10: 5 };
 export const TRICKY_EMBLEM_PASSES: Readonly<Record<number, number>> = { 9: 6 };
 
 /**
- * The 10x10 sails come in three grades by how much reading they take (see
- * readsOf): plain ones (about 40 in the middle), ones twice as hard and ones
- * four times as hard. `share` is how often each is set out, and `pay` how many
+ * The 10x10 sails come in four grades by how much reading they take (see
+ * readsOf): plain ones (about 40 in the middle), and ones two, four and eight
+ * times as hard. `share` is how often each is set out, and `pay` how many
  * times the usual canvas it earns, so that every grade pays about the same for
  * the time it takes. The gaps between them keep the grades apart; a 10x10
  * picture that is in none is too easy for a sail and only knitted in the Wool
  * Croft (logic.test.ts checks).
  */
 export const GRADES = [
-  { share: 0.3, least: 30, most: 75, pay: 1 },
-  { share: 0.5, least: 80, most: 110, pay: 2 },
-  { share: 0.2, least: 160, most: Infinity, pay: 4 },
+  { share: 0.1, least: 30, most: 75, pay: 1 },
+  { share: 0.3, least: 80, most: 110, pay: 2 },
+  { share: 0.4, least: 160, most: 240, pay: 4 },
+  { share: 0.2, least: 310, most: Infinity, pay: 8 },
 ] as const;
 export type Grade = (typeof GRADES)[number];
-/** The grade of the generated 10x10 emblems: harder ones take too many tries to find. */
+/** The grade of the 10x10 emblems made on the spot: harder ones take too many tries to find. */
 export const EMBLEM_GRADE = GRADES[1];
+/** The grade of the 10x10 emblems found ahead of time (knots.ts). */
+export const KNOT_GRADE = GRADES[2];
 
 /** The picture takes the reading its grade asks for. */
 export function inGrade(rows: readonly string[], grade: Grade): boolean {
@@ -486,11 +490,33 @@ function pickGrade(rng: RngState): Grade {
   return GRADES.find((g) => (x -= g.share) < 0) ?? GRADES[0];
 }
 
-/** Chance of a generated emblem instead of a picture. On the 10x10 sails only one grade has them, so they make up a tenth: they are always symmetric and there are plenty of pictures. */
+/** Chance of a generated emblem instead of a picture. On the 10x10 sails only two grades have them (EMBLEM_GRADE and KNOT_GRADE), so they make up about a seventh. */
 const EMBLEM_CHANCE = 0.2;
 
 /** Two-tone looks for generated emblems: [outer, inner]. */
 const EMBLEM_TONES: readonly [string, string][] = [["3", "4"], ["i", "k"], ["n", "o"], ["m", "l"], ["h", "g"], ["2", "5"]];
+
+/** The emblem with these squares stitched, in rings of colour around the middle. */
+function paintEmblem(size: number, [outer, inner]: readonly [string, string], on: (r: number, c: number) => boolean): string[] {
+  return Array.from({ length: size }, (_, r) => {
+    let row = "";
+    for (let c = 0; c < size; c++) {
+      const ring = Math.max(Math.abs(r * 2 - (size - 1)), Math.abs(c * 2 - (size - 1)));
+      row += !on(r, c) ? "." : ring > size / 2 ? outer : inner;
+    }
+    return row;
+  });
+}
+
+/** A 10x10 emblem of KNOT_GRADE from the list in knots.ts, either way up. */
+export function knotEmblem(rng: RngState): string[] {
+  const knot = pick(rng, KNOTS);
+  const upsideDown = nextRandom(rng) < 0.5;
+  return paintEmblem(MAX_SIZE, pick(rng, EMBLEM_TONES), (r, c) => {
+    const half = parseInt(knot[upsideDown ? MAX_SIZE - 1 - r : r]!, 32);
+    return ((half >> Math.min(c, MAX_SIZE - 1 - c)) & 1) === 1;
+  });
+}
 
 /**
  * A generated emblem: a random pattern mirrored both ways, like the knot
@@ -506,27 +532,14 @@ export function generateEmblem(rng: RngState, size: number, tries?: number): str
   const passes = TRICKY_EMBLEM_PASSES[size] ?? 0;
   const tricky = graded || passes > 0;
   tries ??= tricky ? 600 : 60;
-  const [outer, inner] = pick(rng, EMBLEM_TONES);
+  const tones = pick(rng, EMBLEM_TONES);
   for (let t = 0; t < tries; t++) {
     // Looser patterns are of EMBLEM_GRADE more often: about 1 try in 40.
     const density = graded ? 0.42 + nextRandom(rng) * 0.08 : tricky ? 0.45 + nextRandom(rng) * 0.15 : 0.45 + nextRandom(rng) * 0.2;
     const q: boolean[][] = [];
     for (let r = 0; r < (tricky ? size : half); r++) q.push(Array.from({ length: half }, () => nextRandom(rng) < density));
-    const rows: string[] = [];
-    let count = 0;
-    for (let r = 0; r < size; r++) {
-      let row = "";
-      for (let c = 0; c < size; c++) {
-        const qr = tricky || r < half ? r : size - 1 - r;
-        const qc = c < half ? c : size - 1 - c;
-        const on = q[qr]![qc]!;
-        // Rings of colour around the middle.
-        const ring = Math.max(Math.abs(r * 2 - (size - 1)), Math.abs(c * 2 - (size - 1)));
-        row += on ? (ring > size / 2 ? outer : inner) : ".";
-        if (on) count++;
-      }
-      rows.push(row);
-    }
+    const rows = paintEmblem(size, tones, (r, c) => q[tricky || r < half ? r : size - 1 - r]![c < half ? c : size - 1 - c]!);
+    const count = rows.join("").replaceAll(".", "").length;
     const fill = count / (size * size);
     if (fill < 0.35 || fill > 0.75) continue;
     // Every row and column has something: empty lines make dull, giveaway clues.
@@ -552,8 +565,8 @@ export function makePuzzle(s: SailloftState, found: readonly string[] = []): voi
   }
   const grade = size >= MAX_SIZE ? pickGrade(s) : null;
   // Once the player knows the craft (a few sails in, or any later stage), now and then a generated emblem instead of a picture.
-  if (!rows && (!grade || grade === EMBLEM_GRADE) && ((s.stage ?? 1) >= 2 || s.solved >= 6) && nextRandom(s) < EMBLEM_CHANCE) {
-    rows = generateEmblem(s, size);
+  if (!rows && (!grade || grade === EMBLEM_GRADE || grade === KNOT_GRADE) && ((s.stage ?? 1) >= 2 || s.solved >= 6) && nextRandom(s) < EMBLEM_CHANCE) {
+    rows = grade === KNOT_GRADE ? knotEmblem(s) : generateEmblem(s, size);
     motif = "emblem";
     name = msg("a sailmaker's knot");
   }

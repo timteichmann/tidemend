@@ -6,9 +6,10 @@ import { warnIfSlow } from "../../slow";
 import { isPaletteKey } from "../../engine/palette";
 import {
   BLANK, CROSS, FILL, MAX_SIZE, MIN_SIZE, clearAll, clothFor, cluesOf, colDone, finishPuzzle, flipRows, generateEmblem, hint, isLineSolvable, isSolved, newSailloft, paint,
-  EMBLEM_GRADE, GRADES, TRICKY_EMBLEM_PASSES, TRICKY_PASSES, inGrade, makePuzzle, parseSailloft, passesOf, readsOf, rowDone, runsOf, solveGrid, solveLine, strokeCells, strokeTarget, undo, type SailloftState,
+  EMBLEM_GRADE, GRADES, KNOT_GRADE, TRICKY_EMBLEM_PASSES, TRICKY_PASSES, inGrade, knotEmblem, makePuzzle, parseSailloft, passesOf, readsOf, rowDone, runsOf, solveGrid, solveLine, strokeCells, strokeTarget, undo, type SailloftState,
 } from "./logic";
 import { MOTIFS, RECENT, pickMotif, sizeAt } from "./motifs";
+import { KNOTS } from "./knots";
 import { isHeirloom } from "../heirlooms";
 
 /** A state with a hand-made picture. */
@@ -279,24 +280,26 @@ describe("sail loft orders", () => {
     expect(readsOf(["i....", ".i...", "..i..", "...i.", "....i"])).toBe(0);
   });
 
-  it("has enough 10x10 pictures of every grade: twice and four times as hard as the plain ones", () => {
+  it("has enough 10x10 pictures of every grade: two, four and eight times as hard as the plain ones", () => {
     const big = MOTIFS.filter((m) => m.rows.length === MAX_SIZE && passesOf(m.rows) >= TRICKY_PASSES[MAX_SIZE]!);
     const reads = GRADES.map((g) => big.filter((m) => inGrade(m.rows, g)).map((m) => readsOf(m.rows)).sort((a, b) => a - b));
-    for (const r of reads) expect(r.length).toBeGreaterThanOrEqual(120);
+    // The more often a grade is set out, the more pictures it needs.
+    reads.forEach((r, i) => expect(r.length, `grade ${i}`).toBeGreaterThanOrEqual([60, 120, 160, 80][i]!));
     // The rest are too easy, not between two grades.
     const easy = big.filter((m) => readsOf(m.rows) < GRADES[0].least);
     expect(easy.length + reads.flat().length).toBe(big.length);
     expect(easy.length).toBeLessThan(big.length / 20);
     // Before there were grades, the 10x10 sails took 44.5 in the middle.
-    const [plain, twice, four] = reads.map((r) => r[r.length >> 1]! / 44.5);
+    const [plain, twice, four, eight] = reads.map((r) => r[r.length >> 1]! / 44.5);
     expect(Math.abs(plain! - 1)).toBeLessThan(0.15);
     expect(Math.abs(twice! - 2)).toBeLessThan(0.15);
     expect(Math.abs(four! - 4)).toBeLessThan(0.3);
+    expect(Math.abs(eight! - 8)).toBeLessThan(0.8);
     // A mirrored picture takes just as much.
     for (const m of big.slice(0, 100)) expect(readsOf(flipRows(m.rows)), m.id).toBeCloseTo(readsOf(m.rows), 6);
   });
 
-  it("pays the harder 10x10 sails two and four times as much", () => {
+  it("pays the harder 10x10 sails two, four and eight times as much", () => {
     const s = newSailloft(5, 5);
     const seen = new Set<number>();
     for (let k = 0; k < 80; k++) {
@@ -305,7 +308,29 @@ describe("sail loft orders", () => {
       expect(s.puzzle.reward.cloth, s.puzzle.motif).toBe(payOf("sailloft", clothFor(MAX_SIZE) * pay));
       seen.add(s.puzzle.reward.cloth!);
     }
-    expect([...seen].sort((a, b) => a - b)).toEqual([125, 250, 495]);
+    expect([...seen].sort((a, b) => a - b)).toEqual([125, 250, 495, 990]);
+  });
+
+  it("has knots for the 10x10 sails, all different, four times as hard as the plain ones", () => {
+    const all = new Set<string>();
+    for (const k of KNOTS) {
+      expect(k).toMatch(/^[0-9a-v]{10}$/);
+      all.add(k).add([...k].reverse().join(""));
+    }
+    // Neither the same knot twice nor one upside down.
+    expect(all.size).toBe(KNOTS.length * 2);
+    const rng = { rngState: 3 };
+    const seen = new Set<string>();
+    for (let i = 0; i < 1500; i++) {
+      const rows = knotEmblem(rng);
+      const key = rows.join("").replace(/[^.]/g, "#");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      expect(rows).toEqual(flipRows(rows));
+      expect(inGrade(rows, KNOT_GRADE), key).toBe(true);
+      expect(cluesOf(rows).cols.concat(cluesOf(rows).rows).every((c) => c.length > 0), key).toBe(true);
+    }
+    expect(seen.size).toBeGreaterThan(KNOTS.length * 1.8);
   });
 
   it("keeps the pay of the hardest sails through a save", () => {
