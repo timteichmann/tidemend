@@ -308,6 +308,14 @@ describe("sail loft orders", () => {
     expect([...seen].sort((a, b) => a - b)).toEqual([125, 250, 495]);
   });
 
+  it("keeps the pay of the hardest sails through a save", () => {
+    const s = newSailloft(5, 5);
+    for (let k = 0; k < 60; k++) {
+      makePuzzle(s);
+      expect(parseSailloft(JSON.parse(JSON.stringify(s)))!.puzzle.reward).toEqual(s.puzzle.reward);
+    }
+  });
+
   it("sets out the grades of 10x10 sails in their shares", () => {
     const s = newSailloft(5, 5);
     const n = GRADES.map(() => 0);

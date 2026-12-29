@@ -591,6 +591,9 @@ export function finishPuzzle(s: SailloftState, found: readonly string[] = []): B
 
 // ---- Validation of saved data ----
 
+/** The most a sail pays: the hardest grade's. */
+const MOST_PAY = payOf("sailloft", clothFor(MAX_SIZE) * Math.max(...GRADES.map((g) => g.pay)));
+
 function parseRows(v: unknown): string[] | null {
   if (!Array.isArray(v) || v.length < MIN_SIZE || v.length > MAX_SIZE) return null;
   const size = v.length;
@@ -643,7 +646,7 @@ export function parseSailloft(raw: unknown, stage = 1, found: readonly string[] 
     patron: shortString(p.patron, 12) ? p.patron : pick(s, PATRONS),
     boat: shortString(p.boat, 24) ? p.boat : pick(s, BOATS),
     rows,
-    reward: parseBundle(p.reward),
+    reward: parseBundle(p.reward, MOST_PAY),
   };
   if (!s.puzzle.reward.cloth) s.puzzle.reward.cloth = payOf("sailloft", clothForSail(rows));
   const cells = r.cells;
