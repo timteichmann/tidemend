@@ -90,11 +90,11 @@ export const HEIRLOOMS: readonly Motif[] = [
   ] },
   { id: "heirloom_crest", name: msg("the cove's crest"), mirror: false, rows: [
     "iiiiiiiiii",
-    "i....6...i",
+    ".....6...i",
     "i...66...i",
     "i..666...i",
-    "i.6666...i",
-    "i....c...i",
+    "i.6666....",
+    "i.....c..i",
     "icccccccci",
     "i.cccccc.i",
     ".i333333i.",
@@ -107,10 +107,10 @@ export const HEIRLOOMS: readonly Motif[] = [
     "...i66i...",
     "...6ii6...",
     "...i66i...",
-    "..6ii6i6..",
-    "..i66i66..",
+    ".66ii6i6..",
+    "..i66i666.",
     ".88888888.",
-    "3333333333",
+    "3333..3.33",
   ] },
 ];
 

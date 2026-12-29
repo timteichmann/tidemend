@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { isPaletteKey } from "../engine/palette";
 import { newGameState, parseState } from "../core/state";
 import { FOUND_HEIRLOOM_SHARE, HEIRLOOMS, HEIRLOOM_CHANCE, HEIRLOOM_STAGE, foundHeirlooms, heirloomPay, isHeirloom, maybeHeirloom, takeHeirloom } from "./heirlooms";
-import { cluesOf, isLineSolvable, newSailloft, makePuzzle as makeSail } from "./sailloft/logic";
+import { GRADES, cluesOf, isLineSolvable, newSailloft, readsOf, makePuzzle as makeSail } from "./sailloft/logic";
 import { MOTIFS } from "./sailloft/motifs";
 import { finishPuzzle as finishKnit, newCroft, nextInput } from "./croft/logic";
 import type { Game } from "../core/game";
@@ -28,6 +28,10 @@ describe("heirlooms", () => {
     }
     for (let n = 6; n <= 10; n++) expect(HEIRLOOMS.some((h) => h.rows.length === n), `size ${n}`).toBe(true);
     expect(isHeirloom("anchor")).toBe(false);
+  });
+
+  it("are no easier on the largest sails than the middling pictures there", () => {
+    for (const h of HEIRLOOMS) if (h.rows.length === 10) expect(readsOf(h.rows), h.id).toBeGreaterThanOrEqual(GRADES[1].least);
   });
 
   it("turn up in the size asked for", () => {
